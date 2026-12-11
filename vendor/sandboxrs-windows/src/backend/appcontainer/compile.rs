@@ -34,31 +34,21 @@ pub(crate) fn apply_grants(
             Access::ReadOnly => FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
             Access::Hidden => continue,
         };
-        grant_recursive(rule.path(), profile, access).map_err(|err| {
+        // One inheritable ACE at the root propagates to existing and future
+        // children, so walking the tree set the same ACE per entry for no
+        // additional authority (and made setup O(files)).
+        grant_root(rule.path(), profile, access).map_err(|err| {
             SandboxError::PolicyCompileFailed {
                 backend: BackendKind::AppContainer,
                 reason: format!("failed granting {}: {err}", rule.path().display()),
             }
         })?;
     }
-    apply_baseline_readonly(profile);
+    // No baseline read/execute grant for SystemRoot/ProgramFiles: an inheritable
+    // ACE on C:\Windows makes Windows propagate it across the whole tree
+    // (measured 17-38 s per setup). AppContainer already reads system binaries
+    // through the default ACLs.
     Ok(())
-}
-
-#[cfg(windows)]
-fn apply_baseline_readonly(profile: &rappct::AppContainerProfile) {
-    let read_execute = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
-    for env in [
-        "SystemRoot",
-        "ProgramFiles",
-        "ProgramFiles(x86)",
-        "CommonProgramFiles",
-        "CommonProgramFiles(x86)",
-    ] {
-        if let Some(value) = std::env::var_os(env) {
-            let _ = grant_root(Path::new(&value), profile, read_execute);
-        }
-    }
 }
 
 #[cfg(windows)]
@@ -75,35 +65,4 @@ fn grant_root(
     };
     rappct::acl::grant_to_package(target, &profile.sid, rappct::acl::AccessMask(access))
         .map_err(|err| err.to_string())
-}
-
-#[cfg(windows)]
-fn grant_recursive(
-    path: &Path,
-    profile: &rappct::AppContainerProfile,
-    access: u32,
-) -> Result<(), String> {
-    let metadata = std::fs::symlink_metadata(path).map_err(|err| err.to_string())?;
-    let target = if metadata.is_dir() {
-        rappct::acl::ResourcePath::Directory(path.to_path_buf())
-    } else {
-        rappct::acl::ResourcePath::File(path.to_path_buf())
-    };
-    rappct::acl::grant_to_package(target, &profile.sid, rappct::acl::AccessMask(access))
-        .map_err(|err| err.to_string())?;
-
-    if metadata.is_dir() {
-        let entries = std::fs::read_dir(path).map_err(|err| err.to_string())?;
-        for entry in entries {
-            let entry = entry.map_err(|err| err.to_string())?;
-            let entry_path = entry.path();
-            if let Err(err) = grant_recursive(&entry_path, profile, access) {
-                // Existing protected system files may reject explicit grants;
-                // those paths are not user policy and are allowed to remain
-                // inaccessible to the sandbox.
-                let _ = err;
-            }
-        }
-    }
-    Ok(())
 }

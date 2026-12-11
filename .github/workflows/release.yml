@@ -210,6 +210,11 @@ jobs:
           $name = "dshr-$version-windows-desktop"
           New-Item -ItemType Directory -Force "dist/stage/$name" | Out-Null
           Copy-Item target/release/dshr.exe, target/release/dshr-desktop.exe "dist/stage/$name/"
+          # The MSVC binaries link the dynamic VC runtime; a clean Windows has
+          # no vcruntime140.dll and the loader exits silently. Ship it app-local.
+          $runtime = Join-Path $env:SystemRoot 'System32/vcruntime140.dll'
+          if (-not (Test-Path $runtime)) { throw "vcruntime140.dll not found at $runtime" }
+          Copy-Item $runtime "dist/stage/$name/"
           Compress-Archive -Path "dist/stage/$name" -DestinationPath "dist/$name.zip" -Force
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
@@ -226,7 +231,9 @@ jobs:
           Expand-Archive -Path $zip.FullName -DestinationPath dist/verify -Force
           $exe = @(Get-ChildItem dist/verify -Recurse -Include 'dshr.exe', 'dshr-desktop.exe')
           if ($exe.Count -ne 2) { throw "expected 2 executables in $($zip.Name), found $($exe.Count)" }
-          "verified $($zip.Name): $($exe.Count) executables, $(($bytes.Length / 1MB).ToString('0.0')) MiB"
+          $runtime = @(Get-ChildItem dist/verify -Recurse -Filter 'vcruntime140.dll')
+          if ($runtime.Count -ne 1) { throw "expected vcruntime140.dll in $($zip.Name), found $($runtime.Count)" }
+          "verified $($zip.Name): $($exe.Count) executables + VC runtime, $(($bytes.Length / 1MB).ToString('0.0')) MiB"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-desktop-windows

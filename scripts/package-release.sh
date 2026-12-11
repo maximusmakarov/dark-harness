@@ -24,6 +24,24 @@ stage="$stage_root/$name"
 rm -rf "$stage"
 mkdir -p "$stage" "$dist"
 cp "$binary" "$stage/"
+# Rust's MSVC target links the dynamic VC runtime, and a clean Windows has no
+# vcruntime140.dll: the loader then exits without a single byte of output. Ship
+# it app-local (the supported deployment for the redistributable DLL) so the
+# archive works out of the box.
+case "$target" in
+  *windows*)
+    if [ -n "${WINDIR:-}" ]; then
+      runtime_dll="$(cygpath -u "$WINDIR" 2>/dev/null || printf '%s' "$WINDIR")/System32/vcruntime140.dll"
+    else
+      runtime_dll=""
+    fi
+    if [ -z "$runtime_dll" ] || [ ! -f "$runtime_dll" ]; then
+      echo "package-release: vcruntime140.dll not found; Windows archives must ship the app-local VC runtime" >&2
+      exit 1
+    fi
+    cp "$runtime_dll" "$stage/"
+    ;;
+esac
 if [ -f "$root/README.md" ]; then cp "$root/README.md" "$stage/"; fi
 for file in LICENSE LICENSE-MIT LICENSE-APACHE; do
   if [ -f "$root/$file" ]; then cp "$root/$file" "$stage/"; fi
@@ -65,6 +83,14 @@ footer = struct.pack("<II", zlib.crc32(data) & 0xFFFFFFFF, len(data) & 0xFFFFFFF
 with open(out, "wb") as handle:
     handle.write(header + body + footer)
 PYTHON
+case "$target" in
+  *windows*)
+    tar -tzf "$dist/$name.tar.gz" | grep "/vcruntime140.dll$" >/dev/null || {
+      echo "package-release: vcruntime140.dll missing from $name.tar.gz" >&2
+      exit 1
+    }
+    ;;
+esac
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "$dist" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 else

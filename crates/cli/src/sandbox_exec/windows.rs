@@ -53,8 +53,16 @@ fn execute_inner(
     if mode == "read-only" {
         builder = builder.read_only(workspace);
     }
+    // Opt-in phase timing: AppContainer setup dominates cramped Windows hosts,
+    // and the numbers decide whether a persistent helper is paying off.
+    let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
+    let started = std::time::Instant::now();
     let sandbox = builder.build().map_err(|error| error.to_string())?;
+    if timing {
+        eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
+    }
 
+    let started = std::time::Instant::now();
     let mut child = sandbox
         .command(program)
         .args(args)
@@ -64,9 +72,16 @@ fn execute_inner(
         .stderr(Stdio::Piped)
         .spawn()
         .map_err(|error| error.to_string())?;
+    if timing {
+        eprintln!("dshr sandbox timing: spawn {:?}", started.elapsed());
+    }
+    let started = std::time::Instant::now();
     let output = child
         .wait_with_output()
         .map_err(|error| error.to_string())?;
+    if timing {
+        eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
+    }
     use std::io::Write;
     std::io::stdout()
         .write_all(&output.stdout)

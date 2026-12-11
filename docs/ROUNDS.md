@@ -1739,3 +1739,47 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Остались открытыми только persistent helper (~9–11 с на вызов) и диагностика
   отсутствующего MSVC CRT; остальное в реестре — Deferred/решения владельца.
 
+## Раунд 344 — Windows: setup AppContainer 9–11 с → 0.2–0.4 с
+
+- Фазовая инструментация (`DSHR_SANDBOX_TIMING=1` печатает build/spawn/wait, в
+  форке — profile/grants/baseline) на реальной Windows 11 показала: profile
+  ensure 0.17–0.21 с, policy-грант 0.04–0.3 с, а **baseline-грант
+  `C:\Windows`/`Program Files` — 17–38 с**. README вендорного форка обещал, что
+  baseline пропущен, но вызов в коде был.
+- Форк: (1) baseline read/execute больше не выдаётся — AppContainer читает
+  системные бинари по default ACL (проверено: `cmd`, дочерние процессы, чтение
+  существующих файлов workspace); (2) вместо обхода workspace по файлам — один
+  наследуемый ACE на корень (флаг `SUB_CONTAINERS_AND_OBJECTS_INHERIT` уже стоял,
+  повторный обход не давал прав). README форка обновлён с замерами.
+- Релизная HEAD-сборка в ВМ: build **0.18–0.39 с** на пустом workspace (было
+  9–11 с), **3.3 с** на 2 000 файлов; семантика сохранена: запись внутри ок,
+  `..\outside.txt` — `Access is denied`, read-only запрещает запись, существующий
+  файл читается и дописывается.
+- Остаток сведён к масштабированию: наследуемый ACE Windows раскатывает по всем
+  существующим файлам (~1.2–1.7 мс/файл), поэтому репозиторий с `target/` даёт
+  минуты на вызов; persistent helper/стабильный SID — отдельная строка в
+  «Открыто».
+- Проверки: `dshr-cli` 48/48, `dshr-sandbox` 6/6 (macOS), Windows-тест-таргеты
+  `dshr-cli --test windows_sandbox` и `dshr-sandbox` компилируются под
+  `x86_64-pc-windows-gnu`, `cargo fmt --all --check`, `clippy --workspace
+  --all-targets -D warnings`, `audit-unwraps --check` (production=0),
+  `repo-hygiene --check`; релизная и debug-сборки прогнаны в ВМ.
+
+## Раунд 345 — Windows-архивы везут app-local `vcruntime140`
+
+- Причина: MSVC-бинарь `dshr.exe` импортирует `VCRUNTIME140.dll`, а на чистой
+  Windows без VC++ 2015-2022 загрузчик завершает процесс без вывода и кода.
+  `dshr-desktop.exe` v0.1.0, наоборот, vcruntime не импортирует, но архив
+  теперь везёт DLL для обоих.
+- `scripts/package-release.sh` для `*windows*` копирует
+  `%SystemRoot%\System32\vcruntime140.dll` в stage (и падает, если DLL нет), а
+  после упаковки проверяет её в tar. `desktop-windows` копирует DLL в zip, шаг
+  проверки требует 2 exe + DLL.
+- Проверка в ВМ: `dshr.exe` вместе с `vcruntime140.dll` в одном каталоге —
+  загружается именно `C:\work\applocal\VCRUNTIME140.dll` (системная копия
+  проигрывает), `serve` стартует. Локальная упаковка с фиктивным `WINDIR`
+  подтвердила, что DLL попадает в tar, а без неё скрипт падает.
+- Проверки: `bash -n scripts/package-release.sh`, YAML `release.yml` парсится,
+  упаковка Windows-таргета с фиктивным `WINDIR` (DLL внутри) и отказ без неё;
+  Rust-код не менялся, гейты раунда 344 остаются зелёными.
+

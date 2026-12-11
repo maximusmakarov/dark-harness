@@ -16,11 +16,17 @@
 | `dshr--<version>.<tag>.bottle.tar.gz` | Homebrew bottle для macOS/Linux (GitHub Releases) |
 | `dshr-<version>-linux-desktop.tar.gz` | `dshr` + `dshr-desktop` (WebKitGTK build) |
 | `dshr_<version>_amd64.deb` | Debian-пакет CLI+desktop (WebKitGTK depends) |
-| `dshr-<version>-windows-desktop.zip` | `dshr.exe` + `dshr-desktop.exe` |
+| `dshr-<version>-windows-desktop.zip` | `dshr.exe` + `dshr-desktop.exe` + `vcruntime140.dll` |
 
 Таргеты: `x86_64`/`aarch64-apple-darwin`, `x86_64`/`aarch64-unknown-linux-gnu`,
 `x86_64-pc-windows-msvc`. Linux `aarch64` собирается через `cross`. macOS-джоб
 дополнительно собирает `dshr.app` (`scripts/package-desktop.sh`) и кладёт в zip.
+
+Windows-архивы везут app-local `vcruntime140.dll` из `%SystemRoot%\System32`:
+MSVC-бинарь линкуется с динамическим VC runtime, а на чистой Windows без
+VC++ 2015-2022 загрузчик завершает процесс без единого байта вывода. Упаковка
+падает, если DLL нет, и CI проверяет её внутри tar/zip — это доказано на
+Windows 11 VM (загружается копия из каталога приложения, а не системная).
 
 ## Проверка
 

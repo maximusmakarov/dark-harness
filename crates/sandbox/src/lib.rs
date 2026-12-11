@@ -348,7 +348,12 @@ fn seatbelt_profile(policy: &SandboxPolicy) -> Result<String, SandboxError> {
         .canonicalize()
         .unwrap_or_else(|_| policy.workspace.clone());
     let workspace = escape(&workspace.display().to_string());
-    let temp = escape(&std::env::temp_dir().display().to_string());
+    // `$TMPDIR` is `/var/folders/...` but Seatbelt matches the resolved
+    // `/private/var/...`, so the rule must use the canonical path (and no
+    // trailing separator) or tools writing to temp are denied.
+    let temp_dir = std::env::temp_dir();
+    let temp_dir = temp_dir.canonicalize().unwrap_or(temp_dir);
+    let temp = escape(temp_dir.to_string_lossy().trim_end_matches('/'));
 
     let mut profile = String::from(
         "(version 1)\n\
@@ -505,10 +510,41 @@ mod tests {
             .await
             .expect("inside allowed");
 
-        let outside = dir.path().join("outside.txt");
+        // `workspace-write` also allows the system temp dir, so the escape
+        // target must live outside both (a pristine `/tmp` on macOS).
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let outside = std::path::Path::new("/tmp")
+            .join(format!("dshr-outside-{}-{unique}.txt", std::process::id()));
         let status = run(&sandbox, &format!("printf no > '{}'", outside.display())).await;
+        let _ = std::fs::remove_file(&outside);
         assert!(status.is_err(), "outside write must fail");
         assert!(!outside.exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn seatbelt_workspace_write_allows_temp_files() {
+        if !sandbox_exec_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = dir.path().join("ws");
+        std::fs::create_dir_all(&workspace).expect("ws");
+        let sandbox = Sandbox::platform(SandboxPolicy::workspace_write(&workspace));
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let target =
+            std::env::temp_dir().join(format!("dshr-temp-{}-{unique}.txt", std::process::id()));
+        let status = run(&sandbox, &format!("printf ok > '{}'", target.display())).await;
+        let content = std::fs::read_to_string(&target).unwrap_or_default();
+        let _ = std::fs::remove_file(&target);
+        assert!(status.is_ok(), "temp write must be allowed: {status:?}");
+        assert_eq!(content, "ok");
     }
 
     #[cfg(target_os = "macos")]
@@ -535,7 +571,12 @@ mod tests {
         }
         let dir = tempfile::tempdir().expect("tempdir");
         let workspace = dir.path().join("ws");
-        let outside = dir.path().join("outside");
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let outside = std::path::Path::new("/tmp")
+            .join(format!("dshr-symlink-{}-{unique}", std::process::id()));
         std::fs::create_dir_all(&workspace).expect("ws");
         std::fs::create_dir_all(&outside).expect("outside");
         #[cfg(unix)]
@@ -543,8 +584,10 @@ mod tests {
         let sandbox = Sandbox::platform(SandboxPolicy::workspace_write(&workspace));
         let target = workspace.join("escape").join("pwned.txt");
         let status = run(&sandbox, &format!("printf no > '{}'", target.display())).await;
+        let escaped = outside.join("pwned.txt").exists();
+        let _ = std::fs::remove_dir_all(&outside);
         assert!(status.is_err(), "symlink escape write must fail");
-        assert!(!outside.join("pwned.txt").exists());
+        assert!(!escaped);
     }
 
     #[cfg(target_os = "macos")]

@@ -176,10 +176,10 @@ impl BashTool {
         let read = read_until_marker(&mut shell.stdout, &marker);
         let result = tokio::select! {
             _ = ctx.cancel.cancelled() => None,
-            result = tokio::time::timeout(timeout, read) => result.ok().and_then(Result::ok),
+            result = tokio::time::timeout(timeout, read) => result.ok(),
         };
         match result {
-            Some((code, output)) => {
+            Some(Ok((code, output))) => {
                 let mut content = format!("exit: {code}");
                 if !output.trim().is_empty() {
                     content.push_str("\nstdout:\n");
@@ -190,6 +190,15 @@ impl BashTool {
                     is_error: code != 0,
                     files: Vec::new(),
                 })
+            }
+            Some(Err(error)) => {
+                // The shell died (or its output blew the cap); drop it so the
+                // next call starts a fresh one, and surface the real error
+                // instead of misreporting it as a timeout.
+                if let Some(mut shell) = shells.remove(&key) {
+                    let _ = shell.child.start_kill();
+                }
+                Err(error)
             }
             None => {
                 if let Some(mut shell) = shells.remove(&key) {

@@ -1922,3 +1922,18 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Прогон на локальном `~/.dshr`: 3 журнала, 0 `web_fetch` → `insufficient data`.
   По условию гейта дистилляцию не пишем: строка остаётся открытой гипотезой,
   пока не наберётся выборка.
+
+## Раунд 354 — macOS Seatbelt: temp-путь канонизируется
+
+- Найдено при проверке P2: persistent shell создаёт per-command temp-файл в
+  `$TMPDIR`, и под Seatbelt `mktemp` падал с `Operation not permitted`.
+  Причина — профиль вставлял `$TMPDIR` как `/var/folders/…`, а Seatbelt
+  матчит реальный `/private/var/…` (симлинк), поэтому правило `subpath` не
+  совпадало. Теперь temp-путь канонизируется и вставляется без trailing slash.
+- `BashTool` больше не выдаёт смерть шелла за таймаут: `Some(Err(…))`
+  возвращается как ошибка (и шелл пересоздаётся), таймаут остаётся только на
+  реальный дедлайн; `mktemp` использует `${TMPDIR%/}`.
+- Тесты: новая регрессия `seatbelt_workspace_write_allows_temp_files`;
+  escape-тесты (`seatbelt_confines_writes`, `seatbelt_denies_symlink_escape`)
+  теперь берут цель вне temp (`/tmp`), потому что `workspace-write` по дизайну
+  разрешает temp. `dshr-sandbox` 7/7, `dshr-cli` 48/48.

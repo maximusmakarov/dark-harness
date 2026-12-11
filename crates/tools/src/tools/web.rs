@@ -117,9 +117,17 @@ impl Tool for WebFetchTool {
             } else {
                 String::from_utf8_lossy(&bytes).into_owned()
             };
+            let index = if content_type.contains("html") {
+                section_index(&text)
+            } else {
+                None
+            };
+            let body = match index {
+                Some(index) => format!("{index}\n{}", text.trim()),
+                None => text.trim().to_owned(),
+            };
             return Ok(ToolOutcome::text(format!(
-                "url: {url}\ncontent-type: {content_type}\n\n{}",
-                text.trim()
+                "url: {url}\ncontent-type: {content_type}\n\n{body}"
             )));
         }
 
@@ -185,6 +193,47 @@ fn main_region(html: &str) -> Option<&str> {
         return Some(&html[start..end]);
     }
     None
+}
+
+/// Compact section map for a long readable page.
+///
+/// `read` and `grep` address the spill file by line, so the map intentionally
+/// lists headings by name (the model greps for the heading instead of relying
+/// on line numbers that change every time the map is embedded).
+fn section_index(text: &str) -> Option<String> {
+    if text.len() < 12_000 {
+        return None;
+    }
+    let mut entries = Vec::new();
+    let mut size = 0usize;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let level = trimmed
+            .chars()
+            .take_while(|character| *character == '#')
+            .count();
+        if level == 0 || level > 3 {
+            continue;
+        }
+        let title = trimmed[level..].trim();
+        if title.is_empty() || title.len() > 120 {
+            continue;
+        }
+        let entry = format!("{}- {title}\n", "  ".repeat(level - 1));
+        size += entry.len();
+        entries.push(entry);
+        if entries.len() >= 40 || size >= 2_000 {
+            break;
+        }
+    }
+    if entries.len() < 4 {
+        return None;
+    }
+    let mut index = String::from("sections (grep the spill for a heading):\n");
+    for entry in entries {
+        index.push_str(&entry);
+    }
+    Some(index)
 }
 
 /// Convert an HTML body to readable text, preferring the main landmark.
@@ -436,5 +485,25 @@ mod tests {
         let text = readable_text(html.as_bytes());
         assert!(text.contains("login"), "{text}");
         assert!(text.contains("Real content."), "{text}");
+    }
+
+    #[test]
+    fn section_index_maps_long_pages() {
+        let mut text = String::from("# Title\n");
+        for index in 0..5 {
+            text.push_str(&format!("## Heading {index}\n\n{}\n", "body ".repeat(500)));
+        }
+        let index = section_index(&text).expect("index");
+        assert!(index.starts_with("sections"), "{index}");
+        assert!(index.contains("Heading 0"), "{index}");
+        assert!(index.contains("  - Heading 0"), "{index}");
+    }
+
+    #[test]
+    fn section_index_skips_short_or_flat_pages() {
+        assert!(section_index("# One\n## Two\n").is_none());
+        assert!(section_index(&"body ".repeat(4000)).is_none());
+        let deep = "#### Deep\n".repeat(10) + &"body ".repeat(3000);
+        assert!(section_index(&deep).is_none());
     }
 }

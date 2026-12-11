@@ -42,6 +42,7 @@ pub async fn execute(loader: &ConfigLoader, args: &AcpArgs) -> Result<u8> {
     let store = Arc::new(SessionStore::new(session_dir));
 
     let mut tools = ToolRegistry::with_builtin();
+    tools.set_web_fetch_max_chars(config.tools.web_fetch_max_chars);
     let fs = Arc::new(dshr_acp::AcpFsClient::new());
     tools.register(dshr_acp::AcpReadTool::new(Arc::clone(&fs)));
     tools.register(dshr_acp::AcpWriteTool::new(Arc::clone(&fs)));

@@ -1973,3 +1973,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   больших статей нужен следующий шаг — отдельный лимит `web_fetch` и реальный
   трафик для строгого гейта; дистилляцию не пишем.
 - Проверки: `dshr-tools` 44/44, clippy/fmt.
+
+## Раунд 357 — `web_fetch`: отдельный лимит
+
+- `tools.web_fetch_max_chars` (`null` = `output_limit_chars`, 1 КиБ–1 МиБ) и
+  per-tool cap в `ToolRegistry`; `filtered()` копирует настройку (без этого
+  allow/deny-фильтр терял её), CLI `run`/`serve`/`tui`/`acp`/`schedule`
+  прокидывают конфиг.
+- Замер с 100 000 на Wikipedia/Rust: 93 839 символов в результате, маркер
+  `[output truncated at 100000 bytes]`, spill 250 193; ≈ 2–3 чтения вместо ≈ 9,
+  но ≈ 23.5k токенов за вызов против 7.5k. Дефолт не изменён — ручка для
+  эксперимента с реальным трафиком.
+- Проверки: config/registry тесты (включая propagation через `filtered`),
+  `dshr-tools` 47/47, clippy/fmt.
+

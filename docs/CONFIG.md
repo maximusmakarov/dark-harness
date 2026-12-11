@@ -18,6 +18,7 @@ session:
   auto_title: true   # LLM-заголовок при первом prompt (run)
 tools:
   output_limit_chars: 30000
+  web_fetch_max_chars: null    # отдельный лимит web_fetch; null = output_limit_chars
 search:
   api_key: null      # Brave Search для web_search; env BRAVE_SEARCH_API_KEY важнее
   base_url: null     # переопределение endpoint'а

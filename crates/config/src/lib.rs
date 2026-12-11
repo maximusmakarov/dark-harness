@@ -236,6 +236,12 @@ pub struct ToolsConfig {
     pub max_parallel: usize,
     /// Largest tool output kept in model context before spilling to a file.
     pub output_limit_chars: usize,
+    /// Optional cap for `web_fetch` only; falls back to `output_limit_chars`.
+    ///
+    /// A large fetched page is often needed past the generic cap; raising only
+    /// this tool lets the model read more of the page in one call without
+    /// inflating every other tool's output.
+    pub web_fetch_max_chars: Option<usize>,
     /// If non-empty, only these tools are exposed.
     pub allowed: Vec<String>,
     /// Tools removed even when allowed.
@@ -247,6 +253,7 @@ impl Default for ToolsConfig {
         Self {
             max_parallel: 8,
             output_limit_chars: 30_000,
+            web_fetch_max_chars: None,
             allowed: Vec::new(),
             denied: Vec::new(),
         }
@@ -361,6 +368,15 @@ impl Config {
         if !(1024..=1_000_000).contains(&self.tools.output_limit_chars) {
             return Err(DshrError::config(
                 "tools.output_limit_chars must be between 1024 and 1000000",
+            ));
+        }
+        if self
+            .tools
+            .web_fetch_max_chars
+            .is_some_and(|limit| !(1024..=1_000_000).contains(&limit))
+        {
+            return Err(DshrError::config(
+                "tools.web_fetch_max_chars must be between 1024 and 1000000",
             ));
         }
         if !matches!(
@@ -1123,5 +1139,24 @@ mod tests {
                 .iter()
                 .any(|source| source.layer == "bundle:base")
         );
+    }
+
+    #[test]
+    fn web_fetch_cap_is_optional_and_validated() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "tools:\n  web_fetch_max_chars: 60000\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect("load");
+        assert_eq!(loaded.config.tools.web_fetch_max_chars, Some(60_000));
+
+        write(
+            &dir.path().join("config.yaml"),
+            "tools:\n  web_fetch_max_chars: 100\n",
+        );
+        assert!(ConfigLoader::new(dir.path(), "default").load().is_err());
     }
 }

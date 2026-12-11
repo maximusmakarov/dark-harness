@@ -106,6 +106,7 @@ pub trait Tool: Send + Sync {
 pub struct ToolRegistry {
     tools: Arc<std::sync::RwLock<BTreeMap<String, Arc<dyn Tool>>>>,
     generation: Arc<std::sync::atomic::AtomicU64>,
+    web_fetch_max_chars: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl ToolRegistry {
@@ -122,6 +123,12 @@ impl ToolRegistry {
         self.tools
             .write()
             .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// Cap for `web_fetch` only; 0 means "use the per-call output limit".
+    pub fn set_web_fetch_max_chars(&self, limit: Option<usize>) {
+        self.web_fetch_max_chars
+            .store(limit.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Monotonic counter bumped by every mutation; useful for diagnostics and
@@ -254,6 +261,11 @@ impl ToolRegistry {
     #[must_use]
     pub fn filtered(&self, allowed: &[String], denied: &[String]) -> Self {
         let filtered = Self::default();
+        filtered.web_fetch_max_chars.store(
+            self.web_fetch_max_chars
+                .load(std::sync::atomic::Ordering::Relaxed),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         {
             let mut target = filtered.map_mut();
             for (name, tool) in self.map().iter() {
@@ -318,7 +330,19 @@ impl ToolRegistry {
         name: &str,
         ctx: &ToolCtx,
     ) -> Result<ToolOutcome, ToolError> {
-        if outcome.content.len() <= ctx.output_limit {
+        let limit = if name == "web_fetch" {
+            let custom = self
+                .web_fetch_max_chars
+                .load(std::sync::atomic::Ordering::Relaxed);
+            if custom == 0 {
+                ctx.output_limit
+            } else {
+                custom
+            }
+        } else {
+            ctx.output_limit
+        };
+        if outcome.content.len() <= limit {
             return Ok(outcome);
         }
 
@@ -331,14 +355,14 @@ impl ToolRegistry {
             .await
             .map_err(|error| ToolError::Failed(format!("write spill file: {error}")))?;
 
-        let mut end = ctx.output_limit.min(outcome.content.len());
+        let mut end = limit.min(outcome.content.len());
         while !outcome.content.is_char_boundary(end) {
             end -= 1;
         }
         outcome.content = format!(
             "{}\n\n[output truncated at {} bytes; full output: {}]",
             &outcome.content[..end],
-            ctx.output_limit,
+            limit,
             path.display()
         );
         Ok(outcome)
@@ -521,5 +545,61 @@ mod tests {
         }
         stop.store(true, Ordering::Relaxed);
         reader.join().expect("reader");
+    }
+
+    struct LongTool(&'static str);
+
+    #[async_trait]
+    impl Tool for LongTool {
+        fn name(&self) -> &str {
+            self.0
+        }
+
+        fn description(&self) -> &'static str {
+            "long test tool"
+        }
+
+        fn schema(&self) -> Value {
+            serde_json::json!({"type": "object"})
+        }
+
+        async fn execute(&self, _ctx: &ToolCtx, _args: Value) -> Result<ToolOutcome, ToolError> {
+            Ok(ToolOutcome::text("x".repeat(5_000)))
+        }
+    }
+
+    #[tokio::test]
+    async fn web_fetch_uses_its_own_output_cap() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let ctx = crate::test_support::ctx(dir.path());
+        let registry = ToolRegistry::new();
+        registry.register(LongTool("web_fetch"));
+        registry.register(LongTool("read"));
+
+        registry.set_web_fetch_max_chars(Some(2_000));
+        let web = registry
+            .execute("web_fetch", serde_json::json!({}), &ctx)
+            .await
+            .expect("web_fetch");
+        assert!(web.content.contains("truncated at 2000"), "{}", web.content);
+        let read = registry
+            .execute("read", serde_json::json!({}), &ctx)
+            .await
+            .expect("read");
+        assert!(!read.content.contains("truncated"), "{}", read.content);
+
+        let filtered = registry.filtered(&[], &[]);
+        let web = filtered
+            .execute("web_fetch", serde_json::json!({}), &ctx)
+            .await
+            .expect("filtered web_fetch");
+        assert!(web.content.contains("truncated at 2000"), "{}", web.content);
+
+        registry.set_web_fetch_max_chars(None);
+        let web = registry
+            .execute("web_fetch", serde_json::json!({}), &ctx)
+            .await
+            .expect("web_fetch");
+        assert!(!web.content.contains("truncated"), "{}", web.content);
     }
 }

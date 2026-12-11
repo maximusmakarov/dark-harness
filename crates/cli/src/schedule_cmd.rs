@@ -208,6 +208,7 @@ async fn run_due(
             .clone()
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let mut tools = ToolRegistry::with_builtin();
+        tools.set_web_fetch_max_chars(config.tools.web_fetch_max_chars);
         let sandbox = Arc::new(Sandbox::platform(SandboxPolicy {
             mode: if options.danger {
                 SandboxMode::DangerFull

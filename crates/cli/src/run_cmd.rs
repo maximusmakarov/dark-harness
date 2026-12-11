@@ -138,6 +138,7 @@ pub async fn execute(loader: &ConfigLoader, args: &RunArgs) -> Result<u8> {
     } else {
         ToolRegistry::with_builtin()
     };
+    tools.set_web_fetch_max_chars(config.tools.web_fetch_max_chars);
     let skills = Arc::new(SkillRegistry::discover(&[
         loader.home().join("skills"),
         std::path::PathBuf::from(&cwd).join(".dshr/skills"),

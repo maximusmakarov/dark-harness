@@ -1909,3 +1909,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `read` в одном ответе встречаются на барьере (при последовательном запуске
   первый упирается в таймаут). Agent 41/41, fmt/clippy.
 - Осталось: P3 `web_fetch` — замер по журналам.
+
+## Раунд 353 — P3: гейт для `web_fetch`-дистилляции
+
+- `scripts/web-fetch-distill-gate.py`: сканирует `<home>/sessions/*/session.v1.jsonl`,
+  считает `web_fetch`-результаты, долю усечённых (маркер
+  `[output truncated at …]`) и follow-up `read` до следующего
+  `assistant_message`; медиана, `--min-samples`/`--min-median`, человеческий и
+  JSON-вывод, exit 0 при пройденном гейте.
+- `scripts/test-web-fetch-distill-gate.py` — 4 кейса (pass, один follow-up,
+  нет усечений, хвостовой fetch); добавлен в CI `test` и `scripts/check.sh`.
+- Прогон на локальном `~/.dshr`: 3 журнала, 0 `web_fetch` → `insufficient data`.
+  По условию гейта дистилляцию не пишем: строка остаётся открытой гипотезой,
+  пока не наберётся выборка.

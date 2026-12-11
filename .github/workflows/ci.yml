@@ -34,6 +34,7 @@ jobs:
       - run: python3 scripts/check-platform-branches.py
       - run: python3 scripts/repo-hygiene.py --check
       - run: python3 scripts/audit-unwraps.py --check
+      - run: python3 scripts/test-web-fetch-distill-gate.py
       - name: vendored runtime assets
         if: runner.os == 'Linux'
         run: scripts/check-runtime-assets.sh

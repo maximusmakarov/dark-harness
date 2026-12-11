@@ -1832,3 +1832,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   компилируется, `audit-unwraps --check` (production=0), `repo-hygiene
   --check`; ручной прогон старой и новой сборок в ВМ.
 
+## Раунд 348 — Windows sandbox в CI стал блокирующим гейтом
+
+- Шаг `windows sandbox` был `continue-on-error`: baseline-грант `C:\Windows`
+  (17–38 с) на hosted runner'ах упирался в 300-секундный watchdog, поэтому
+  гейт не мог блокировать trunk. Раунд 344 убрал baseline и обход дерева; на
+  реальной Windows 11 setup — 0.2–0.4 с, ignored-тесты зелёные (2/2 в ВМ).
+- CI: `continue-on-error` убран, шаг падает на ошибке; публикация диагностики
+  получила `always()`, чтобы summary появлялся и при красной джобе. Комментарий
+  «deferred by decision» заменён историей фикса и ссылкой на раунды 344/348.
+- Проверки: YAML `ci.yml` парсится; локально ignored-тесты Windows прогнаны в
+  ВМ; блокирующий прогон подтвердится на следующем push. Если hosted runner
+  окажется нестабильным, это будет красный джоб, а не тихий skip; откат —
+  вернуть `continue-on-error`.
+

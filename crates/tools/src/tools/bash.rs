@@ -34,7 +34,7 @@ impl BashTool {
     }
 }
 
-const MARKER: &str = "__DSHR_DONE__";
+const MARKER_PREFIX: &str = "__DSHR_DONE_";
 
 #[async_trait]
 impl Tool for BashTool {
@@ -87,7 +87,12 @@ impl BashTool {
             return Err(ToolError::Failed("shell disappeared".into()));
         };
         let encoded = base64::engine::general_purpose::STANDARD.encode(command.as_bytes());
-        let lines = format!("eval \"$(printf %s '{encoded}' | base64 -d)\"\n");
+        // A per-call nonce keeps a marker printed by the command itself from
+        // terminating the read early and desynchronising the shell.
+        let nonce = uuid::Uuid::new_v4().simple().to_string();
+        let marker = format!("{MARKER_PREFIX}{nonce}__");
+        let lines =
+            format!("__dshr_marker={nonce}; eval \"$(printf %s '{encoded}' | base64 -d)\"\n");
         if shell.stdin.write_all(lines.as_bytes()).await.is_err()
             || shell.stdin.flush().await.is_err()
         {
@@ -96,7 +101,7 @@ impl BashTool {
             }
             return Err(ToolError::Failed("shell stdin closed".into()));
         }
-        let read = read_until_marker(&mut shell.stdout, ctx);
+        let read = read_until_marker(&mut shell.stdout, &marker);
         let result = tokio::select! {
             _ = ctx.cancel.cancelled() => None,
             result = tokio::time::timeout(timeout, read) => result.ok().and_then(Result::ok),
@@ -129,7 +134,20 @@ impl BashTool {
 }
 
 fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
-    let script = "trap 'printf \"\\n__DSHR_DONE__%s\\n\" \"$?\"' EXIT\nexec 2>&1\nwhile IFS= read -r line; do eval \"$line\"; printf '\\n__DSHR_DONE__%s\\n' \"$?\"; done";
+    // Each command writes into its own temp file: a background child that
+    // inherits the shell's stdout can only append to that (already removed)
+    // file, so its late output cannot leak into the next call's result.
+    let script = r#"trap 'printf "\n__DSHR_DONE_%s__%s\n" "$__dshr_marker" "$?"' EXIT
+exec 2>&1
+__dshr_marker=init
+while IFS= read -r line; do
+  tmp=$(mktemp "${TMPDIR:-/tmp}/dshr-bash.XXXXXX") || break
+  eval "$line" >"$tmp" 2>&1
+  __dshr_code=$?
+  cat "$tmp"
+  rm -f "$tmp"
+  printf '\n__DSHR_DONE_%s__%s\n' "$__dshr_marker" "$__dshr_code"
+done"#;
     let mut command = Command::new("sh");
     command.args(["-c", script]);
     if let Some(sandbox) = sandbox {
@@ -164,7 +182,7 @@ fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, T
 
 async fn read_until_marker(
     stdout: &mut BufReader<ChildStdout>,
-    _ctx: &ToolCtx,
+    marker: &str,
 ) -> Result<(i32, String), ToolError> {
     let mut output = String::new();
     loop {
@@ -176,8 +194,8 @@ async fn read_until_marker(
         if read == 0 {
             return Err(ToolError::Failed("shell exited".into()));
         }
-        if let Some(position) = line.find(MARKER) {
-            let code = line[position + MARKER.len()..].trim().parse().unwrap_or(-1);
+        if let Some(position) = line.find(marker) {
+            let code = line[position + marker.len()..].trim().parse().unwrap_or(-1);
             output.push_str(&line[..position]);
             return Ok((code, output));
         }
@@ -339,5 +357,57 @@ mod tests {
             .await
             .expect_err("timeout");
         assert!(matches!(error, ToolError::Timeout));
+    }
+
+    #[tokio::test]
+    async fn marker_text_in_output_does_not_desynchronise() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tool = BashTool::default();
+        let ctx = ctx(dir.path());
+        let first = tool
+            .execute(&ctx, json!({"command": "printf '__DSHR_DONE__ 0\\n'"}))
+            .await
+            .expect("first");
+        assert!(!first.is_error, "{}", first.content);
+        assert!(first.content.contains("__DSHR_DONE__"), "{}", first.content);
+
+        let second = tool
+            .execute(&ctx, json!({"command": "printf after"}))
+            .await
+            .expect("second");
+        assert!(!second.is_error, "{}", second.content);
+        assert!(second.content.contains("after"), "{}", second.content);
+        assert!(
+            !second.content.contains("__DSHR_DONE__"),
+            "stale marker leaked: {}",
+            second.content
+        );
+    }
+
+    #[tokio::test]
+    async fn background_output_does_not_leak_into_the_next_call() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tool = BashTool::default();
+        let ctx = ctx(dir.path());
+        let first = tool
+            .execute(
+                &ctx,
+                json!({"command": "(sleep 0.3; echo leaked) & echo first"}),
+            )
+            .await
+            .expect("first");
+        assert!(first.content.contains("first"), "{}", first.content);
+
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let second = tool
+            .execute(&ctx, json!({"command": "printf second"}))
+            .await
+            .expect("second");
+        assert!(second.content.contains("second"), "{}", second.content);
+        assert!(
+            !second.content.contains("leaked"),
+            "background output leaked: {}",
+            second.content
+        );
     }
 }

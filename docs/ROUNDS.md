@@ -1861,3 +1861,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   -D warnings`, `dshr-office` 31/31, `audit-unwraps --check` (production=0),
   `repo-hygiene --check`.
 
+## Раунд 350 — bash: nonce-маркер и изоляция фонового вывода
+
+- P1 из fastsh-разбора: статический `__DSHR_DONE__` терминировал чтение по
+  любому вхождению в выводе команды. Теперь nonce на вызов
+  (`__DSHR_DONE_<uuid>__`): шелл печатает его из переменной, парсер ищет точный
+  маркер, а вывод команды, содержащий старый текст, остаётся обычным выводом.
+- P2: каждая команда пишется в `mktemp`-файл, после `eval` — `cat` и `rm`;
+  фоновый ребёнок наследует уже удалённый файл, а не общий пайп, поэтому его
+  поздний вывод теряется, а не приклеивается к следующему tool-call.
+- Проверки: `dshr-tools` 7/7, в т.ч. `marker_text_in_output_does_not_desynchronise`
+  и `background_output_does_not_leak_into_the_next_call`; fmt/clippy/audit.
+- В «Открыто» остались три строки: Windows-шелл (спавн `cmd` на вызов и
+  зависание до таймаута — нужно решение cmd/PowerShell), последовательные
+  tool-calls одного шага и гипотеза `web_fetch` с замером.

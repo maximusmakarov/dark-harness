@@ -22,4 +22,4 @@ Include: affected version/commit, reproduction, impact, and whether a sandbox bo
 
 ## Known gaps
 
-See [docs/TECH-DEBT.md](docs/TECH-DEBT.md) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Active items: Windows sandbox (large-tree ACL cost), ACP image/client MCP, WASM component model.
+See [docs/TECH-DEBT.md](docs/TECH-DEBT.md) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). There are no open debt rows; accepted/deferred boundaries are the Windows large-tree ACL cost (use `dshr sandbox create`), C-full, and the desktop installer/signing decision. `web_fetch` distillation is a gated hypothesis, not debt. ACP image/client MCP and the WASM component model remain documented gaps.

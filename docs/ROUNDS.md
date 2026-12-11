@@ -1987,3 +1987,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Проверки: config/registry тесты (включая propagation через `filtered`),
   `dshr-tools` 47/47, clippy/fmt.
 
+
+## Раунд 358 — реестр: открытых долгов нет
+
+- P3 перенесена из «Открыто» в Deferred как `Hypothesis (gated)`: её же
+  формулировка говорит «пока гейт не пройден — это гипотеза, а не долг».
+  Re-open-критерий записан: ≥ 20 сэмплов и медиана ≥ 2 targeted `read`/`grep`
+  в следующем assistant-сообщении по `scripts/web-fetch-distill-gate.py`.
+- В «Открыто» пусто; README и SECURITY приведены к тому же состоянию:
+  остались решения владельца (C-full, NSIS/подпись) и принятые границы
+  (Windows large-tree ACL, notarization), а не забытый долг.
+- Доказательства по последним строкам: gate/review/extraction/TOC/cap
+  (раунды 353–357), fastsh (350–352), Windows (342–346), Linux F15 (347),
+  W5 (349); полный `cargo test --workspace` — зелёный, gate self-test 6/6.

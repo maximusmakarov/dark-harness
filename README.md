@@ -287,9 +287,12 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 `maximusmakarov/homebrew-dshr`, `brew fetch` проверен
 ([RELEASE §Tap](docs/RELEASE.md#tap)).
 
-**Осталось:**
-1. Windows: песочница закрыта (раунды 342–346) — изоляция и сеть проверены на реальной Windows 11 VM, setup 0.2–0.4 с, большие репозитории идут через `dshr sandbox create` (git-клон или копия без тяжёлых каталогов), `--network allow` отклоняется fail-closed, архивы везут app-local `vcruntime140.dll` — [TECH-DEBT](docs/TECH-DEBT.md).
-2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); notarization не требуется для личного использования.
-3. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен хостовый рантайм (`llm`/`conversation`/`attachments`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
+**Осталось (решения владельца / принятые границы, не открытый долг):**
+1. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен хостовый рантайм (`llm`/`conversation`/`attachments`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
+2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS/подпись и дифференциальные обновления отложены владельцем, notarization для личного использования не требуется.
+3. Windows: AppContainer закрыт и проверен на реальной Windows 11 VM (раунды 342–346); прямой запуск на очень большом дереве остаётся документированной границей — поддерживаемый путь `dshr sandbox create`.
+4. `web_fetch`-дистилляция — гипотеза с гейтом в Deferred, не долг: переоткрывать только по `scripts/web-fetch-distill-gate.py` на реальном трафике.
+
+Открытых строк в [TECH-DEBT](docs/TECH-DEBT.md) нет.
 
 Критерии выхода — [docs/PLAN.md §5](docs/PLAN.md#5-фазы), задачи — [docs/ROADMAP.md](docs/ROADMAP.md).

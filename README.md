@@ -36,9 +36,9 @@ Settings в веб-UI, провайдер и модель из `config.yaml`; д
 [docs/DESKTOP.md](docs/DESKTOP.md). Cordis-плагины — sidecar-рантайм, клиентские
 половины в слотах, conformance **n=11**; контракт — [docs/PLUGINS.md](docs/PLUGINS.md).
 C-full (раунды 106–114) закрыт, его границы — [ADR-042](docs/adr/042-c-full-phase.md).
-Остаток и отложенное (Windows: AppContainer-helper и сеть после проверки на VM,
-диагностика CRT; NSIS/подпись desktop — решение владельца) —
-[docs/TECH-DEBT.md](docs/TECH-DEBT.md).
+Остаток и отложенное (C-full, F4/F15, NSIS/подпись desktop — решения владельца);
+Windows-песочница закрыта раундами 342–346 (AppContainer, dedicated workspace,
+app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 
 ---
 
@@ -215,6 +215,11 @@ cargo build
 # офлайн-прогон по кассете
 ./target/debug/dshr run --cassette cassette.json "hi"
 
+# dedicated workspace для OS-песочницы (Windows AppContainer):
+# git-клон или копия без target/node_modules, исходный репозиторий не трогается
+./target/debug/dshr sandbox create ~/src/project
+./target/debug/dshr sandbox list
+
 # сессии
 ./target/debug/dshr sessions list
 ./target/debug/dshr sessions show <session-id>
@@ -283,7 +288,7 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 ([RELEASE §Tap](docs/RELEASE.md#tap)).
 
 **Осталось:**
-1. Windows: файловая изоляция AppContainer проверена на реальной Windows 11 VM (раунды 342–345); setup — 0.2–0.4 с, но растёт с числом файлов workspace (~1.2–1.7 мс/файл); `--network allow` отклоняется fail-closed, архивы везут app-local `vcruntime140.dll` — [TECH-DEBT](docs/TECH-DEBT.md).
+1. Windows: песочница закрыта (раунды 342–346) — изоляция и сеть проверены на реальной Windows 11 VM, setup 0.2–0.4 с, большие репозитории идут через `dshr sandbox create` (git-клон или копия без тяжёлых каталогов), `--network allow` отклоняется fail-closed, архивы везут app-local `vcruntime140.dll` — [TECH-DEBT](docs/TECH-DEBT.md).
 2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); notarization не требуется для личного использования.
 3. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен хостовый рантайм (`llm`/`conversation`/`attachments`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 

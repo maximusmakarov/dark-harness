@@ -15,6 +15,7 @@ mod release_cmd;
 mod run_cmd;
 mod runtime_cmd;
 mod runtime_flags;
+mod sandbox_cmd;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod sandbox_exec;
 mod schedule_cmd;
@@ -94,6 +95,8 @@ enum Command {
     Schedule(schedule_cmd::ScheduleArgs),
     /// Run the ACP v1 server over stdio
     Acp(acp_cmd::AcpArgs),
+    /// Manage dedicated workspaces for the OS sandbox
+    Sandbox(sandbox_cmd::SandboxArgs),
     /// Manage pinned runtime packs for plugin sidecars
     Runtime(runtime_cmd::RuntimeArgs),
 }
@@ -149,5 +152,6 @@ async fn run(cli: Cli) -> Result<u8> {
         Command::Schedule(args) => schedule_cmd::execute(&loader, &args).await,
         Command::Acp(args) => acp_cmd::execute(&loader, &args).await,
         Command::Runtime(args) => runtime_cmd::execute(&loader, &args).await,
+        Command::Sandbox(args) => sandbox_cmd::execute(&loader, &args),
     }
 }

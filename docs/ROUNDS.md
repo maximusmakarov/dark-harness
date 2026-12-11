@@ -1783,3 +1783,28 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   упаковка Windows-таргета с фиктивным `WINDIR` (DLL внутри) и отказ без неё;
   Rust-код не менялся, гейты раунда 344 остаются зелёными.
 
+## Раунд 346 — dedicated workspace для Windows-песочницы
+
+- Решение владельца: для реальных репозиториев не выдавать ACL на исходное
+  дерево, а работать в отдельном workspace. Новый `dshr sandbox`:
+  - `create [SOURCE] [--name] [--copy] [--json]` — git-клон (`--no-hardlinks`,
+    `core.autocrlf=false`, пустой template, origin удаляется, чтобы клон не
+    тянулся обратно в исходник) или копия с пропуском `target/`,
+    `node_modules/`, `.venv`, `dist`, `build`, `.git`, кэшей и симлинков;
+    предупреждение о незакоммиченных изменениях; имя по умолчанию —
+    `<каталог>-<fnv1a>`, коллизия — ошибка;
+  - `list [--json]`, `path <name>`, `remove <name> --force` (без `--force` —
+    отказ, удаление необратимо).
+- Рабочий процесс: `dshr sandbox create <repo>` → `cd <path> && dshr serve`.
+  Сессия целиком (файловые инструменты и shell) живёт в копии, поэтому
+  AppContainer выдаёт ACL только на маленькое дерево, а исходный репозиторий не
+  получает ни ACE, ни изменений.
+- Проверки: 4 новых CLI-теста (`crates/cli/tests/sandbox.rs`: copy+skip,
+  git-clone без origin, предупреждение о dirty, коллизия/`--force`/traversal);
+  на реальной Windows 11 VM `sandbox create` (copy-путь) + `list`/`path`, затем
+  AppContainer с workspace = копией: setup **208 мс**, запись внутри ок.
+- Гейты: `cargo fmt --all --check`, `clippy --workspace --all-targets
+  -D warnings`, `dshr-cli` 48/48 + sandbox 4/4, `audit-unwraps --check`
+  (production=0), `repo-hygiene --check`; Windows-таргет собирается
+  (`x86_64-pc-windows-gnu`) и прогнан в ВМ.
+

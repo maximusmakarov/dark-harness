@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
+use crate::approval::Decision;
 use async_trait::async_trait;
 use dshr_core::{DshrError, TurnId};
 use dshr_llm::{BlockAssembler, ContentBlock, LlmError, LlmProvider, Request, StreamChunk, Usage};
@@ -661,7 +662,27 @@ impl Agent {
             }
 
             let mut step_events = vec![assistant];
-            for (index, call) in calls.iter().enumerate() {
+            let mut index = 0;
+            while index < calls.len() {
+                let call = &calls[index];
+                let batch_end = self.read_only_batch_end(&calls, index);
+                if batch_end > index + 1 {
+                    tool_calls += batch_end - index;
+                    self.run_read_only_batch(
+                        &calls[index..batch_end],
+                        &cancel,
+                        observer,
+                        &mut step_events,
+                        &turn,
+                    )
+                    .await?;
+                    index = batch_end;
+                    if cancel.is_cancelled() {
+                        self.append_cancelled_tool_results(&calls, index, &mut step_events, &turn)?;
+                        return Err(AgentError::Cancelled);
+                    }
+                    continue;
+                }
                 tool_calls += 1;
                 if cancel.is_cancelled() {
                     self.append_cancelled_tool_results(&calls, index, &mut step_events, &turn)?;
@@ -772,6 +793,7 @@ impl Agent {
                     is_error: outcome.is_error,
                 });
                 observer.on_tool_end(call, &outcome).await;
+                index += 1;
             }
             self.append_batch(step_events)?;
         }
@@ -819,6 +841,72 @@ impl Agent {
     /// matching `tool_result`: strict OpenAI-compatible providers reject the
     /// next request.  Fill every call from `from` onward with a synthetic
     /// cancellation result, then close the turn.
+    /// Consecutive read-only calls that the approval snapshot allows can run
+    /// concurrently: they share no state and never prompt the user. Anything
+    /// else keeps the sequential path.
+    fn read_only_batch_end(&self, calls: &[ToolCallInfo], start: usize) -> usize {
+        let mut end = start;
+        while end < calls.len() {
+            let call = &calls[end];
+            if !matches!(call.name.as_str(), "read" | "grep" | "glob") {
+                break;
+            }
+            if !matches!(self.policy.decide(&call.name, &call.input), Decision::Allow) {
+                break;
+            }
+            end += 1;
+        }
+        end
+    }
+
+    async fn run_read_only_batch(
+        &mut self,
+        calls: &[ToolCallInfo],
+        cancel: &CancellationToken,
+        observer: &dyn AgentObserver,
+        step_events: &mut Vec<SessionEvent>,
+        turn: &TurnId,
+    ) -> Result<(), AgentError> {
+        let mut futures = Vec::with_capacity(calls.len());
+        for call in calls {
+            observer.on_tool_start(call).await;
+            let tools = self.tools.clone();
+            let name = call.name.clone();
+            let input = call.input.clone();
+            let ctx = ToolCtx {
+                cwd: self.policy.workspace.clone(),
+                session_id: self.session.header.id.clone(),
+                output_limit: self.config.output_limit,
+                spill_dir: self.store.root().join("spills"),
+                cancel: cancel.clone(),
+                prompt: observer.prompt(),
+            };
+            futures.push(async move { tools.execute(&name, input, &ctx).await });
+        }
+        let results = futures_util::future::join_all(futures).await;
+        for (call, result) in calls.iter().zip(results) {
+            let outcome = match result {
+                Ok(outcome) => outcome,
+                Err(dshr_tools::ToolError::Cancelled) => {
+                    ToolOutcome::error("turn cancelled before a tool result")
+                }
+                Err(error) => ToolOutcome::error(error.to_string()),
+            };
+            let seq = self.session.next_seq() + step_events.len() as u64;
+            step_events.push(SessionEvent::ToolResult {
+                seq,
+                at: now_rfc3339(),
+                turn: turn.clone(),
+                tool_call_id: call.id.clone(),
+                name: call.name.clone(),
+                content: outcome.content.clone(),
+                is_error: outcome.is_error,
+            });
+            observer.on_tool_end(call, &outcome).await;
+        }
+        Ok(())
+    }
+
     fn append_cancelled_tool_results(
         &mut self,
         calls: &[ToolCallInfo],

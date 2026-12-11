@@ -61,12 +61,28 @@ fn agent(
     policy: ApprovalPolicy,
     max_steps: usize,
 ) -> Agent {
+    agent_with_tools(
+        dir,
+        responses,
+        policy,
+        Arc::new(ToolRegistry::with_builtin()),
+        max_steps,
+    )
+}
+
+fn agent_with_tools(
+    dir: &TempDir,
+    responses: Vec<Vec<StreamChunk>>,
+    policy: ApprovalPolicy,
+    tools: Arc<ToolRegistry>,
+    max_steps: usize,
+) -> Agent {
     let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
     let session = session(&store);
     let provider = Arc::new(ScriptedProvider::new("test-model", responses));
     Agent::new(
         provider,
-        Arc::new(ToolRegistry::with_builtin()),
+        tools,
         store,
         session,
         policy,
@@ -79,6 +95,79 @@ fn agent(
             budget: None,
         },
     )
+}
+
+fn two_tool_response(
+    first_name: &str,
+    first_input: Value,
+    second_name: &str,
+    second_input: Value,
+) -> Vec<StreamChunk> {
+    vec![
+        StreamChunk::Start {
+            model: "test-model".into(),
+        },
+        StreamChunk::ToolUseStart {
+            index: 0,
+            id: "call_1".into(),
+            name: first_name.into(),
+        },
+        StreamChunk::ToolInputDelta {
+            index: 0,
+            json: first_input.to_string(),
+        },
+        StreamChunk::ToolUseStart {
+            index: 1,
+            id: "call_2".into(),
+            name: second_name.into(),
+        },
+        StreamChunk::ToolInputDelta {
+            index: 1,
+            json: second_input.to_string(),
+        },
+        StreamChunk::Done {
+            stop_reason: StopReason::ToolUse,
+        },
+    ]
+}
+
+struct BarrierReadTool {
+    barrier: Arc<tokio::sync::Barrier>,
+}
+
+#[async_trait]
+impl dshr_tools::Tool for BarrierReadTool {
+    fn name(&self) -> &str {
+        "read"
+    }
+
+    fn description(&self) -> &str {
+        "waits for a second concurrent read"
+    }
+
+    fn schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "required": ["path"],
+            "properties": {"path": {"type": "string"}}
+        })
+    }
+
+    async fn execute(
+        &self,
+        _ctx: &ToolCtx,
+        args: Value,
+    ) -> Result<ToolOutcome, dshr_tools::ToolError> {
+        match tokio::time::timeout(std::time::Duration::from_secs(2), self.barrier.wait()).await {
+            Ok(_) => Ok(ToolOutcome::text(format!(
+                "read {}",
+                args["path"].as_str().unwrap_or("?")
+            ))),
+            Err(_) => Err(dshr_tools::ToolError::Failed(
+                "read did not run concurrently".into(),
+            )),
+        }
+    }
 }
 
 fn policy(dir: &TempDir, mode: PermissionMode, approver: Arc<dyn Approver>) -> ApprovalPolicy {
@@ -1262,4 +1351,52 @@ mod auto_review_tests {
         );
         assert!(audit.records.lock().expect("lock").is_empty());
     }
+}
+
+#[tokio::test]
+async fn read_only_calls_of_one_step_run_concurrently() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.txt"), "a").expect("a");
+    std::fs::write(dir.path().join("b.txt"), "b").expect("b");
+    let tools = Arc::new(ToolRegistry::with_builtin());
+    tools.register(BarrierReadTool {
+        barrier: Arc::new(tokio::sync::Barrier::new(2)),
+    });
+    let mut agent = agent_with_tools(
+        &dir,
+        vec![
+            two_tool_response(
+                "read",
+                json!({"path": "a.txt"}),
+                "read",
+                json!({"path": "b.txt"}),
+            ),
+            text_response("done"),
+        ],
+        policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover)),
+        tools,
+        4,
+    );
+
+    let report = agent
+        .run_turn("read both", CancellationToken::new(), &NullObserver)
+        .await
+        .expect("turn");
+    assert_eq!(report.tool_calls, 2);
+    let results: Vec<_> = agent
+        .session()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::ToolResult {
+                content, is_error, ..
+            } => Some((content.clone(), *is_error)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results.len(), 2);
+    assert!(!results[0].1, "{}", results[0].0);
+    assert!(!results[1].1, "{}", results[1].0);
+    assert!(results[0].0.contains("read a.txt"), "{}", results[0].0);
+    assert!(results[1].0.contains("read b.txt"), "{}", results[1].0);
 }

@@ -1808,3 +1808,27 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (production=0), `repo-hygiene --check`; Windows-таргет собирается
   (`x86_64-pc-windows-gnu`) и прогнан в ВМ.
 
+## Раунд 347 — Linux: Landlock ABI v3 закрывает `truncate`-escape
+
+- Причина: `linux.rs` просил `ABI::V1`; `truncate(2)`/`ftruncate(2)` появились
+  в ABI v3, поэтому вне workspace файл можно было обнулить, не открывая его на
+  запись. Воспроизведено на Ubuntu 24.04 (kernel 6.8, ABI v4, Lima) старой
+  сборкой: `python3` с `os.truncate($HOME/outside.txt, 0)` → файл обнулялся.
+- Фикс: `ABI::V3` + `AccessFs::from_all/from_read`, crate пересекает права с
+  ядром best-effort (на 5.13–6.1 откат к доступным, без TRUNCATE). Так
+  закрываются и REFER (v2), и TRUNCATE (v3): `truncate` вне workspace →
+  `Permission denied`, внутри — разрешён.
+- Проверено на той же ВМ: `os.truncate` снаружи больше не проходит (файл
+  `keep`, 4 байта), запись вне workspace/read-only/symlink escape запрещены,
+  `git init/add/commit` внутри работает. Новый тест
+  `sandbox_denies_truncate_outside_workspace` (Linux 6.2+, иначе skip) +
+  проверка `landlock_v3_available`; Linux-тест-таргет `dshr-cli` собран
+  `cargo zigbuild --test cli`.
+- Остаток: на ядрах 5.13–6.1 truncate не медиируется (задокументировано в
+  LIMITATIONS §2.3); `ioctl` (ABI v5, 6.10+) — вне покрытия. F15 перенесён в
+  «Закрыто».
+- Проверки: `cargo fmt --all --check`, `clippy --workspace --all-targets
+  -D warnings`, `dshr-cli` 48/48 + sandbox 4/4 (macOS), Linux-тест-таргет
+  компилируется, `audit-unwraps --check` (production=0), `repo-hygiene
+  --check`; ручной прогон старой и новой сборок в ВМ.
+

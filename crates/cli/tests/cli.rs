@@ -707,6 +707,98 @@ fn sandbox_blocks_writes_outside_workspace() {
     assert!(!user_home.join(&outside).exists());
 }
 
+/// Landlock ABI v3 (TRUNCATE) landed in Linux 6.2; the crate silently degrades
+/// to the rights the running kernel supports, so the test only means something
+/// on a kernel that can enforce it.
+#[cfg(target_os = "linux")]
+fn landlock_v3_available() -> bool {
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let mut parts = release.split('.');
+    let major = parts.next().and_then(|part| part.parse::<u32>().ok());
+    let minor = parts.next().and_then(|part| part.parse::<u32>().ok());
+    let Some((major, minor)) = major.zip(minor) else {
+        return false;
+    };
+    let kernel = major > 6 || (major == 6 && minor >= 2);
+    let lsm = std::fs::read_to_string("/sys/kernel/security/lsm").unwrap_or_default();
+    kernel && lsm.split(',').any(|name| name.trim() == "landlock")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sandbox_denies_truncate_outside_workspace() {
+    if !landlock_v3_available() {
+        eprintln!("skip: Landlock ABI v3 (Linux 6.2+ with Landlock) is unavailable");
+        return;
+    }
+    if std::process::Command::new("python3")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skip: python3 is unavailable");
+        return;
+    }
+    let home = tempfile::tempdir().expect("home");
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    // The file lives outside the workspace and is writable by the user; only
+    // the Landlock TRUNCATE right can stop truncate(2)/ftruncate(2).
+    let outside = home.path().join("outside.txt");
+    std::fs::write(&outside, "keep").expect("outside");
+    let script = project.join("truncate.py");
+    std::fs::write(
+        &script,
+        format!(
+            "import os\nos.truncate({:?}, 0)\n",
+            outside.display().to_string()
+        ),
+    )
+    .expect("script");
+
+    let cassette = home.path().join("truncate.json");
+    std::fs::write(
+        &cassette,
+        r#"{"model":"deepseek-flash","calls":[
+          [
+            {"type":"start","model":"deepseek-flash"},
+            {"type":"tool_use_start","index":0,"id":"call_1","name":"bash"},
+            {"type":"tool_input_delta","index":0,"json":"{\"command\":\"python3 truncate.py\"}"},
+            {"type":"done","stop_reason":"tool_use"}
+          ],
+          [
+            {"type":"start","model":"deepseek-flash"},
+            {"type":"text_delta","text":"done"},
+            {"type":"done","stop_reason":"end_turn"}
+          ]
+        ]}"#,
+    )
+    .expect("cassette");
+
+    dshr()
+        .current_dir(&project)
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "run",
+            "--yes",
+            "--cassette",
+            cassette.to_str().expect("utf8"),
+            "--model",
+            "deepseek-flash",
+            "try truncate",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("done"));
+
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside"),
+        "keep",
+        "truncate(2) escaped the sandbox"
+    );
+}
+
 #[test]
 fn run_executes_workflow_from_cassette() {
     let home = tempfile::tempdir().expect("home");

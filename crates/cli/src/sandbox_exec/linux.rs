@@ -24,7 +24,13 @@ fn apply(mode: &str, workspace: &Path, network: &str) -> Result<(), String> {
     if mode == "danger-full-access" {
         return Ok(());
     }
-    let abi = ABI::V1;
+    // Ask for ABI v3 rights: REFER (v2) and TRUNCATE (v3). Without TRUNCATE the
+    // sandbox leaves the truncate(2)/ftruncate(2) path unmediated — a process
+    // can zero a file outside the workspace (reproduced on a v1 ruleset). The
+    // crate intersects the requested rights with the running kernel
+    // (best-effort), so kernels older than 6.2 keep the previous behaviour and
+    // simply do not handle TRUNCATE.
+    let abi = ABI::V3;
     let all = AccessFs::from_all(abi);
     let read = AccessFs::from_read(abi);
 

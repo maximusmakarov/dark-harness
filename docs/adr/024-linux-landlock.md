@@ -26,3 +26,11 @@
 - `pre_exec` с `landlock` в дочернем процессе — отклонено: `unsafe` в кодовой базе.
 - Отдельный бинарь `dshr-sandbox-exec` — отклонено: ломает single-binary поставку.
 - `bwrap` — отклонено: внешняя зависимость, часто недоступна в CI.
+
+## Обновление (раунд 347)
+
+Изначально helper просил `ABI::V1`. Теперь он просит права ABI v3
+(REFER/TRUNCATE), а crate пересекает их с ядром best-effort: на ядрах ≥ 6.2
+`truncate(2)`/`ftruncate(2)` вне workspace запрещены (проверено на Ubuntu 24.04,
+kernel 6.8), на 5.13–6.1 остаётся прежний набор прав. `ioctl` (ABI v5) не
+покрыт; сеть по-прежнему на seccomp — [ADR-027](027-linux-seccomp-network.md).

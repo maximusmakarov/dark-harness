@@ -11,21 +11,34 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("web-fetch-distill-gate.py")
-TRUNCATION = "[output truncated at 30000 bytes; full output: /tmp/spill.txt]"
+SPILL = "/home/u/.dshr/sessions/spills/web_fetch-abc.txt"
+SPILL_DIR = "/home/u/.dshr/sessions/spills"
+TRUNCATION = f"[output truncated at 30000 bytes; full output: {SPILL}]"
 
 
-def write_journal(home: Path, name: str, cases: list[tuple[bool, int]]) -> None:
+def assistant(calls: list[tuple[str, str, dict]], text: str | None = None) -> dict:
+    content: list[dict] = [
+        {"type": "tool_use", "id": call_id, "name": name, "input": input_value}
+        for call_id, name, input_value in calls
+    ]
+    if text is not None:
+        content.append({"type": "text", "text": text})
+    return {"type": "assistant_message", "content": content}
+
+
+def result(call_id: str, name: str, content: str) -> dict:
+    return {
+        "type": "tool_result",
+        "tool_call_id": call_id,
+        "name": name,
+        "content": content,
+        "is_error": False,
+    }
+
+
+def write_journal(home: Path, name: str, lines: list[dict]) -> None:
     directory = home / "sessions" / name
     directory.mkdir(parents=True)
-    lines = []
-    for truncated, reads in cases:
-        content = "page" + (TRUNCATION if truncated else "")
-        lines.append(
-            {"type": "tool_result", "name": "web_fetch", "content": content}
-        )
-        for _ in range(reads):
-            lines.append({"type": "tool_result", "name": "read", "content": "chunk"})
-        lines.append({"type": "assistant_message", "content": []})
     (directory / "session.v1.jsonl").write_text(
         "\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8"
     )
@@ -41,56 +54,113 @@ def run(root: Path) -> subprocess.CompletedProcess[str]:
 
 
 class GateTest(unittest.TestCase):
-    def test_passes_with_two_followups(self) -> None:
+    def test_passes_with_two_targeted_reads_in_the_next_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            write_journal(home, "s1", [(True, 2)] * 5)
-            result = run(home / "sessions")
-            report = json.loads(result.stdout)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(report["median"], 2)
+            lines = []
+            for index in range(5):
+                fetch = f"f{index}"
+                read_a = f"r{index}a"
+                read_b = f"r{index}b"
+                lines.append(assistant([(fetch, "web_fetch", {"url": "https://x"})]))
+                lines.append(result(fetch, "web_fetch", "page" + TRUNCATION))
+                lines.append(
+                    assistant(
+                        [
+                            (read_a, "read", {"path": SPILL}),
+                            (read_b, "read", {"path": SPILL}),
+                        ]
+                    )
+                )
+                lines.append(result(read_a, "read", "chunk-a"))
+                lines.append(result(read_b, "read", "chunk-b"))
+                lines.append(assistant([], text="done"))
+            write_journal(home, "s1", lines)
+            outcome = run(home / "sessions")
+            report = json.loads(outcome.stdout)
+            self.assertEqual(outcome.returncode, 0, outcome.stderr)
             self.assertEqual(report["samples"], 5)
+            self.assertEqual(report["followups"], [2] * 5)
+            self.assertEqual(report["median"], 2)
+            self.assertGreater(report["followup_chars"], 0)
             self.assertTrue(report["gate"]["passed"])
 
-    def test_fails_with_one_followup(self) -> None:
+    def test_same_step_read_is_not_a_follow_up(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            write_journal(home, "s1", [(True, 1)] * 5)
-            result = run(home / "sessions")
-            report = json.loads(result.stdout)
-            self.assertEqual(result.returncode, 1)
-            self.assertEqual(report["median"], 1)
-            self.assertEqual(report["verdict"], "not met")
+            lines = [
+                assistant(
+                    [
+                        ("f1", "web_fetch", {"url": "https://x"}),
+                        ("r1", "read", {"path": SPILL}),
+                    ]
+                ),
+                result("f1", "web_fetch", "page" + TRUNCATION),
+                result("r1", "read", "chunk"),
+                assistant([], text="done"),
+            ]
+            write_journal(home, "s1", lines)
+            report = json.loads(run(home / "sessions").stdout)
+            self.assertEqual(report["followups"], [0])
+            self.assertEqual(report["legacy_followups"], [1])
+            self.assertEqual(report["verdict"], "insufficient data")
+
+    def test_read_of_another_file_is_not_a_follow_up(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            lines = [
+                assistant([("f1", "web_fetch", {"url": "https://x"})]),
+                result("f1", "web_fetch", "page" + TRUNCATION),
+                assistant([("r1", "read", {"path": "/tmp/other.txt"})]),
+                result("r1", "read", "other"),
+                assistant([], text="done"),
+            ]
+            write_journal(home, "s1", lines)
+            report = json.loads(run(home / "sessions").stdout)
+            self.assertEqual(report["followups"], [0])
+
+    def test_grep_of_the_spill_directory_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            lines = [
+                assistant([("f1", "web_fetch", {"url": "https://x"})]),
+                result("f1", "web_fetch", "page" + TRUNCATION),
+                assistant([("g1", "grep", {"path": SPILL_DIR, "pattern": "Rust"})]),
+                result("g1", "grep", "Rust: 1"),
+                assistant([], text="done"),
+            ]
+            write_journal(home, "s1", lines)
+            report = json.loads(run(home / "sessions").stdout)
+            self.assertEqual(report["followups"], [1])
 
     def test_untruncated_fetches_do_not_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            write_journal(home, "s1", [(False, 3)] * 5)
-            result = run(home / "sessions")
-            report = json.loads(result.stdout)
-            self.assertEqual(result.returncode, 1)
+            lines = [
+                assistant([("f1", "web_fetch", {"url": "https://x"})]),
+                result("f1", "web_fetch", "small page"),
+                assistant([("r1", "read", {"path": SPILL})]),
+                result("r1", "read", "chunk"),
+                assistant([], text="done"),
+            ]
+            write_journal(home, "s1", lines)
+            report = json.loads(run(home / "sessions").stdout)
             self.assertEqual(report["truncated"], 0)
             self.assertEqual(report["samples"], 0)
             self.assertEqual(report["verdict"], "insufficient data")
 
-    def test_tail_fetch_without_a_closing_message(self) -> None:
+    def test_tail_fetch_without_a_next_message_is_not_a_sample(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            directory = home / "sessions" / "s1"
-            directory.mkdir(parents=True)
             lines = [
-                {"type": "tool_result", "name": "web_fetch", "content": "x" + TRUNCATION},
-                {"type": "tool_result", "name": "read", "content": "a"},
-                {"type": "tool_result", "name": "read", "content": "b"},
+                assistant([("f1", "web_fetch", {"url": "https://x"})]),
+                result("f1", "web_fetch", "page" + TRUNCATION),
             ]
-            (directory / "session.v1.jsonl").write_text(
-                "\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8"
-            )
-            result = run(home / "sessions")
-            report = json.loads(result.stdout)
-            self.assertEqual(result.returncode, 1)
-            self.assertEqual(report["followups"], [2])
-            self.assertEqual(report["samples"], 1)
+            write_journal(home, "s1", lines)
+            report = json.loads(run(home / "sessions").stdout)
+            self.assertEqual(report["truncated"], 1)
+            self.assertEqual(report["samples"], 0)
+            self.assertEqual(report["verdict"], "insufficient data")
 
 
 if __name__ == "__main__":

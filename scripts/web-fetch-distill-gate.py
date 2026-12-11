@@ -3,17 +3,25 @@
 
 The register treats distillation (`--query`/`--section`, ~8 KB budget) as a
 hypothesis, not a debt: it is only worth writing when model traffic shows that
-truncated fetches are followed by enough `read` calls to reconstruct the page.
-This script reads dshr session journals, counts `web_fetch` tool results that
-hit the output limit, and counts the `read` results between such a fetch and the
-next assistant message.
+truncated fetches are followed by enough reads of the spill file to reconstruct
+the page. This script reads dshr session journals and counts, per truncated
+`web_fetch`:
 
     python3 scripts/web-fetch-distill-gate.py                  # $DSH_HOME or ~/.dshr
     python3 scripts/web-fetch-distill-gate.py --dir DIR        # journal tree
     python3 scripts/web-fetch-distill-gate.py --json
 
-Gate: at least `--min-samples` (default 5) truncated fetches and a median of at
-least `--min-median` (default 2) follow-up reads per truncated fetch.
+The strict gate counts `read`/`grep` calls that target the **spill path from the
+truncation marker** and were issued in the **next assistant message** (the model
+had seen the truncation by then). Reads issued in the same step as the fetch are
+not follow-ups: all calls of a step are written before any result is observed.
+The legacy metric ("any read before the next assistant message") is reported
+only for comparison.
+
+Gate: at least `--min-samples` (default 5) truncated fetches with a next model
+message and a median of at least `--min-median` (default 2) spill-targeted
+follow-ups per fetch. A decision threshold of 20 samples is recommended in the
+review.
 
 Exit codes: 0 gate passed (write the distillation), 1 gate not met or not
 enough samples (keep the hypothesis).
@@ -24,11 +32,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import statistics
 import sys
 from pathlib import Path
 
-TRUNCATION_MARKER = "[output truncated at "
+TRUNCATION_RE = re.compile(r"\[output truncated at \d+ bytes; full output: (.+)\]")
+READ_LIKE = ("read", "grep")
 
 
 def journal_paths(root: Path) -> list[Path]:
@@ -37,79 +47,158 @@ def journal_paths(root: Path) -> list[Path]:
     if not root.is_dir():
         return []
     found = sorted(root.rglob("session.*.jsonl"))
-    # A directory that itself holds journals (for example <home>/sessions/<id>).
     if not found and any(root.glob("session.*.jsonl")):
         found = sorted(root.glob("session.*.jsonl"))
     return found
+
+
+def events(path: Path):
+    try:
+        handle = path.open("r", encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    with handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+
+def spill_path(content: str) -> str | None:
+    match = TRUNCATION_RE.search(content)
+    return match.group(1).strip() if match else None
+
+
+def same_path(candidate: str, target: str) -> bool:
+    """Compare paths seen in journals; relative reads fall back to the basename.
+
+    The spill name carries a UUID, so a relative reference to it is unambiguous.
+    """
+    candidate_path = Path(candidate)
+    target_path = Path(target)
+    if candidate_path.is_absolute():
+        return os.path.normpath(str(candidate_path)) == os.path.normpath(
+            str(target_path)
+        )
+    return candidate_path.name == target_path.name
 
 
 def measure(root: Path, min_samples: int, min_median: float) -> dict:
     journals = journal_paths(root)
     fetches = 0
     truncated = 0
+    samples = 0
     followups: list[int] = []
+    legacy_followups: list[int] = []
+    followup_chars = 0
     per_journal = []
 
     for journal in journals:
+        parsed = list(events(journal))
+        calls: dict[str, tuple[int, str, dict]] = {}
+        calls_by_message: dict[int, list[tuple[str, str, dict]]] = {}
+        message_index = -1
+        for event in parsed:
+            if event.get("type") != "assistant_message":
+                continue
+            message_index += 1
+            for block in event.get("content") or []:
+                if not isinstance(block, dict) or block.get("type") != "tool_use":
+                    continue
+                call_id = block.get("id")
+                if not call_id:
+                    continue
+                name = block.get("name") or ""
+                input_value = block.get("input") or {}
+                calls[call_id] = (message_index, name, input_value)
+                calls_by_message.setdefault(message_index, []).append(
+                    (call_id, name, input_value)
+                )
+        message_count = message_index + 1
+        results = {
+            event.get("tool_call_id"): event
+            for event in parsed
+            if event.get("type") == "tool_result"
+        }
+
         journal_fetches = 0
         journal_truncated = 0
-        pending: list[int] = []
-        local: list[int] = []
-        try:
-            handle = journal.open("r", encoding="utf-8", errors="replace")
-        except OSError as error:
-            per_journal.append({"journal": str(journal), "error": str(error)})
-            continue
-        with handle:
-            for line in handle:
-                line = line.strip()
-                if not line:
+        journal_followups: list[int] = []
+        for index, event in enumerate(parsed):
+            if event.get("type") != "tool_result":
+                continue
+            if (event.get("name") or "") != "web_fetch":
+                continue
+            journal_fetches += 1
+            fetches += 1
+            content = event.get("content") or ""
+            spill = spill_path(content)
+            if spill is None:
+                continue
+            journal_truncated += 1
+            truncated += 1
+
+            # Legacy: any read in the current step, before the next model answer.
+            legacy = 0
+            for later in parsed[index + 1 :]:
+                if later.get("type") == "assistant_message":
+                    break
+                if later.get("type") == "tool_result" and (
+                    later.get("name") or ""
+                ) == "read":
+                    legacy += 1
+            legacy_followups.append(legacy)
+
+            call = calls.get(event.get("tool_call_id") or "")
+            if call is None:
+                continue
+            if call[0] + 1 >= message_count:
+                # The journal ends (or the session was trimmed) without a model
+                # answer to the truncation: not a sample either way.
+                continue
+            next_calls = calls_by_message.get(call[0] + 1, [])
+
+            targeted = 0
+            for call_id, name, input_value in next_calls:
+                if name not in READ_LIKE:
                     continue
-                try:
-                    event = json.loads(line)
-                except json.JSONDecodeError:
+                path = input_value.get("path") if isinstance(input_value, dict) else None
+                if not isinstance(path, str):
                     continue
-                kind = event.get("type")
-                if kind == "assistant_message":
-                    # The next model answer ends the step: finalize the fetches
-                    # that are still waiting for follow-up reads.
-                    local.extend(pending)
-                    followups.extend(pending)
-                    pending = []
+                target = spill if name == "read" else str(Path(spill).parent)
+                if not (same_path(path, target) or same_path(path, spill)):
                     continue
-                if kind != "tool_result":
-                    continue
-                name = event.get("name") or ""
-                if name == "read":
-                    pending = [count + 1 for count in pending]
-                    continue
-                if name != "web_fetch":
-                    continue
-                journal_fetches += 1
-                fetches += 1
-                content = event.get("content") or ""
-                if TRUNCATION_MARKER in content:
-                    journal_truncated += 1
-                    truncated += 1
-                    pending.append(0)
-        # A fetch at the tail of a journal has no closing assistant message.
-        if pending:
-            local.extend(pending)
-            followups.extend(pending)
+                targeted += 1
+                result = results.get(call_id)
+                if result and isinstance(result.get("content"), str):
+                    followup_chars += len(result["content"])
+            samples += 1
+            followups.append(targeted)
+            journal_followups.append(targeted)
+
         per_journal.append(
             {
                 "journal": str(journal),
                 "fetches": journal_fetches,
                 "truncated": journal_truncated,
-                "followups": local,
+                "followups": journal_followups,
             }
         )
 
     median = statistics.median(followups) if followups else None
-    passed = (
-        median is not None and len(followups) >= min_samples and median >= min_median
+    legacy_median = (
+        statistics.median(legacy_followups) if legacy_followups else None
     )
-    if len(followups) < min_samples:
+    passed = (
+        median is not None
+        and samples >= min_samples
+        and median >= min_median
+    )
+    if samples < min_samples:
         verdict = "insufficient data"
     elif passed:
         verdict = "passed"
@@ -121,9 +210,12 @@ def measure(root: Path, min_samples: int, min_median: float) -> dict:
         "fetches": fetches,
         "truncated": truncated,
         "truncated_share": (truncated / fetches) if fetches else 0.0,
-        "samples": len(followups),
+        "samples": samples,
         "followups": followups,
         "median": median,
+        "followup_chars": followup_chars,
+        "legacy_followups": legacy_followups,
+        "legacy_median": legacy_median,
         "gate": {
             "min_samples": min_samples,
             "min_median": min_median,
@@ -141,11 +233,21 @@ def print_human(report: dict) -> None:
         f"{report['fetches']} (truncated {report['truncated']}, "
         f"{report['truncated_share']:.1%})"
     )
-    print(f"follow-up reads after a truncated fetch: {report['followups']}")
+    print(
+        "spill-targeted follow-ups in the next model message: "
+        f"{report['followups']}"
+    )
     median = report["median"]
     print(
         f"median: {'n/a' if median is None else median} "
-        f"over {report['samples']} sample(s)"
+        f"over {report['samples']} sample(s); "
+        f"follow-up content: {report['followup_chars']} chars"
+    )
+    legacy = report["legacy_median"]
+    print(
+        "legacy (any read in the same step): "
+        f"median {legacy if legacy is not None else 'n/a'}, "
+        f"{report['legacy_followups']}"
     )
     gate = report["gate"]
     print(

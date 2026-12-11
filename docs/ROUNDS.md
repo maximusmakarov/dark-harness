@@ -1937,3 +1937,22 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   escape-тесты (`seatbelt_confines_writes`, `seatbelt_denies_symlink_escape`)
   теперь берут цель вне temp (`/tmp`), потому что `workspace-write` по дизайну
   разрешает temp. `dshr-sandbox` 7/7, `dshr-cli` 48/48.
+
+## Раунд 355 — детальное ревью P3 и строгий гейт
+
+- `docs/REVIEW-P3-WEB-FETCH.md`: разбор гипотезы, кода `web_fetch`, экономики и
+  самого гейта; замер на реальной странице (Wikipedia/Rust): 256 958 байт
+  текста после `html2text`, 26 073 символа в результате, spill 4 515 строк,
+  ≈ 60.5k токенов на полную страницу и ≈ 9 чтений по 30 КБ; первый кусок
+  начинается с меню/навигации.
+- Находки по гейту: same-step `read` не является follow-up (все calls шага
+  пишутся до результата fetch), считался любой `read`, а не spill-файл; нет
+  токенов/времени, мало сэмплов, не учитывается `output_limit_chars`, `grep`
+  по spill и повторы URL.
+- Гейт переписан: строгая метрика — `read`/`grep` по распознанному spill-пути
+  в **следующем** assistant-сообщении; отдельно сохраняется legacy-метрика,
+  добавлены `followup_chars`/`samples`; тесты 6/6 (same-step, чужой файл, grep
+  по каталогу, хвостовой fetch, отсутствие усечений).
+- Локальный прогон: 3 журнала, 0 `web_fetch` → `insufficient data`; решение
+  ревью — не писать дистилляцию, сначала main-content extraction и отдельный
+  лимит `web_fetch`, замер тем же гейтом.

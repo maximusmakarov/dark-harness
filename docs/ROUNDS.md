@@ -1846,3 +1846,18 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   окажется нестабильным, это будет красный джоб, а не тихий skip; откат —
   вернуть `continue-on-error`.
 
+## Раунд 349 — Office: настоящие Word/Excel-файлы в тестах
+
+- W5-остаток закрыт: `crates/office/assets/word-sample.docx` и
+  `excel-sample.xlsx` — настоящие документы Word/Excel из test-data Apache POI
+  (commit `43bed55…`, Apache-2.0), provenance — в `assets/README.md`.
+- Тесты `reads_a_real_word_document` (несколько абзацев, стили, Calibri) и
+  `reads_a_real_excel_workbook` (3 листа, shared strings, форматирование) не
+  полагаются на пакет, который пишет сам dshr.
+- W5 сведён: sandbox 8, browser 12, office **31**, lsp 17, search 10;
+  Windows escape — раунд 342, Linux `truncate`/symlink — раунд 347. Deferred-
+  строка W5 удалена, остаток записан в «Закрыто».
+- Проверки: `cargo fmt --all --check`, `clippy --workspace --all-targets
+  -D warnings`, `dshr-office` 31/31, `audit-unwraps --check` (production=0),
+  `repo-hygiene --check`.
+

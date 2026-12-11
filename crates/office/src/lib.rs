@@ -678,6 +678,25 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_real_word_document() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/word-sample.docx");
+        let text = read_docx(&path).expect("read real docx");
+        assert!(text.contains("I am a test document"), "{text}");
+        assert!(text.contains("Calibri"), "{text}");
+        assert!(text.contains("font size 11"), "{text}");
+    }
+
+    #[test]
+    fn reads_a_real_excel_workbook() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/excel-sample.xlsx");
+        let text = read_xlsx(&path).expect("read real xlsx");
+        assert!(text.contains("## First Sheet"), "{text}");
+        assert!(text.contains("## Sheet Number 2"), "{text}");
+        assert!(text.contains("Test spreadsheet"), "{text}");
+        assert!(text.contains("cb=sum"), "{text}");
+    }
+
+    #[test]
     fn creates_and_reads_pptx() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("a.pptx");

@@ -1681,3 +1681,38 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   строки логов как `::error`-аннотации (читаются без admin-прав).
 - Проверка: прогон `48765834770` (`e1841b5`) — **все 9 джобов success**.
 
+## Раунд 342 — Windows: shipped-бинарь на реальной ВМ, релизный zip и `doctor`
+
+- Проверка шла на реальной Windows 11 Enterprise Evaluation 24H2
+  (10.0.26100.1742, x64, QEMU/TCG, `.vm/`) с релизным `dshr.exe` v0.1.0
+  (MSVC). `crates/cli/src/sandbox_exec/windows.rs` и
+  `vendor/sandboxrs-windows` с тега не менялись, поэтому измерения относятся и к
+  HEAD.
+- AppContainer (opt-in `DSHR_WINDOWS_SANDBOX`) впервые проверен живьём:
+  `workspace-write` пишет внутри workspace; запись `..\outside.txt` —
+  `Access is denied`, файла нет; `read-only` запрещает запись в workspace;
+  сеть закрыта (`curl` → exit 6, DNS не резолвится). Накладные расходы — ~11 с
+  на вызов: `__sandbox-exec` строит контейнер заново. Открытыми остались
+  persistent helper и allow-сеть (см. `TECH-DEBT`); `--network allow` helper
+  принимает, но `windows.rs` его игнорирует.
+- Релизный desktop-«zip» был `POSIX tar archive (GNU)` из-за
+  `tar -a -c -f …zip` в `desktop-windows`. Теперь упаковка — PowerShell
+  `Compress-Archive` (каталог `dshr-<ver>-windows-desktop` внутри), sha256
+  пишется в нижнем регистре, а новый шаг проверяет PK-магию, распаковывает архив
+  и требует оба exe — регрессия падает в CI, а не у пользователя.
+- `dshr doctor` больше не печатает жёстко зашитое `sandbox n/a (M5)`:
+  `Sandbox::backend_available` (тот же предикат, что `confine`) и
+  `backend_name` дают `seatbelt` на macOS, `landlock` на Linux,
+  `appcontainer (opt-in: DSHR_WINDOWS_SANDBOX)` на Windows без флага. Тесты
+  `doctor` проверяют backend по префиксу, поэтому строка покрыта и в
+  Windows-CI.
+- Зафиксировано, но не исправлено: на чистой Windows без VC++ 2015-2022
+  `dshr.exe` молча завершается (loader не доходит до `main`, нет
+  `vcruntime140.dll`) — строка в «Открыто»; паника desktop без кредов была
+  только в v0.1.0, в HEAD `ensure_provider` открывает Settings (коммит
+  `66dabcc`).
+- Проверки: `dshr-cli` 48/48, `dshr-sandbox` 6/6, `cargo fmt --all --check`,
+  `clippy --workspace --all-targets -D warnings`, `audit-unwraps --check`
+  (production=0, test=1 039, files=71), `repo-hygiene --check`, YAML
+  `release.yml` парсится. Web/dist не трогались, e2e не требовался.
+

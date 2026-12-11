@@ -36,6 +36,10 @@ gh attestation verify dshr-<version>-<target>.tar.gz \
 Подпись опциональна: если `DSHR_RELEASE_KEY` не задан, публикуются только суммы и
 provenance. Отсутствие `.sig` видно по релизу и не маскируется.
 
+Windows-архив собирается `Compress-Archive` (настоящий zip, а не `tar -a`), и
+джоб `desktop-windows` до upload распаковывает его и проверяет PK-магию и оба
+exe — поломка упаковки падает в CI, а не у пользователя.
+
 ## Ключ подписи
 
 ```sh

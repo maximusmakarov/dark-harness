@@ -36,8 +36,9 @@ Settings в веб-UI, провайдер и модель из `config.yaml`; д
 [docs/DESKTOP.md](docs/DESKTOP.md). Cordis-плагины — sidecar-рантайм, клиентские
 половины в слотах, conformance **n=11**; контракт — [docs/PLUGINS.md](docs/PLUGINS.md).
 C-full (раунды 106–114) закрыт, его границы — [ADR-042](docs/adr/042-c-full-phase.md).
-Остаток и отложенное (Windows sandbox/сеть — нужен Windows-хост; NSIS/подпись
-desktop — решение владельца) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
+Остаток и отложенное (Windows: AppContainer-helper и сеть после проверки на VM,
+диагностика CRT; NSIS/подпись desktop — решение владельца) —
+[docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 
 ---
 
@@ -282,7 +283,7 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 ([RELEASE §Tap](docs/RELEASE.md#tap)).
 
 **Осталось:**
-1. Windows sandbox (persistent helper), сеть Windows.
+1. Windows: файловая изоляция AppContainer проверена на реальной Windows 11 VM (раунд 342); остаются persistent helper (~11 с на вызов), allow-сеть и диагностика отсутствующего CRT — [TECH-DEBT](docs/TECH-DEBT.md).
 2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); notarization не требуется для личного использования.
 3. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен хостовый рантайм (`llm`/`conversation`/`attachments`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 

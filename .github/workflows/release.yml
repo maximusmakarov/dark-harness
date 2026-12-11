@@ -203,15 +203,30 @@ jobs:
           cargo build --release --locked -p dshr-cli
           CARGO_TARGET_DIR=target cargo build --release --manifest-path crates/desktop/Cargo.toml
       - name: package
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          version="$(scripts/release-version.sh)"
-          name="dshr-$version-windows-desktop"
-          mkdir -p "dist/stage/$name"
-          cp target/release/dshr.exe target/release/dshr-desktop.exe "dist/stage/$name/"
-          (cd dist/stage && tar -a -c -f "../$name.zip" "$name")
-          (cd dist && sha256sum "$name.zip" > "$name.zip.sha256")
+          $ErrorActionPreference = 'Stop'
+          $version = (bash scripts/release-version.sh).Trim()
+          $name = "dshr-$version-windows-desktop"
+          New-Item -ItemType Directory -Force "dist/stage/$name" | Out-Null
+          Copy-Item target/release/dshr.exe, target/release/dshr-desktop.exe "dist/stage/$name/"
+          Compress-Archive -Path "dist/stage/$name" -DestinationPath "dist/$name.zip" -Force
+          $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
+      - name: verify the artifact is a real zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem dist -Filter '*.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'no Windows zip was produced' }
+          $bytes = [System.IO.File]::ReadAllBytes($zip.FullName)
+          if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x50 -or $bytes[1] -ne 0x4B) {
+            throw "$($zip.Name) is not a zip archive (missing PK magic)"
+          }
+          Expand-Archive -Path $zip.FullName -DestinationPath dist/verify -Force
+          $exe = @(Get-ChildItem dist/verify -Recurse -Include 'dshr.exe', 'dshr-desktop.exe')
+          if ($exe.Count -ne 2) { throw "expected 2 executables in $($zip.Name), found $($exe.Count)" }
+          "verified $($zip.Name): $($exe.Count) executables, $(($bytes.Length / 1MB).ToString('0.0')) MiB"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-desktop-windows

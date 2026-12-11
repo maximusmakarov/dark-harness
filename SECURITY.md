@@ -15,11 +15,11 @@ Include: affected version/commit, reproduction, impact, and whether a sandbox bo
 - Model output is untrusted; tools still execute with the user's OS permissions unless a sandbox is active.
 - Sandbox modes restrict **writes** (and process/network syscalls), not reads: read-only/workspace-write still allow reading the whole filesystem by design. Treat untrusted repositories/pages as capable of steering the model toward secrets; use a VM/container with a separate user for that. See docs/LIMITATIONS.md §2.3.
 - Approvals gate shell and out-of-workspace writes; `--danger` disables them by explicit choice.
-- Sandbox: macOS Seatbelt, Linux Landlock + seccomp. Windows is **fail-closed** by default; AppContainer is experimental opt-in and not considered a security boundary yet.
+- Sandbox: macOS Seatbelt, Linux Landlock + seccomp. Windows is **fail-closed** by default; AppContainer is experimental opt-in and not considered a security boundary yet. File isolation and network denial were verified on a real Windows 11 24H2 VM (round 342); per-command setup cost and network **allow** remain open.
 - MCP servers and sidecars are separate processes and are **not** sandboxed by `dshr`.
 - WASM plugins have no host imports and a fuel limit, but no memory cap and no signature verification.
 - ACP runs with local tools unless the editor asks for permissions; fs/terminal capabilities are delegated to the client.
 
 ## Known gaps
 
-See [docs/TECH-DEBT.md](docs/TECH-DEBT.md) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Active items: Windows sandbox, Windows network, ACP image/client MCP, WASM component model.
+See [docs/TECH-DEBT.md](docs/TECH-DEBT.md) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Active items: Windows sandbox (persistent helper, network allow, MSVC CRT diagnostics), ACP image/client MCP, WASM component model.

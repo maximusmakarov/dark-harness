@@ -117,6 +117,15 @@ impl Sandbox {
         self.backend.name()
     }
 
+    /// Whether the platform backend can apply confinement right now.
+    ///
+    /// This is the same check `confine` performs before building an argv, so a
+    /// diagnostic that reports `false` matches the fail-closed behaviour.
+    #[must_use]
+    pub fn backend_available(&self) -> bool {
+        self.backend.available()
+    }
+
     pub fn confine(&self, program: &str, args: &[String]) -> Result<ConfinedCommand, SandboxError> {
         if self.policy.mode == SandboxMode::DangerFull {
             return Ok(ConfinedCommand {

@@ -5,6 +5,16 @@ fn dshr() -> Command {
     Command::cargo_bin("dshr").expect("dshr binary")
 }
 
+fn assert_sandbox_backend(report: &serde_json::Value) {
+    let sandbox = report["sandbox"].as_str().expect("sandbox string");
+    assert!(
+        ["seatbelt", "landlock", "appcontainer", "unsupported"]
+            .iter()
+            .any(|backend| sandbox.starts_with(backend)),
+        "unexpected sandbox backend: {sandbox}"
+    );
+}
+
 #[test]
 fn version_is_reported() {
     dshr()
@@ -31,7 +41,7 @@ fn doctor_json_works_without_config() {
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("valid json");
     assert_eq!(report["status"], "ok");
     assert_eq!(report["config_found"], false);
-    assert_eq!(report["sandbox"], "n/a (M5)");
+    assert_sandbox_backend(&report);
     assert_eq!(report["provider"], "deepseek-account");
 }
 
@@ -1557,7 +1567,7 @@ fn doctor_human_output_follows_lang_and_json_is_unchanged() {
     let text = String::from_utf8_lossy(&output.stdout);
     let report: serde_json::Value = serde_json::from_str(&text).expect("valid json");
     assert_eq!(report["status"], "ok");
-    assert_eq!(report["sandbox"], "n/a (M5)");
+    assert_sandbox_backend(&report);
     assert!(!text.contains("версия"), "{text}");
 }
 

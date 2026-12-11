@@ -4,6 +4,7 @@ use clap::Args;
 use dshr_config::ConfigLoader;
 use dshr_core::Result;
 use dshr_i18n::{Lang, current};
+use dshr_sandbox::{Sandbox, SandboxPolicy};
 use serde::Serialize;
 
 #[derive(Debug, Args)]
@@ -35,7 +36,7 @@ struct Report {
     provider: String,
     model: String,
     credentials: Credentials,
-    sandbox: &'static str,
+    sandbox: String,
     status: &'static str,
     error: Option<String>,
 }
@@ -63,7 +64,7 @@ pub fn run(loader: &ConfigLoader, args: &DoctorArgs) -> Result<u8> {
             deepseek_api_key: env_present("DEEPSEEK_API_KEY"),
             routerai_api_key: env_present("ROUTERAI_API_KEY"),
         },
-        sandbox: "n/a (M5)",
+        sandbox: sandbox_status(),
         status: if error.is_some() { "error" } else { "ok" },
         error,
     };
@@ -78,6 +79,26 @@ pub fn run(loader: &ConfigLoader, args: &DoctorArgs) -> Result<u8> {
     }
 
     Ok(u8::from(report.status == "error"))
+}
+
+/// Reports the platform sandbox backend instead of a hard-coded value.
+///
+/// `backend_available` is the same predicate `confine` checks, so "unavailable"
+/// here means confined tools would fail closed on this host.
+fn sandbox_status() -> String {
+    let sandbox = Sandbox::platform(SandboxPolicy::workspace_write(
+        env::current_dir().unwrap_or_default(),
+    ));
+    let name = sandbox.backend_name();
+    if sandbox.backend_available() {
+        return name.to_owned();
+    }
+    if cfg!(windows) {
+        // AppContainer is an explicit opt-in on Windows.
+        format!("{name} (opt-in: DSHR_WINDOWS_SANDBOX)")
+    } else {
+        format!("{name} (unavailable)")
+    }
 }
 
 fn print_human(report: &Report) {

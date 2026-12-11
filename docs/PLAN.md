@@ -143,7 +143,7 @@ TUI, headless и HTTP API используют один и тот же `AgentHan
 
 **Критерии выхода**
 - `cargo test --workspace` и `cargo clippy --workspace -- -D warnings` зелёные в CI на трёх ОС.
-- `dshr doctor` печатает версию, пути, доступность провайдера и backend песочницы (`n/a` до M5).
+- `dshr doctor` печатает версию, пути, доступность провайдера и backend песочницы (имя backend'а и доступность: `seatbelt`/`landlock`/`appcontainer`, с раунда 342).
 - `dshr config show` собирает конфиг из четырёх слоёв; golden-тест на приоритет.
 
 ### M1 — LLM + журнал + headless (10–16 дней)

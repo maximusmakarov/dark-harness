@@ -283,7 +283,7 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 ([RELEASE §Tap](docs/RELEASE.md#tap)).
 
 **Осталось:**
-1. Windows: файловая изоляция AppContainer проверена на реальной Windows 11 VM (раунд 342); остаются persistent helper (~11 с на вызов), allow-сеть и диагностика отсутствующего CRT — [TECH-DEBT](docs/TECH-DEBT.md).
+1. Windows: файловая изоляция AppContainer проверена на реальной Windows 11 VM (раунды 342–343); остаются persistent helper (~9–11 с на вызов) и диагностика отсутствующего CRT; `--network allow` отклоняется fail-closed — [TECH-DEBT](docs/TECH-DEBT.md).
 2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); notarization не требуется для личного использования.
 3. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен хостовый рантайм (`llm`/`conversation`/`attachments`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 

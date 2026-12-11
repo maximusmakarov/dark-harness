@@ -73,6 +73,7 @@ receipt) или явное решение владельца; перенос в 
 
 | Windows-релиз: «zip» был tar'ом | Раунд 342: `desktop-windows` пакует `Compress-Archive` в настоящий zip, `sha256` пишется в нижнем регистре, а новый шаг проверяет PK-магию, распаковывает архив и требует оба exe — регрессия падает в CI. Причина: `tar -a -c -f …zip` на Windows даёт `POSIX tar archive (GNU)`; на реальной Windows 11 VM артефакт v0.1.0 это подтвердил. |
 | `doctor` показывал жёстко зашитое `sandbox n/a (M5)` | Раунд 342: `dshr doctor` спрашивает `Sandbox::backend_name`/`backend_available` (тот же предикат, что `confine`) — `seatbelt` на macOS, `landlock` на Linux, `appcontainer (opt-in: DSHR_WINDOWS_SANDBOX)` на Windows без флага. Тесты `doctor` проверяют backend по префиксу на всех трёх ОС. |
+| Windows-хелпер молча игнорировал `--network allow` | Раунд 343: `WindowsBackend::confine` и `__sandbox-exec` отвечают `network access is not supported …` (exit 125) до построения AppContainer, вместо тихого deny. Проверено на реальной Windows 11 VM HEAD-сборкой (`x86_64-pc-windows-gnu`): `doctor` → `appcontainer`, `--network allow` → 125, deny-путь по-прежнему пишет внутрь и запрещает запись наружу. |
 
 ## Закрыто (детальные записи)
 
@@ -110,15 +111,14 @@ receipt) или явное решение владельца; перенос в 
 ## Открыто
 
 Внешнее ревью 10.12.2026 разобрано (P1 — раунд 336, P2 — раунды 337–338),
-остаток F4/F15 — в Deferred ниже. Живые строки — Windows: раунд 342 прогнал
-shipped-бинарь на реальной Windows 11 VM, поэтому «нужен Windows-хост» больше не
-блокер, но сама песочница ещё не дотянута до продукта.
+остаток F4/F15 — в Deferred ниже. Живые строки — Windows: раунды 342–343 прогнали
+shipped- и HEAD-бинарь на реальной Windows 11 VM, поэтому «нужен Windows-хост»
+больше не блокер; остались цена helper'а и диагностика CRT.
 
 | Приоритет | Долг | Комментарий |
 |---|---|---|
-| P2 | Windows sandbox: AppContainer строится на каждый вызов | Изоляция проверена на Windows 11 24H2 (workspace-write пишет внутрь, снаружи `Access is denied`, read-only запрещает запись), но `__sandbox-exec` создаёт AppContainer заново на каждый инструмент — ~11 с накладных на вызов. Нужен persistent helper (один построенный `Sandbox` на процесс/сессию), иначе `bash`/`jobs` в Windows практически непригодны. |
-| P2 | Windows sandbox: сеть — только deny | AppContainer не получает capability, поэтому сеть закрыта (проверено: `curl` → exit 6, DNS не резолвится). `--network allow` helper принимает, но `windows.rs` его игнорирует (`_network`), а продуктовый код всегда передаёт `Deny`. Либо реализовать allow через capability, либо явно отклонять флаг, чтобы контракт не врал. |
-| P2 | Windows: нет диагностики при отсутствии MSVC CRT | На чистой Windows 11 без VC++ 2015-2022 `dshr.exe` завершается без stdout/stderr и без кода: loader не доходит до `main` (нет `vcruntime140.dll`). Предложение — статический CRT (`+crt-static`) или app-local `vcruntime140.dll` в архиве; проверить на VM без redistributable. В раунде 342 только зафиксировано. |
+| P2 | Windows sandbox: AppContainer строится на каждый вызов | Изоляция проверена на Windows 11 24H2 (workspace-write пишет внутрь, снаружи `Access is denied`, read-only запрещает запись), но `__sandbox-exec` создаёт AppContainer заново на каждый инструмент — ~9–11 с накладных на вызов. Нужен persistent helper (один построенный `Sandbox` на процесс/сессию), иначе `bash`/`jobs` в Windows практически непригодны. |
+| P2 | Windows: нет диагностики при отсутствии MSVC CRT | На чистой Windows 11 без VC++ 2015-2022 `dshr.exe` завершается без stdout/stderr и без кода: loader не доходит до `main` (нет `vcruntime140.dll`). Предложение — статический CRT (`+crt-static`) или app-local `vcruntime140.dll` в архиве; проверить на VM без redistributable. В раунде 342 только зафиксировано; для проверки нужен MSVC-линкер (на macOS нет `clang-cl`/`lld-link`) или Windows-хост сборки. |
 
 ## C-full — решение владельца (ADR-041/042)
 
@@ -147,7 +147,7 @@ shipped-бинарь на реальной Windows 11 VM, поэтому «ну�
 | By design (F4) | Plugin-маршруты доверяют `Origin: null` | Capability на plugin-маршрутах сломала бы контракт реальных плагинов: их host-половины ходят в свои маршруты обычным `fetch` из sandboxed-кадра, у которого origin всегда `null`. Граница — loopback + проверка origin (CORS сужен до `null`/loopback в раунде 337, `ACAO:*` убран) + [ADR-047](adr/047-plugin-route-auth.md). `Origin: null` от любого сайта остаётся возможным вектором чтения plugin-данных; менять только вместе с контрактом плагинов (frame-capability в заголовке от моста). |
 | Deferred (нужен Linux-хост) | F15: Landlock `ABI::V1` и `truncate` | Linux-хелпер пинован на `ABI::V1` (ядро ≥ 5.13); классы v2/v3 и escape-тест `truncate`/`ioctl` требуют реального Linux-хоста. Read-scope задокументирован явно (LIMITATIONS §2.3, SECURITY.md): read-only/workspace-write ограничивают запись, не чтение. |
 | Deferred (владелец, 16.11.2026) | Desktop: NSIS-инсталлятор, Windows-подпись, mandatory-policy и дифференциальные обновления | Официальный `apps/desktop` 0.2.2-rc.3 закрывает это Electron-инструментами; `dshr` откладывает по решению пользователя. Сделано в S2: single-instance, login-shell env, CLI-launcher. Решение по C-full — [ADR-041](adr/041-c-full-decision.md). |
-| Deferred (частично проверено) | Windows sandbox: persistent helper и сеть | Реальный Windows-хост появился: Windows 11 Enterprise Evaluation 24H2 x64 в QEMU/TCG (`.vm/`), shipped-бинарь v0.1.0; `windows.rs` и `vendor/sandboxrs-windows` с тега не менялись. Раунд 342: AppContainer изолирует файлы (внутри ок, снаружи `Access is denied`, read-only запрещает запись) и закрывает сеть (DNS не резолвится), но ~11 с накладных на вызов и отсутствие allow-сети — открытые строки выше. По умолчанию по-прежнему fail-closed, `DSHR_WINDOWS_SANDBOX` — opt-in, CI-шаг `continue-on-error`. |
+| Deferred (частично проверено) | Windows sandbox: persistent helper | Реальный Windows-хост появился: Windows 11 Enterprise Evaluation 24H2 x64 в QEMU/TCG (`.vm/`), проверены shipped v0.1.0 и HEAD-сборка; `windows.rs` и `vendor/sandboxrs-windows` с тега не менялись. Раунды 342–343: AppContainer изолирует файлы (внутри ок, снаружи `Access is denied`, read-only запрещает запись), сеть закрыта (DNS не резолвится), `--network allow` отклоняется fail-closed. Открытая строка — ~9–11 с на каждый вызов (helper строит контейнер заново). `DSHR_WINDOWS_SANDBOX` — opt-in, CI-шаг `continue-on-error`. |
 | Won't fix (владелец) | Notarization | Решение 08.12.2026: продукт для личного использования, ad-hoc подписи достаточно. Тулинг (`scripts/notarize-app.sh`) сохранён; возвращаться только если появится внешняя раздача или Apple Developer ID. |
 | Deferred (нужна инфраструктура) | W5-остаток: реальные docx/xlsx-фикстуры и Linux escape-кейсы | Числовая и живая часть W5 закрыта (раунды 265/272), `default.pptx` — настоящий PowerPoint-файл; docx/xlsx требуют Word/Excel/LibreOffice, Linux escape — Linux-хоста. Windows escape-кейс (запись вне workspace) проверен на реальной Windows 11 VM в раунде 342. Стенды поднимает владелец, когда они появятся; до тех пор fail-closed-поведение покрыто детерминированными тестами. |
 | Deferred (нужна инфраструктура) | Центральная база отзывов plugin market | Отзывы серверные и общие для всех клиентов одного инстанса (`<home>/plugin-reviews.json`), но центральной/федеративной базы между инстансами нет. |

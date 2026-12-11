@@ -9,10 +9,17 @@ use sandboxrs_windows::{Sandbox, Stdio};
 pub fn execute(
     mode: &str,
     workspace: &Path,
-    _network: &str,
+    network: &str,
     program: OsString,
     args: Vec<OsString>,
 ) -> Result<ExitCode, String> {
+    if network == "allow" {
+        // AppContainer runs without the internetClient capability, so there is
+        // no way to grant network access; fail closed instead of pretending.
+        return Err(
+            "network access is not supported by the Windows AppContainer sandbox".to_owned(),
+        );
+    }
     let timeout = std::env::var("DSHR_SANDBOX_SETUP_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())

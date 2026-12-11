@@ -1716,3 +1716,26 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (production=0, test=1 039, files=71), `repo-hygiene --check`, YAML
   `release.yml` парсится. Web/dist не трогались, e2e не требовался.
 
+## Раунд 343 — Windows: `--network allow` отклоняется, HEAD проверен в ВМ
+
+- `__sandbox-exec` и `WindowsBackend::confine` больше не игнорируют
+  `--network allow`: до построения AppContainer возвращается
+  `network access is not supported …` (`exit 125`). Продуктовый код всегда
+  передавал `Deny`, поведение инструментов не изменилось — закрыт только
+  молчащий контракт.
+- HEAD собран под `x86_64-pc-windows-gnu` (единственный кросс-таргет с macOS без
+  MSVC-линкера), доставлен в ту же Windows 11 24H2 VM: `doctor` без флага →
+  `appcontainer (opt-in: DSHR_WINDOWS_SANDBOX)`, с `DSHR_WINDOWS_SANDBOX=1` →
+  `appcontainer`; `--network allow` → 125 с сообщением; deny-путь — запись
+  внутри ок, снаружи `Access is denied` (2 прогона 17 с, ~8.5 с на вызов).
+- Кросс-собранный sandbox-тест прогнан в ВМ: `appcontainer_rejects_network_allow`
+  и `appcontainer_wraps_command` — 2/2. В `cli`-тестах появился ignored
+  `the_helper_rejects_network_allow` (пойдёт в Windows-CI).
+- Проверки: `dshr-cli` 48/48, `dshr-sandbox` 6/6 (macOS), Windows-тест-таргеты
+  `dshr-cli --test windows_sandbox` и `dshr-sandbox` компилируются под
+  `x86_64-pc-windows-gnu`, `clippy --workspace --all-targets -D warnings`,
+  `audit-unwraps --check` (production=0, test=1 040, files=71),
+  `repo-hygiene --check`.
+- Остались открытыми только persistent helper (~9–11 с на вызов) и диагностика
+  отсутствующего MSVC CRT; остальное в реестре — Deferred/решения владельца.
+

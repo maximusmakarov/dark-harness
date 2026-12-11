@@ -219,6 +219,11 @@ impl SandboxBackend for WindowsBackend {
         program: &str,
         args: &[String],
     ) -> Result<ConfinedCommand, SandboxError> {
+        if policy.network == NetworkMode::Allow {
+            return Err(SandboxError::Profile(
+                "network access is not supported by the Windows AppContainer backend".to_owned(),
+            ));
+        }
         let mode = match policy.mode {
             SandboxMode::ReadOnly => "read-only",
             SandboxMode::WorkspaceWrite => "workspace-write",
@@ -428,6 +433,25 @@ mod tests {
         assert_eq!(command.backend, "appcontainer");
         assert_eq!(command.args[0], "__sandbox-exec");
         assert_eq!(command.enforcement, Enforcement::Partial);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore = "AppContainer is opt-in via DSHR_WINDOWS_SANDBOX"]
+    fn appcontainer_rejects_network_allow() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut policy = SandboxPolicy::workspace_write(dir.path());
+        policy.network = NetworkMode::Allow;
+        let sandbox = Sandbox::platform(policy);
+        let error = sandbox
+            .confine("cmd", &["/C".into(), "echo ok".into()])
+            .expect_err("network allow must fail closed");
+        assert!(
+            error
+                .to_string()
+                .contains("network access is not supported"),
+            "{error}"
+        );
     }
 
     #[cfg(target_os = "linux")]

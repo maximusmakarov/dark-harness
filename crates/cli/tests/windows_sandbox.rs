@@ -56,3 +56,31 @@ fn appcontainer_allows_workspace_write_and_denies_outside() {
     );
     assert!(!outside.exists(), "outside write was not denied");
 }
+
+#[test]
+#[ignore = "AppContainer opt-in; run on a real Windows host"]
+fn the_helper_rejects_network_allow() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let output = Command::new(binary())
+        .args([
+            "__sandbox-exec",
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            &dir.path().display().to_string(),
+            "--network",
+            "allow",
+            "--",
+            "cmd",
+            "/C",
+            "ver",
+        ])
+        .output()
+        .expect("sandbox exec");
+    assert_eq!(output.status.code(), Some(125));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("network access is not supported"),
+        "{stderr}"
+    );
+}

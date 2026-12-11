@@ -1875,3 +1875,23 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - В «Открыто» остались три строки: Windows-шелл (спавн `cmd` на вызов и
   зависание до таймаута — нужно решение cmd/PowerShell), последовательные
   tool-calls одного шага и гипотеза `web_fetch` с замером.
+
+## Раунд 351 — Windows: один живой `cmd` на сессию
+
+- P1 из fastsh-разбора: `run_stateless` спавнил `cmd /C` на каждый вызов и мог
+  висеть до таймаута, если фоновый ребёнок держал пайп EOF. Теперь и на
+  Windows работает persistent shell:
+  - `__sandbox-exec` получил pass-through stdio (`DSHR_SANDBOX_STDIO=inherit`)
+    и RW scratch (`DSHR_SANDBOX_RW_DIR`): helper строит AppContainer один раз и
+    запускает `cmd /Q /D` с унаследованными потоками, поэтому `Sandbox`
+    строится на сессию, а не на команду;
+  - команда пишется в per-call `.cmd`-файл, wrapper печатает nonce-маркер и
+    `%ERRORLEVEL%`, вывод идёт в файл и `type`-ится; читаем до маркера с
+    дедлайном вместо `wait_with_output`; промпт заменён sentinel'ом и
+    вырезается, стартовый баннер съедается primer'ом.
+- Проверено в Windows 11 VM: `cd sub` → `cd` печатает `...\sub` (cwd
+  сохраняется), фон `start /b` не держит вызов до таймаута, текст маркера не
+  ломает протокол; Windows-тесты `bash` 4/4, macOS `dshr-tools` 40/40.
+- Известная граница: `start /b` может обойти редирект и дописать служебную
+  строку в пайп — для фона используйте `jobs` или редирект в файл. В «Открыто»
+  остались последовательные tool-calls и гипотеза `web_fetch`.

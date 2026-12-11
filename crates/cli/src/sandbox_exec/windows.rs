@@ -53,6 +53,12 @@ fn execute_inner(
     if mode == "read-only" {
         builder = builder.read_only(workspace);
     }
+    // A persistent shell needs a private scratch directory for its per-command
+    // script/output files; the parent passes the path and the mode is unchanged
+    // for everything else.
+    if let Some(dir) = std::env::var_os("DSHR_SANDBOX_RW_DIR").filter(|dir| !dir.is_empty()) {
+        builder = builder.read_write(dir);
+    }
     // Opt-in phase timing: AppContainer setup dominates cramped Windows hosts,
     // and the numbers decide whether a persistent helper is paying off.
     let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
@@ -62,18 +68,35 @@ fn execute_inner(
         eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
     }
 
+    // `inherit` is used by the persistent bash shell: the helper is only a
+    // launcher and must not own the pipes, so the shell keeps its stdio for the
+    // whole session. One-shot commands keep the piped capture below.
+    let inherited = std::env::var_os("DSHR_SANDBOX_STDIO").is_some_and(|value| value == "inherit");
+    let stdio = if inherited {
+        (Stdio::Inherit, Stdio::Inherit, Stdio::Inherit)
+    } else {
+        (Stdio::Null, Stdio::Piped, Stdio::Piped)
+    };
     let started = std::time::Instant::now();
     let mut child = sandbox
         .command(program)
         .args(args)
         .current_dir(workspace)
-        .stdin(Stdio::Null)
-        .stdout(Stdio::Piped)
-        .stderr(Stdio::Piped)
+        .stdin(stdio.0)
+        .stdout(stdio.1)
+        .stderr(stdio.2)
         .spawn()
         .map_err(|error| error.to_string())?;
     if timing {
         eprintln!("dshr sandbox timing: spawn {:?}", started.elapsed());
+    }
+    if inherited {
+        let status = child.wait().map_err(|error| error.to_string())?;
+        if timing {
+            eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
+        }
+        let code = status.code().unwrap_or(1);
+        return Ok(ExitCode::from((code & 0xff) as u8));
     }
     let started = std::time::Instant::now();
     let output = child

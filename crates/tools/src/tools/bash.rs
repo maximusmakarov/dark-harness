@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
+#[cfg(not(windows))]
 use base64::Engine;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -10,12 +11,28 @@ use tokio::sync::Mutex;
 
 use crate::registry::{Tool, ToolCtx, ToolError, ToolOutcome};
 use dshr_sandbox::Sandbox;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 struct Shell {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
+    /// Windows shell scratch directory for per-command scripts and output.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    work_dir: Option<PathBuf>,
+    /// Whether the startup banner has been consumed (Windows only).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    primed: bool,
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        let _ = self.child.start_kill();
+        if let Some(dir) = &self.work_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -35,6 +52,7 @@ impl BashTool {
 }
 
 const MARKER_PREFIX: &str = "__DSHR_DONE_";
+const PROMPT_SENTINEL: &str = "__DSHR_PS1__";
 
 #[async_trait]
 impl Tool for BashTool {
@@ -64,9 +82,6 @@ impl Tool for BashTool {
             .ok_or_else(|| ToolError::InvalidArgs("command is required".into()))?;
         let timeout =
             Duration::from_secs(args["timeout_secs"].as_u64().unwrap_or(60).clamp(1, 600));
-        if cfg!(windows) {
-            return run_stateless(ctx, command, timeout, self.sandbox.as_ref()).await;
-        }
         self.run_persistent(ctx, command, timeout).await
     }
 }
@@ -86,13 +101,70 @@ impl BashTool {
         let Some(shell) = shells.get_mut(&key) else {
             return Err(ToolError::Failed("shell disappeared".into()));
         };
-        let encoded = base64::engine::general_purpose::STANDARD.encode(command.as_bytes());
+        // Windows prints a startup banner and a prompt before every command;
+        // consume the banner once and make the prompt a fixed sentinel that the
+        // reader strips from the result.
+        if cfg!(windows) && !shell.primed {
+            let primer = format!("{MARKER_PREFIX}PRIMER_{}__", uuid::Uuid::new_v4().simple());
+            let line = format!("echo {primer}\r\n");
+            if shell.stdin.write_all(line.as_bytes()).await.is_err()
+                || shell.stdin.flush().await.is_err()
+            {
+                if let Some(mut broken) = shells.remove(&key) {
+                    let _ = broken.child.start_kill();
+                }
+                return Err(ToolError::Failed("shell stdin closed".into()));
+            }
+            let read = read_until_marker(&mut shell.stdout, &primer);
+            if tokio::time::timeout(timeout, read).await.is_err() {
+                if let Some(mut broken) = shells.remove(&key) {
+                    let _ = broken.child.start_kill();
+                }
+                return Err(ToolError::Timeout);
+            }
+            shell.primed = true;
+        }
         // A per-call nonce keeps a marker printed by the command itself from
         // terminating the read early and desynchronising the shell.
-        let nonce = uuid::Uuid::new_v4().simple().to_string();
-        let marker = format!("{MARKER_PREFIX}{nonce}__");
-        let lines =
-            format!("__dshr_marker={nonce}; eval \"$(printf %s '{encoded}' | base64 -d)\"\n");
+        #[cfg(not(windows))]
+        let (lines, marker) = {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(command.as_bytes());
+            let nonce = uuid::Uuid::new_v4().simple().to_string();
+            (
+                format!("__dshr_marker={nonce}; eval \"$(printf %s '{encoded}' | base64 -d)\"\n"),
+                format!("{MARKER_PREFIX}{nonce}__"),
+            )
+        };
+        #[cfg(windows)]
+        let (lines, marker) = {
+            let nonce = uuid::Uuid::new_v4().simple().to_string();
+            let marker = format!("{MARKER_PREFIX}{nonce}__");
+            let work_dir = shell
+                .work_dir
+                .as_ref()
+                .ok_or_else(|| ToolError::Failed("shell scratch directory missing".into()))?;
+            let script_path = work_dir.join(format!("{nonce}.cmd"));
+            let wrapper_path = work_dir.join(format!("{nonce}-run.cmd"));
+            let out_path = work_dir.join(format!("{nonce}.out"));
+            let body = command.replace("\r\n", "\n").replace('\n', "\r\n");
+            std::fs::write(&script_path, body)
+                .map_err(|error| ToolError::Failed(format!("write shell script: {error}")))?;
+            let wrapper = format!(
+                "@echo off\r\ncall \"{}\"\r\necho {marker}%ERRORLEVEL%\r\n",
+                script_path.display()
+            );
+            std::fs::write(&wrapper_path, wrapper)
+                .map_err(|error| ToolError::Failed(format!("write shell wrapper: {error}")))?;
+            // Keep the files: deleting an output file that a background child
+            // still holds prints "Access is denied." into the shell's stdout.
+            let line = format!(
+                "call \"{}\" > \"{}\" 2>&1 & type \"{}\"\r\n",
+                wrapper_path.display(),
+                out_path.display(),
+                out_path.display(),
+            );
+            (line, marker)
+        };
         if shell.stdin.write_all(lines.as_bytes()).await.is_err()
             || shell.stdin.flush().await.is_err()
         {
@@ -134,10 +206,38 @@ impl BashTool {
 }
 
 fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
-    // Each command writes into its own temp file: a background child that
-    // inherits the shell's stdout can only append to that (already removed)
-    // file, so its late output cannot leak into the next call's result.
-    let script = r#"trap 'printf "\n__DSHR_DONE_%s__%s\n" "$__dshr_marker" "$?"' EXIT
+    #[cfg(windows)]
+    {
+        let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
+        if work_dir.exists() {
+            let _ = std::fs::remove_dir_all(&work_dir);
+        }
+        std::fs::create_dir_all(&work_dir)
+            .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
+        let program = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned());
+        let args = vec!["/Q".to_owned(), "/D".to_owned()];
+        let (program, args) = if let Some(sandbox) = sandbox {
+            let confined = sandbox
+                .confine(&program, &args)
+                .map_err(|error| ToolError::Denied(error.to_string()))?;
+            (confined.program, confined.args)
+        } else {
+            (program, args)
+        };
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .env("PROMPT", PROMPT_SENTINEL)
+            .env("DSHR_SANDBOX_STDIO", "inherit")
+            .env("DSHR_SANDBOX_RW_DIR", &work_dir);
+        spawn_shell_common(command, ctx, Some(work_dir))
+    }
+    #[cfg(not(windows))]
+    {
+        // Each command writes into its own temp file: a background child that
+        // inherits the shell's stdout can only append to that (already removed)
+        // file, so its late output cannot leak into the next call's result.
+        let script = r#"trap 'printf "\n__DSHR_DONE_%s__%s\n" "$__dshr_marker" "$?"' EXIT
 exec 2>&1
 __dshr_marker=init
 while IFS= read -r line; do
@@ -148,15 +248,24 @@ while IFS= read -r line; do
   rm -f "$tmp"
   printf '\n__DSHR_DONE_%s__%s\n' "$__dshr_marker" "$__dshr_code"
 done"#;
-    let mut command = Command::new("sh");
-    command.args(["-c", script]);
-    if let Some(sandbox) = sandbox {
-        let confined = sandbox
-            .confine("sh", &["-c".to_owned(), script.to_owned()])
-            .map_err(|error| ToolError::Denied(error.to_string()))?;
-        command = Command::new(confined.program);
-        command.args(confined.args);
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        if let Some(sandbox) = sandbox {
+            let confined = sandbox
+                .confine("sh", &["-c".to_owned(), script.to_owned()])
+                .map_err(|error| ToolError::Denied(error.to_string()))?;
+            command = Command::new(confined.program);
+            command.args(confined.args);
+        }
+        spawn_shell_common(command, ctx, None)
     }
+}
+
+fn spawn_shell_common(
+    mut command: Command,
+    ctx: &ToolCtx,
+    work_dir: Option<PathBuf>,
+) -> Result<Shell, ToolError> {
     let mut child = command
         .current_dir(&ctx.cwd)
         .kill_on_drop(true)
@@ -177,6 +286,8 @@ done"#;
         child,
         stdin,
         stdout: BufReader::new(stdout),
+        work_dir,
+        primed: false,
     })
 }
 
@@ -194,6 +305,7 @@ async fn read_until_marker(
         if read == 0 {
             return Err(ToolError::Failed("shell exited".into()));
         }
+        line = line.replace(PROMPT_SENTINEL, "");
         if let Some(position) = line.find(marker) {
             let code = line[position + marker.len()..].trim().parse().unwrap_or(-1);
             output.push_str(&line[..position]);
@@ -204,67 +316,6 @@ async fn read_until_marker(
             return Err(ToolError::Failed("shell output too large".into()));
         }
     }
-}
-
-async fn run_stateless(
-    ctx: &ToolCtx,
-    command: &str,
-    timeout: Duration,
-    sandbox: Option<&Arc<Sandbox>>,
-) -> Result<ToolOutcome, ToolError> {
-    let (program, args) = if cfg!(windows) {
-        (
-            std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned()),
-            vec!["/C".to_owned(), command.to_owned()],
-        )
-    } else {
-        ("sh".to_owned(), vec!["-c".to_owned(), command.to_owned()])
-    };
-    let (program, args) = if let Some(sandbox) = sandbox {
-        let confined = sandbox
-            .confine(&program, &args)
-            .map_err(|error| ToolError::Denied(error.to_string()))?;
-        (confined.program, confined.args)
-    } else {
-        (program, args)
-    };
-    let mut shell = Command::new(program);
-    shell
-        .args(args)
-        .current_dir(&ctx.cwd)
-        .kill_on_drop(true)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let child = shell
-        .spawn()
-        .map_err(|error| ToolError::Failed(format!("spawn shell: {error}")))?;
-    let output = tokio::select! {
-        _ = ctx.cancel.cancelled() => return Err(ToolError::Cancelled),
-        result = tokio::time::timeout(timeout, child.wait_with_output()) => {
-            match result {
-                Ok(Ok(output)) => output,
-                Ok(Err(error)) => return Err(ToolError::Failed(format!("wait for command: {error}"))),
-                Err(_) => return Err(ToolError::Timeout),
-            }
-        }
-    };
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let code = output.status.code().unwrap_or(-1);
-    let mut content = format!("exit: {code}");
-    if !stdout.trim().is_empty() {
-        content.push_str("\nstdout:\n");
-        content.push_str(stdout.trim_end());
-    }
-    if !stderr.trim().is_empty() {
-        content.push_str("\nstderr:\n");
-        content.push_str(stderr.trim_end());
-    }
-    Ok(ToolOutcome {
-        content,
-        is_error: !output.status.success(),
-        files: Vec::new(),
-    })
 }
 
 #[cfg(all(test, unix))]
@@ -409,5 +460,98 @@ mod tests {
             "background output leaked: {}",
             second.content
         );
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use crate::test_support::ctx;
+
+    #[tokio::test]
+    async fn runs_command_and_persists_cwd() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tool = BashTool::default();
+        let ctx = ctx(dir.path());
+        tool.execute(&ctx, json!({"command": "cd /d %TEMP%"}))
+            .await
+            .expect("cd");
+        let outcome = tool
+            .execute(&ctx, json!({"command": "cd"}))
+            .await
+            .expect("cd print");
+        let temp = std::env::temp_dir()
+            .display()
+            .to_string()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase();
+        assert!(
+            outcome.content.to_lowercase().contains(&temp),
+            "{}",
+            outcome.content
+        );
+    }
+
+    #[tokio::test]
+    async fn marker_text_in_output_does_not_desynchronise() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tool = BashTool::default();
+        let ctx = ctx(dir.path());
+        let first = tool
+            .execute(&ctx, json!({"command": "echo __DSHR_DONE__ 0"}))
+            .await
+            .expect("first");
+        assert!(!first.is_error, "{}", first.content);
+        assert!(first.content.contains("__DSHR_DONE__"), "{}", first.content);
+
+        let second = tool
+            .execute(&ctx, json!({"command": "echo after"}))
+            .await
+            .expect("second");
+        assert!(!second.is_error, "{}", second.content);
+        assert!(second.content.contains("after"), "{}", second.content);
+        assert!(
+            !second.content.contains("__DSHR_DONE__"),
+            "stale marker leaked: {}",
+            second.content
+        );
+    }
+
+    #[tokio::test]
+    async fn background_output_does_not_leak_into_the_next_call() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tool = BashTool::default();
+        let ctx = ctx(dir.path());
+        let first = tool
+            .execute(
+                &ctx,
+                json!({"command": "start /b cmd /c \"ping -n 3 127.0.0.1 >nul & echo leaked\" & echo first"}),
+            )
+            .await
+            .expect("first");
+        assert!(first.content.contains("first"), "{}", first.content);
+
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let second = tool
+            .execute(&ctx, json!({"command": "echo second"}))
+            .await
+            .expect("second");
+        assert!(second.content.contains("second"), "{}", second.content);
+        assert!(
+            !second.content.contains("leaked"),
+            "background output leaked: {}",
+            second.content
+        );
+    }
+
+    #[tokio::test]
+    async fn reports_non_zero_exit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let outcome = BashTool::default()
+            .execute(&ctx(dir.path()), json!({"command": "cmd /c exit 3"}))
+            .await
+            .expect("bash");
+        assert!(outcome.is_error);
+        assert!(outcome.content.contains("exit: 3"), "{}", outcome.content);
     }
 }

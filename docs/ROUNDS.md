@@ -1956,3 +1956,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Локальный прогон: 3 журнала, 0 `web_fetch` → `insufficient data`; решение
   ревью — не писать дистилляцию, сначала main-content extraction и отдельный
   лимит `web_fetch`, замер тем же гейтом.
+
+## Раунд 356 — `web_fetch`: main-content extraction
+
+- `web_fetch` теперь выделяет `<main>`/`<article>` до `html2text` и откатывается
+  на весь документ, если фрагмент меньше 500 байт или меньше 1/5 полного
+  текста; тесты на main/article/uppercase и оба fallback-случая.
+- Замер на Wikipedia/Rust: spill 256 958 → 249 280 байт, в первом куске больше
+  нет `[Jump to content]`/меню; страница всё ещё ≈ 8.3× лимита 30 000 байт.
+- Вывод: extraction убирает chrome, но для больших статей нужен следующий
+  дешёвый шаг — отдельный лимит `web_fetch` и/или TOC со смещениями; строгий
+  гейт P3 остаётся открытым.
+- Проверки: `dshr-tools` 44/44, clippy/fmt.

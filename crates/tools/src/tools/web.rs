@@ -113,8 +113,7 @@ impl Tool for WebFetchTool {
             }
 
             let text = if content_type.contains("html") {
-                html2text::from_read(&bytes[..], 100)
-                    .unwrap_or_else(|error| format!("[html parse error: {error}]"))
+                readable_text(&bytes)
             } else {
                 String::from_utf8_lossy(&bytes).into_owned()
             };
@@ -157,6 +156,54 @@ impl WebFetchTool {
             }
         }
         Ok(())
+    }
+}
+
+/// Extract `<main>` (or `<article>`) from an HTML document.
+///
+/// `html2text` keeps navigation, headers and footers; on a large page that
+/// chrome can consume most of the output limit before the article starts. The
+/// reader below prefers the document's main landmark and only falls back to
+/// the full document when the landmark is missing or suspiciously small.
+fn main_region(html: &str) -> Option<&str> {
+    let lower = html.to_ascii_lowercase();
+    for (open, close) in [("<main", "</main>"), ("<article", "</article>")] {
+        let Some(start) = lower.find(open) else {
+            continue;
+        };
+        let boundary = lower
+            .as_bytes()
+            .get(start + open.len())
+            .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n' | b'>' | b'/'));
+        if !boundary {
+            continue;
+        }
+        let Some(relative_end) = lower[start..].find(close) else {
+            continue;
+        };
+        let end = start + relative_end + close.len();
+        return Some(&html[start..end]);
+    }
+    None
+}
+
+/// Convert an HTML body to readable text, preferring the main landmark.
+///
+/// A focused region is only used when it keeps at least a fifth of the full
+/// text (and at least 500 bytes): a login form or an empty `<main>` wrapper
+/// must not hide the actual article.
+fn readable_text(bytes: &[u8]) -> String {
+    let html = String::from_utf8_lossy(bytes);
+    let full = match html2text::from_read(html.as_bytes(), 100) {
+        Ok(text) => text,
+        Err(error) => return format!("[html parse error: {error}]"),
+    };
+    let Some(region) = main_region(&html) else {
+        return full;
+    };
+    match html2text::from_read(region.as_bytes(), 100) {
+        Ok(focused) if focused.len() >= 500 && focused.len() * 5 >= full.len() => focused,
+        _ => full,
     }
 }
 
@@ -354,5 +401,40 @@ mod tests {
             .await
             .expect_err("key");
         assert!(error.to_string().contains("BRAVE_SEARCH_API_KEY"));
+    }
+
+    #[test]
+    fn main_region_prefers_main_and_handles_case() {
+        let html = "<html><body><nav>menu</nav><MAIN id=\"content\">body</MAIN></body></html>";
+        assert_eq!(main_region(html), Some("<MAIN id=\"content\">body</MAIN>"));
+    }
+
+    #[test]
+    fn main_region_falls_back_to_article() {
+        let html = "<html><body><nav>menu</nav><article>story</article></body></html>";
+        assert_eq!(main_region(html), Some("<article>story</article>"));
+        assert_eq!(main_region("<html><body><p>plain</p></body></html>"), None);
+    }
+
+    #[test]
+    fn readable_text_drops_chrome_around_main() {
+        let article = "Article body. ".repeat(60);
+        let html = format!(
+            "<html><body><nav>HOME MENU</nav><main><h1>Title</h1><p>{article}</p></main><footer>FOOTER</footer></body></html>"
+        );
+        let text = readable_text(html.as_bytes());
+        assert!(text.contains("Article body."), "{text}");
+        assert!(!text.contains("HOME MENU"), "{text}");
+        assert!(!text.contains("FOOTER"), "{text}");
+    }
+
+    #[test]
+    fn readable_text_falls_back_when_main_is_too_small() {
+        let article = "Real content. ".repeat(60);
+        let html =
+            format!("<html><body><main>login</main><article>{article}</article></body></html>");
+        let text = readable_text(html.as_bytes());
+        assert!(text.contains("login"), "{text}");
+        assert!(text.contains("Real content."), "{text}");
     }
 }

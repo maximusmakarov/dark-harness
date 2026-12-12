@@ -2278,3 +2278,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Добавлен `THIRD_PARTY_NOTICES.md`; Host-страницы получили
   `X-Frame-Options: DENY`; prototype-проверка восстановлена —
   `plugin-smoke` **101/101**.
+
+## Раунд 385 — C-full: ui-session и уточнение session-контроллера
+
+- Вендорен `@deepseek-ai/dsh-client-ui-session@0.2.3-alpha.4` (MIT) и
+  подключён к runtime (лениво материализуется React-шеллом).
+- Прямое применение `ui-session` в Cordis-контексте с заглушками
+  `sessions`/`remoteAccess` привело к fiber FAILED: официальному
+  `ui-session` нужен настоящий session controller
+  (`@deepseek-ai/dsh-api-session-controller`), а не минимальный stub.
+  Блокер зафиксирован; следующий шаг — официальный controller.
+- Demo/проверка mount'а убраны, suite зелёный: **101/101**.

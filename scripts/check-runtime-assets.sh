@@ -18,3 +18,4 @@ check checksums.txt
 (cd ../vendor/ui-slots && check checksums.txt)
 (cd ../vendor/ui-renderer && check checksums.txt)
 (cd ../vendor/ui-layout && check checksums.txt)
+(cd ../vendor/ui-session && check checksums.txt)

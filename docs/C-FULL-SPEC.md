@@ -86,6 +86,13 @@ Map с `running/pendingInteraction/completionUnread/completionFailed`, теку�
 известной сессии и `false` для неизвестной. Hooks-probe печатает
 `remote: true | access: true`; `plugin-smoke` 98/98.
 
+**Resource/retain hooks (раунд 369):** `useResource(address)` отдаёт
+reference-состояние `{status:"none", value, failure, reload}` (клиентского
+resource-протокола в dshr пока нет), `useSessionRetainInfo` — `undefined` для
+id и поддерживает selector-overloads (локального retain-источника нет).
+Hooks-probe печатает `resource: none | retain: undefined`; `plugin-smoke`
+98/98.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

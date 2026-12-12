@@ -875,6 +875,26 @@
           });
         });
       },
+      useResource: function (address) {
+        // dshr has no client resource protocol yet; the reference "none"
+        // state is the honest answer and keeps resource components renderable.
+        return useHostState(function () {
+          return { status: "none", value: undefined, failure: undefined, reload: function () {} };
+        });
+      },
+      useSessionRetainInfo: function (sessionId, selector, equal) {
+        // Reference overloads: (id), (id, selector, equal), (selector, equal).
+        // No local retain source exists, so selectors receive undefined.
+        const select =
+          typeof sessionId === "function"
+            ? sessionId
+            : typeof selector === "function"
+              ? selector
+              : null;
+        return useHostState(function () {
+          return select ? select(undefined) : undefined;
+        });
+      },
       usePanelInfo: function (selector) {
         // dshr has no panel-dialog state inside a frame; the reference "no
         // panel" snapshot is the honest value, and it keeps selector-based

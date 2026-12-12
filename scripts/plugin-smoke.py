@@ -631,6 +631,10 @@ window.__ModuleLoader__.load({
       const access = props.useSessionAccess
         ? props.useSessionAccess(session && session.id, "sessions/read")
         : null;
+      const resource = props.useResource ? props.useResource("file:///tmp/smoke") : null;
+      const retain = props.useSessionRetainInfo
+        ? props.useSessionRetainInfo(session && session.id)
+        : "n/a";
       return React.createElement(
         "p",
         { id: "hooks-status" },
@@ -639,7 +643,9 @@ window.__ModuleLoader__.load({
           + " | panel: " + (panel ? String(panel.activePanelId) : "none")
           + " | status: " + status
           + " | remote: " + String(remote)
-          + " | access: " + String(access),
+          + " | access: " + String(access)
+          + " | resource: " + (resource ? resource.status : "n/a")
+          + " | retain: " + String(retain),
       );
     }
     return {
@@ -1900,7 +1906,9 @@ def run(args: argparse.Namespace) -> int:
             and "panel: null" in hooks_text
             and "status: idle" in hooks_text
             and "remote: true" in hooks_text
-            and "access: true" in hooks_text,
+            and "access: true" in hooks_text
+            and "resource: none" in hooks_text
+            and "retain: undefined" in hooks_text,
             hooks_text,
         )
         balance_text = wait_frame_text(

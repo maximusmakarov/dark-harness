@@ -2120,3 +2120,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   host-state создаётся один раз, и без ref она захватывала бы первый
   (пустой) id.
 - Hooks-probe печатает `remote: true | access: true`; `plugin-smoke` **98/98**.
+
+## Раунд 369 — C-full: `useResource` и `useSessionRetainInfo`
+
+- `useResource(address)` отдаёт reference-форму
+  `{status:"none", value:undefined, failure:undefined, reload(){}}`: клиентского
+  resource-протокола в dshr нет, это честное «нет ресурса», а не `undefined`.
+- `useSessionRetainInfo` поддерживает reference-overloads `(id)`,
+  `(id, selector, equal)`, `(selector, equal)`; локального retain-источника нет,
+  поэтому селекторы получают `undefined`.
+- Hooks-probe печатает `resource: none | retain: undefined`;
+  `plugin-smoke` **98/98**; хуки в пробе вызываются безусловно (React #310).

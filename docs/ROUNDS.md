@@ -2538,3 +2538,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   shell probes) и честная матрица Q1–Q14 (partial/not done для ui-chat,
   sidebar/workspace, session-status, config/thread parity).
 - Дерево зелёное, suite — **114/114**.
+
+## Раунд 413 — C-full: vendor-ui-smoke под React 19
+
+- `scripts/vendor-ui-smoke.mjs` теперь грузит официальный ui-react pack,
+  регистрирует inert slots/renderer-определения (юнит-смоук не рендерит) и
+  завершается `process.exit(0)` — React 19 scheduler держал таймеры.
+- Результат: **349 exports**, exit 0; CI-регрессия после перехода на React 19
+  закрыта. Остальные проверки батареи зелёные.

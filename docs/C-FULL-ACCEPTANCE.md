@@ -6,6 +6,7 @@ remaining gaps; it does not claim completion.
 
 ## Verified evidence
 
+- `vendor-ui-smoke.mjs`: 349 official primitives exports under React 19.
 - `plugin-smoke`: **114/114** (conformance n=11, chain owner-renderer,
   `inputActions.setDraft`/`submit`, Shiki/KaTeX, security probes).
 - `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean; `check-runtime-assets.sh`: OK.

@@ -40,6 +40,8 @@ const sandbox = {
   queueMicrotask,
   Promise,
   Map,
+  MessageChannel: globalThis.MessageChannel,
+  MessagePort: globalThis.MessagePort,
   Set,
   Object,
   Array,
@@ -104,8 +106,32 @@ sandbox.window.__DSHR_MODULES__ = {
 };
 
 vm.createContext(sandbox);
+vm.runInContext(
+  readFileSync(join(root, 'crates/server/assets/runtime/vendor-ui-loader.js'), 'utf8'),
+  sandbox,
+  { filename: 'crates/server/assets/runtime/vendor-ui-loader.js' },
+);
+// The full runtime materializes the slot registry/renderer for the React shell;
+// this unit smoke only needs the primitives, so register inert definitions.
+vm.runInContext(
+  `window.__ModuleLoader__.load({
+     id: "@deepseek-ai/dsh-client-ui-slots",
+     factory: function () { return { SlotCore: function () {} }; },
+   });
+   window.__ModuleLoader__.load({
+     id: "@deepseek-ai/dsh-client-ui-renderer",
+     factory: function () { return { SlotRegistry: function () {} }; },
+   });`,
+  sandbox,
+);
 for (const file of [
-  'crates/server/assets/runtime/vendor-ui-loader.js',
+  'crates/server/assets/vendor/ui-react/client.react.js',
+  'crates/server/assets/vendor/ui-react/client.react-jsx-runtime.js',
+  'crates/server/assets/vendor/ui-react/client.react-dom.js',
+  'crates/server/assets/vendor/ui-react/client.react-dom-client.js',
+  'crates/server/assets/vendor/ui-react/client.react-virtual.js',
+  'crates/server/assets/vendor/ui-react/client.rolldown-runtime.js',
+  'crates/server/assets/vendor/ui-react/client.js',
   'crates/server/assets/vendor/ui-primitives/client.js',
   'crates/server/assets/runtime/vendor-ui-activate.js',
 ]) {
@@ -134,3 +160,6 @@ console.log(
   `vendor ui ok: ${Object.keys(exported).length} exports, ` +
     `${Object.keys(ui.registry).length} module registrations`,
 );
+// React 19's scheduler keeps timers alive in the VM; this is a unit smoke, so
+// exit explicitly after the checks.
+process.exit(0);

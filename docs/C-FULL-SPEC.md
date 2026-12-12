@@ -318,6 +318,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 
 ### Реализовано и проверено
 
+- **Node smoke под React 19:** `vendor-ui-smoke.mjs` грузит ui-react pack,
+  регистрирует inert slots/renderer (юнит-смоук не рендерит), проверяет
+  официальные примитивы (349 exports) и завершается явно (scheduler React 19
+  держит таймеры). CI-регрессия закрыта.
 - **React 19:** официальный `@deepseek-ai/dsh-client-ui-react@0.2.3-alpha.4`
   (MIT) вендорен и предоставляет `react`/`jsx-runtime`/`react-dom`/
   `react-dom/client`; кадр больше не использует React 18 UMD. ui-kit probe

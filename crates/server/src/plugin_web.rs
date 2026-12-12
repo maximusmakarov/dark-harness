@@ -572,6 +572,7 @@ pub(crate) async fn plugin_client_host(
                     PageRuntime {
                         shared: shared_runtime.as_deref(),
                         plugin: runtime.as_deref(),
+                        tokens: Some(crate::web_assets::tokens_css_source()),
                     },
                 ),
                 client_host_csp(
@@ -597,6 +598,7 @@ pub(crate) async fn plugin_client_host(
                     PageRuntime {
                         shared: shared_runtime.as_deref(),
                         plugin: runtime.as_deref(),
+                        tokens: Some(crate::web_assets::tokens_css_source()),
                     },
                 ),
                 asset_host_csp(&origin, state.config.allow_unsafe_eval),

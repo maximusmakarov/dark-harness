@@ -97,6 +97,10 @@ pub struct PageRuntime<'a> {
     pub shared: Option<&'a str>,
     /// Plugin-shipped module table source (`dsh.client.runtime`).
     pub plugin: Option<&'a [u8]>,
+    /// Design tokens (`--dsw-*`) inlined into the frame so the official
+    /// design-system components resolve their palette instead of rendering
+    /// with undefined custom properties.
+    pub tokens: Option<&'a str>,
 }
 
 mod discovery;
@@ -373,6 +377,21 @@ mod host_page_tests {
     }
 
     #[test]
+    fn host_page_inlines_design_tokens() {
+        let page = host_page(
+            &half("demo"),
+            b"export default 1;",
+            &registry("dark"),
+            PageRuntime {
+                tokens: Some("--dsw-alias-bg-base: red;"),
+                ..PageRuntime::default()
+            },
+        );
+        assert!(page.contains("--dsw-alias-bg-base: red;"), "{page}");
+        assert!(page.contains("<body data-ds-dark-theme>"), "{page}");
+    }
+
+    #[test]
     fn host_page_loads_the_shared_runtime_before_the_plugin_runtime() {
         let page = host_page(
             &half("demo"),
@@ -381,6 +400,7 @@ mod host_page_tests {
             PageRuntime {
                 shared: Some("/v1/runtime/react-18.3.1.js"),
                 plugin: Some(b"window.__DSHR_MODULES__ = { custom: {} };"),
+                tokens: None,
             },
         );
         assert!(

@@ -2149,3 +2149,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   checksums), но не отдаются и не загружаются.
 - `plugin-smoke` **98/98** без шима: C2/C2.7 (KaTeX/Shiki/footnotes/streaming),
   ui-kit, hooks, chain owner-renderer — всё на официальном пакете.
+
+## Раунд 372 — C-full: design tokens в plugin-кадре
+
+- `PageRuntime` получил `tokens`; host-page инлайнит `--dsw-*` из
+  `crates/web/dist/tokens.css`, `<body>` получает `data-ds-dark-theme` для
+  тёмной темы. Раньше официальные компоненты внутри iframe видели
+  неопределённые `var(--dsw-*)`.
+- Проверка: ui-kit probe читает `getComputedStyle(body).getPropertyValue(
+  '--dsw-alias-bg-base')` и требует непустое значение; `plugin-smoke` 98/98.
+- Cordis page-тест проверяет инъекцию токенов и `data-ds-dark-theme`.

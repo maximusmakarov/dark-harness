@@ -118,8 +118,12 @@ pub(crate) async fn style_css() -> Response {
     css(include_str!("../../web/dist/style.css"))
 }
 
+pub(crate) fn tokens_css_source() -> &'static str {
+    include_str!("../../web/dist/tokens.css")
+}
+
 pub(crate) async fn tokens_css() -> Response {
-    css(include_str!("../../web/dist/tokens.css"))
+    css(tokens_css_source())
 }
 
 pub(crate) async fn layout_css() -> Response {

@@ -2224,6 +2224,7 @@ def run(args: argparse.Namespace) -> int:
                         dot: !!document.querySelector('#ui-kit [data-state="done"]'),
                         official: (document.getElementById('dshr-slot-root')?.textContent || '').includes('Official button'),
                         vendorReady: window.__DSHR_VENDOR_UI__?.ready === true,
+                        token: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
                         text: (document.getElementById('dshr-slot-root')?.textContent || ''),
                     })""",
                     lambda value: json.loads(str(value))["button"],
@@ -2239,6 +2240,7 @@ def run(args: argparse.Namespace) -> int:
             and ui_dom["dot"]
             and ui_dom["official"]
             and ui_dom["vendorReady"]
+            and bool(ui_dom.get("token"))
             and "Kit button" in ui_dom["text"],
             {"text": ui_text, **ui_dom},
         )

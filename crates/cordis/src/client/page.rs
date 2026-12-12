@@ -127,6 +127,12 @@ fn page(
             String::from_utf8_lossy(source)
         )
     });
+    let tokens = runtime.tokens.unwrap_or("");
+    let dark_attribute = if theme_value == "dark" {
+        " data-ds-dark-theme"
+    } else {
+        ""
+    };
     format!(
         r#"<!doctype html>
 <html lang="en" data-theme={theme}>
@@ -141,9 +147,10 @@ fn page(
     font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
   #dshr-slot-root {{ padding: 12px 14px; }}
   #dshr-slot-root > * {{ max-width: 100%; }}
+{tokens}
 </style>
 </head>
-<body>
+<body{dark_attribute}>
 <script>window.__DSHR_PLUGIN__ = {name};</script>
 <script>window.__DSHR_FRAME__ = {frame_config};</script>
 <script>window.__DSHR_SLOT_META__ = {slot_meta};</script>

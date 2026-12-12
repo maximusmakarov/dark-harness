@@ -101,6 +101,12 @@ Hooks-probe печатает `resource: none | retain: undefined`; `plugin-smoke
 сохранены в дереве как reference/tooling, но не отдаются. `plugin-smoke`
 98/98 без шима.
 
+**Design tokens в кадре (раунд 372):** в host-page плагина инлайнятся
+`--dsw-*` токены из `crates/web/dist/tokens.css`, `<body>` получает
+`data-ds-dark-theme` для тёмной темы; официальные компоненты больше не
+рендерятся с неопределёнными custom properties. `plugin-smoke` проверяет
+`getComputedStyle(body).getPropertyValue('--dsw-alias-bg-base')`, 98/98.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

@@ -2268,3 +2268,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   проверка убраны, чтобы suite остался зелёным; блокер зафиксирован.
 - `plugin-smoke` **100/100**; следующий шаг — `ui-session` + минимальный
   `sessions`-сервис.
+
+## Раунд 384 — Q8–Q14: платформы, безопасность, приёмка
+
+- Записаны ответы стороннего ревьювера Q8–Q14 (Tauri 2/WebView2-WKWebView-
+  WebKitGTK; `unsafe-eval` только fallback; same-origin ассеты; санитизация
+  MarkdownText; XFO/ frame-ancestors; guardrail-бюджеты; обязательный набор
+  приёмки; MIT + THIRD_PARTY_NOTICES; англ. локаль и темы; порядок A→B→C→E).
+- Добавлен `THIRD_PARTY_NOTICES.md`; Host-страницы получили
+  `X-Frame-Options: DENY`; prototype-проверка восстановлена —
+  `plugin-smoke` **101/101**.

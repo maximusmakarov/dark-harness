@@ -407,3 +407,52 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
    n=11 без регрессий; безопасность (CSP, sandbox, MIT-атрибуция).
 
 Это большой parity-объём; работа ведётся инкрементами с тестами на каждом шаге.
+
+---
+
+## 7. Ответы стороннего ревьювера Q8–Q14 (12.12.2026)
+
+- **Q8 (платформы):** Tauri 2: WebView2 (Chromium) на Windows,
+  WKWebView (macOS), WebKitGTK (Linux); Safari/Firefox отдельно не обязательны
+  в первой итерации. CSP/module loader не должны требовать API, которых нет в
+  WebKitGTK/WKWebView.
+- **Q9 (безопасность):** `'unsafe-eval'` — только явный fallback с аудитом и
+  предупреждением; никаких внешних CDN — все шрифты/grammar chunks с того же
+  origin; untrusted HTML в `MarkdownText` — только с санитизацией, отключать
+  нельзя; `frame-ancestors 'none'` и `X-Frame-Options: DENY` для Host, кроме
+  явных iframe-маршрутов плагинов.
+- **Q10 (производительность):** guardrail-бюджеты: ≤400 мс до
+  `data-dshr-ready` (прогретый runtime), ≤5 МБ JS/CSS на кадр (без ленивых
+  Shiki-грамматик), ≤25 МБ RSS на plugin-iframe; превышение — предупреждение
+  CI, не падение.
+- **Q11 (приёмка):** обязательны 11 conformance + dsh-genui +
+  dsh-plugin-studio/dsh-plugin-debugging; блокируют релиз: plugin-smoke
+  (100/100), unit-тесты loader'а, e2e chain owner-renderer,
+  `inputActions.setDraft`, browser-probe Shiki/KaTeX; визуальный smoke —
+  желателен, но не блокирующий.
+- **Q12 (лицензии):** вендорить MIT с `LICENSE` и
+  `THIRD_PARTY_NOTICES.md`; jcode не нужен — официальный `ui-primitives`
+  source of truth; собственные компоненты — MIT или Apache-2.0.
+- **Q13 (i18n/темы):** достаточно английского и тем шелла; полные ru/en не
+  блокируют C-full; light/dark `--dsw-*` обязательны уже сейчас.
+- **Q14 (порядок):** A (загрузчик + официальные примитивы) → B (SlotMap
+  ownerProps/hooks) → C (host-сервисы по потребителям из 11 плагинов) →
+  E (config/thread parity); без жёсткого дедлайна; резать parity, а не
+  загрузчик/SlotMap.
+
+### Текущее соответствие и действия
+
+- **Q8:** лоадер использует только script-теги/`__ModuleLoader__`, без
+  Chromium-only `import()`; CSP ограничивает источники.
+- **Q9:** на Host-страницах добавлен `X-Frame-Options: DENY`; plugin-кадры
+  сохраняют `frame-ancestors 'self'`; `'unsafe-eval'` — только по флагу
+  `--allow-unsafe-eval`; KaTeX/Shiki/грамматики отдаются с того же origin;
+  санитизация — официальный `MarkdownText`.
+- **Q10:** бюджеты зафиксированы как guardrail (без блокирующего CI).
+- **Q11:** `plugin-smoke` — 101/101 (prototype-проверка восстановлена);
+  chain/inputActions/Shiki/KaTeX уже в suite.
+- **Q12:** добавлен `THIRD_PARTY_NOTICES.md` со всеми вендоренными
+  MIT-пакетами и ссылками на LICENSE.
+- **Q13:** light/dark токены уже инлайнятся; локаль — английская.
+- **Q14:** следующий порядок — C (host-сервисы по потребителям), затем E;
+  загрузчик и SlotMap не режем.

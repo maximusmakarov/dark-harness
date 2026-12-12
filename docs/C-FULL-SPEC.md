@@ -355,6 +355,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
+- **Официальный `ui-theme` runtime:** в React-шелле применён не только CSS,
+  но и `ThemeRuntime` из `ui-theme@0.2.3-alpha.4`: provides `ctx.theme`
+  (`getTheme`/subscribe/icon sprite), конфиг через `configForms`; layout/
+  sidebar используют официальный сервис. Suite: **109/109**.
 - **Официальный `ui-context-menu`:** вендорен и применён в React-шелле;
   предоставляет `ctx.contextMenus` (inject: slots/locale/shortcuts), реальный
   контекстный сервис вместо ручного bridge-шим-хука. Проверка suite:

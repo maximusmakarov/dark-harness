@@ -2413,3 +2413,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (MIT); inject — `slots`/`locale`/`shortcuts`, provides `ctx.contextMenus`.
 - `plugin-smoke` проверяет, что сервис доступен в React-шелле;
   **109/109**.
+
+## Раунд 399 — C-full: официальный ui-theme runtime
+
+- В React-шелле применён `ThemeRuntime` (`ui-theme/client.js`): provides
+  `ctx.theme`, icon sprite, configForms-backed настройки; layout/sidebar
+  получают официальный theme-сервис вместо stub.
+- `plugin-smoke` — **109/109**; `check-runtime-assets` OK.

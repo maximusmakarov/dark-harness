@@ -505,6 +505,7 @@ pub(crate) fn shared_runtime_body() -> &'static [u8] {
         body.extend_from_slice(include_bytes!("../assets/vendor/ui-sidebar/client.js"));
         body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/vendor/ui-context-menu/client.js"));
+        body.push(b'\n');        body.extend_from_slice(include_bytes!("../assets/vendor/ui-theme/client.js"));
         body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));
         body.push(b'\n');

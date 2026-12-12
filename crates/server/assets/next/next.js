@@ -44,12 +44,13 @@
     var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
     var sidebarModule = materialize("@deepseek-ai/dsh-client-ui-sidebar");
     var contextMenuModule = materialize("@deepseek-ai/dsh-client-ui-context-menu");
-    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule) {
+    var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
+    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule || !themeModule) {
       host.textContent = "official layout: module materialization failed";
       return;
     }
     if (typeof vendor.installStyles === "function") {
-      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu"].forEach(function (id) {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu", "@deepseek-ai/dsh-client-ui-theme"].forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
@@ -89,16 +90,17 @@
       activeRecords: function () { return []; },
       resolveAsset: function (reference) { return reference; },
     });
-    ctx.provide("theme", {
-      getTheme: function () {
-        return {
-          active: { id: "dshr", colorScheme: "dark", tokens: {} },
-          preference: "dark",
-          fontSizes: { text: 14, code: 12, terminal: 12 },
-          fontFamilies: { text: "", code: "", terminal: "" },
-        };
-      },
+    var themeConfigState = {
+      getSnapshot: function () { return { values: {} }; },
+      subscribe: function () { return function () {}; },
+      mutate: function () { return Promise.resolve(true); },
+      set: function () { return Promise.resolve(true); },
+      unset: function () { return Promise.resolve(true); },
+    };
+    ctx.provide("configForms", {
+      get: function () { return themeConfigState; },
     });
+    ctx.provide("remote", {});
     ctx.provide("locale", {
       register: function () { return function () {}; },
       subscribe: function () { return function () {}; },
@@ -112,6 +114,7 @@
     try {
       ctx.plugin(rendererModule);
       ctx.inject(["slots"], function (scope) {
+        scope.plugin(themeModule);
         scope.slots.provideRoot({
           keyedHooks: {
             remoteAccess: function () { return observable(true); },

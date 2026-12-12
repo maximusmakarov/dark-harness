@@ -354,3 +354,31 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 2. `conversation`/turn-data store и `attachments` (по Q6).
 3. `submit` e2e и вложения для `inputActions`.
 4. React 19 (по Q5), финальная приёмка (по Q1/Q2).
+
+---
+
+## 6. Ответы владельца (12.12.2026) и принятый объём
+
+- **Q1:** все `@deepseek-ai/dsh-client-ui-*` (не только `ui-primitives`).
+- **Q2:** визуальный паритет с DSH Desktop — желаемый критерий.
+- **Q5:** **React 19**.
+- **Q6:** host-сервисы — как в DSH Desktop (полный набор).
+- **Q7:** config engine / thread model — **parity** (порт, не «оставить как есть»).
+
+### Принятый план
+
+1. **React 19 foundation.** Взять официальный `@deepseek-ai/dsh-client-ui-react`
+   (публичный npm, MIT) — он предоставляет `react`, `react/jsx-runtime`,
+   `react-dom`, `react-dom/client`, `@tanstack/react-virtual` — заменить
+   React 18 UMD в кадре.
+2. **Официальные ui-* слои.** `ui-theme` (токены/шрифты), `ui-slots`/
+   `ui-renderer` (контракт), затем feature-пакеты `ui-*` по мере
+   необходимости для визуального паритета.
+3. **Host-сервисы как в DSH Desktop:** `llm`, `conversation` (turn-data),
+   `attachments`, `inputTriggers`, `spillStore`, `sandboxPolicy`,
+   `directoryPicker`, `configEditor`, `connection`.
+4. **Config engine / thread model parity.**
+5. **Приёмка:** визуальный паритет на согласованных экранах + conformance
+   n=11 без регрессий; безопасность (CSP, sandbox, MIT-атрибуция).
+
+Это большой parity-объём; работа ведётся инкрементами с тестами на каждом шаге.

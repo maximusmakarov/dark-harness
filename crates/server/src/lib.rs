@@ -509,6 +509,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/runtime/{file}", get(plugin_web::shared_runtime))
         .route(
+            "/v1/runtime/ui-primitives/{file}",
+            get(plugin_web::vendor_ui_chunk),
+        )
+        .route(
             "/v1/config-forms/{entry}",
             get(config_forms::read_config_form).post(config_forms::mutate_config_form),
         )

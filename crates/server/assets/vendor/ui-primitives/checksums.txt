@@ -1,2 +1,4 @@
 ced3f40dae676b1e0be93462e429bcbe31a713af43f1d533f49cb52e3c150067  client.js
 ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be  LICENSE
+ec5b59bbc31fbc9c9b9f39597bc800d8c3a2336961edd888bb11167d23c9aa10  chunks/client.rust.js
+1e9deb5383c55b991dc3d7d62b75d76c9de1b35988cc5f042accdf641dd2c290  chunks/client.python.js

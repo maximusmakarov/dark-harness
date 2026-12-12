@@ -2332,6 +2332,9 @@ def run(args: argparse.Namespace) -> int:
                                 e("div", { className: "c2-upstream-md" }, e(MarkdownText, {
                                     text: "Inline math $x^2$ and display math $$\\\\frac{1}{2}$$.\\n\\n```ts\\nconst upstream: number = 42;\\n```\\n\\nFootnote ref[^1].\\n\\n[^1]: Footnote body from upstream.",
                                 })),
+                                e("div", { className: "c2-rust-md" }, e(MarkdownText, {
+                                    text: "```rust\\nfn main() {}\\n```",
+                                })),
                                 e("div", { className: "c2-streaming-md" }, e(MarkdownText, {
                                     text: "# Stream head\\n\\nSome **bo\\n\\n```ts\\nconst partial: number",
                                     streaming: true,
@@ -2342,11 +2345,9 @@ def run(args: argparse.Namespace) -> int:
                             let scrollIndex = 0;
                             const scrollTimer = setInterval(() => {
                                 const pres = host.querySelectorAll("pre");
-                                if (scrollIndex >= pres.length) {
-                                    clearInterval(scrollTimer);
-                                    return;
-                                }
-                                pres[scrollIndex++].scrollIntoView({ block: "center" });
+                                if (pres.length === 0) return;
+                                pres[scrollIndex % pres.length].scrollIntoView({ block: "center" });
+                                scrollIndex++;
                             }, 150);
                             setTimeout(() => resolve(JSON.stringify({
                                 text: document.body.innerText,
@@ -2384,6 +2385,11 @@ def run(args: argparse.Namespace) -> int:
                                     const span = document.querySelector('#dshr-c2-probe pre.shiki code span span[style*="--shiki-"]');
                                     return span ? getComputedStyle(span).color : null;
                                 })(),
+                                rustShiki: (() => {
+                                    const pre = Array.from(document.querySelectorAll('#dshr-c2-probe pre'))
+                                        .find((node) => node.textContent.includes('fn main'));
+                                    return !!pre && pre.className.includes('shiki');
+                                })(),
                                 markdownEngine: !!document.querySelector('#dshr-c2-probe [data-markdown-engine]')
                                     || window.__DSHR_VENDOR_UI__?.ready === true,
                                 markdownRuntime: window.__DSHR_MARKDOWN_RUNTIME__
@@ -2395,7 +2401,7 @@ def run(args: argparse.Namespace) -> int:
                                 streamingRoot: !!document.querySelector('#dshr-c2-probe .c2-streaming-md h1')
                                     || !!document.querySelector('#dshr-c2-probe .c2-streaming-md pre'),
                                 streamingText: (document.querySelector('#dshr-c2-probe .c2-streaming-md') || {}).textContent || '',
-                            })), 1600);
+                            })), 2500);
                         } catch (error) {
                             resolve(JSON.stringify({ error: String(error) }));
                         }
@@ -2476,6 +2482,7 @@ def run(args: argparse.Namespace) -> int:
             and c2_state.get("markdownEngine") is True
             and isinstance(c2_state.get("markdownRuntime"), dict)
             and c2_state["markdownRuntime"].get("ok") is True
+            and c2_state.get("rustShiki") is True
         )
         check(
             "upstream markdown stack renders KaTeX math and shiki fences (C2.7)",
@@ -2493,6 +2500,7 @@ def run(args: argparse.Namespace) -> int:
                     "markdownRuntime",
                     "preClasses",
                     "defaultOfficial",
+                    "rustShiki",
                 )
             },
         )

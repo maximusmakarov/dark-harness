@@ -2047,3 +2047,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `plugin-smoke`: **99/99** с официальным пакетом по умолчанию, включая
   C2/C2.7 (KaTeX 2, Shiki, footnotes, streaming). Node-smoke проверяет и
   дефолтный id, и `/vendor`.
+
+## Раунд 362 — C-full: ленивые Shiki-грамматики через `require.async`
+
+- `vendor-ui-activate.js` держит vendor-реестр живым после активации: загрузки
+  с id официального пакета идут в реестр, остальные — в прежний bridge-loader;
+  `require.async` подгружает `client.<lang>.js` через
+  `/v1/runtime/ui-primitives/…`, ждёт `deps` и материализует чанк.
+- Вендорены `chunks/client.rust.js` и `chunks/client.python.js`; роут отдаёт
+  их с immutable-кешем; checksums runtime/vendor обновлены.
+- В C2-probe добавлен ```rust```-фенс: после ленивой загрузки он рендерится с
+  `pre.shiki`; `plugin-smoke` **99/99** (C2.7: KaTeX, Shiki, rust-грамматика,
+  footnotes, streaming).

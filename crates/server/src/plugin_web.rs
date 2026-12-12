@@ -244,6 +244,36 @@ pub(crate) async fn shared_runtime(Path(file): Path<String>) -> Result<Response,
         .into_response())
 }
 
+/// Lazy Shiki language chunks of the vendored official primitives package.
+/// The official loader resolves non-eager grammars with `require.async`; the
+/// bundle fetches the matching chunk from here.
+pub(crate) async fn vendor_ui_chunk(Path(file): Path<String>) -> Result<Response, StatusCode> {
+    let bytes: &'static [u8] = match file.as_str() {
+        "client.rust.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.rust.js"),
+        "client.python.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.python.js")
+        }
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (
+                header::HeaderName::from_static("cross-origin-resource-policy"),
+                "cross-origin",
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
 /// The concatenated host runtime (React UMD + ReactDOM UMD + our module-table
 /// glue). Built once; the route serves the same bytes forever per version.
 pub(crate) fn shared_runtime_body() -> &'static [u8] {

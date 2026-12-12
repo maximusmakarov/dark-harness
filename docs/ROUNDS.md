@@ -2530,3 +2530,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   conversation остаются pending); интеграция откатана, suite **114/114**.
 - Следующее: применить workspace plugin в том же scope с contextMenus
   (или предоставить contextMenus в inner), снять fiber injects.
+
+## Раунд 412 — C-full acceptance report
+
+- Добавлен `docs/C-FULL-ACCEPTANCE.md`: подтверждённое ядро (114/114,
+  conformance, безопасность, React 19, официальные пакеты, runtime split,
+  shell probes) и честная матрица Q1–Q14 (partial/not done для ui-chat,
+  sidebar/workspace, session-status, config/thread parity).
+- Дерево зелёное, suite — **114/114**.

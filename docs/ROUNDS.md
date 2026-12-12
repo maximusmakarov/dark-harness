@@ -2312,3 +2312,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   реальной сессии; `plugin-smoke` проверяет это — **103/103**.
 - Следующее: dshr-адаптеры для remoteAccess/theme/locale/shortcuts/modules,
   затем ui-chat/ui-sidebar.
+
+## Раунд 388 — C-full: официальный ui-sidebar в layout
+
+- Вендорен и применён `@deepseek-ai/dsh-client-ui-sidebar@0.2.3-alpha.4`.
+- Добавлен `remoteAccess` keyed standard hook (иначе `useRemoteAccess is not a
+  function`), `uiWorkspace`-заглушка, `locale.subscribe` и `shortcuts.catalog`.
+- Официальный layout теперь рендерит sidebar с реальными dshr-сессиями;
+  `plugin-smoke` — **104/104**.

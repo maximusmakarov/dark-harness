@@ -3357,6 +3357,12 @@ def run(args: argparse.Namespace) -> int:
             "smoke" in layout_title.lower(),
             {"title": layout_title, "error": shell.eval("document.getElementById('next-layout')?.dataset.sessionLoadError || ''")},
         )
+        layout_sidebar = bool(shell.eval("!!document.querySelector('#next-layout [data-sidebar-scrollport], #next-layout [data-sidebar-toggle]')"))
+        check(
+            "official ui-sidebar renders inside the layout",
+            layout_sidebar,
+            shell.eval("document.getElementById('next-layout')?.innerText?.slice(0, 300) || ''"),
+        )
 
         shell.close()
     except Exception as error:  # noqa: BLE001 - report the failure instead of a bare traceback

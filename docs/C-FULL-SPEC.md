@@ -337,9 +337,11 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `locale`/`shortcuts`/`modules`. Для этого в store-subset добавлен
   `notifySubscribers`, а session-binding отдаёт `{sessionId, session, ctx}`.
   Suite: **103/103** (mount + реальная dshr-сессия в `document.title`).
-  `sessions`-сервис для layout теперь строится из реального `/v1/sessions`
-  (retainedBy.mainView на первой сессии). Следующий шаг — заменить остальные
-  заглушки dshr-адаптерами и подключить ui-chat/ui-sidebar.
+  `sessions`-сервис для layout строится из реального `/v1/sessions`
+  (retainedBy.mainView на первой сессии). Официальный `ui-sidebar` также
+  подключён: layout рендерит sidebar с реальными сессиями; добавлен
+  `remoteAccess` standard hook. Suite: **104/104**. Следующий шаг — ui-chat и
+  dshr-адаптеры остальных сервисов.
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
   официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки:
   bash → официальный `TerminalBlock`, прочие инструменты → `CodeBlock`;

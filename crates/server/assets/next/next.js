@@ -9,6 +9,22 @@
     return;
   }
   var h = React.createElement;
+  window.__nextErrors = [];
+  window.addEventListener("error", function (event) {
+    window.__nextErrors.push("error: " + String(event.message));
+  });
+  window.addEventListener("unhandledrejection", function (event) {
+    window.__nextErrors.push("rejection: " + String(event.reason));
+  });
+  (function () {
+    var original = console.error;
+    console.error = function () {
+      try {
+        window.__nextErrors.push("console: " + Array.prototype.map.call(arguments, String).join(" "));
+      } catch (ignored) {}
+      original.apply(console, arguments);
+    };
+  })();
   function officialLayout(host, sessions) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -26,12 +42,13 @@
     var rendererModule = materialize("@deepseek-ai/dsh-client-ui-renderer");
     var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
     var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
-    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule) {
+    var sidebarModule = materialize("@deepseek-ai/dsh-client-ui-sidebar");
+    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule) {
       host.textContent = "official layout: module materialization failed";
       return;
     }
     if (typeof vendor.installStyles === "function") {
-      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session"].forEach(function (id) {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar"].forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
@@ -82,13 +99,23 @@
       },
     });
     ctx.provide("locale", {
-      register: function () {},
+      register: function () { return function () {}; },
+      subscribe: function () { return function () {}; },
       bind: function () { return function (key) { return key; }; },
     });
-    ctx.provide("shortcuts", { register: function () { return function () {}; } });
+    ctx.provide("shortcuts", {
+      catalog: observable([]),
+      register: function () { return function () {}; },
+    });
+    ctx.provide("uiWorkspace", { startSession: function () {} });
     try {
       ctx.plugin(rendererModule);
       ctx.inject(["slots"], function (scope) {
+        scope.slots.provideRoot({
+          keyedHooks: {
+            remoteAccess: function () { return observable(true); },
+          },
+        });
         scope.slots.installLocale({
           getSnapshot: function () { return { revision: 0 }; },
           subscribe: function () { return function () {}; },
@@ -96,6 +123,14 @@
         });
         scope.plugin(sessionModule);
         scope.plugin(layoutModule);
+        scope.inject(["layout"], function () {
+          try {
+            sidebarModule.apply(scope);
+            host.dataset.sidebarApplied = "1";
+          } catch (error) {
+            host.dataset.sidebarError = String(error && error.stack || error);
+          }
+        });
         host.textContent = "layout: plugins applied";
         var timer = setInterval(function () {
           if (ctx.uiRenderer && typeof ctx.uiRenderer.mount === "function") {

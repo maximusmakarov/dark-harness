@@ -875,6 +875,15 @@
           });
         });
       },
+      useTurnData: function (key) {
+        // No per-Turn location-data store exists in the dshr bridge yet; the
+        // reference consumers treat the value as absent data, so returning
+        // undefined keeps real plugins (dsh-genui) rendering instead of
+        // crashing on an undefined hook prop.
+        return useHostState(function () {
+          return undefined;
+        });
+      },
       useResource: function (address) {
         // dshr has no client resource protocol yet; the reference "none"
         // state is the honest answer and keeps resource components renderable.

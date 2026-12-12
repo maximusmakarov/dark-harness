@@ -120,6 +120,12 @@ Hooks-probe печатает `resource: none | retain: undefined`; `plugin-smoke
 `plugin-smoke` 98/98. Реальное меню требует shell-сервиса — это отдельный
 host-service, а не скрытая заглушка.
 
+**`useTurnData` (раунд 375):** реальный `dsh-genui` читает
+`useTurnData("turn-tail")` из props; per-Turn location-data store в dshr пока
+нет, поэтому хук отдаёт `undefined` (reference-консьюмеры трактуют это как
+отсутствие данных). Видимая ошибка `dsh-genui: useTurnData is not a function`
+исчезла; `plugin-smoke` 99/99 с явной проверкой статус-бара.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

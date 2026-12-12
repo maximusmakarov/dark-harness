@@ -2179,3 +2179,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (native behavior), а не `undefined`.
 - Hooks-probe печатает `menu: bound/handlers`; `plugin-smoke` **98/98**.
 - Реальное меню — отдельный shell/host-service, не выдаётся за готовое.
+
+## Раунд 375 — C-full: `useTurnData` и реальный dsh-genui
+
+- `dsh-genui` (реальный плагин) читает `useTurnData("turn-tail")` из props;
+  per-Turn location-data store в dshr нет, хук отсутствовал → видимая ошибка
+  `dsh-genui: useTurnData is not a function` в статус-баре.
+- Добавлен `useTurnData(key)`, отдающий `undefined` (reference-консьюмеры
+  трактуют это как отсутствие данных); genui рендерится без ошибки.
+- `plugin-smoke` **99/99**, включая явную проверку, что статус-бар больше не
+  содержит `useTurnData`.

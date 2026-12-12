@@ -626,6 +626,7 @@ window.__ModuleLoader__.load({
       const currentStatus = statuses && session && statuses.get ? statuses.get(session.id) : null;
       const running = currentStatus ? currentStatus.running : undefined;
       const status = running === true ? "busy" : running === false ? "idle" : "unknown";
+      const turn = props.useTurnData ? props.useTurnData("turn-tail") : "n/a";
       const menu = props.useContextMenu ? props.useContextMenu() : null;
       const menuTrigger = menu && menu.getTriggerProps
         ? menu.getTriggerProps({ kind: "session", value: { sessionId: session && session.id, displayTitle: "smoke" } }, {}, "opener")
@@ -646,6 +647,7 @@ window.__ModuleLoader__.load({
           + " | workspaces: " + (workspaces.length > 0 ? workspaces[0].path : "none")
           + " | panel: " + (panel ? String(panel.activePanelId) : "none")
           + " | status: " + status
+          + " | turn: " + String(turn)
           + " | menu: " + (menu ? "bound" : "none") + "/" + (menuTrigger ? "handlers" : "none")
           + " | remote: " + String(remote)
           + " | access: " + String(access)
@@ -1910,6 +1912,7 @@ def run(args: argparse.Namespace) -> int:
             and "workspaces: none" not in hooks_text
             and "panel: null" in hooks_text
             and "status: idle" in hooks_text
+            and "turn: undefined" in hooks_text
             and "menu: bound/handlers" in hooks_text
             and "remote: true" in hooks_text
             and "access: true" in hooks_text
@@ -2053,6 +2056,13 @@ def run(args: argparse.Namespace) -> int:
             "a real plugin using React.memo/keyed slots renders in the composer",
             genui_state["error"] is None and "GenUI" in genui_state["text"],
             genui_state,
+        )
+
+        genui_status = str(shell.eval("document.getElementById('status')?.textContent || ''"))
+        check(
+            "dsh-genui turn-tail no longer fails on useTurnData",
+            "useTurnData" not in genui_status,
+            genui_status,
         )
 
         # Conformance n=6: a session superagent composer dock and a large

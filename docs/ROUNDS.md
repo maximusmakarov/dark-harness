@@ -2088,3 +2088,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   streaming).
 - Попутно `plugin-smoke` берёт число клиентов из фактического списка, а не из
   константы.
+
+## Раунд 366 — SlotMap: e2e подтверждение chain owner-renderer
+
+- Добавлена fixture `chain`: два `conversation.composer` кандидата с
+  `select: () => true` (priority -100/-99). Проверка: в shell ровно один кадр
+  `chain-a`, `chain-b` не монтируется — единый owner-renderer работает.
+- Найдена причина прежнего «регистрация не доходит»: fixture без
+  `host_modules: ["react"]` получал кадр без shared runtime и падал на
+  `require("react")` до `ctx.slots.register`. С `host_modules` регистрация и
+  выборы проходят.
+- `plugin-smoke` **98/98**; счётчик клиентов берётся из списка фикстур.

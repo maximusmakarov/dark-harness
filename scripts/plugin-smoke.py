@@ -799,6 +799,44 @@ def slot_id(slot: str) -> str:
     return "regions-" + "".join(ch if ch.isalnum() else "-" for ch in slot).strip("-").lower()
 
 
+CHAIN_MANIFEST = {
+    "name": "@smoke/chain",
+    "version": "1.0.0",
+    "main": "plugin.mjs",
+    "dsh": {"client": {"platform": "web", "entry": "client.js", "host_modules": ["react"]}},
+}
+
+CHAIN_PLUGIN = """
+export default {
+  apply(ctx) {
+    ctx.tool({ name: "chain", description: "chain", inputSchema: { type: "object" }, handler: () => "ok" });
+  },
+};
+"""
+
+CHAIN_CLIENT = """
+window.__ModuleLoader__.load({
+  id: "@smoke/chain",
+  factory(require) {
+    const React = require("react");
+    const render = (label) => () => React.createElement("p", { id: "chain-" + label }, "chain " + label);
+    return {
+      inject: ["slots"],
+      apply(ctx) {
+        ctx.slots.register(
+          { name: "conversation.composer", id: "chain-a", title: "Chain A", order: 5, priority: -100, select: () => true },
+          render("a"),
+        );
+        ctx.slots.register(
+          { name: "conversation.composer", id: "chain-b", title: "Chain B", order: 6, priority: -99, select: () => true },
+          render("b"),
+        );
+      },
+    };
+  },
+});
+"""
+
 def write_fixtures(home: Path, workspace: Path) -> None:
     (home / "profiles" / "default").mkdir(parents=True, exist_ok=True)
     (home / "config.yaml").write_text("version: 1\n", encoding="utf-8")
@@ -817,6 +855,7 @@ def write_fixtures(home: Path, workspace: Path) -> None:
         ("hosted", HOSTED_MANIFEST, HOSTED_PLUGIN, HOSTED_CLIENT),
         ("ui-kit", UIKIT_MANIFEST, UIKIT_PLUGIN, UIKIT_CLIENT),
         ("hooks", HOOKS_MANIFEST, HOOKS_PLUGIN, HOOKS_CLIENT),
+        ("chain", CHAIN_MANIFEST, CHAIN_PLUGIN, CHAIN_CLIENT),
     ]
     for name, manifest, plugin, client in entries:
         directory = workspace / name
@@ -1588,6 +1627,33 @@ def run(args: argparse.Namespace) -> int:
                 if published.get(key) != REGION_MAPPING[key]
             } or published,
         )
+        # Owner-renderer: both chain candidates select true, so exactly the
+        # highest-priority one may mount a frame.
+        wait_until(
+            lambda: bool(shell.eval("""!!document.querySelector('iframe[src*="id=chain-a"]')""")),
+            timeout=30,
+            label="chain-a frame",
+        )
+        chain_state = json.loads(
+            str(
+                shell.eval(
+                    """JSON.stringify((() => {
+                        const frames = Array.from(document.querySelectorAll('iframe'));
+                        const src = (frame) => frame.src || '';
+                        return {
+                            a: frames.filter((frame) => src(frame).includes('id=chain-a')).length,
+                            b: frames.filter((frame) => src(frame).includes('id=chain-b')).length,
+                        };
+                    })())""",
+                )
+            )
+        )
+        check(
+            "the chain owner-renderer mounts exactly one of two select-true candidates",
+            chain_state.get("a") == 1 and chain_state.get("b") == 0,
+            chain_state,
+        )
+
         check(
             "every shell region id is covered",
             set(published.values()) == set(ALL_REGIONS),

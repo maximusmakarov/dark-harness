@@ -71,6 +71,11 @@ probe с ```rust``` подтверждает `pre.shiki` (ленивая гра�
 `useSessionStatus(selector)`; hooks-probe печатает `status: idle`,
 `plugin-smoke` 99/99.
 
+**Chain owner-renderer (раунд 366):** e2e-проверка: два `conversation.composer`
+кандидата с `select: () => true` (priority -100/-99) монтируют ровно один кадр
+— `chain-a`; `chain-b` не монтируется. Fixture требует `host_modules: ["react"]`
+(без него registry-кадр не получает React и падает до регистрации).
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

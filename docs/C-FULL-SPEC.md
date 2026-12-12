@@ -330,6 +330,13 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser bundle), `ui-slots` (`SlotCore`) и `ui-renderer` (`SlotRegistry`) из
   `0.2.3-alpha.4` (MIT) вендорены и доступны в `window.__DSHR_MODULES__`
   (id и `/client`); ui-kit probe проверяет все три API.
+- **ui-layout:** `@deepseek-ai/dsh-client-ui-layout@0.2.3-alpha.4` вендорен и
+  доступен лениво. Попытка смонтировать его в `/next` показала следующий
+  блокер: layout регистрирует `session-maybe`-слоты, а официальный
+  `ui-renderer` требует установленного `session`-scope adapter'а из
+  `ui-session` (ошибка `scope 'session-maybe' rendered without an installed
+  adapter`). Следующий шаг — вендорить/применить `ui-session` и минимальный
+  `sessions`-сервис.
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
   официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки:
   bash → официальный `TerminalBlock`, прочие инструменты → `CodeBlock`;

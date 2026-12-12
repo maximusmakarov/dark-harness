@@ -139,6 +139,8 @@
     window.React = modules["react"];
     window.ReactDOM = modules["react-dom"];
     ui.react = { ready: true, version: reactEntry && reactEntry.version };
+    // The official slot/renderer modules are available in every frame; the
+    // layout itself is materialized lazily by the React shell prototype.
     var slotsId = "@deepseek-ai/dsh-client-ui-slots";
     var slotsEntry = materialize(slotsId, undefined);
     modules[slotsId] = slotsEntry;
@@ -147,6 +149,9 @@
     var rendererEntry = materialize(rendererId, undefined);
     modules[rendererId] = rendererEntry;
     modules[rendererId + "/client"] = rendererEntry;
+    ui.materialize = function (id) { return materialize(id, undefined); };
+    ui.definition = function (id) { return ui.registry[ui.key(id, undefined)]; };
+    ui.installStyles = installStyles;
     var entry = materialize(ID, undefined);
     installStyles(ui.registry[key(ID, undefined)]);
     // The official entry is the default design system; the hand-written shim

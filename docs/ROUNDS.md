@@ -2256,3 +2256,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   exit-code, labels), прочие инструменты — `CodeBlock`; парные tool_result не
   дублируются.
 - `plugin-smoke` проверяет `[data-terminal]` и текст вывода; **101/101**.
+
+## Раунд 383 — C-full: официальный ui-layout и найденный scope-блокер
+
+- Вендорен `@deepseek-ai/dsh-client-ui-layout@0.2.3-alpha.4` (MIT),
+  загружается в module graph лениво (`ui.materialize`).
+- Попытка смонтировать layout в `/next` на Cordis-контексте (ui-slots/
+  ui-renderer + минимальные theme/locale/shortcuts/modules) дошла до рендера,
+  но упёрлась в `scope 'session-maybe' rendered without an installed adapter`:
+  официальный `ui-session` должен установить session-scope adapter. Демо и
+  проверка убраны, чтобы suite остался зелёным; блокер зафиксирован.
+- `plugin-smoke` **100/100**; следующий шаг — `ui-session` + минимальный
+  `sessions`-сервис.

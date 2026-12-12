@@ -1,24 +1,10 @@
-/* dshr shared host runtime (tier B PoC): the module table every opted-in
- * client-half frame gets before its bundle. React/ReactDOM UMD builds are
- * concatenated above this file by the server route; this glue publishes the
- * reference module ids in window.__DSHR_MODULES__, including a jsx-runtime shim
- * built on React.createElement (the UMD build ships no jsx-runtime module).
- * A plugin-shipped dsh.client.runtime runs afterwards and may override entries. */
+/* dshr shared host runtime: the module table every opted-in client-half frame
+ * gets before its bundle. The official @deepseek-ai/dsh-client-ui-react pack
+ * (React 19) is loaded by the vendor runtime and provides react, jsx-runtime,
+ * react-dom and react-dom/client; this glue owns the store subset and the
+ * table. A plugin-shipped dsh.client.runtime runs afterwards and may override
+ * entries. */
 (function () {
-  var React = window.React;
-  var ReactDOM = window.ReactDOM;
-  if (!React || !ReactDOM) {
-    throw new Error("dshr shared runtime: React UMD did not publish window.React/window.ReactDOM");
-  }
-  function jsx(type, props, key) {
-    var next = {};
-    if (props) {
-      for (var name in props) next[name] = props[name];
-    }
-    if (key !== undefined) next.key = key;
-    return React.createElement(type, next);
-  }
-  var jsxRuntime = { jsx: jsx, jsxs: jsx, Fragment: React.Fragment };
   // @deepseek-ai/dsh-client-store subset: framework-free snapshot stores and the
   // defineStore shell used by slot store seats (reference packages/client/store).
   // zustand/immer semantics are reproduced with a plain deep-copied draft. A
@@ -198,11 +184,6 @@
   }
 
   window.__DSHR_MODULES__ = Object.assign(window.__DSHR_MODULES__ || {}, {
-    "react": React,
-    "react/jsx-runtime": jsxRuntime,
-    "react/jsx-dev-runtime": { jsx: jsx, jsxs: jsx, jsxDEV: jsx, Fragment: React.Fragment },
-    "react-dom": ReactDOM,
-    "react-dom/client": ReactDOM,
     "@deepseek-ai/dsh-client-store": {
       shallowEqual: shallowEqual,
       createSnapshotStore: createSnapshotStore,

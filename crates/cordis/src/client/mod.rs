@@ -69,7 +69,7 @@ pub struct FrameSpec {
 /// The Web UI serves exactly this versioned artifact at [`host_runtime_url`] with
 /// an immutable cache header, so every frame references one URL and the browser
 /// downloads React once per page instead of each half embedding its own copy.
-pub const HOST_RUNTIME_VERSION: &str = "18.3.1";
+pub const HOST_RUNTIME_VERSION: &str = "19.3.1";
 
 /// Module ids the shared host runtime publishes in `window.__DSHR_MODULES__`.
 pub const HOST_MODULES: [&str; 7] = [
@@ -398,13 +398,13 @@ mod host_page_tests {
             b"export default 1;",
             &registry("dark"),
             PageRuntime {
-                shared: Some("/v1/runtime/react-18.3.1.js"),
+                shared: Some("/v1/runtime/react-19.3.1.js"),
                 plugin: Some(b"window.__DSHR_MODULES__ = { custom: {} };"),
                 tokens: None,
             },
         );
         assert!(
-            page.contains(r#"<script src="/v1/runtime/react-18.3.1.js" data-dshr-shared-runtime="1"></script>"#),
+            page.contains(r#"<script src="/v1/runtime/react-19.3.1.js" data-dshr-shared-runtime="1"></script>"#),
             "{page}"
         );
         let shared_at = page

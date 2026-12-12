@@ -451,7 +451,7 @@ FRAMEWORK_RUNTIME = """
 // A plugin-shipped module table (`dsh.client.runtime`). The half brings its own
 // mini framework instead of relying on modules from the shell; a real plugin
 // bundles React into this file the same way (verified manually with the React
-// 18.3.1 UMD build).
+// 19.3.1 / official ui-react build).
 window.__DSHR_MODULES__ = {
   mini: {
     mount: function (element, text) {
@@ -1368,7 +1368,7 @@ def run(args: argparse.Namespace) -> int:
             hosted_half,
         )
         runtime_route = urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/v1/runtime/react-18.3.1.js", timeout=10
+            f"http://127.0.0.1:{port}/v1/runtime/react-19.3.1.js", timeout=10
         )
         runtime_js = runtime_route.read().decode()
         check(
@@ -1388,7 +1388,7 @@ def run(args: argparse.Namespace) -> int:
         ).read().decode()
         check(
             "host frames reference the shared runtime instead of embedding React",
-            "/v1/runtime/react-18.3.1.js" in hosted_page
+            "/v1/runtime/react-19.3.1.js" in hosted_page
             and "@license React" not in hosted_page,
             (len(hosted_page), "@license React" in hosted_page),
         )
@@ -2257,6 +2257,9 @@ def run(args: argparse.Namespace) -> int:
                         official: (document.getElementById('dshr-slot-root')?.textContent || '').includes('Official button'),
                         vendorReady: window.__DSHR_VENDOR_UI__?.ready === true,
                         token: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
+                        reactVersion: window.__DSHR_MODULES__ && window.__DSHR_MODULES__["react"]
+                            ? window.__DSHR_MODULES__["react"].version
+                            : null,
                         font: (() => {
                             const style = document.querySelector('style[data-dshr-vendor-ui]');
                             const text = style ? style.textContent : '';
@@ -2282,6 +2285,7 @@ def run(args: argparse.Namespace) -> int:
             and ui_dom["official"]
             and ui_dom["vendorReady"]
             and bool(ui_dom.get("token"))
+            and str(ui_dom.get("reactVersion") or "").startswith("19.")
             and str(ui_dom.get("font") or "").startswith("/v1/runtime/ui-primitives/assets/")
             and ui_dom.get("fontStatus") == 200
             and "Kit button" in ui_dom["text"],

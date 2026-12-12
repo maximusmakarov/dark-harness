@@ -466,24 +466,28 @@ pub(crate) fn shared_runtime_body() -> &'static [u8] {
     static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     BODY.get_or_init(|| {
         let mut body = Vec::with_capacity(160 * 1024);
-        body.extend_from_slice(include_bytes!(
-            "../assets/runtime/react-18.3.1.production.min.js"
-        ));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!(
-            "../assets/runtime/react-dom-18.3.1.production.min.js"
-        ));
-        body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
         body.push(b'\n');
-        // Official @deepseek-ai/dsh-client-ui-primitives (MIT, npm): the loader
-        // captures its module registrations, then the activation publishes the
-        // entry and its stylesheets. The hand-written primitives/markdown ports
-        // are no longer served; they remain in the tree as reference tooling.
         body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-loader.js"));
         body.push(b'\n');
+        // Official React 19 runtime pack (immediate tier): its provides map
+        // supplies react, jsx-runtime, react-dom and react-dom/client.
+        for chunk in [
+            include_bytes!("../assets/vendor/ui-react/client.react.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-react/client.react-jsx-runtime.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-react/client.react-dom.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-react/client.react-dom-client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-react/client.react-virtual.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-react/client.rolldown-runtime.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-react/client.js").as_slice(),
+        ] {
+            body.extend_from_slice(chunk);
+            body.push(b'\n');
+        }
         body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));
         body.push(b'\n');
+        // The activation materializes React 19 first, then the official
+        // primitives, installs their styles and publishes the module ids.
         body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-activate.js"));
         body
     })

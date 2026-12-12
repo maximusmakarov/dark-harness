@@ -318,6 +318,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 
 ### Реализовано и проверено
 
+- **React 19:** официальный `@deepseek-ai/dsh-client-ui-react@0.2.3-alpha.4`
+  (MIT) вендорен и предоставляет `react`/`jsx-runtime`/`react-dom`/
+  `react-dom/client`; кадр больше не использует React 18 UMD. ui-kit probe
+  проверяет `react.version` 19.x. `HOST_RUNTIME_VERSION` — `19.3.1`.
 - Официальный `@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4` (MIT)
   вендорен, является **дефолтным**; ручные `primitives.js`/`markdown.js` в
   runtime не отдаются, остались reference-файлами.

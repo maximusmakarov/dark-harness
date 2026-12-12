@@ -2199,3 +2199,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   проверяет, что `setDraft` пишет черновик в prompt; `submit` кликает
   `button[type=submit]`.
 - `plugin-smoke` **100/100**.
+
+## Раунд 377 — C-full: React 19 через официальный ui-react
+
+- Вендорен `@deepseek-ai/dsh-client-ui-react@0.2.3-alpha.4` (MIT): React 19,
+  `react/jsx-runtime`, `react-dom`, `react-dom/client`,
+  `@tanstack/react-virtual`; runtime собирается из официального пакета, React
+  18 UMD больше не загружается.
+- Bootstrap больше не требует `window.React`/`window.ReactDOM`; activation
+  сначала материализует ui-react и разворачивает `provides`, затем
+  официальные примитивы.
+- `HOST_RUNTIME_VERSION` = `19.3.1`; ui-kit probe проверяет `react.version`
+  19.x; `plugin-smoke` **100/100**.

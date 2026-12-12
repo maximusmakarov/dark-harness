@@ -128,6 +128,17 @@
   }
 
   try {
+    var reactId = "@deepseek-ai/dsh-client-ui-react";
+    var reactEntry = materialize(reactId, undefined);
+    var reactDefinition = ui.registry[key(reactId, undefined)];
+    var reactRequire = requireFor(reactId);
+    var provides = (reactDefinition && reactDefinition.provides) || {};
+    Object.keys(provides).forEach(function (provided) {
+      modules[provided] = provides[provided](reactRequire);
+    });
+    window.React = modules["react"];
+    window.ReactDOM = modules["react-dom"];
+    ui.react = { ready: true, version: reactEntry && reactEntry.version };
     var entry = materialize(ID, undefined);
     installStyles(ui.registry[key(ID, undefined)]);
     // The official entry is the default design system; the hand-written shim

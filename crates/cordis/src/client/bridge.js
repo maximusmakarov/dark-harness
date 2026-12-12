@@ -827,12 +827,30 @@
         });
       },
       useSessionStatus: function (selector) {
+        // Reference shape: a Map<SessionId, SessionStatus>, not a single string.
+        // running is known for the current session; other sessions stay
+        // undefined because the shell does not track their background turns.
         return useHostState(function (state) {
-          const status =
-            state.session && typeof state.session.status === "string"
-              ? state.session.status
-              : "unknown";
-          return typeof selector === "function" ? selector(status) : status;
+          const snapshot = new Map();
+          (state.sessions || []).forEach(function (entry) {
+            if (!entry || typeof entry.id !== "string" || entry.id === "") return;
+            const current = Boolean(state.session && state.session.id === entry.id);
+            snapshot.set(entry.id, {
+              running: current ? entry.status === "busy" : undefined,
+              pendingInteraction: undefined,
+              completionUnread: false,
+              completionFailed: false,
+            });
+          });
+          if (state.session && typeof state.session.id === "string" && !snapshot.has(state.session.id)) {
+            snapshot.set(state.session.id, {
+              running: state.session.status === "busy",
+              pendingInteraction: undefined,
+              completionUnread: false,
+              completionFailed: false,
+            });
+          }
+          return typeof selector === "function" ? selector(snapshot) : snapshot;
         });
       },
       usePanelInfo: function (selector) {

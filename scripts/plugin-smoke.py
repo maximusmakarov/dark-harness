@@ -622,7 +622,10 @@ window.__ModuleLoader__.load({
       const session = props.useSession();
       const workspaces = props.useWorkspaces ? props.useWorkspaces() : [];
       const panel = props.usePanelInfo ? props.usePanelInfo((info) => info) : null;
-      const status = props.useSessionStatus ? props.useSessionStatus() : "unknown";
+      const statuses = props.useSessionStatus ? props.useSessionStatus((snapshot) => snapshot) : null;
+      const currentStatus = statuses && session && statuses.get ? statuses.get(session.id) : null;
+      const running = currentStatus ? currentStatus.running : undefined;
+      const status = running === true ? "busy" : running === false ? "idle" : "unknown";
       return React.createElement(
         "p",
         { id: "hooks-status" },

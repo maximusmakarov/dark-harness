@@ -66,10 +66,13 @@ probe с ```rust``` подтверждает `pre.shiki` (ленивая гра�
 `cwd` из снимка) и `usePanelInfo` (честный `{activePanelId: null}` — панельного
 диалога в кадре нет). Hooks-probe рендерит оба значения; `plugin-smoke` 99/99.
 
-**Статус текущей сессии (раунд 364):** host-state несёт `status: idle|busy`
-для текущей сессии (`unknown` для остальных), реализован
-`useSessionStatus(selector)`; hooks-probe печатает `status: idle`,
-`plugin-smoke` 99/99.
+**Статус текущей сессии (раунд 364, исправлено в 367):** host-state несёт
+`status: idle|busy` для текущей сессии (`unknown` для остальных).
+`useSessionStatus` приведён к reference-контракту
+`SnapshotSelectorHook<ReadonlyMap<SessionId, SessionStatus>>` (а не строка):
+Map с `running/pendingInteraction/completionUnread/completionFailed`, текущая
+сессия знает `running`, остальные — `undefined`. Hooks-probe печатает
+`status: idle`, `plugin-smoke` 98/98.
 
 **Chain owner-renderer (раунд 366):** e2e-проверка: два `conversation.composer`
 кандидата с `select: () => true` (priority -100/-99) монтируют ровно один кадр

@@ -2099,3 +2099,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `require("react")` до `ctx.slots.register`. С `host_modules` регистрация и
   выборы проходят.
 - `plugin-smoke` **98/98**; счётчик клиентов берётся из списка фикстур.
+
+## Раунд 367 — C-full: `useSessionStatus` по reference-контракту
+
+- По исходникам `ui-session-status` контракт — не строка, а
+  `SnapshotSelectorHook<ReadonlyMap<SessionId, SessionStatus>>`. Хук исправлен:
+  Map с `running/pendingInteraction/completionUnread/completionFailed`;
+  `running` известен для текущей сессии, остальные — `undefined` (шелл не
+  отслеживает их фон).
+- Hooks-probe читает Map по `session.id` и печатает `status: idle`;
+  `plugin-smoke` **98/98**.

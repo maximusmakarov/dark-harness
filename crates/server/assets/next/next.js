@@ -482,7 +482,6 @@
             try {
               ctx.uiRenderer.mount(host);
               host.dataset.nextShell = "ready";
-              host.textContent = "official shell: ready";
             } catch (error) {
               host.dataset.nextShell = "failed";
               host.dataset.shellError = String(error && error.message || error).split("\n")[0];

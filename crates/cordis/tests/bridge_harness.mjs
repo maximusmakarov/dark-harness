@@ -436,7 +436,7 @@ async function registryScenario() {
   );
   check(
     "sessions.activate falls back to uiWorkspace navigation",
-    typeof sessions.activate === "function" && sessions.activate("s2") === true,
+    typeof sessions.activate === "function" && Boolean(sessions.activate("s2")),
     sessions.activate,
   );
   const activateAction = page.messages("action").pop();

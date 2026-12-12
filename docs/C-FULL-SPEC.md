@@ -351,7 +351,9 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   shell action `open-session` (`crates/web/src/main.rs`); unit-тест
   `bridge_harness` проверяет exposed-сервис и posted action. Добавлен
   compatibility-alias `sessions.activate`/`sessions.open` → `openSession`
-  (реальный fallback dsh-plugin-notify), тоже покрыт harness-тестом. В
+  (реальный fallback dsh-plugin-notify), тоже покрыт harness-тестом;
+  `openSession` теперь возвращает action-promise, чтобы вызывающий мог
+  дождаться shell-ack. В
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.

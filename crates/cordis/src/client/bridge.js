@@ -362,8 +362,7 @@
   const uiWorkspaceService = {
     openSession: function (id) {
       if (typeof id !== "string" || id === "") return false;
-      ctx.action("open-session", { id: id });
-      return true;
+      return ctx.action("open-session", { id: id });
     },
   };
 

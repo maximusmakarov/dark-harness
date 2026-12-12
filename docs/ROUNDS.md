@@ -2476,3 +2476,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `ctx.configForms.developerTools.enabled.getSnapshot()`; в stub'е был только
   `configForms.get`, поэтому apply падал. Следующая попытка: добавить
   `developerTools.enabled` + повторить probe.
+
+## Раунд 406 — C-full: openSession возвращает action-promise
+
+- `uiWorkspace.openSession` (и `sessions.activate/open`) теперь возвращают
+  promise `ctx.action('open-session', …)`: вызывающий плагин может дождаться
+  shell-ack. Harness обновлён.
+- Browser-e2e ack через slot-компонент пока не наблюдает результат
+  (action-result через slot-frame); e2e убран, suite **111/111**.

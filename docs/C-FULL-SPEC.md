@@ -1,0 +1,221 @@
+# C-full: спецификация текущего состояния и вопросы для приёмки
+
+**Дата:** 12.12.2026. **Статус:** черновик для ответов владельца.
+**Файл для заполнения:** отвечай по номерам в любом месте (можно прямо в этом файле,
+блок `Ответ:`), либо пришли ответы списком — я перенесу в спеку и ADR.
+
+---
+
+## 0. Коротко: что уже работает и что забираем
+
+C-lite, C1, C1.1, C2 и фаза C5 (C5.1–C5.7) закрыты. Сейчас:
+
+- Leptos-шелл dshr (`crates/web`) рисует чат, composer, sidebar, queue, настройки.
+- Клиентские половины плагинов живут в sandboxed iframe; мост
+  (`crates/cordis/src/client/bridge.js`, `page.rs`) даёт `ctx.slots`, `ctx.get`,
+  `ctx.effect`, host-state, sessions, configForms, `locale`.
+- Module table (`crates/server/assets/runtime/bootstrap.js`) отдаёт плагинам
+  `react`, `react-dom`, `react/jsx-runtime`, `@deepseek-ai/dsh-client-store`
+  (подмножество) и ручной design-system шим
+  (`crates/server/assets/runtime/primitives.js`, 2 823 строки).
+- Renderer-семантика C5.1: встроенный рендер — запись слота с
+  `CORE_RENDERER_PRIORITY = 0`; плагин затеняет только `priority < 0`; при
+  ошибке кадра возвращается builtin.
+- Host-сервисы C5.5/C5.6: `pluginManager`, settings store, browser
+  `configForms`; живые сессии через SSE.
+- Conformance: 11 реальных MIT-плагинов; slot-каталог — 122 слота
+  (`crates/cordis/src/client/slot-catalog.json`).
+
+**Главная находка 12.12.2026:** официальный пакет
+`@deepseek-ai/dsh-client-ui-primitives` **публикуется на npm под MIT**
+(версии до `0.3.0-alpha.1`; пин референса — `0.2.3-alpha.4`). Его собранный
+`lib/client.js` — не обычный ESM, а DSH-модуль для `__ModuleLoader__.load`
+с ленивыми chunks (`deps`), `react`/`react-dom`/`react/jsx-runtime` и
+`@deepseek-ai/dsh-client-store`. Это позволяет **не делать реверс-инжиниринг
+дизайн-системы**, а вендорить официальный MIT-пакет и реализовать настоящий
+загрузчик модулей (он же нужен реальным DSH-бандлам). Ручной шим остаётся
+fallback'ом, пока загрузчик не доказан.
+
+Альтернативные продукты (jcode и т.п.) проверены: jcode — Rust TUI на ratatui,
+своего web design-system не даёт; для `@deepseek-ai/dsh-client-ui-*` полезного
+источника там нет.
+
+---
+
+## 1. Спецификация продукта «как сейчас» (для приёмки)
+
+### 1.1. Что такое C-full в этом продукте
+
+C-full — это не «ещё один экран», а три вещи, которые должны работать
+одновременно:
+
+1. **Официальная дизайн-система** для клиентских половин плагинов:
+   `@deepseek-ai/dsh-client-ui-primitives` (контролы, иконки, Menu/Tooltip/Modal,
+   MarkdownText/JsonBlock, карточки terminal/read/diff/search/web) с токенами
+   `--dsw-*`, без потери поведения и доступности.
+2. **SlotMap/React-контракт**: плагин регистрирует React-компонент в слот,
+   получает owner props, std hooks, inject/hooks-компартменты, затеняет
+   встроенный рендер по priority, безопасно откатывается при ошибке.
+3. **Host-сервисы и данные**: `sessions` (живые), `pluginManager`, `settings`,
+   `llm`/`conversation`/`attachments`/`inputTriggers`/`spillStore`/
+   `sandboxPolicy`/`directoryPicker`/`configEditor`/`connection` — ровно в том
+   объёме, который нужен реальным плагинам.
+
+### 1.2. Архитектура (факты)
+
+| Слой | Где | Состояние |
+|---|---|---|
+| Leptos-шелл | `crates/web/src` | чат, composer, sidebar, queue, настройки, темы; React-контекст DSH не прокидывается |
+| Плагинный кадр | `crates/server/src/plugin_web.rs` | sandboxed iframe, CSP, single-file/asset bundles, host capability |
+| Мост | `crates/cordis/src/client/bridge.js`, `page.rs` | `ctx.slots`, `ctx.get`, `ctx.effect`, host-state, sessions, configForms, locale, module table |
+| Module table | `bootstrap.js` | React 18.3.1 UMD, ReactDOM, jsx-runtime shim, store-подмножество, ручные примитивы |
+| Примитивы | `primitives.js` | порт reference: Tooltip, Menu core, 30+ компонентов/иконок; **частично** submenu, MarkdownText, JsonBlock |
+| Slot-каталог | `slot-catalog.json` | 122 слота, 11 conformance-плагинов |
+| Host-сервисы | `bridge.js`, `crates/server` | `pluginManager`, settings, configForms, sessions SSE, renderer fallback |
+| Данные | `crates/session*`, `crates/server` | JSONL-журнал, usage, turn-история; thread-модели DSH нет |
+
+### 1.3. Что считается «работает» (текущая граница)
+
+- 11 реальных плагинов активируются; простые UI-плагины рисуют слоты.
+- Плагины, которым нужен полный design-system (MarkdownText, Menu submenu,
+  карточки инструментов) или host-сервисы `llm`/`conversation`/`attachments`,
+  деградируют штатно (builtin/заглушка), а не падают.
+- C5-метрики: задержка сессий ≤ 1 с (p95) на SSE; settings-UI работает у
+  `dsh-plugin-studio`/`dsh-plugin-debugging`; conformance n=11 не регрессирует.
+
+### 1.4. Чего нет (кандидаты в работу)
+
+| # | Гэп | Тип |
+|---|---|---|
+| G1 | Официальный `ui-primitives` не загружается: `__ModuleLoader__` — заглушка, chunks/deps не поддерживаются | **долг, делаем** |
+| G2 | MarkdownText/JsonBlock и полный Menu submenu — частичные | **долг, делаем** |
+| G3 | `dsh-client-store` — подмножество, не полный пакет | долг, делаем по потребности |
+| G4 | React 18.3.1, а upstream 0.2.3-alpha.4 уже на React 19 (см. upgrade-guide) | решение + долг |
+| G5 | SlotMap: ownerProps/cardinality/scope/chain/hoc/framework-hooks — частично | **долг, делаем** |
+| G6 | Host-сервисы `llm`/`conversation`/`attachments`/`inputTriggers`/`spillStore`/`sandboxPolicy`/`directoryPicker`/`configEditor`/`connection` отсутствуют | долг, приоритет по плагинам |
+| G7 | Host HTTP-маршруты плагинов — частично (C1) | долг, делаем |
+| G8 | Контракты `dsh.client.runtime`/`host_modules` экспериментальны | долг/стабилизация |
+| G9 | Версия React закреплена за сервером | решение |
+| G10 | Конфигурационный движок DSH (схемы/слои/миграции) | parity, ADR-042 «не долг» |
+| G11 | Thread-модель/`sessionProjections` DSH | parity, ADR-042 «не долг» |
+| G12 | Модульная таблица шелла (React + design-system примитивы) | внутренний рефакторинг |
+
+---
+
+## 2. Вопросы для критерия приёмки
+
+Отвечай по номерам; для каждого есть рекомендуемый дефолт — если согласен,
+напиши «дефолт».
+
+**Q1. Объём дизайн-системы.** Что именно должно быть доступно плагинам:
+(а) только `ui-primitives` (рекомендую), (б) `ui-primitives` + `ui-theme`
+(токены/шрифты), (в) все `packages/client/ui-*` (десятки feature-пакетов,
+включая sidebar/preview/terminal и т.п.)?
+`Ответ:`
+
+**Q2. Критерий «работает».** Достаточно ли: все 11 conformance-плагинов
+активируются, используют официальные примитивы без деградации, settings-панели
+рисуются, builtin-fallback сохраняется? Или нужен **визуальный паритет** с
+DSH Desktop (пиксели/анимации/токены) на выбранных экранах?
+`Ответ:`
+
+**Q3. Вендоринг официального пакета.** Можно ли положить в репозиторий
+`lib/client.js` + chunks + assets из npm (MIT), без source maps, и грузить их
+локально? Пакет ~18 МБ с картами, ~9 МБ без карт; можно оставить только нужные
+chunks (контролы/markdown/katex) и лениво догружать грамматики Shiki.
+(а) вендорить всё (рекомендую), (б) только минимальный набор, (в) качать при
+сборке/запуске.
+`Ответ:`
+
+**Q4. Настоящий module loader.** Реализовать DSH-совместимый
+`__ModuleLoader__` (lazy-CJS, `deps`, chunks, `require.async`, `provides`,
+relative requires) — это нужно и для официального пакета, и для реальных
+DSH-бандлов. Подтверждаешь? (рекомендую да).
+`Ответ:`
+
+**Q5. React 18 или 19.** Официальный пакет 0.2.3-alpha.4 собран под React 19
+(в upstream есть upgrade-guide). Варианты: (а) обновить runtime до React 19
+(рекомендую, если пакет требует), (б) остаться на 18 и проверить совместимость,
+(в) два runtime'а (сложно, не рекомендую).
+`Ответ:`
+
+**Q6. Host-сервисы: приоритет.** Какие из
+`llm`/`conversation`/`attachments`/`inputTriggers`/`spillStore`/`sandboxPolicy`/
+`directoryPicker`/`configEditor`/`connection` обязательны в первой итерации и
+для каких плагинов? (рекомендую: сначала те, что нужны 11 плагинам набора;
+остальные — по появлению потребителя).
+`Ответ:`
+
+**Q7. Конфиг-движок и thread-модель.** ADR-042 помечает их «не долг».
+Оставляем текущий документ с ревизией и самостоятельные субагентские сессии
+(дефолт), или нужен parity-порт (схемы/слои/миграции; turnOutline/thread
+history)?
+`Ответ:`
+
+**Q8. Платформы и браузер.** Web-шелл на macOS/Linux/Windows + desktop
+Electron? Нужен ли Safari/Firefox или только Chromium/WebKit (Tauri/Electron)?
+Влияет на CSP, module loader, шрифты.
+`Ответ:`
+
+**Q9. Безопасность.** Разрешаем ли: `'unsafe-eval'` в plugin-кадрах (для
+некоторых бандлов), внешние CDN для шрифтов/grammar chunks, загрузку
+untrusted HTML в MarkdownText (сейчас санитизация)? Есть ли запреты, которые
+нельзя нарушать?
+`Ответ:`
+
+**Q10. Производительность.** Бюджет на первый кадр плагина: время до
+`data-dshr-ready`, размер JS/CSS, память. Есть ли жёсткие цифры (например,
+≤ 300 мс на M1, ≤ 5 МБ на кадр)?
+`Ответ:`
+
+**Q11. Приёмка и блокирующие тесты.** Какой список плагинов/сценариев
+считать обязательным (n=11? добавить конкретные)? Какие тесты блокируют
+релиз: unit/harness/e2e/browser-probe? Нужен ли визуальный smoke (скриншоты)?
+`Ответ:`
+
+**Q12. Лицензии/атрибуция.** Ок ли вендорить MIT-пакеты с сохранением
+LICENSE/уведомлений в `dist`/`docs`? Нужны ли сторонние design-system
+компоненты (например, из jcode/иных Rust-продуктов) или только официальный
+DSH-пакет?
+`Ответ:`
+
+**Q13. i18n и темы.** Нужны ли полные ru/en словари и light/dark токены для
+плагинных компонентов в первой итерации, или достаточно текущего английского
+и тем шелла?
+`Ответ:`
+
+**Q14. Сроки/приоритет.** Что важнее в первой итерации: (а) официальные
+примитивы + загрузчик, (б) host-сервисы под конкретные плагины, (в) SlotMap
+ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
+`Ответ:`
+
+---
+
+## 3. План работ (после ответов; можно начинать без них)
+
+1. **Инкремент A — loader + официальные примитивы.** Реализовать
+   `__ModuleLoader__` (lazy-CJS, deps, chunks, relative, `require.async`,
+   `provides`), вендорить `ui-primitives` (MIT), подключить как
+   `@deepseek-ai/dsh-client-ui-primitives`, оставить ручной шим fallback'ом.
+   DoD: conformance-фикстура импортирует официальный `Button`/`Menu`/
+   `MarkdownText` и получает ожидаемый DOM; n=11 не регрессирует.
+2. **Инкремент B — SlotMap-полнота.** ownerProps, cardinality/scope/chain/hoc,
+   framework-hooks, inject/hooks-компартменты; тесты на реальных плагинах.
+3. **Инкремент C — host-сервисы** по приоритету Q6; каждый — с тестом и
+   fallback'ом.
+4. **Инкремент D — React 19** (если Q5=да): обновить runtime, прогнать
+   conformance/e2e, зафиксировать совместимость.
+5. **Инкремент E — parity-остатки** (config/thread) только по Q7.
+
+Каждый инкремент: тесты, conformance n=11, отчёт в ROUNDS/TECH-DEBT, без
+регрессий CSP/security.
+
+---
+
+## 4. Что можно не решать сейчас
+
+- Полный визуальный паритет всех экранов DSH — только после Q2.
+- Все feature-пакеты `ui-*` — только после Q1.
+- Конфиг-движок/thread-модель — только если Q7 скажет «нужен parity».
+- Внешние Rust-продукты (jcode и др.) как источник design-system — не нужны:
+  официальный MIT-пакет найден и является source of truth.

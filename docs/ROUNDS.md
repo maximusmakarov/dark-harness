@@ -2000,3 +2000,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Доказательства по последним строкам: gate/review/extraction/TOC/cap
   (раунды 353–357), fastsh (350–352), Windows (342–346), Linux F15 (347),
   W5 (349); полный `cargo test --workspace` — зелёный, gate self-test 6/6.
+
+## Раунд 359 — C-full: спека, вопросы и официальный design-system
+
+- Найден публичный npm-пакет `@deepseek-ai/dsh-client-ui-primitives`
+  `0.2.3-alpha.4` (MIT, сборка под DSH `__ModuleLoader__.load`, chunks/deps,
+  `react`/`react-dom`/`jsx-runtime`, `dsh-client-store`) — реверс-инжиниринг
+  дизайн-системы не нужен; ручной шим остаётся fallback'ом.
+- Проверен jcode (Rust TUI на ratatui) как «похожий продукт»: своего web
+  design-system не даёт, для C-full не применим.
+- Создан [C-FULL-SPEC.md](C-FULL-SPEC.md): спецификация текущего состояния
+  (Leptos-шелл, plugin-кадры, мост, module table, SlotMap, host-сервисы,
+  conformance n=11) и вопросы приёмки Q1–Q14 с рекомендуемыми дефолтами.
+  План: A — module loader + официальные примитивы, B — полнота SlotMap,
+  C — host-сервисы, D — React 19 при необходимости, E — config/thread parity.

@@ -79,6 +79,13 @@ Map с `running/pendingInteraction/completionUnread/completionFailed`, теку�
 — `chain-a`; `chain-b` не монтируется. Fixture требует `host_modules: ["react"]`
 (без него registry-кадр не получает React и падает до регистрации).
 
+**Access-hooks (раунд 368):** `useRemoteAccess(action)` и
+`useSessionAccess(sessionId, action)` приведены к reference-контрактам
+(`(action) => boolean` / `(sessionId, action) => boolean`). dshr — локальный
+единственный owner, поэтому remote-доступ `true`, session-доступ `true` для
+известной сессии и `false` для неизвестной. Hooks-probe печатает
+`remote: true | access: true`; `plugin-smoke` 98/98.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

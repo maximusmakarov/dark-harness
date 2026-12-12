@@ -626,13 +626,20 @@ window.__ModuleLoader__.load({
       const currentStatus = statuses && session && statuses.get ? statuses.get(session.id) : null;
       const running = currentStatus ? currentStatus.running : undefined;
       const status = running === true ? "busy" : running === false ? "idle" : "unknown";
+      const remote = props.useRemoteAccess ? props.useRemoteAccess("sessions/list") : null;
+      // Hooks must run unconditionally: session is null on the first render.
+      const access = props.useSessionAccess
+        ? props.useSessionAccess(session && session.id, "sessions/read")
+        : null;
       return React.createElement(
         "p",
         { id: "hooks-status" },
         "theme: " + theme + " | session: " + (session && session.id ? session.id : "none") + " | wide: " + String(props.wide)
           + " | workspaces: " + (workspaces.length > 0 ? workspaces[0].path : "none")
           + " | panel: " + (panel ? String(panel.activePanelId) : "none")
-          + " | status: " + status,
+          + " | status: " + status
+          + " | remote: " + String(remote)
+          + " | access: " + String(access),
       );
     }
     return {
@@ -1891,7 +1898,9 @@ def run(args: argparse.Namespace) -> int:
             and "wide: true" in hooks_text
             and "workspaces: none" not in hooks_text
             and "panel: null" in hooks_text
-            and "status: idle" in hooks_text,
+            and "status: idle" in hooks_text
+            and "remote: true" in hooks_text
+            and "access: true" in hooks_text,
             hooks_text,
         )
         balance_text = wait_frame_text(

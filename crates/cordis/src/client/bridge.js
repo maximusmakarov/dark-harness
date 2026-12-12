@@ -853,6 +853,28 @@
           return typeof selector === "function" ? selector(snapshot) : snapshot;
         });
       },
+      useRemoteAccess: function (action) {
+        // dshr is a local, single-user owner: the reference owner is allowed
+        // every endpoint. Remote peers/grants do not exist here.
+        return useHostState(function () {
+          return true;
+        });
+      },
+      useSessionAccess: function (sessionId, action) {
+        // The owner may act on the selected or any listed session; unknown ids
+        // are denied rather than guessed. The ref keeps the latest sessionId
+        // visible to the host-state subscription, which is created once.
+        const latest = React.useRef(sessionId);
+        latest.current = sessionId;
+        return useHostState(function (state) {
+          const id = latest.current;
+          if (!id) return false;
+          if (state.session && state.session.id === id) return true;
+          return (state.sessions || []).some(function (entry) {
+            return entry && entry.id === id;
+          });
+        });
+      },
       usePanelInfo: function (selector) {
         // dshr has no panel-dialog state inside a frame; the reference "no
         // panel" snapshot is the honest value, and it keeps selector-based

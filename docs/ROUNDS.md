@@ -2109,3 +2109,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   отслеживает их фон).
 - Hooks-probe читает Map по `session.id` и печатает `status: idle`;
   `plugin-smoke` **98/98**.
+
+## Раунд 368 — C-full: access-hooks
+
+- Добавлены `useRemoteAccess(action)` и `useSessionAccess(sessionId, action)`
+  по reference-контрактам (`ui-session`/`remote-access`). dshr — локальный
+  единственный owner: remote-доступ `true`, session-доступ `true` для
+  выбранной/известной сессии, `false` для неизвестной.
+- `useSessionAccess` держит последний `sessionId` в ref: подписка
+  host-state создаётся один раз, и без ref она захватывала бы первый
+  (пустой) id.
+- Hooks-probe печатает `remote: true | access: true`; `plugin-smoke` **98/98**.

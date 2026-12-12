@@ -60,9 +60,10 @@
     var id = "@deepseek-ai/dsh-client-ui-primitives";
     var entry = materialize(id, undefined);
     installStyles(ui.registry[key(id, undefined)]);
-    // The official entry is exposed under an explicit `/vendor` id while the
-    // hand-written shim stays the default; the default switch happens after the
-    // conformance assertions are updated for the official DOM.
+    // The official entry is the default design system; the hand-written shim
+    // stays in the table only if this activation fails before reaching here.
+    modules[id] = entry;
+    modules[id + "/client"] = entry;
     modules[id + "/vendor"] = entry;
     modules[id + "/vendor/client"] = entry;
     ui.ready = true;

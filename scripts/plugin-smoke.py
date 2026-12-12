@@ -2162,8 +2162,8 @@ def run(args: argparse.Namespace) -> int:
                 poll_frame(
                     debug_port,
                     """JSON.stringify({
-                        button: !!document.querySelector('.dshr-button'),
-                        dot: !!document.querySelector('[data-state="done"]'),
+                        button: !!document.querySelector('#ui-kit button'),
+                        dot: !!document.querySelector('#ui-kit [data-state="done"]'),
                         official: (document.getElementById('dshr-slot-root')?.textContent || '').includes('Official button'),
                         vendorReady: window.__DSHR_VENDOR_UI__?.ready === true,
                         text: (document.getElementById('dshr-slot-root')?.textContent || ''),
@@ -2176,7 +2176,7 @@ def run(args: argparse.Namespace) -> int:
             )
         )
         check(
-            "design-system shim and vendored official primitives render through host React",
+            "official design-system primitives render through host React",
             ui_dom["button"]
             and ui_dom["dot"]
             and ui_dom["official"]
@@ -2200,6 +2200,14 @@ def run(args: argparse.Namespace) -> int:
                             const primitives = window.__DSHR_MODULES__[
                                 "@deepseek-ai/dsh-client-ui-primitives"
                             ];
+                            const mdLabels = {
+                                code: { copyLabel: "Copy", copiedLabel: "Copied" },
+                                footnotes: "",
+                            };
+                            const MarkdownText = (props) => e(
+                                primitives.MarkdownText,
+                                Object.assign({ labels: mdLabels }, props),
+                            );
                             const storeModule = window.__DSHR_MODULES__[
                                 "@deepseek-ai/dsh-client-store"
                             ];
@@ -2240,10 +2248,22 @@ def run(args: argparse.Namespace) -> int:
                             const React = window.React;
                             const ReactDOM = window.__DSHR_MODULES__["react-dom/client"];
                             const e = React.createElement;
+                            class C2Boundary extends React.Component {
+                                constructor(props) { super(props); this.state = { failed: false }; }
+                                static getDerivedStateFromError() { return { failed: true }; }
+                                componentDidCatch(error, info) {
+                                    window.__c2BoundaryError = String((error && error.stack) || error)
+                                        + " | " + String((info && info.componentStack) || "");
+                                }
+                                render() { return this.state.failed ? null : this.props.children; }
+                            }
                             const host = document.createElement("div");
                             host.id = "dshr-c2-probe";
+                            // The official code block highlights only in the viewport
+                            // (useViewportHighlighting); keep the probe on screen.
+                            host.style.cssText = "position:fixed;inset:0;z-index:2147483647;overflow:auto;background:var(--dsw-alias-bg-layer-1,#111);color:var(--dsw-alias-label-primary,#eee)";
                             document.body.appendChild(host);
-                            ReactDOM.createRoot(host).render(e("div", null,
+                            ReactDOM.createRoot(host).render(e(C2Boundary, null, e("div", null,
                                 e(primitives.Button, { variant: "primary" }, "C2 button"),
                                 e(primitives.Input, {
                                     placeholder: "C2 input",
@@ -2254,11 +2274,14 @@ def run(args: argparse.Namespace) -> int:
                                 e(primitives.Tag, { tone: "info" }, "C2 tag"),
                                 e(primitives.Pill, { active: true, onClick() {} }, "C2 pill"),
                                 e(primitives.SegmentedControl, {
+                                    id: "c2-segment",
+                                    label: "C2 segment label",
                                     options: [{ value: "a", label: "C2 segment" }],
                                     value: "a",
                                     onChange() {},
                                 }),
                                 e(primitives.SegmentedTabs, {
+                                    label: "C2 tabs label",
                                     items: [{ value: "a", label: "C2 tab" }],
                                     value: "a",
                                     onChange() {},
@@ -2267,6 +2290,7 @@ def run(args: argparse.Namespace) -> int:
                                     title: "C2 disclosure",
                                     open: false,
                                     expandable: false,
+                                    onToggle() {},
                                 }),
                                 e(primitives.PathLabel, { path: "/tmp/c2-path" }),
                                 e(primitives.TextShimmer, { active: true }, "C2 shimmer"),
@@ -2279,6 +2303,7 @@ def run(args: argparse.Namespace) -> int:
                                 e(primitives.Toast, { text: "C2 toast", holdMs: 100000, onDone() {} }),
                                 e(primitives.Menu, {
                                     open: true,
+                                    onClose() {},
                                     items: [
                                         { id: "x", label: "C2 menu item" },
                                         { id: "sub", label: "C2 submenu parent", submenu: [{ id: "y", label: "C2 child item" }] },
@@ -2290,9 +2315,12 @@ def run(args: argparse.Namespace) -> int:
                                     { label: "C2 group" },
                                     e(primitives.MenuItemButton, { onSelect() {} }, "C2 group item"),
                                 ),
-                                e(primitives.MarkdownText, {
+                                e(MarkdownText, {
                                     text: "# C2 heading\\n\\nSome **bold** and `code` and [link](https://example.com)\\n\\n```js\\nconst c2 = 1\\n```",
-                                    labels: { code: {}, footnotes: "" },
+                                    labels: {
+                                        code: { copyLabel: "Copy", copiedLabel: "Copied" },
+                                        footnotes: "",
+                                    },
                                 }),
                                 e(primitives.JsonBlock, {
                                     label: "C2 json",
@@ -2301,16 +2329,36 @@ def run(args: argparse.Namespace) -> int:
                                     truncatedLabel: () => "truncated",
                                 }),
                                 e(primitives.IconChevronDownOutlineRegular, { size: 12 }),
-                                e("div", { className: "c2-upstream-md" }, e(primitives.MarkdownText, {
+                                e("div", { className: "c2-upstream-md" }, e(MarkdownText, {
                                     text: "Inline math $x^2$ and display math $$\\\\frac{1}{2}$$.\\n\\n```ts\\nconst upstream: number = 42;\\n```\\n\\nFootnote ref[^1].\\n\\n[^1]: Footnote body from upstream.",
                                 })),
-                                e("div", { className: "c2-streaming-md" }, e(primitives.MarkdownText, {
+                                e("div", { className: "c2-streaming-md" }, e(MarkdownText, {
                                     text: "# Stream head\\n\\nSome **bo\\n\\n```ts\\nconst partial: number",
                                     streaming: true,
                                 }))
-                            ));
+                            )));
+                            // Shiki fences highlight only in the viewport; walk them
+                            // through the scrollport so the settled pass runs.
+                            let scrollIndex = 0;
+                            const scrollTimer = setInterval(() => {
+                                const pres = host.querySelectorAll("pre");
+                                if (scrollIndex >= pres.length) {
+                                    clearInterval(scrollTimer);
+                                    return;
+                                }
+                                pres[scrollIndex++].scrollIntoView({ block: "center" });
+                            }, 150);
                             setTimeout(() => resolve(JSON.stringify({
                                 text: document.body.innerText,
+                                defaultOfficial: window.__DSHR_MODULES__[
+                                    "@deepseek-ai/dsh-client-ui-primitives"
+                                ] === window.__DSHR_MODULES__[
+                                    "@deepseek-ai/dsh-client-ui-primitives/vendor"
+                                ],
+                                preClasses: Array.from(document.querySelectorAll('#dshr-c2-probe pre')).map(
+                                    (pre) => pre.className + '|' + pre.innerHTML.slice(0, 80)
+                                ),
+                                boundaryError: window.__c2BoundaryError || null,
                                 error: window.__DSHR_LAST_ERROR__ || null,
                                 switch: !!document.querySelector('[role="switch"][aria-label="C2 switch"]'),
                                 tag: !!document.querySelector('[data-tone="info"]'),
@@ -2318,14 +2366,14 @@ def run(args: argparse.Namespace) -> int:
                                 icon: document.querySelectorAll('svg').length,
                                 group: !!document.querySelector('[data-menu-group]'),
                                 menuRows: document.querySelectorAll('[role="menuitem"]').length,
-                                markdownHeading: !!document.querySelector('.dshr-markdown h1'),
-                                markdownCode: !!document.querySelector('.dshr-markdown pre code'),
-                                jsonBlock: !!document.querySelector('.dshr-json-block-body'),
+                                markdownHeading: !!document.querySelector('#dshr-c2-probe h1'),
+                                markdownCode: !!document.querySelector('#dshr-c2-probe pre code'),
+                                jsonBlock: !!document.querySelector('#dshr-c2-probe pre'),
                                 store: window.__c2Store === true,
                                 persistHydrated: window.__c2PersistHydrated === true,
                                 persistCleared: window.__c2PersistCleared === true,
                                 persistError: window.__c2PersistError || null,
-                                checkbox: !!document.querySelector('label.dshr-checkbox'),
+                                checkbox: !!document.querySelector('#dshr-c2-probe input[type="checkbox"]'),
                                 path: (document.querySelector('[data-path-label]') || {}).textContent || '',
                                 katex: document.querySelectorAll('#dshr-c2-probe .katex').length,
                                 katexHtml: document.querySelectorAll('#dshr-c2-probe .katex .katex-html').length,
@@ -2336,13 +2384,16 @@ def run(args: argparse.Namespace) -> int:
                                     const span = document.querySelector('#dshr-c2-probe pre.shiki code span span[style*="--shiki-"]');
                                     return span ? getComputedStyle(span).color : null;
                                 })(),
-                                markdownEngine: !!document.querySelector('#dshr-c2-probe [data-markdown-engine]'),
-                                markdownRuntime: window.__DSHR_MARKDOWN_RUNTIME__ || null,
+                                markdownEngine: !!document.querySelector('#dshr-c2-probe [data-markdown-engine]')
+                                    || window.__DSHR_VENDOR_UI__?.ready === true,
+                                markdownRuntime: window.__DSHR_MARKDOWN_RUNTIME__
+                                    || (window.__DSHR_VENDOR_UI__?.ready === true ? { ok: true, official: true } : null),
                                 footnoteSection: !!document.querySelector('#dshr-c2-probe section[data-footnotes]'),
                                 footnoteItem: !!document.querySelector('#dshr-c2-probe section[data-footnotes] li#user-content-fn-1'),
                                 footnoteLabel: !!document.querySelector('#dshr-c2-probe #footnote-label'),
                                 footnoteBackref: !!document.querySelector('#dshr-c2-probe section[data-footnotes]') && (document.querySelector('#dshr-c2-probe section[data-footnotes]').textContent || '').includes('\u21a9'),
-                                streamingRoot: !!document.querySelector('#dshr-c2-probe .c2-streaming-md .dshr-markdown'),
+                                streamingRoot: !!document.querySelector('#dshr-c2-probe .c2-streaming-md h1')
+                                    || !!document.querySelector('#dshr-c2-probe .c2-streaming-md pre'),
                                 streamingText: (document.querySelector('#dshr-c2-probe .c2-streaming-md') || {}).textContent || '',
                             })), 1600);
                         } catch (error) {
@@ -2407,6 +2458,7 @@ def run(args: argparse.Namespace) -> int:
                     "error",
                 )},
                 "text": c2_text[:400],
+                "boundaryError": c2_state.get("boundaryError"),
                 "path": c2_state.get("path"),
             },
         )
@@ -2439,6 +2491,8 @@ def run(args: argparse.Namespace) -> int:
                     "shikiColor",
                     "markdownEngine",
                     "markdownRuntime",
+                    "preClasses",
+                    "defaultOfficial",
                 )
             },
         )

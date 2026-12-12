@@ -40,14 +40,16 @@ fallback'ом, пока загрузчик не доказан.
 своего web design-system не даёт; для `@deepseek-ai/dsh-client-ui-*` полезного
 источника там нет.
 
-**Прогресс (раунд 360):** официальный `client.js` и `assets` вендорены в
+**Прогресс (раунды 360–361):** официальный `client.js` и `assets` вендорены в
 `crates/server/assets/vendor/ui-primitives` (MIT, `LICENSE`, checksums);
 `vendor-ui-loader.js`/`vendor-ui-activate.js` материализуют entry, ставят его
-stylesheets и публикуют модуль как
-`@deepseek-ai/dsh-client-ui-primitives/vendor`. Node-smoke: 349 экспортов;
-`plugin-smoke` 99/99, включая официальный `Button` в ui-kit-панели. Ручной шим
-пока остаётся дефолтным: C2-проверки завязаны на его DOM, их нужно переписать
-на официальный DOM перед переключением дефолта.
+stylesheets и публикуют модуль как дефолтный
+`@deepseek-ai/dsh-client-ui-primitives` (плюс `/vendor`-алиас). Node-smoke:
+349 экспортов; `plugin-smoke` **99/99** уже с официальным пакетом по умолчанию,
+включая C2/C2.7 (KaTeX, Shiki, footnotes, streaming) и официальный `Button`.
+Ручной `primitives.js`/`markdown.js` остаётся только fallback'ом на случай
+сбоя активации; C2-проверки переписаны на официальный DOM и viewport-gated
+highlighting.
 
 ---
 

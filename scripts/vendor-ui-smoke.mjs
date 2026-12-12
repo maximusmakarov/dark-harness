@@ -124,11 +124,10 @@ for (const name of ['Button', 'Menu', 'MarkdownText', 'JsonBlock', 'Tooltip', 'M
     process.exit(1);
   }
 }
-const registered = Boolean(
-  sandbox.window.__DSHR_MODULES__['@deepseek-ai/dsh-client-ui-primitives/vendor'],
-);
-if (!registered) {
-  console.error('vendor ui did not publish the module table entry');
+const vendor = sandbox.window.__DSHR_MODULES__['@deepseek-ai/dsh-client-ui-primitives/vendor'];
+const byDefault = sandbox.window.__DSHR_MODULES__['@deepseek-ai/dsh-client-ui-primitives'];
+if (!vendor || byDefault !== vendor) {
+  console.error('vendor ui did not publish the default module table entry');
   process.exit(1);
 }
 console.log(

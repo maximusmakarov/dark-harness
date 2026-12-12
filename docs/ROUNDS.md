@@ -2032,3 +2032,18 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   ui-kit-панели рядом с шимом; C2/KaTeX/Shiki-проверки шима не регрессировали.
 - Следующее: переписать C2/ui-kit селекторы на официальный DOM, переключить
   дефолтный id на официальный пакет, затем ленивые chunks/assets и SlotMap.
+
+## Раунд 361 — C-full: официальный ui-primitives стал дефолтом
+
+- `vendor-ui-activate.js` публикует официальный entry как дефолтный
+  `@deepseek-ai/dsh-client-ui-primitives` (+ `/vendor`-алиас); ручной
+  `primitives.js`/`markdown.js` остаётся fallback'ом при сбое активации.
+- C2-проверки `plugin-smoke.py` переписаны на официальный DOM: семантические
+  селекторы (`h1`, `pre code`, `input[type=checkbox]`, `[data-menu-group]`,
+  `data-path-label`), обязательные props (`Menu.onClose`,
+  `DisclosureRow.onToggle`, `SegmentedControl.id/label`, `MarkdownText.labels`),
+  error boundary с реальным стеком, фиксированный viewport и прокрутка
+  code-блоков для viewport-gated Shiki.
+- `plugin-smoke`: **99/99** с официальным пакетом по умолчанию, включая
+  C2/C2.7 (KaTeX 2, Shiki, footnotes, streaming). Node-smoke проверяет и
+  дефолтный id, и `/vendor`.

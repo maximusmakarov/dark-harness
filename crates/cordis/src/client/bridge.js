@@ -367,6 +367,13 @@
     },
   };
 
+  // Real plugins (dsh-plugin-notify) fall back to `sessions.activate/open`
+  // when no uiWorkspace service is mounted; keep that alias working.
+  sessionsService.activate = function (id) {
+    return uiWorkspaceService.openSession(id);
+  };
+  sessionsService.open = sessionsService.activate;
+
   // The reference `slots` service (`ctx.get('slots')`) used by some halves: the
   // same registry as `ctx.slots`, plus `entries(key)` for introspection.
   const slotsService = {

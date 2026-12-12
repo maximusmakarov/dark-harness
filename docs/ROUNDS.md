@@ -2370,3 +2370,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   host-сервисы, config/thread parity, все feature ui-*/визуальный паритет.
 - `uiWorkspace` e2e-попытка убрана из suite (stale hooks-frame/active не
   меняется); unit-тест bridge остаётся.
+
+## Раунд 394 — C-full: sessions.activate/open fallback
+
+- `sessions.activate`/`sessions.open` теперь делегируют в
+  `uiWorkspace.openSession` (реальный fallback dsh-plugin-notify).
+- `bridge_harness` проверяет и сервис, и posted `open-session` action;
+  `plugin-smoke` — **107/107** (один прогон был flaky на throwing-bundle,
+  повтор зелёный).

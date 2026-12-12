@@ -434,6 +434,20 @@ async function registryScenario() {
     sessions.list().length === 2 && sessions.get("s2").id === "s2",
     sessions.list(),
   );
+  check(
+    "sessions.activate falls back to uiWorkspace navigation",
+    typeof sessions.activate === "function" && sessions.activate("s2") === true,
+    sessions.activate,
+  );
+  const activateAction = page.messages("action").pop();
+  check(
+    "sessions.activate posts the open-session action",
+    Boolean(activateAction)
+      && activateAction.action === "open-session"
+      && activateAction.payload
+      && activateAction.payload.id === "s2",
+    activateAction,
+  );
   check("unknown services stay undefined", dshr.get("nope") === undefined, dshr.get("nope"));
   const workspace = dshr.get("uiWorkspace");
   check(

@@ -349,7 +349,9 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   порт.
 - **uiWorkspace:** в bridge добавлен сервис `uiWorkspace.openSession(id)` →
   shell action `open-session` (`crates/web/src/main.rs`); unit-тест
-  `bridge_harness` проверяет exposed-сервис и posted action. e2e в
+  `bridge_harness` проверяет exposed-сервис и posted action. Добавлен
+  compatibility-alias `sessions.activate`/`sessions.open` → `openSession`
+  (реальный fallback dsh-plugin-notify), тоже покрыт harness-тестом. e2e в
   plugin-smoke отложен: hooks-frame не переживает reload/навигацию.
 - **Рабочий React-шелл:** официальный `ui-layout` + `ui-sidebar` + реальный
   dshr-chat-pane (наш компонент в слоте `main`) на реальных сессиях и

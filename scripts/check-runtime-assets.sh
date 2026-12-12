@@ -13,3 +13,4 @@ check() {
 check checksums.txt
 (cd ../vendor/ui-primitives && check checksums.txt)
 (cd ../vendor/ui-react && check checksums.txt)
+(cd ../vendor/ui-theme && check checksums.txt)

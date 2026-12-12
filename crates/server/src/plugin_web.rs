@@ -381,6 +381,14 @@ pub(crate) async fn vendor_ui_chunk(Path(file): Path<String>) -> Result<Response
         .into_response())
 }
 
+/// Official design tokens for plugin frames (the ui-theme source styles at the
+/// reference pin). The Leptos shell keeps its own tokens.css.
+const UI_THEME_CSS: &str = concat!(
+    include_str!("../assets/vendor/ui-theme/styles/design-platform.css"),
+    "\n",
+    include_str!("../assets/vendor/ui-theme/styles/base.css"),
+);
+
 /// Fonts (KaTeX faces) of the vendored official primitives package. The
 /// package's stylesheet resolves each face through its asset helper; the
 /// activation rewrites those references to this route.
@@ -655,7 +663,7 @@ pub(crate) async fn plugin_client_host(
                     PageRuntime {
                         shared: shared_runtime.as_deref(),
                         plugin: runtime.as_deref(),
-                        tokens: Some(crate::web_assets::tokens_css_source()),
+                        tokens: Some(UI_THEME_CSS),
                     },
                 ),
                 client_host_csp(
@@ -681,7 +689,7 @@ pub(crate) async fn plugin_client_host(
                     PageRuntime {
                         shared: shared_runtime.as_deref(),
                         plugin: runtime.as_deref(),
-                        tokens: Some(crate::web_assets::tokens_css_source()),
+                        tokens: Some(UI_THEME_CSS),
                     },
                 ),
                 asset_host_csp(&origin, state.config.allow_unsafe_eval),

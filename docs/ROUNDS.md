@@ -2211,3 +2211,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   официальные примитивы.
 - `HOST_RUNTIME_VERSION` = `19.3.1`; ui-kit probe проверяет `react.version`
   19.x; `plugin-smoke` **100/100**.
+
+## Раунд 378 — C-full: официальный ui-theme в кадрах
+
+- Вендорены `design-platform.css` и `base.css` из
+  `@deepseek-ai/dsh-client-ui-theme@0.2.3-alpha.4` (MIT, source pin) и
+  инлайнятся в host-page плагина вместо ручного порта токенов; Leptos-шелл
+  сохраняет свой `tokens.css`.
+- ui-kit probe по-прежнему проверяет `--dsw-alias-bg-base`; `plugin-smoke`
+  **100/100**; checksums покрывают ui-theme.

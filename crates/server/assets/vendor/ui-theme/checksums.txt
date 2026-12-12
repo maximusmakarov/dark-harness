@@ -1,0 +1,3 @@
+ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be  LICENSE
+803926ce39f5ea48b652021d06b6ca65c4acc7be2c5c4e19bd904ab1dabf0b67  styles/base.css
+df38e571f894c0afb7dac78f02c17fe9ab2b591e5027bcd872e81d4a243a7d06  styles/design-platform.css

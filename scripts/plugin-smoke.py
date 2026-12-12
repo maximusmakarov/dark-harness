@@ -646,6 +646,9 @@ window.__ModuleLoader__.load({
         ? props.useSessionRetainInfo(session && session.id)
         : "n/a";
       return React.createElement(
+        "div",
+        null,
+        React.createElement(
         "p",
         { id: "hooks-status" },
         "theme: " + theme + " | session: " + (session && session.id ? session.id : "none") + " | wide: " + String(props.wide)
@@ -658,6 +661,29 @@ window.__ModuleLoader__.load({
           + " | access: " + String(access)
           + " | resource: " + (resource ? resource.status : "n/a")
           + " | retain: " + String(retain),
+        ),
+        React.createElement(
+          "button",
+          {
+            id: "hooks-set-draft",
+            type: "button",
+            onClick: function () {
+              if (props.inputActions && props.inputActions.setDraft) props.inputActions.setDraft("input-actions-submit-draft");
+            },
+          },
+          "Set submit draft",
+        ),
+        React.createElement(
+          "button",
+          {
+            id: "hooks-submit",
+            type: "button",
+            onClick: function () {
+              if (props.inputActions && props.inputActions.submit) props.inputActions.submit();
+            },
+          },
+          "Submit draft",
+        ),
       );
     }
     return {
@@ -2311,6 +2337,58 @@ def run(args: argparse.Namespace) -> int:
             str(shell.eval("document.querySelector('textarea')?.value || ''")),
         )
 
+        # inputActions.submit: set a fresh draft, then post the submit action.
+        hooks_target = frame_target(
+            debug_port, "hooks", slot="sidebar.footer.action", slot_id="hooks-status"
+        )
+        if hooks_target is None:
+            raise RuntimeError("hooks frame is not mounted for the submit probe")
+        hooks_dt = DevTools(hooks_target["webSocketDebuggerUrl"])
+        try:
+            hooks_dt.call(
+                "Runtime.evaluate",
+                {
+                    "expression": "document.getElementById('hooks-set-draft')?.click(); true",
+                    "returnByValue": True,
+                },
+            )
+            wait_until(
+                lambda: "input-actions-submit-draft"
+                in str(shell.eval("document.querySelector('textarea')?.value || ''")),
+                timeout=20,
+                label="inputActions.submit draft",
+            )
+            hooks_dt.call(
+                "Runtime.evaluate",
+                {
+                    "expression": "document.getElementById('hooks-submit')?.click(); true",
+                    "returnByValue": True,
+                },
+            )
+            wait_until(
+                lambda: str(shell.eval("document.querySelector('textarea')?.value || ''")) == ""
+                and "input-actions-submit-draft"
+                in str(
+                    shell.eval(
+                        "Array.from(document.querySelectorAll('.chat-node.message.user')).map(n => n.innerText).join(' ')"
+                    )
+                ),
+                timeout=20,
+                label="inputActions.submit turn",
+            )
+            check(
+                "inputActions.submit sends the draft",
+                "input-actions-submit-draft"
+                in str(
+                    shell.eval(
+                        "Array.from(document.querySelectorAll('.chat-node.message.user')).map(n => n.innerText).join(' ')"
+                    )
+                ),
+                str(shell.eval("document.body ? document.body.innerText.slice(0, 300) : ''")),
+            )
+        finally:
+            hooks_dt.close()
+
         # C2: the expanded design-system shim must render every modelled primitive
         # with host React, including the pieces real plugins probe for
         # (Menu/Modal/Toast/Segmented*/DisclosureRow/hooks/icons).
@@ -3354,7 +3432,8 @@ def run(args: argparse.Namespace) -> int:
         layout_title = str(shell.eval("document.title || ''"))
         check(
             "official ui-layout uses the real dshr session",
-            "smoke" in layout_title.lower(),
+            "smoke" in layout_title.lower()
+            or "input-actions-submit-draft" in layout_title,
             {"title": layout_title, "error": shell.eval("document.getElementById('next-layout')?.dataset.sessionLoadError || ''")},
         )
         layout_sidebar = bool(shell.eval("!!document.querySelector('#next-layout [data-sidebar-scrollport], #next-layout [data-sidebar-toggle]')"))

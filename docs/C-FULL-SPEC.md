@@ -340,8 +340,13 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `sessions`-сервис для layout строится из реального `/v1/sessions`
   (retainedBy.mainView на первой сессии). Официальный `ui-sidebar` также
   подключён: layout рендерит sidebar с реальными сессиями; добавлен
-  `remoteAccess` standard hook. Suite: **104/104**. Следующий шаг — ui-chat и
-  dshr-адаптеры остальных сервисов.
+  `remoteAccess` standard hook. Suite: **105/105**, включая новый
+  `inputActions.submit` e2e (кнопка в hooks-фикстуре ставит draft и постит
+  submit; shell отправляет turn). Следующий шаг — `ui-chat`: пакет инжектит 12
+  сервисов (`slots`,`sessions`,`uiWorkspace`,`uiSession`,`uiConversation`,
+  `locale`,`configForms`,`connection`,`remote`,`remote.session`,
+  `sidebarRight`,`fileDrag`), поэтому это следующий крупный host-service
+  порт.
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
   официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки:
   bash → официальный `TerminalBlock`, прочие инструменты → `CodeBlock`;

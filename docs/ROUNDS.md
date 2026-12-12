@@ -2320,3 +2320,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   function`), `uiWorkspace`-заглушка, `locale.subscribe` и `shortcuts.catalog`.
 - Официальный layout теперь рендерит sidebar с реальными dshr-сессиями;
   `plugin-smoke` — **104/104**.
+
+## Раунд 389 — C-full: inputActions.submit e2e
+
+- В hooks-фикстуру добавлены кнопки set-draft/submit; проверка после
+  `setDraft`: кнопка ставит draft, затем `inputActions.submit()` постит
+  submit; shell очищает prompt и рендерит user-message с draft.
+- Заголовок официального layout теперь принимает и новую сессию
+  (`input-actions-submit-draft — DeepSeek Harness`).
+- `plugin-smoke` — **105/105**. `ui-chat` проанализирован: 12 инжектов —
+  следующий крупный host-service порт.

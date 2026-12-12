@@ -2358,3 +2358,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `bridge_harness` проверяет exposed-сервис и exact action/payload.
 - e2e в plugin-smoke отложен: hooks-frame не переживает reload/навигацию
   (проверка presence/switch падала на stale frame). `plugin-smoke` — 107/107.
+
+## Раунд 393 — C-full: acceptance checkpoint
+
+- Зафиксирован статус C-full: загрузчик, React 19, официальные
+  primitives/theme/slots/renderer/session/layout/sidebar, SlotMap/host-хуки,
+  `inputActions.setDraft/submit` e2e, React-шелл с официальным layout и
+  рабочим чатом/композером; `plugin-smoke` 107/107.
+- Открытые пробелы: `ui-chat`/`uiConversation`/remote-сервисы, frame-e2e
+  `uiWorkspace.openSession` (action не переключает active), полные DSH
+  host-сервисы, config/thread parity, все feature ui-*/визуальный паритет.
+- `uiWorkspace` e2e-попытка убрана из suite (stale hooks-frame/active не
+  меняется); unit-тест bridge остаётся.

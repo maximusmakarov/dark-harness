@@ -476,3 +476,46 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 - **Q13:** light/dark токены уже инлайнятся; локаль — английская.
 - **Q14:** следующий порядок — C (host-сервисы по потребителям), затем E;
   загрузчик и SlotMap не режем.
+
+
+---
+
+## 8. Статус на раунд 32 (acceptance checkpoint)
+
+### Достигнуто (проверено)
+
+- **Загрузчик:** DSH-совместимый `__ModuleLoader__`, `require.async`, `deps`,
+  lazy Shiki-грамматики, официальный `ui-react` (React 19),
+  `ui-primitives`, `ui-theme`, Cordis + `ui-slots`/`ui-renderer`/`ui-session`/
+  `ui-layout`/`ui-sidebar` — вендорены (MIT) с checksums и
+  `THIRD_PARTY_NOTICES.md`.
+- **SlotMap/host-сервисы:** owner-renderer chain, `inputActions.setDraft` и
+  `inputActions.submit` e2e, `use*` hooks (theme/session/status/workspace/
+  panel/access/turn/menu/resource/retain/inputActions), `uiWorkspace`
+  (unit-тест bridge), sessions/locale/configForms/store.
+- **React-шелл:** `/next?demo=layout` — официальный layout + sidebar +
+  рабочий dshr чат с композером (реальные сессии/turn'ы).
+- **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
+  plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
+  санитизация официального MarkdownText.
+- **Приёмка:** `plugin-smoke` **107/107**; conformance n=11; chain/inputActions/
+  Shiki/KaTeX/security без регрессий; audit `production=0`, hygiene clean.
+
+### Открытые пробелы (не блокируют текущий suite, блокируют Q1/Q2 parity)
+
+1. **`ui-chat`:** требует 12 сервисов, в первую очередь `uiConversation`,
+   `connection`/`remote`/`remote.session`; текущий чат — наш pane.
+2. **Frame-level e2e `uiWorkspace.openSession`:** unit-тест проходит, но
+   shell action не переключает активную сессию в browser-пробе (sidebar
+   active не меняется); нужно разобрать маршрут action → `open_session`.
+3. **Полные host-сервисы DSH Desktop:** `attachments`, `inputTriggers`,
+   `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
+   `connection`, реальные context menus.
+4. **Config engine / thread model parity.**
+5. **Все feature `ui-*` и визуальный паритет** с DSH Desktop.
+
+### Следующий порядок
+
+A/B закрыты; далее C (host-сервисы по потребителям, начиная с
+`uiConversation`/`remote`) и только затем E (config/thread). Parity режем
+последним, загрузчик/SlotMap не режем.

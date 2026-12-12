@@ -13,6 +13,7 @@ mod auth;
 mod config_forms;
 mod fs_api;
 mod models_api;
+mod next_shell;
 mod plugin_control;
 mod plugin_market;
 mod plugin_proxy;
@@ -508,6 +509,8 @@ pub fn router(state: AppState) -> Router {
             get(plugin_web::plugin_client_host),
         )
         .route("/v1/runtime/{file}", get(plugin_web::shared_runtime))
+        .route("/next", get(next_shell::page))
+        .route("/next.js", get(next_shell::script))
         .route(
             "/v1/runtime/ui-primitives/{file}",
             get(plugin_web::vendor_ui_chunk),

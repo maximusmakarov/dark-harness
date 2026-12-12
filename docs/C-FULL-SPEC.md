@@ -326,6 +326,11 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   (`@deepseek-ai/dsh-client-ui-theme@0.2.3-alpha.4`, MIT) вендорены и
   инлайнятся в plugin-кадры вместо ручного порта токенов; Leptos-шелл
   сохраняет свой `tokens.css`. ui-kit probe проверяет `--dsw-alias-bg-base`.
+- **React-шелл prototype (`/next`):** отдельная страница на React 19 +
+  официальных `ui-primitives` рисует список сессий и транскрипт из
+  `/v1/sessions`; официальные `Button`/`MarkdownText` и токены. Leptos-шелл
+  остаётся дефолтным до визуального паритета; prototype проверяется
+  `plugin-smoke` (101/101).
 - Официальный `@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4` (MIT)
   вендорен, является **дефолтным**; ручные `primitives.js`/`markdown.js` в
   runtime не отдаются, остались reference-файлами.

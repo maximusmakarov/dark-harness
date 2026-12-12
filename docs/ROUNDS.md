@@ -2220,3 +2220,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   сохраняет свой `tokens.css`.
 - ui-kit probe по-прежнему проверяет `--dsw-alias-bg-base`; `plugin-smoke`
   **100/100**; checksums покрывают ui-theme.
+
+## Раунд 379 — C-full: React 19 prototype shell `/next`
+
+- Новая отдельная страница `/next` (React 19 + официальные `ui-primitives` +
+  токены) рисует список сессий и транскрипт из `/v1/sessions`, используя
+  официальные `Button`/`MarkdownText`; Leptos-шелл остаётся дефолтным.
+- `plugin-smoke` проверяет страницу в реальном Chrome: транскрипт и
+  официальные кнопки отрисованы; **101/101**.
+- Это первый шаг React-шелла для Q1/Q2 (все ui-* + визуальный паритет);
+  следующие — официальные `ui-slots`/`ui-renderer`/feature-пакеты.

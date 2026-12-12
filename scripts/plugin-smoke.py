@@ -3315,6 +3315,22 @@ def run(args: argparse.Namespace) -> int:
             text = wait_frame_text(debug_port, needle, plugin, "panel", panel_id)
             check(label, needle in text, text)
 
+        # React 19 prototype shell (`/next`) --------------------------------
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}"})
+        wait_until(
+            lambda: "smoke prompt"
+            in str(shell.eval("document.getElementById('next-app')?.textContent || ''")),
+            timeout=LOAD_TIMEOUT,
+            label="next prototype shell",
+        )
+        next_text = str(shell.eval("document.getElementById('next-app')?.textContent || ''"))
+        next_buttons = bool(shell.eval("!!document.querySelector('#next-app button')"))
+        check(
+            "React 19 official-primitive shell renders the transcript",
+            "smoke prompt" in next_text and next_buttons,
+            {"text": next_text[:300], "buttons": next_buttons},
+        )
+
         shell.close()
     except Exception as error:  # noqa: BLE001 - report the failure instead of a bare traceback
         failures.append(f"exception: {error}")

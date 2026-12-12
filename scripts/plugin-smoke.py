@@ -3448,6 +3448,32 @@ def run(args: argparse.Namespace) -> int:
             bool(shell.eval("!!document.querySelector('#next-layout #next-chat')")),
             {"text": next_chat_text[:300], "error": shell.eval("document.getElementById('next-layout')?.dataset.chatError || ''")},
         )
+        shell.eval(
+            """(() => {
+                const input = document.querySelector('#next-layout #next-composer-input');
+                if (!input) return false;
+                const setter = Object.getOwnPropertyDescriptor(
+                    window.HTMLTextAreaElement.prototype, 'value').set;
+                setter.call(input, 'react-shell-composer-message');
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                return true;
+            })()"""
+        )
+        import time as _time
+        _time.sleep(0.2)
+        shell.eval("document.querySelector('#next-layout #next-composer-send')?.click(); true")
+        wait_until(
+            lambda: "react-shell-composer-message"
+            in str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText || ''")),
+            timeout=30,
+            label="react shell composer turn",
+        )
+        check(
+            "official layout chat pane sends a turn",
+            "react-shell-composer-message"
+            in str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText || ''")),
+            str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText?.slice(0, 300) || ''")),
+        )
         check(
             "official ui-sidebar renders inside the layout",
             layout_sidebar,

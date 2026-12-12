@@ -2340,3 +2340,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   реальный dshr-чат; `plugin-smoke` — **106/106**.
 - Следующее: официальный `ui-chat` вместо pane (нужны conversation/remote/
   configForms/sidebarRight/fileDrag).
+
+## Раунд 391 — C-full: интерактивный React-шелл (композер)
+
+- В chat pane официального layout добавлен композер: textarea + официальный
+  Button, `POST /v1/sessions/{id}/turns`, polling `/v1/sessions/{id}` до
+  появления user-сообщения.
+- `plugin-smoke` проверяет полный цикл (ввод → send → turn в транскрипте);
+  **107/107**.
+- React-шелл теперь функционален: официальный layout + sidebar + chat +
+  композер на реальных dshr-сессиях.

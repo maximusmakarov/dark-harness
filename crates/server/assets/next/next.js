@@ -133,25 +133,90 @@
           function ChatPane() {
             var messagesState = React.useState([]);
             var messages = messagesState[0], setMessages = messagesState[1];
-            React.useEffect(function () {
-              if (!mainId) return;
-              fetch("/v1/sessions/" + encodeURIComponent(mainId), {
+            var draftState = React.useState("");
+            var draft = draftState[0], setDraft = draftState[1];
+            var sendingState = React.useState(false);
+            var sending = sendingState[0], setSending = sendingState[1];
+            var sessionId = mainId;
+            function loadMessages() {
+              if (!sessionId) return Promise.resolve([]);
+              return fetch("/v1/sessions/" + encodeURIComponent(sessionId), {
                 headers: { Authorization: "Bearer " + token },
+              }).then(function (response) {
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                return response.json();
+              }).then(function (data) {
+                var list = (data && data.messages) || [];
+                setMessages(list);
+                return list;
+              });
+            }
+            React.useEffect(function () {
+              loadMessages().catch(function () { setMessages([]); });
+            }, []);
+            function containsDraft(list, text) {
+              return list.some(function (message) {
+                var content = message && Array.isArray(message.content) ? message.content : [];
+                return content.some(function (block) {
+                  return block && block.type === "text" && typeof block.text === "string"
+                    && block.text.indexOf(text) >= 0;
+                });
+              });
+            }
+            function send() {
+              var text = draft.trim();
+              if (!text || !sessionId || sending) return;
+              setDraft("");
+              setSending(true);
+              fetch("/v1/sessions/" + encodeURIComponent(sessionId) + "/turns", {
+                method: "POST",
+                headers: {
+                  Authorization: "Bearer " + token,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ prompt: text, attachments: [] }),
               })
                 .then(function (response) {
                   if (!response.ok) throw new Error("HTTP " + response.status);
-                  return response.json();
+                  var attempts = 0;
+                  var timer = setInterval(function () {
+                    attempts += 1;
+                    loadMessages().then(function (list) {
+                      if (containsDraft(list, text) || attempts >= 20) {
+                        clearInterval(timer);
+                        setSending(false);
+                      }
+                    }).catch(function () {
+                      clearInterval(timer);
+                      setSending(false);
+                    });
+                  }, 500);
                 })
-                .then(function (data) { setMessages((data && data.messages) || []); })
-                .catch(function () { setMessages([]); });
-            }, []);
-            return h("div", { id: "next-chat", style: { padding: "16px", height: "100%", overflow: "auto" } },
-              messages.map(function (message, index) {
-                return h("div", { key: index, "data-next-chat-message": message.role || "" },
-                  h("div", { style: { fontSize: "11px", opacity: 0.7 } }, message.role || ""),
-                  renderBlocks(message)
-                );
-              })
+                .catch(function () { setSending(false); });
+            }
+            return h("div", { id: "next-chat", style: { display: "flex", flexDirection: "column", height: "100%" } },
+              h("div", { style: { flex: 1, padding: "16px", overflow: "auto" } },
+                messages.map(function (message, index) {
+                  return h("div", { key: index, "data-next-chat-message": message.role || "" },
+                    h("div", { style: { fontSize: "11px", opacity: 0.7 } }, message.role || ""),
+                    renderBlocks(message)
+                  );
+                })
+              ),
+              h("div", { id: "next-composer", style: { display: "flex", gap: "8px", padding: "12px", borderTop: "1px solid var(--dsw-alias-border-l3, #444)" } },
+                h("textarea", {
+                  id: "next-composer-input",
+                  value: draft,
+                  placeholder: "Ask anything…",
+                  onChange: function (event) { setDraft(event.target.value); },
+                  style: { flex: 1, minHeight: "56px", resize: "vertical" },
+                }),
+                h(ui.Button, {
+                  id: "next-composer-send",
+                  onClick: send,
+                  disabled: sending || draft.trim().length === 0,
+                }, sending ? "Sending…" : "Send")
+              )
             );
           }
           setTimeout(function () {

@@ -826,6 +826,15 @@
           return typeof selector === "function" ? selector(list) : list;
         });
       },
+      useSessionStatus: function (selector) {
+        return useHostState(function (state) {
+          const status =
+            state.session && typeof state.session.status === "string"
+              ? state.session.status
+              : "unknown";
+          return typeof selector === "function" ? selector(status) : status;
+        });
+      },
       usePanelInfo: function (selector) {
         // dshr has no panel-dialog state inside a frame; the reference "no
         // panel" snapshot is the honest value, and it keeps selector-based

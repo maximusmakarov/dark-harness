@@ -2071,3 +2071,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   hooks по-прежнему callable-заглушки, пока нет данных.
 - Hooks-probe рендерит `workspaces: <cwd> | panel: null`; `plugin-smoke`
   **99/99**, web-тесты 65/65.
+
+## Раунд 364 — C-full: `useSessionStatus`
+
+- `StateCtx` получил `busy`; host-state отдаёт `status: idle|busy` для текущей
+  сессии (`unknown` для остальных, потому что шелл не знает их фон).
+- В bridge добавлен `useSessionStatus(selector)`; hooks-probe печатает
+  `status: idle`, `plugin-smoke` **99/99**; web wasm пересобран.

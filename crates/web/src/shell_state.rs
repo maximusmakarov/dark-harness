@@ -13,6 +13,7 @@ use serde_json::Value;
 #[derive(Clone, Copy)]
 pub(crate) struct StateCtx {
     pub(crate) access: RwSignal<String>,
+    pub(crate) busy: RwSignal<bool>,
     pub(crate) current: RwSignal<Option<String>>,
     pub(crate) preset: RwSignal<String>,
     pub(crate) sessions: RwSignal<Vec<SessionSummary>>,
@@ -25,6 +26,7 @@ pub(crate) struct StateCtx {
 pub(crate) fn session_entries(ctx: StateCtx) -> Vec<HostSession> {
     let StateCtx {
         access,
+        busy,
         current,
         preset,
         sessions,
@@ -52,6 +54,7 @@ pub(crate) fn session_entries(ctx: StateCtx) -> Vec<HostSession> {
 pub(crate) fn broadcast(ctx: StateCtx) {
     let StateCtx {
         access,
+        busy,
         current,
         preset,
         sessions,
@@ -64,9 +67,11 @@ pub(crate) fn broadcast(ctx: StateCtx) {
     // `wide` follows the real sidebar geometry: a collapsed rail or a
     // dragged-narrow sidebar is not the reference "wide" layout.
     let wide = wide_layout.get_untracked();
+    let status = if busy.get_untracked() { "busy" } else { "idle" };
     push_host_state_all(
         &theme.get_untracked(),
         current_session.as_deref(),
+        status,
         &entries,
         wide,
     );
@@ -76,6 +81,7 @@ pub(crate) fn broadcast(ctx: StateCtx) {
 pub(crate) fn save_permission(ctx: StateCtx) {
     let StateCtx {
         access,
+        busy,
         current,
         preset,
         sessions,

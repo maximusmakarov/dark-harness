@@ -406,6 +406,7 @@ fn App() -> impl IntoView {
     // always expanded in the dshr shell, so `wide` is constant for now.
     let state_ctx = shell_state::StateCtx {
         access,
+        busy,
         current,
         preset,
         sessions,

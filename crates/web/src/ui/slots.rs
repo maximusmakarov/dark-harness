@@ -357,6 +357,7 @@ pub(crate) fn host_wide(collapsed: bool, width: i32) -> bool {
 pub(crate) fn push_host_state_all(
     theme: &str,
     session: Option<&str>,
+    current_status: &str,
     sessions: &[HostSession],
     wide: bool,
 ) {
@@ -374,6 +375,7 @@ pub(crate) fn push_host_state_all(
             "cwd": entry.cwd,
             "model": entry.model,
             "turns": entry.turns,
+            "status": current_status,
         }),
         (Some(id), None) => serde_json::json!({ "id": id }),
         (None, _) => serde_json::Value::Null,
@@ -390,6 +392,11 @@ pub(crate) fn push_host_state_all(
                 "cwd": entry.cwd,
                 "model": entry.model,
                 "turns": entry.turns,
+                "status": if Some(entry.id.as_str()) == session {
+                    current_status
+                } else {
+                    "unknown"
+                },
             }))
             .collect::<Vec<_>>(),
     });

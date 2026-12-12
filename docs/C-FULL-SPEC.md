@@ -62,6 +62,11 @@ probe с ```rust``` подтверждает `pre.shiki` (ленивая гра�
 `cwd` из снимка) и `usePanelInfo` (честный `{activePanelId: null}` — панельного
 диалога в кадре нет). Hooks-probe рендерит оба значения; `plugin-smoke` 99/99.
 
+**Статус текущей сессии (раунд 364):** host-state несёт `status: idle|busy`
+для текущей сессии (`unknown` для остальных), реализован
+`useSessionStatus(selector)`; hooks-probe печатает `status: idle`,
+`plugin-smoke` 99/99.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

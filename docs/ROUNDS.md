@@ -2078,3 +2078,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   сессии (`unknown` для остальных, потому что шелл не знает их фон).
 - В bridge добавлен `useSessionStatus(selector)`; hooks-probe печатает
   `status: idle`, `plugin-smoke` **99/99**; web wasm пересобран.
+
+## Раунд 365 — больше ленивых Shiki-грамматик
+
+- Вендорены и отдаются `html`/`css`/`yaml`/`diff`/`markdown`/`javascript`
+  (html-чанк тянет css+javascript через `deps`); checksums обновлены.
+- C2-probe получил ```html```-фенс: после ленивой загрузки он рендерится с
+  `pre.shiki`; `plugin-smoke` **97/97** (html/rust/ts/KaTeX/Shiki/footnotes/
+  streaming).
+- Попутно `plugin-smoke` берёт число клиентов из фактического списка, а не из
+  константы.

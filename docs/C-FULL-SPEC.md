@@ -57,6 +57,10 @@ Shiki-chunks через `/v1/runtime/ui-primitives/client.<lang>.js`, регис
 probe с ```rust``` подтверждает `pre.shiki` (ленивая грамматика), C2.7
 проходит.
 
+Раунд 365: добавлены `html`/`css`/`yaml`/`diff`/`markdown`/`javascript`
+(html тянет css+javascript через `deps`); probe с ```html``` подтверждает
+`pre.shiki`, C2.7 зелёный.
+
 **Host-state и std hooks (раунд 363):** в кадры теперь уезжают `cwd`/`model`/
 `turns` каждой сессии и текущей сессии; реализованы `useWorkspaces` (уникальные
 `cwd` из снимка) и `usePanelInfo` (честный `{activePanelId: null}` — панельного

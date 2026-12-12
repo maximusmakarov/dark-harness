@@ -253,6 +253,16 @@ pub(crate) async fn vendor_ui_chunk(Path(file): Path<String>) -> Result<Response
         "client.python.js" => {
             include_bytes!("../assets/vendor/ui-primitives/chunks/client.python.js")
         }
+        "client.html.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.html.js"),
+        "client.css.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.css.js"),
+        "client.yaml.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.yaml.js"),
+        "client.diff.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.diff.js"),
+        "client.markdown.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.markdown.js")
+        }
+        "client.javascript.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.javascript.js")
+        }
         _ => return Err(StatusCode::NOT_FOUND),
     };
     Ok((

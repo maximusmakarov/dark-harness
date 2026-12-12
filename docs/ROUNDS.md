@@ -2437,3 +2437,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (MIT); inject `slots`, provides `ctx.uiResponsive` (breakpoints).
 - Это prerequisite для `ui-conversation`/`ui-chat`; `plugin-smoke` —
   **111/111**.
+
+## Раунд 402 — C-full: попытка ui-conversation (откатана)
+
+- Вендорены `zod@4.6.6` (browser bundle) и
+  `@deepseek-ai/dsh-client-ui-conversation@0.2.3-alpha.4`; попытка apply в
+  layout-контексте с заглушками fileUpload/sessionStatus/uiWorkspace ломает
+  mount официального layout (даже при apply после layout/chat).
+- Эксперимент откатан, suite зелёный — **111/111**. Зафиксированы точные
+  prerequisites и направление: изолировать/разобрать slot-регистрации
+  conversation engine перед ui-chat.

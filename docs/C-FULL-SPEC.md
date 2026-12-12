@@ -355,6 +355,13 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
+- **Попытка `ui-conversation` (раунд 402):** вендорены `zod@4.6.6` и
+  `ui-conversation@0.2.3-alpha.4`; apply в layout-контексте ломает mount
+  официального layout (даже если применять после layout/chat), поэтому
+  эксперимент откатан. Для следующей попытки нужны: настоящий `zod`-модуль
+  (готов бандл), `fileUpload`, `uiSession.sessionStatus`, `uiWorkspace`,
+  `configForms`; apply/регистрацию slots нужно изолировать или разобрать
+  конфликт с layout. Suite без изменений — **111/111**.
 - **Официальный `ui-responsive`:** вендорен/применён в React-шелле
   (inject: `slots`), provides `ctx.uiResponsive` — breakpoint-сервис,
   который нужен `ui-conversation`/`ui-chat`. Suite: **111/111**.

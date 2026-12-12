@@ -7,7 +7,7 @@ owner-scope parity не завершён.** Этот файл фиксирует
 ## Подтверждённые доказательства
 
 - `vendor-ui-smoke.mjs`: 349 экспортов официальных примитивов под React 19.
-- `plugin-smoke`: **116/116** (conformance n=11, chain owner-renderer, official ui-chat active in the shell,
+- `plugin-smoke`: **116/116** (conformance n=11, chain owner-renderer, official ui-chat active in the shell but its main/view not registered,
   `inputActions.setDraft`/`submit`, Shiki/KaTeX, проверки безопасности).
 - `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean;
   `check-runtime-assets.sh`: OK.
@@ -30,7 +30,7 @@ owner-scope parity не завершён.** Этот файл фиксирует
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: большинство design-system/ui-пакетов вендорены и применены; `ui-chat` **активируется** в official shell (state 2), регистрация/рендер view — следующий шаг; `ui-session-status`, полный sidebar/workspace — в ожидании |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` **ACTIVE** в official shell, но `slots.inject('main')` conversation-движка не регистрирует `main`/view → официальный chat view не рендерится; `ui-session-status`, sidebar/workspace — в ожидании |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation; скриншотного gate паритета нет; `ui-chat` отсутствует |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
 | Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation; `connection`/`remote`/`sidebarRight`/`fileDrag`/`sessionStatus` — заглушки |
@@ -83,3 +83,22 @@ inject/scope, config/thread parity не начат.
 
 По Q14 ревьювера: резать parity нельзя за счёт загрузчика или SlotMap —
 они остаются проверенным фундаментом выше.
+
+
+## Итог сессии (финальный раунд 64)
+
+Проверено: **116/116**, bridge test, vendor-ui-smoke 349, web-fetch gate, assets,
+audit production=0, hygiene clean.
+
+Официальный chat: **активен** (`ui-chat` fiber state 2) в shell и probe; layout
+frame рендерится; `uiSession`/`uiConversation`/theme/layout/renderer есть.
+Блокер рендера: conversation-движок содержит `slots.inject('main', function*(){...})`,
+но в нашей композиции он не материализует `main`/`main.conversation`/
+`conversation.session`/`conversation.view` (`main=0`). Патч прототипа
+`SlotRegistry.inject` для `main` не перехватил вызов (`injectMain: null`);
+применение conversation через Cordis-plugin уходит в pending (не все injects
+видны в `inner`-scope). Это последний слой до официального chat view.
+
+Оставшаяся работа не выполнена в этой сессии: регистрация `main` injector,
+sidebar/workspace в shell, `ui-session-status`/host-сервисы, config/thread
+parity (Q7), визуальный паритет. Loader и SlotMap при этом не деградировали.

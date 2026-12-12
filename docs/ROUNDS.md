@@ -2604,3 +2604,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Ошибки в shell: `shell.overlay` profiles (shortcuts) — отдельно.
 - Следующее: исправить видимость children layout-root (или переобъявить
   `main` до conversation), затем chat view. Suite **116/116**.
+
+## Раунд 420 — C-full: финальный статус
+
+- Conversation через Cordis-plugin в shell уходит в pending (inject не
+  резолвится в inner-scope); прямой apply даёт ACTIVE chat, но
+  `slots.inject('main')` не материализует main/view. Откатано.
+- Финальный статус: 116/116; chat ACTIVE; официальный chat view, sidebar/
+  workspace, session-status, config/thread parity остаются в работе.

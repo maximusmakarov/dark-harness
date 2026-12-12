@@ -347,6 +347,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `locale`,`configForms`,`connection`,`remote`,`remote.session`,
   `sidebarRight`,`fileDrag`), поэтому это следующий крупный host-service
   порт.
+- **Рабочий React-шелл:** официальный `ui-layout` + `ui-sidebar` + реальный
+  dshr-chat-pane (наш компонент в слоте `main`) на реальных сессиях и
+  транскрипте; suite **106/106**. Следующий шаг — заменить pane официальным
+  `ui-chat` (после conversation/remote/configForms/sidebarRight/fileDrag).
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
   официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки:
   bash → официальный `TerminalBlock`, прочие инструменты → `CodeBlock`;

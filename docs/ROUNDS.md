@@ -2330,3 +2330,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (`input-actions-submit-draft — DeepSeek Harness`).
 - `plugin-smoke` — **105/105**. `ui-chat` проанализирован: 12 инжектов —
   следующий крупный host-service порт.
+
+## Раунд 390 — C-full: рабочий React-шелл (layout + sidebar + chat pane)
+
+- В официальный layout зарегистрирован `main`-слот (`key=conversation`) с
+  dshr-chat-pane: реальный транскрипт сессии, официальные MarkdownText/
+  TerminalBlock/CodeBlock.
+- Итого в `/next?demo=layout`: официальный `ui-layout` + `ui-sidebar` +
+  реальный dshr-чат; `plugin-smoke` — **106/106**.
+- Следующее: официальный `ui-chat` вместо pane (нужны conversation/remote/
+  configForms/sidebarRight/fileDrag).

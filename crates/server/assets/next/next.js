@@ -130,6 +130,38 @@
           } catch (error) {
             host.dataset.sidebarError = String(error && error.stack || error);
           }
+          function ChatPane() {
+            var messagesState = React.useState([]);
+            var messages = messagesState[0], setMessages = messagesState[1];
+            React.useEffect(function () {
+              if (!mainId) return;
+              fetch("/v1/sessions/" + encodeURIComponent(mainId), {
+                headers: { Authorization: "Bearer " + token },
+              })
+                .then(function (response) {
+                  if (!response.ok) throw new Error("HTTP " + response.status);
+                  return response.json();
+                })
+                .then(function (data) { setMessages((data && data.messages) || []); })
+                .catch(function () { setMessages([]); });
+            }, []);
+            return h("div", { id: "next-chat", style: { padding: "16px", height: "100%", overflow: "auto" } },
+              messages.map(function (message, index) {
+                return h("div", { key: index, "data-next-chat-message": message.role || "" },
+                  h("div", { style: { fontSize: "11px", opacity: 0.7 } }, message.role || ""),
+                  renderBlocks(message)
+                );
+              })
+            );
+          }
+          setTimeout(function () {
+            try {
+              ctx.slots.register({ name: "main", key: "conversation" }, ChatPane);
+              host.dataset.chatRegistered = "1";
+            } catch (error) {
+              host.dataset.chatError = String(error && error.stack || error);
+            }
+          }, 0);
         });
         host.textContent = "layout: plugins applied";
         var timer = setInterval(function () {

@@ -3437,6 +3437,17 @@ def run(args: argparse.Namespace) -> int:
             {"title": layout_title, "error": shell.eval("document.getElementById('next-layout')?.dataset.sessionLoadError || ''")},
         )
         layout_sidebar = bool(shell.eval("!!document.querySelector('#next-layout [data-sidebar-scrollport], #next-layout [data-sidebar-toggle]')"))
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector('#next-layout #next-chat')")),
+            timeout=20,
+            label="official layout chat pane",
+        )
+        next_chat_text = str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText || ''"))
+        check(
+            "official layout hosts the dshr chat pane",
+            bool(shell.eval("!!document.querySelector('#next-layout #next-chat')")),
+            {"text": next_chat_text[:300], "error": shell.eval("document.getElementById('next-layout')?.dataset.chatError || ''")},
+        )
         check(
             "official ui-sidebar renders inside the layout",
             layout_sidebar,

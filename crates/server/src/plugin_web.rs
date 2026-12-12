@@ -506,6 +506,7 @@ fn runtime_body(shell: bool) -> Vec<u8> {
             include_bytes!("../assets/vendor/ui-theme/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-shortcuts/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-responsive/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-workspace/client.js").as_slice(),
         ] {
             body.extend_from_slice(extra);
             body.push(b'\n');

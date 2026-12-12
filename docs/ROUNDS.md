@@ -2484,3 +2484,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   shell-ack. Harness обновлён.
 - Browser-e2e ack через slot-компонент пока не наблюдает результат
   (action-result через slot-frame); e2e убран, suite **111/111**.
+
+## Раунд 407 — C-full: официальный ui-workspace (probe)
+
+- Вендорен `@deepseek-ai/dsh-client-ui-workspace@0.2.3-alpha.4` (MIT) в shell
+  runtime; изолированный probe применяет его с config `{recentViewLimit: 10}`
+  и получает `ctx.uiWorkspace` (все injects удовлетворены: contextMenus/
+  layout/uiSession/nested sessionStatus/workspaces/directoryPicker/...).
+- `plugin-smoke` — **112/112**.
+- Следующее: применить workspace в layout до sidebar (заменить stub
+  `uiWorkspace`).

@@ -23,3 +23,4 @@ check checksums.txt
 (cd ../vendor/ui-context-menu && check checksums.txt)
 (cd ../vendor/ui-shortcuts && check checksums.txt)
 (cd ../vendor/ui-responsive && check checksums.txt)
+(cd ../vendor/ui-workspace && check checksums.txt)

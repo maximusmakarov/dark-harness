@@ -377,6 +377,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   плюс feature `ui-*` через `/next-runtime.js`. Кадры больше не парсят
   ~1 МБ `ui-theme` и остальные shell-пакеты; это убирает флаки и снижает
   бюджет кадра. Suite: **111/111**.
+- **Официальный `ui-workspace`:** вендорен; изолированный probe применяет
+  его с config `{recentViewLimit: 10}` (плагин читает `config.recentViewLimit`)
+  и получает `ctx.uiWorkspace`. Suite: **112/112**. Следующий шаг — применить
+  его в React-шелле до sidebar и заменить stub `uiWorkspace`.
 - **Официальный `ui-responsive`:** вендорен/применён в React-шелле
   (inject: `slots`), provides `ctx.uiResponsive` — breakpoint-сервис,
   который нужен `ui-conversation`/`ui-chat`. Suite: **111/111**.

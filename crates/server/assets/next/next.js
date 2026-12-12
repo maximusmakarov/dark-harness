@@ -25,6 +25,146 @@
       original.apply(console, arguments);
     };
   })();
+  function startWorkspaceProbe(host) {
+    var cordis = modules["@deepseek-ai/cordis"];
+    var vendor = window.__DSHR_VENDOR_UI__ || {};
+    if (!cordis || typeof vendor.materialize !== "function") {
+      host.dataset.nextWorkspace = "failed";
+      return;
+    }
+    function materialize(id) {
+      var value = vendor.materialize(id);
+      modules[id] = value;
+      modules[id + "/client"] = value;
+      return value;
+    }
+    var slotsModule = materialize("@deepseek-ai/dsh-client-ui-slots");
+    var rendererModule = materialize("@deepseek-ai/dsh-client-ui-renderer");
+    var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
+    var shortcutsModule = materialize("@deepseek-ai/dsh-client-ui-shortcuts");
+    var responsiveModule = materialize("@deepseek-ai/dsh-client-ui-responsive");
+    var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
+    var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
+    var contextMenuModule = materialize("@deepseek-ai/dsh-client-ui-context-menu");
+    var workspaceModule = materialize("@deepseek-ai/dsh-client-ui-workspace");
+    if (!slotsModule || !rendererModule || !themeModule || !shortcutsModule
+        || !responsiveModule || !sessionModule || !layoutModule || !contextMenuModule
+        || !workspaceModule) {
+      host.dataset.nextWorkspace = "failed";
+      host.textContent = "workspace probe: module materialization failed";
+      return;
+    }
+    if (typeof vendor.installStyles === "function") {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-session",
+       "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts",
+       "@deepseek-ai/dsh-client-ui-responsive", "@deepseek-ai/dsh-client-ui-layout",
+       "@deepseek-ai/dsh-client-ui-context-menu", "@deepseek-ai/dsh-client-ui-workspace"].forEach(function (id) {
+        vendor.installStyles(vendor.definition(id));
+      });
+    }
+    function observable(value) {
+      return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
+    }
+    var sessionsById = {
+      demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
+    };
+    var ctx = new cordis.Context();
+    ctx.provide("sessions", {
+      list: observable({ byId: sessionsById }),
+      retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
+      binding: function (id) {
+        return sessionsById[id]
+          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
+          : undefined;
+      },
+    });
+    ctx.provide("remoteAccess", {
+      source: function () { return observable({ allowed: true }); },
+      whenResourceAccess: function () { return function () {}; },
+    });
+    ctx.provide("modules", {
+      subscribeModules: function () { return function () {}; },
+      activeRecords: function () { return []; },
+      resolveAsset: function (reference) { return reference; },
+    });
+    ctx.provide("configForms", {
+      get: function () {
+        return {
+          getSnapshot: function () { return { values: {} }; },
+          subscribe: function () { return function () {}; },
+          mutate: function () { return Promise.resolve(true); },
+          set: function () { return Promise.resolve(true); },
+          unset: function () { return Promise.resolve(true); },
+        };
+      },
+      developerTools: { enabled: observable(true) },
+    });
+    ctx.provide("remote", { directoryPicker: {} });
+    ctx.provide("remote.directoryPicker", {});
+    ctx.provide("workspaces", {
+      list: observable({ byId: {}, archivedSessionIds: [], pinnedSessionIds: [] }),
+    });
+    ctx.provide("locale", {
+      register: function () { return function () {}; },
+      subscribe: function () { return function () {}; },
+      bind: function () { return function (key) { return key; }; },
+    });
+    ctx.provide("shortcuts", {
+      catalog: observable([]),
+      fixedCatalog: observable([]),
+      config: observable({}),
+      platform: "web",
+      recording: observable(null),
+      register: function () { return function () {}; },
+      registerFixed: function () { return function () {}; },
+      describeBinding: function () { return { keys: [] }; },
+      edit: function () {},
+      open: function () {},
+      runtime: {},
+    });
+    window.__nextWorkspaceContext = ctx;
+    ctx.plugin(rendererModule);
+    ctx.inject(["slots"], function (scope) {
+      scope.plugin(themeModule);
+      scope.plugin(shortcutsModule);
+      scope.plugin(responsiveModule);
+      scope.plugin(sessionModule);
+      scope.plugin(layoutModule);
+      scope.plugin(contextMenuModule);
+      scope.inject(["uiSession"], function (inner) {
+        inner.provide("uiSession.sessionStatus", {});
+        var workspaceFiber = null;
+        try {
+          workspaceModule.apply(inner, { recentViewLimit: 10 });
+        } catch (error) {
+          host.dataset.workspaceError = String(error && error.message || error).split("\n")[0];
+        }
+        var attempts = 0;
+        var timer = setInterval(function () {
+          attempts += 1;
+          if (ctx.get("uiWorkspace")) {
+            clearInterval(timer);
+            host.dataset.nextWorkspace = "ready";
+            host.textContent = "workspace probe: ready";
+          } else if (attempts >= 120) {
+            clearInterval(timer);
+            host.dataset.nextWorkspace = "failed";
+            host.dataset.workspaceEnd = JSON.stringify({
+              uiSession: !!ctx.get("uiSession"),
+              layout: !!ctx.get("layout"),
+              contextMenus: !!ctx.get("contextMenus"),
+              sessionStatus: !!ctx.get("uiSession.sessionStatus"),
+              directoryPicker: !!ctx.get("remote.directoryPicker"),
+              fiberState: workspaceFiber && workspaceFiber.state,
+              error: host.dataset.workspaceError || null,
+              errors: (window.__nextErrors || []).slice(-4).join(" | ").slice(0, 800),
+            });
+            host.textContent = "workspace probe: uiWorkspace not provided";
+          }
+        }, 100);
+      });
+    });
+  }
   function officialLayout(host, sessions) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -419,6 +559,14 @@
         officialLayout(host, []);
         host.dataset.sessionLoadError = String(error);
       });
+    return;
+  }
+  if (new URLSearchParams(location.search).get("demo") === "workspace") {
+    var workspaceHost = document.createElement("div");
+    workspaceHost.id = "next-workspace-probe";
+    workspaceHost.style.cssText = "position:fixed;inset:0;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee);padding:16px";
+    document.body.appendChild(workspaceHost);
+    startWorkspaceProbe(workspaceHost);
     return;
   }
   ReactDOM.createRoot(document.getElementById("root")).render(h(App));

@@ -3401,6 +3401,27 @@ def run(args: argparse.Namespace) -> int:
             text = wait_frame_text(debug_port, needle, plugin, "panel", panel_id)
             check(label, needle in text, text)
 
+        # Workspace probe (`/next?demo=workspace`).
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=workspace"})
+        wait_until(
+            lambda: shell.eval("document.getElementById('next-workspace-probe')?.dataset.nextWorkspace || ''") != "",
+            timeout=30,
+            label="workspace probe",
+        )
+        workspace_status = str(
+            shell.eval("document.getElementById('next-workspace-probe')?.dataset.nextWorkspace || ''")
+        )
+        check(
+            "official ui-workspace provides uiWorkspace in isolation",
+            workspace_status == "ready",
+            {
+                "status": workspace_status,
+                "end": shell.eval(
+                    "document.getElementById('next-workspace-probe')?.dataset.workspaceEnd || ''"
+                ),
+            },
+        )
+
         # React 19 prototype shell (`/next`) --------------------------------
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=tool"})
         wait_until(

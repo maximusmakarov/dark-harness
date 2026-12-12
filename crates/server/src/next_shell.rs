@@ -13,7 +13,15 @@ use axum::{
 
 /// Serves the prototype page with the shell CSP.
 pub(crate) async fn page() -> Response {
-    let runtime = "/next-runtime.js";
+    page_with_runtime("/next-runtime.js")
+}
+
+/// Serves the conversation probe page with the probe runtime.
+pub(crate) async fn probe_page() -> Response {
+    page_with_runtime("/probe-runtime.js")
+}
+
+fn page_with_runtime(runtime: &str) -> Response {
     let html = format!(
         r#"<!doctype html>
 <html lang="en">

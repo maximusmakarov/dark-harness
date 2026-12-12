@@ -471,12 +471,16 @@ pub(crate) async fn vendor_ui_asset(Path(path): Path<String>) -> Result<Response
 /// The concatenated host runtime. Plugin frames get the base tier (React 19 +
 /// primitives + the official slot registry/renderer); the React shell at
 /// `/next` gets the same base plus the feature `ui-*` packages.
-fn runtime_body(shell: bool) -> Vec<u8> {
+fn runtime_body(shell: bool, probe: bool) -> Vec<u8> {
     let mut body = Vec::with_capacity(160 * 1024);
     body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
     body.push(b'\n');
     body.extend_from_slice(include_bytes!("../assets/vendor/cordis/cordis.js"));
     body.push(b'\n');
+    if probe {
+        body.extend_from_slice(include_bytes!("../assets/vendor/zod/zod.js"));
+        body.push(b'\n');
+    }
     body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-loader.js"));
     body.push(b'\n');
     for chunk in [
@@ -496,8 +500,6 @@ fn runtime_body(shell: bool) -> Vec<u8> {
     body.extend_from_slice(include_bytes!("../assets/vendor/ui-renderer/client.js"));
     body.push(b'\n');
     if shell {
-        // Feature packages the React shell materializes via
-        // `__DSHR_VENDOR_UI__.materialize`; plugin frames do not parse them.
         for extra in [
             include_bytes!("../assets/vendor/ui-layout/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-session/client.js").as_slice(),
@@ -511,6 +513,10 @@ fn runtime_body(shell: bool) -> Vec<u8> {
             body.extend_from_slice(extra);
             body.push(b'\n');
         }
+        if probe {
+            body.extend_from_slice(include_bytes!("../assets/vendor/ui-conversation/client.js"));
+            body.push(b'\n');
+        }
     }
     body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));
     body.push(b'\n');
@@ -521,17 +527,33 @@ fn runtime_body(shell: bool) -> Vec<u8> {
 /// Base runtime served to plugin frames.
 pub(crate) fn shared_runtime_body() -> &'static [u8] {
     static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    BODY.get_or_init(|| runtime_body(false))
+    BODY.get_or_init(|| runtime_body(false, false))
 }
 
 /// Full official-stack runtime served to the React shell prototype.
 pub(crate) fn shell_runtime_body() -> &'static [u8] {
     static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    BODY.get_or_init(|| runtime_body(true))
+    BODY.get_or_init(|| runtime_body(true, false))
+}
+
+/// Official stack plus zod/ui-conversation, served only to the conversation
+/// probe page.
+pub(crate) fn probe_runtime_body() -> &'static [u8] {
+    static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    BODY.get_or_init(|| runtime_body(true, true))
 }
 
 /// Serves the React shell runtime (`/next-runtime.js`).
 pub(crate) async fn next_runtime() -> Response {
+    runtime_response(shell_runtime_body())
+}
+
+/// Serves the conversation probe runtime (`/probe-runtime.js`).
+pub(crate) async fn probe_runtime() -> Response {
+    runtime_response(probe_runtime_body())
+}
+
+fn runtime_response(body: &'static [u8]) -> Response {
     (
         [
             (
@@ -541,7 +563,7 @@ pub(crate) async fn next_runtime() -> Response {
             (header::CACHE_CONTROL, "no-cache"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
-        shell_runtime_body(),
+        body,
     )
         .into_response()
 }

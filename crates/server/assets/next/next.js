@@ -165,6 +165,135 @@
       });
     });
   }
+  function startConversationProbe(host) {
+    var cordis = modules["@deepseek-ai/cordis"];
+    var vendor = window.__DSHR_VENDOR_UI__ || {};
+    if (!cordis || typeof vendor.materialize !== "function") {
+      host.dataset.nextConversation = "failed";
+      return;
+    }
+    function materialize(id) {
+      var value = vendor.materialize(id);
+      modules[id] = value;
+      modules[id + "/client"] = value;
+      return value;
+    }
+    var slotsModule = materialize("@deepseek-ai/dsh-client-ui-slots");
+    var rendererModule = materialize("@deepseek-ai/dsh-client-ui-renderer");
+    var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
+    var shortcutsModule = materialize("@deepseek-ai/dsh-client-ui-shortcuts");
+    var responsiveModule = materialize("@deepseek-ai/dsh-client-ui-responsive");
+    var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
+    var conversationModule = materialize("@deepseek-ai/dsh-client-ui-conversation");
+    if (!slotsModule || !rendererModule || !themeModule || !shortcutsModule
+        || !responsiveModule || !sessionModule || !conversationModule) {
+      host.dataset.nextConversation = "failed";
+      return;
+    }
+    if (typeof vendor.installStyles === "function") {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-session",
+       "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts",
+       "@deepseek-ai/dsh-client-ui-responsive", "@deepseek-ai/dsh-client-ui-conversation"].forEach(function (id) {
+        vendor.installStyles(vendor.definition(id));
+      });
+    }
+    function observable(value) {
+      return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
+    }
+    var sessionsById = {
+      demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
+    };
+    var ctx = new cordis.Context();
+    ctx.provide("sessions", {
+      list: observable({ byId: sessionsById }),
+      retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
+      binding: function (id) {
+        return sessionsById[id]
+          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
+          : undefined;
+      },
+    });
+    ctx.provide("remoteAccess", {
+      source: function () { return observable({ allowed: true }); },
+      whenResourceAccess: function () { return function () {}; },
+    });
+    ctx.provide("modules", {
+      subscribeModules: function () { return function () {}; },
+      activeRecords: function () { return []; },
+      resolveAsset: function (reference) { return reference; },
+    });
+    ctx.provide("configForms", {
+      get: function () {
+        return {
+          getSnapshot: function () { return { values: {} }; },
+          subscribe: function () { return function () {}; },
+          mutate: function () { return Promise.resolve(true); },
+          set: function () { return Promise.resolve(true); },
+          unset: function () { return Promise.resolve(true); },
+        };
+      },
+      developerTools: { enabled: observable(true) },
+    });
+    ctx.provide("remote", {});
+    ctx.provide("fileUpload", {});
+    ctx.provide("uiWorkspace", {
+      openSession: function () { return true; },
+      openWorkspace: function () { return true; },
+      startSession: function () { return true; },
+    });
+    ctx.provide("locale", {
+      register: function () { return function () {}; },
+      subscribe: function () { return function () {}; },
+      bind: function () { return function (key) { return key; }; },
+    });
+    ctx.provide("shortcuts", {
+      catalog: observable([]),
+      fixedCatalog: observable([]),
+      config: observable({}),
+      platform: "web",
+      recording: observable(null),
+      register: function () { return function () {}; },
+      registerFixed: function () { return function () {}; },
+      describeBinding: function () { return { keys: [] }; },
+      edit: function () {},
+      open: function () {},
+      runtime: {},
+    });
+    window.__nextConversationContext = ctx;
+    ctx.plugin(rendererModule);
+    ctx.inject(["slots"], function (scope) {
+      scope.plugin(themeModule);
+      scope.plugin(shortcutsModule);
+      scope.plugin(responsiveModule);
+      scope.plugin(sessionModule);
+      scope.inject(["uiSession"], function (inner) {
+        inner.provide("uiSession.sessionStatus", {});
+        try {
+          conversationModule.apply(inner, { busyEnter: "queue", maxConcurrentFileUploads: 2 });
+          host.dataset.conversationApplied = "1";
+        } catch (error) {
+          host.dataset.conversationError = String(error && error.message || error).split("\n")[0];
+        }
+        var attempts = 0;
+        var timer = setInterval(function () {
+          attempts += 1;
+          if (ctx.get("uiConversation")) {
+            clearInterval(timer);
+            host.dataset.nextConversation = "ready";
+            host.textContent = "conversation probe: ready";
+          } else if (attempts >= 120) {
+            clearInterval(timer);
+            host.dataset.nextConversation = "failed";
+            host.dataset.conversationEnd = JSON.stringify({
+              error: host.dataset.conversationError || null,
+              errors: (window.__nextErrors || []).slice(-4).join(" | ").slice(0, 800),
+            });
+            host.textContent = "conversation probe: uiConversation not provided";
+          }
+        }, 100);
+      });
+    });
+  }
   function officialLayout(host, sessions) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -567,6 +696,14 @@
     workspaceHost.style.cssText = "position:fixed;inset:0;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee);padding:16px";
     document.body.appendChild(workspaceHost);
     startWorkspaceProbe(workspaceHost);
+    return;
+  }
+  if (new URLSearchParams(location.search).get("demo") === "conversation") {
+    var conversationHost = document.createElement("div");
+    conversationHost.id = "next-conversation-probe";
+    conversationHost.style.cssText = "position:fixed;inset:0;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee);padding:16px";
+    document.body.appendChild(conversationHost);
+    startConversationProbe(conversationHost);
     return;
   }
   ReactDOM.createRoot(document.getElementById("root")).render(h(App));

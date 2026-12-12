@@ -357,7 +357,15 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
-- **Попытка `ui-conversation` (раунды 402/404):** `zod@4.6.6` и
+- **Официальный `ui-conversation` работает (раунд 409):** с config
+  `{busyEnter:"queue", maxConcurrentFileUploads:2}` и полным набором сервисов
+  (`sessions`, `fileUpload`, `uiSession` + nested `sessionStatus`,
+  `uiWorkspace`, `locale`, `configForms`, `uiResponsive`) apply проходит и
+  provides `ctx.uiConversation`. Dedicated probe-рантайм `/probe-runtime.js`
+  (zod+conversation) не нагружает кадры и `/next`; suite **113/113**.
+  Следующий шаг — интегрировать в layout (заменить/дополнить чат) и
+  подключить `ui-chat` (12 сервисов).
+- **Попытка `ui-conversation` (раунды 402/404, историческое):** `zod@4.6.6` и
   `ui-conversation@0.2.3-alpha.4` вендорены; при корректном nested
   `uiSession.sessionStatus` (provide после `uiSession`) conversation-фибра
   доходит до **FAILED** (state 3), а не pending — значит injects

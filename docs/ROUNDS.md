@@ -2502,3 +2502,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (sidebar UI не подтверждён); интеграция откатана, чтобы не ломать suite.
 - Дерево на зелёном `ec209c8` + docs; `plugin-smoke` — **112/112**.
 - Следующее: снять layout workspace fiber/state (scope/services) и выровнять.
+
+## Раунд 409 — C-full: официальный ui-conversation работает
+
+- Dedicated probe-рантайм `/probe-runtime.js` (shell stack + zod@4.6.6 +
+  ui-conversation) и страница `/conversation-probe`; apply с config
+  `{busyEnter:"queue", maxConcurrentFileUploads:2}` проходит, provides
+  `ctx.uiConversation`.
+- Кадры и `/next` не нагружаются (probe runtime отдельный); `plugin-smoke` —
+  **113/113**.
+- Следующее: интегрировать conversation в layout (официальный чат вместо
+  custom pane) и подключить `ui-chat`.

@@ -3422,6 +3422,30 @@ def run(args: argparse.Namespace) -> int:
             },
         )
 
+        # Conversation probe on its own runtime (`/conversation-probe`).
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/conversation-probe?token={TOKEN}&demo=conversation"})
+        wait_until(
+            lambda: shell.eval("document.getElementById('next-conversation-probe')?.dataset.nextConversation || ''") != "",
+            timeout=30,
+            label="conversation probe",
+        )
+        conversation_status = str(
+            shell.eval("document.getElementById('next-conversation-probe')?.dataset.nextConversation || ''")
+        )
+        check(
+            "official ui-conversation provides uiConversation in isolation",
+            conversation_status == "ready",
+            {
+                "status": conversation_status,
+                "error": shell.eval(
+                    "document.getElementById('next-conversation-probe')?.dataset.conversationError || ''"
+                ),
+                "end": shell.eval(
+                    "document.getElementById('next-conversation-probe')?.dataset.conversationEnd || ''"
+                ),
+            },
+        )
+
         # React 19 prototype shell (`/next`) --------------------------------
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=tool"})
         wait_until(

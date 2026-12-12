@@ -367,6 +367,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `uiWorkspace` (sidebar/conversation pending). Откатано; официальный shell
   остаётся layout+conversation, workspace — отдельным probe. Suite:
   **114/114**.
+- **Попытка `ui-chat` в изолированном probe (415):** все 12 injects
+  удовлетворены, но chat-фибра падает (state 3) без console-ошибок и без
+  регистрации `conversation.view`; ошибка apply не всплывает (Cordis/factory).
+  Откатано; conversation probe зелёный, suite **114/114**.
 - **Попытка `ui-chat` в shell (414):** с реалистичным configForms
   (`value`+`values`) и stubs connection/remote/sidebarRight/fileDrag
   chat-фибра падает (state 3), а layout теряет root-регистрацию

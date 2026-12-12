@@ -2554,3 +2554,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   layout теряет root-регистрацию (`'root' has no registration`) —
   взаимодействие theme/config/chat требует отдельного разбора.
 - Всё откатано; shell снова layout+conversation, `plugin-smoke` — **114/114**.
+
+## Раунд 415 — C-full: изолированный ui-chat probe
+
+- Conversation probe расширен chat-плагином и stubs
+  connection/remote.session/sidebarRight/fileDrag; все injects удовлетворены,
+  но chat-фибра падает (state 3), `conversation.view` не регистрируется,
+  console-ошибок нет (ошибка в apply/factory).
+- Chat-проверка убрана, suite **114/114**; conversation engine/shell остаются.
+- Следующее: инструментировать `ui-chat` apply/factory (или взять Node-трейс
+  с реальным React) перед повторной интеграцией.

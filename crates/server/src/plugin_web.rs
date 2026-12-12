@@ -381,6 +381,85 @@ pub(crate) async fn vendor_ui_chunk(Path(file): Path<String>) -> Result<Response
         .into_response())
 }
 
+/// Fonts (KaTeX faces) of the vendored official primitives package. The
+/// package's stylesheet resolves each face through its asset helper; the
+/// activation rewrites those references to this route.
+pub(crate) async fn vendor_ui_asset(Path(path): Path<String>) -> Result<Response, StatusCode> {
+    let bytes: &'static [u8] = match path.as_str() {
+        "vendor/katex/dist/fonts/KaTeX_AMS-Regular-34494743736f.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_AMS-Regular-34494743736f.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Caligraphic-Bold-5bfa49cac46c.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Caligraphic-Bold-5bfa49cac46c.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Caligraphic-Regular-9f8077e0b38a.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Caligraphic-Regular-9f8077e0b38a.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Fraktur-Bold-f98f89272eca.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Fraktur-Bold-f98f89272eca.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Fraktur-Regular-a5764c6e2784.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Fraktur-Regular-a5764c6e2784.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Main-Bold-31050a1b1b12.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Main-Bold-31050a1b1b12.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Main-BoldItalic-a4a4905b8b12.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Main-BoldItalic-a4a4905b8b12.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Main-Italic-c9b2b5ffd2f2.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Main-Italic-c9b2b5ffd2f2.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Main-Regular-c884086c25ce.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Main-Regular-c884086c25ce.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Math-BoldItalic-8fcb9d2de65a.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Math-BoldItalic-8fcb9d2de65a.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Math-Italic-db4883d0cff9.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Math-Italic-db4883d0cff9.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_SansSerif-Bold-886e61797a52.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_SansSerif-Bold-886e61797a52.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_SansSerif-Italic-3d5fa3cb309f.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_SansSerif-Italic-3d5fa3cb309f.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_SansSerif-Regular-e45d5f4f4a7f.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_SansSerif-Regular-e45d5f4f4a7f.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Script-Regular-63b80959f1fc.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Script-Regular-63b80959f1fc.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Size1-Regular-57fa599974a1.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Size1-Regular-57fa599974a1.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Size2-Regular-ee18713634a3.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Size2-Regular-ee18713634a3.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Size3-Regular-19a7caadfb66.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Size3-Regular-19a7caadfb66.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Size4-Regular-9bed17fb92f2.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Size4-Regular-9bed17fb92f2.woff2"
+        ),
+        "vendor/katex/dist/fonts/KaTeX_Typewriter-Regular-7a08883fffc6.woff2" => include_bytes!(
+            "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Typewriter-Regular-7a08883fffc6.woff2"
+        ),
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
 /// The concatenated host runtime (React UMD + ReactDOM UMD + our module-table
 /// glue). Built once; the route serves the same bytes forever per version.
 pub(crate) fn shared_runtime_body() -> &'static [u8] {
@@ -651,9 +730,12 @@ fn client_host_csp(
     // Opening connect-src to the server origin is the C1 trade-off: no external
     // network, but the frame may reach same-origin plugin routes (like DSH does).
     let connect = if allow_connect { origin } else { "'none'" };
+    // The official design system loads KaTeX faces from the same-origin runtime
+    // asset route; a frame without the shared runtime needs no fonts.
+    let font = if shared_runtime { origin } else { "'none'" };
     format!(
         "default-src 'none'; script-src {script}; style-src 'unsafe-inline'; \
-         img-src data: blob:; connect-src {connect}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+         img-src data: blob:; font-src {font}; connect-src {connect}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
     )
 }
 

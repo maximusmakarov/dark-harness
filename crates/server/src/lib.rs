@@ -513,6 +513,10 @@ pub fn router(state: AppState) -> Router {
             get(plugin_web::vendor_ui_chunk),
         )
         .route(
+            "/v1/runtime/ui-primitives/assets/{*path}",
+            get(plugin_web::vendor_ui_asset),
+        )
+        .route(
             "/v1/config-forms/{entry}",
             get(config_forms::read_config_form).post(config_forms::mutate_config_form),
         )

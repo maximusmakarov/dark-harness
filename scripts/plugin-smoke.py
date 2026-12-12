@@ -2219,15 +2219,35 @@ def run(args: argparse.Namespace) -> int:
             str(
                 poll_frame(
                     debug_port,
-                    """JSON.stringify({
+                    """(() => {
+                        const style = document.querySelector('style[data-dshr-vendor-ui]');
+                        const text = style ? style.textContent : '';
+                        const match = text.match(/url\(([^)]*KaTeX_Main-Regular[^)]*)\)/);
+                        if (match) {
+                            fetch(match[1]).then((response) => {
+                                window.__dshrFontStatus = response.status;
+                            }).catch((error) => {
+                                window.__dshrFontStatus = String(error);
+                            });
+                        }
+                        return JSON.stringify({
                         button: !!document.querySelector('#ui-kit button'),
                         dot: !!document.querySelector('#ui-kit [data-state="done"]'),
                         official: (document.getElementById('dshr-slot-root')?.textContent || '').includes('Official button'),
                         vendorReady: window.__DSHR_VENDOR_UI__?.ready === true,
                         token: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
+                        font: (() => {
+                            const style = document.querySelector('style[data-dshr-vendor-ui]');
+                            const text = style ? style.textContent : '';
+                            const match = text.match(/url\(([^)]*KaTeX_Main-Regular[^)]*)\)/);
+                            return match ? match[1] : null;
+                        })(),
+                        fontStatus: window.__dshrFontStatus || null,
                         text: (document.getElementById('dshr-slot-root')?.textContent || ''),
-                    })""",
-                    lambda value: json.loads(str(value))["button"],
+                        });
+                    })()""",
+                    lambda value: json.loads(str(value))["button"]
+                    and json.loads(str(value)).get("fontStatus") == 200,
                     plugin="ui-kit",
                     slot="panel",
                     label="ui-kit dom",
@@ -2241,6 +2261,8 @@ def run(args: argparse.Namespace) -> int:
             and ui_dom["official"]
             and ui_dom["vendorReady"]
             and bool(ui_dom.get("token"))
+            and str(ui_dom.get("font") or "").startswith("/v1/runtime/ui-primitives/assets/")
+            and ui_dom.get("fontStatus") == 200
             and "Kit button" in ui_dom["text"],
             {"text": ui_text, **ui_dom},
         )

@@ -83,9 +83,7 @@
       }
       throw new Error("dshr official ui: cannot resolve " + spec);
     }
-    require.asset = function (reference) {
-      return reference;
-    };
+    require.asset = assetUrl;
     require.async = function (spec, options) {
       if (spec.indexOf("./") === 0) {
         return loadChunk(spec.slice(2));
@@ -98,6 +96,16 @@
     return require;
   }
 
+  function assetUrl(reference) {
+    if (typeof reference !== "string") return reference;
+    var marker = "/assets/";
+    var at = reference.indexOf(marker);
+    if (at >= 0) {
+      return "/v1/runtime/ui-primitives/assets/" + reference.slice(at + marker.length);
+    }
+    return reference;
+  }
+
   function installStyles(definition) {
     if (!definition || typeof definition.meta !== "function") return;
     var meta = definition.meta();
@@ -108,7 +116,7 @@
       var cell = sheets[name];
       var text =
         typeof cell.text === "function"
-          ? cell.text({ asset: function (reference) { return reference; } })
+          ? cell.text({ asset: assetUrl })
           : cell.text;
       if (typeof text === "string") css.push(text);
     });

@@ -107,6 +107,12 @@ Hooks-probe печатает `resource: none | retain: undefined`; `plugin-smoke
 рендерятся с неопределёнными custom properties. `plugin-smoke` проверяет
 `getComputedStyle(body).getPropertyValue('--dsw-alias-bg-base')`, 98/98.
 
+**Ассеты KaTeX (раунд 373):** CSS официального пакета ссылается на шрифты
+через `context.asset`; activation переписывает их в
+`/v1/runtime/ui-primitives/assets/…`, route отдаёт 20 woff2, CSP кадра
+разрешает `font-src origin`. ui-kit probe проверяет абсолютный `url()` и
+`fetch(font).status === 200`; `plugin-smoke` 98/98.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

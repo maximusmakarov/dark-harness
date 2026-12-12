@@ -2159,3 +2159,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Проверка: ui-kit probe читает `getComputedStyle(body).getPropertyValue(
   '--dsw-alias-bg-base')` и требует непустое значение; `plugin-smoke` 98/98.
 - Cordis page-тест проверяет инъекцию токенов и `data-ds-dark-theme`.
+
+## Раунд 373 — C-full: ассеты KaTeX в plugin-кадре
+
+- CSS официального пакета ссылается на шрифты через `context.asset`
+  (`plugins/@deepseek-ai/dsh-client-ui-primitives/assets/...`); activation
+  переписывает их в `/v1/runtime/ui-primitives/assets/...`.
+- Route отдаёт 20 woff2 (font/woff2, immutable), CSP кадра получил
+  `font-src <origin>`.
+- ui-kit probe проверяет абсолютный `url()` в установленном stylesheet и
+  `fetch(font).status === 200`; `plugin-smoke` **98/98**, checksums покрывают
+  шрифты.

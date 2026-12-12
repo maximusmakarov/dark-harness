@@ -2456,3 +2456,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `/next-runtime.js` отдаёт shell-runtime; `/next` больше не тянет полный
   shared runtime, кадры не парсят ~1 МБ ui-theme и feature-пакеты.
 - `plugin-smoke` — **111/111** (флаки предыдущих прогонов ушли).
+
+## Раунд 404 — C-full: ui-conversation доходит до FAILED (диагноз)
+
+- При nested `uiSession.sessionStatus`, предоставленном после `uiSession`,
+  conversation-фибра получает все injects и падает на apply (state 3), а не
+  висит в pending. Ошибка apply не поймана (Cordis logger).
+- Тяжёлый `zod`+`ui-conversation` в shell-runtime дестабилизирует `/next`
+  (ранние ui-kit-таймауты/флаки), поэтому эксперимент откатан: suite
+  **111/111**.
+- Следующее: отдельный probe-рантайм только с conversation, поймать ошибку
+  apply, затем интеграция.

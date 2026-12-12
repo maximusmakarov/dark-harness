@@ -2467,3 +2467,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   **111/111**.
 - Следующее: отдельный probe-рантайм только с conversation, поймать ошибку
   apply, затем интеграция.
+
+## Раунд 405 — C-full: clue для ui-conversation apply
+
+- Попытка dedicated probe оказалась нестабильной (тяжёлый zod/conversation +
+  зависшие прогоны), откатана; дерево на зелёном 111/111.
+- Из кода conversation apply найдено: он читает
+  `ctx.configForms.developerTools.enabled.getSnapshot()`; в stub'е был только
+  `configForms.get`, поэтому apply падал. Следующая попытка: добавить
+  `developerTools.enabled` + повторить probe.

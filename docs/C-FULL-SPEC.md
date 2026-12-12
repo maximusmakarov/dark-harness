@@ -364,6 +364,12 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   ui-kit-таймауты). Всё откатано, suite **111/111**. Следующая попытка:
   отдельная probe-страница/рантайм только с zod+conversation, лог ошибки
   apply (console/logger), затем фикс и интеграция.
+  **Найденный clue (раунд 404):** apply читает
+  `ctx.configForms.developerTools.enabled.getSnapshot()`; в probe-stub
+  `configForms` есть только `get`, поэтому apply падает на
+  `developerTools` — добавить `developerTools.enabled` (observable) и
+  повторить. Также нужны `ctx.slots.inject/registerFactory` и
+  `ctx.uiSession.provide` (у официального UiSession есть).
 - **Разделение runtime (Q10):** plugin-кадры получают **base tier** (React 19
   + primitives + official slots/renderer), а React-шелл `/next` — тот же base
   плюс feature `ui-*` через `/next-runtime.js`. Кадры больше не парсят

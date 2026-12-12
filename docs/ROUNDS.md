@@ -2131,3 +2131,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   поэтому селекторы получают `undefined`.
 - Hooks-probe печатает `resource: none | retain: undefined`;
   `plugin-smoke` **98/98**; хуки в пробе вызываются безусловно (React #310).
+
+## Раунд 370 — C-full: все lazy-грамматики официального пакета
+
+- Вендорены **все 59** `client.<lang>.js` из `lib/` (3.1 МБ); route
+  `/v1/runtime/ui-primitives/client.<lang>.js` генерирует match по файлам,
+  checksums покрывают каждый чанк.
+- `require.async` теперь может догрузить любую грамматику пакета (включая
+  цепочки `deps`, как html→css+javascript); rust/html-probes проходят,
+  `plugin-smoke` **98/98**, `check-runtime-assets` зелёный.

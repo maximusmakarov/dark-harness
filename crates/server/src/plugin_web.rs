@@ -249,20 +249,117 @@ pub(crate) async fn shared_runtime(Path(file): Path<String>) -> Result<Response,
 /// bundle fetches the matching chunk from here.
 pub(crate) async fn vendor_ui_chunk(Path(file): Path<String>) -> Result<Response, StatusCode> {
     let bytes: &'static [u8] = match file.as_str() {
-        "client.rust.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.rust.js"),
-        "client.python.js" => {
-            include_bytes!("../assets/vendor/ui-primitives/chunks/client.python.js")
+        "client.asciidoc.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.asciidoc.js")
+        }
+        "client.bat.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.bat.js"),
+        "client.bibtex.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.bibtex.js")
+        }
+        "client.c.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.c.js"),
+        "client.clojure.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.clojure.js")
+        }
+        "client.cmake.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.cmake.js")
+        }
+        "client.cpp.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.cpp.js"),
+        "client.csharp.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.csharp.js")
+        }
+        "client.css.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.css.js"),
+        "client.csv.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.csv.js"),
+        "client.dart.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.dart.js"),
+        "client.diff.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.diff.js"),
+        "client.dotenv.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.dotenv.js")
+        }
+        "client.elixir.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.elixir.js")
+        }
+        "client.erlang.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.erlang.js")
+        }
+        "client.fish.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.fish.js"),
+        "client.fsharp.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.fsharp.js")
+        }
+        "client.go.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.go.js"),
+        "client.graphql.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.graphql.js")
+        }
+        "client.groovy.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.groovy.js")
+        }
+        "client.haskell.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.haskell.js")
+        }
+        "client.hcl.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.hcl.js"),
+        "client.html-derivative.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.html-derivative.js")
         }
         "client.html.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.html.js"),
-        "client.css.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.css.js"),
-        "client.yaml.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.yaml.js"),
-        "client.diff.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.diff.js"),
-        "client.markdown.js" => {
-            include_bytes!("../assets/vendor/ui-primitives/chunks/client.markdown.js")
-        }
+        "client.http.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.http.js"),
+        "client.ini.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.ini.js"),
+        "client.java.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.java.js"),
         "client.javascript.js" => {
             include_bytes!("../assets/vendor/ui-primitives/chunks/client.javascript.js")
         }
+        "client.julia.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.julia.js")
+        }
+        "client.kotlin.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.kotlin.js")
+        }
+        "client.latex.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.latex.js")
+        }
+        "client.less.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.less.js"),
+        "client.log.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.log.js"),
+        "client.lua.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.lua.js"),
+        "client.make.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.make.js"),
+        "client.markdown.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.markdown.js")
+        }
+        "client.mdx.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.mdx.js"),
+        "client.nix.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.nix.js"),
+        "client.perl.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.perl.js"),
+        "client.php.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.php.js"),
+        "client.powershell.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.powershell.js")
+        }
+        "client.proto.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.proto.js")
+        }
+        "client.python.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.python.js")
+        }
+        "client.r.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.r.js"),
+        "client.rst.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.rst.js"),
+        "client.ruby.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.ruby.js"),
+        "client.rust.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.rust.js"),
+        "client.scala.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.scala.js")
+        }
+        "client.scss.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.scss.js"),
+        "client.sql.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.sql.js"),
+        "client.svelte.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.svelte.js")
+        }
+        "client.swift.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.swift.js")
+        }
+        "client.system-verilog.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.system-verilog.js")
+        }
+        "client.toml.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.toml.js"),
+        "client.vb.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.vb.js"),
+        "client.verilog.js" => {
+            include_bytes!("../assets/vendor/ui-primitives/chunks/client.verilog.js")
+        }
+        "client.vue.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.vue.js"),
+        "client.xml.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.xml.js"),
+        "client.yaml.js" => include_bytes!("../assets/vendor/ui-primitives/chunks/client.yaml.js"),
         _ => return Err(StatusCode::NOT_FOUND),
     };
     Ok((

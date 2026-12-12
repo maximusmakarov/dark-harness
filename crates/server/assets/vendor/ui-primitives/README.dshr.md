@@ -6,8 +6,8 @@
 - **License:** MIT (see `LICENSE` in this directory)
 - **Files:** `client.js` (the built client bundle; only the unused
   `sourceMappingURL` comment was removed), `assets/` (KaTeX fonts and logos
-  referenced from the compiled styles), and `chunks/` (lazy Shiki grammars
-  served by `/v1/runtime/ui-primitives/client.<lang>.js`).
+  referenced from the compiled styles), and `chunks/` (all 59 lazy Shiki grammar
+  chunks served by `/v1/runtime/ui-primitives/client.<lang>.js`).
 - **Why vendored:** the official package is public on npm under MIT and is
   built for the DSH module loader. It is the design-system source of truth, so
   C-full does not reverse-engineer the components.

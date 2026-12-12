@@ -59,7 +59,9 @@ probe с ```rust``` подтверждает `pre.shiki` (ленивая гра�
 
 Раунд 365: добавлены `html`/`css`/`yaml`/`diff`/`markdown`/`javascript`
 (html тянет css+javascript через `deps`); probe с ```html``` подтверждает
-`pre.shiki`, C2.7 зелёный.
+`pre.shiki`, C2.7 зелёный. Раунд 370: вендорены **все 59** lazy-грамматик
+пакета (3.1 МБ), route отдаёт любую `client.<lang>.js`; probe rust/html
+проходят, `plugin-smoke` 98/98.
 
 **Host-state и std hooks (раунд 363):** в кадры теперь уезжают `cwd`/`model`/
 `turns` каждой сессии и текущей сессии; реализованы `useWorkspaces` (уникальные

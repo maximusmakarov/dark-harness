@@ -311,3 +311,46 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 - Конфиг-движок/thread-модель — только если Q7 скажет «нужен parity».
 - Внешние Rust-продукты (jcode и др.) как источник design-system — не нужны:
   официальный MIT-пакет найден и является source of truth.
+
+---
+
+## 5. Статус на раунд 17 (перед приёмкой)
+
+### Реализовано и проверено
+
+- Официальный `@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4` (MIT)
+  вендорен, является **дефолтным**; ручные `primitives.js`/`markdown.js` в
+  runtime не отдаются, остались reference-файлами.
+- DSH-совместимый loader: `__ModuleLoader__`, lazy-CJS chunks, `deps`,
+  `require.async`; вендорены все 59 грамматик; KaTeX-шрифты и `--dsw-*`
+  токены доезжают в кадр.
+- SlotMap: chain owner-renderer подтверждён e2e; std hooks — `useTheme`,
+  `useSession`, `useSessions`, `useHostState`, `useWorkspaces`,
+  `usePanelInfo`, `useSessionStatus` (reference Map), `useSessionAccess`,
+  `useRemoteAccess`, `useResource` (none-state), `useSessionRetainInfo`,
+  `useContextMenu` (native handlers), `useTurnData` (absence), `inputActions`
+  (`setDraft`/`submit`/`compose`).
+- Реальный `dsh-genui` больше не падает на `useTurnData`; `inputActions.setDraft`
+  проверен e2e.
+- `plugin-smoke`: **100/100**; conformance n=11; audit/hygiene/clippy зелёные.
+
+### Ждёт решения владельца
+
+- **Q1** — объём design-system (только `ui-primitives` / +`ui-theme` / все `ui-*`).
+- **Q2** — критерий «работает» (n=11 + официальные примитивы vs визуальный паритет).
+- **Q3** — оставить ли reference-файлы шима или удалить.
+- **Q5** — React 18 или 19 (пакет 0.2.3-alpha.4 собран под 19).
+- **Q6** — какие host-сервисы обязательны (`llm`/`conversation`/`attachments`/
+  `inputActions`-вложения/…); без этого conversation/turn-data и вложения не
+  начинаем, чтобы не выдумывать семантику.
+- **Q7** — config engine / thread model parity или оставить как есть.
+- **Q8–Q14** — платформы, CSP/безопасность, бюджет, блокирующие тесты,
+  лицензии, i18n/темы, порядок/сроки.
+
+### Кандидаты после ответов
+
+1. Реальные контекстные меню (shell popup + contributions) вместо native
+   handlers.
+2. `conversation`/turn-data store и `attachments` (по Q6).
+3. `submit` e2e и вложения для `inputActions`.
+4. React 19 (по Q5), финальная приёмка (по Q1/Q2).

@@ -511,6 +511,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/runtime/{file}", get(plugin_web::shared_runtime))
         .route("/next", get(next_shell::page))
         .route("/next.js", get(next_shell::script))
+        .route("/next-runtime.js", get(plugin_web::next_runtime))
         .route("/next-tokens.css", get(next_shell::tokens))
         .route(
             "/v1/runtime/ui-primitives/{file}",

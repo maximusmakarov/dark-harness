@@ -2447,3 +2447,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Эксперимент откатан, suite зелёный — **111/111**. Зафиксированы точные
   prerequisites и направление: изолировать/разобрать slot-регистрации
   conversation engine перед ui-chat.
+
+## Раунд 403 — C-full: разделение runtime (frame base / shell full)
+
+- `runtime_body(shell: bool)`: base для plugin-кадров (React 19 + primitives +
+  official slots/renderer), full для `/next` (+ ui-layout/session/sidebar/
+  context-menu/theme/shortcuts/responsive).
+- `/next-runtime.js` отдаёт shell-runtime; `/next` больше не тянет полный
+  shared runtime, кадры не парсят ~1 МБ ui-theme и feature-пакеты.
+- `plugin-smoke` — **111/111** (флаки предыдущих прогонов ушли).

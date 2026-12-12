@@ -13,10 +13,7 @@ use axum::{
 
 /// Serves the prototype page with the shell CSP.
 pub(crate) async fn page() -> Response {
-    let runtime = format!(
-        "/v1/runtime/react-{}.js",
-        dshr_cordis::client::HOST_RUNTIME_VERSION
-    );
+    let runtime = "/next-runtime.js";
     let html = format!(
         r#"<!doctype html>
 <html lang="en">

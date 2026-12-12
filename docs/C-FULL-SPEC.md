@@ -362,6 +362,11 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   (готов бандл), `fileUpload`, `uiSession.sessionStatus`, `uiWorkspace`,
   `configForms`; apply/регистрацию slots нужно изолировать или разобрать
   конфликт с layout. Suite без изменений — **111/111**.
+- **Разделение runtime (Q10):** plugin-кадры получают **base tier** (React 19
+  + primitives + official slots/renderer), а React-шелл `/next` — тот же base
+  плюс feature `ui-*` через `/next-runtime.js`. Кадры больше не парсят
+  ~1 МБ `ui-theme` и остальные shell-пакеты; это убирает флаки и снижает
+  бюджет кадра. Suite: **111/111**.
 - **Официальный `ui-responsive`:** вендорен/применён в React-шелле
   (inject: `slots`), provides `ctx.uiResponsive` — breakpoint-сервис,
   который нужен `ui-conversation`/`ui-chat`. Suite: **111/111**.

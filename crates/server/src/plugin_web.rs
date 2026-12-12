@@ -468,57 +468,81 @@ pub(crate) async fn vendor_ui_asset(Path(path): Path<String>) -> Result<Response
         .into_response())
 }
 
-/// The concatenated host runtime (React UMD + ReactDOM UMD + our module-table
-/// glue). Built once; the route serves the same bytes forever per version.
-pub(crate) fn shared_runtime_body() -> &'static [u8] {
-    static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    BODY.get_or_init(|| {
-        let mut body = Vec::with_capacity(160 * 1024);
-        body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
+/// The concatenated host runtime. Plugin frames get the base tier (React 19 +
+/// primitives + the official slot registry/renderer); the React shell at
+/// `/next` gets the same base plus the feature `ui-*` packages.
+fn runtime_body(shell: bool) -> Vec<u8> {
+    let mut body = Vec::with_capacity(160 * 1024);
+    body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
+    body.push(b'\n');
+    body.extend_from_slice(include_bytes!("../assets/vendor/cordis/cordis.js"));
+    body.push(b'\n');
+    body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-loader.js"));
+    body.push(b'\n');
+    for chunk in [
+        include_bytes!("../assets/vendor/ui-react/client.react.js").as_slice(),
+        include_bytes!("../assets/vendor/ui-react/client.react-jsx-runtime.js").as_slice(),
+        include_bytes!("../assets/vendor/ui-react/client.react-dom.js").as_slice(),
+        include_bytes!("../assets/vendor/ui-react/client.react-dom-client.js").as_slice(),
+        include_bytes!("../assets/vendor/ui-react/client.react-virtual.js").as_slice(),
+        include_bytes!("../assets/vendor/ui-react/client.rolldown-runtime.js").as_slice(),
+        include_bytes!("../assets/vendor/ui-react/client.js").as_slice(),
+    ] {
+        body.extend_from_slice(chunk);
         body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/cordis/cordis.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-loader.js"));
-        body.push(b'\n');
-        // Official React 19 runtime pack (immediate tier): its provides map
-        // supplies react, jsx-runtime, react-dom and react-dom/client.
-        for chunk in [
-            include_bytes!("../assets/vendor/ui-react/client.react.js").as_slice(),
-            include_bytes!("../assets/vendor/ui-react/client.react-jsx-runtime.js").as_slice(),
-            include_bytes!("../assets/vendor/ui-react/client.react-dom.js").as_slice(),
-            include_bytes!("../assets/vendor/ui-react/client.react-dom-client.js").as_slice(),
-            include_bytes!("../assets/vendor/ui-react/client.react-virtual.js").as_slice(),
-            include_bytes!("../assets/vendor/ui-react/client.rolldown-runtime.js").as_slice(),
-            include_bytes!("../assets/vendor/ui-react/client.js").as_slice(),
+    }
+    body.extend_from_slice(include_bytes!("../assets/vendor/ui-slots/client.js"));
+    body.push(b'\n');
+    body.extend_from_slice(include_bytes!("../assets/vendor/ui-renderer/client.js"));
+    body.push(b'\n');
+    if shell {
+        // Feature packages the React shell materializes via
+        // `__DSHR_VENDOR_UI__.materialize`; plugin frames do not parse them.
+        for extra in [
+            include_bytes!("../assets/vendor/ui-layout/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-session/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-sidebar/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-context-menu/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-theme/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-shortcuts/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-responsive/client.js").as_slice(),
         ] {
-            body.extend_from_slice(chunk);
+            body.extend_from_slice(extra);
             body.push(b'\n');
         }
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-slots/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-renderer/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-layout/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-session/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-sidebar/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-context-menu/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-theme/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-shortcuts/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-responsive/client.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));
-        body.push(b'\n');
-        // The activation materializes React 19 first, then the official
-        // primitives, installs their styles and publishes the module ids.
-        body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-activate.js"));
-        body
-    })
+    }
+    body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));
+    body.push(b'\n');
+    body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-activate.js"));
+    body
+}
+
+/// Base runtime served to plugin frames.
+pub(crate) fn shared_runtime_body() -> &'static [u8] {
+    static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    BODY.get_or_init(|| runtime_body(false))
+}
+
+/// Full official-stack runtime served to the React shell prototype.
+pub(crate) fn shell_runtime_body() -> &'static [u8] {
+    static BODY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    BODY.get_or_init(|| runtime_body(true))
+}
+
+/// Serves the React shell runtime (`/next-runtime.js`).
+pub(crate) async fn next_runtime() -> Response {
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "no-cache"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        shell_runtime_body(),
+    )
+        .into_response()
 }
 
 /// Short-lived capability for one host frame navigation. The bearer token stays

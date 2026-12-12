@@ -2230,3 +2230,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   официальные кнопки отрисованы; **101/101**.
 - Это первый шаг React-шелла для Q1/Q2 (все ui-* + визуальный паритет);
   следующие — официальные `ui-slots`/`ui-renderer`/feature-пакеты.
+
+## Раунд 380 — C-full: tool-карточки в React prototype
+
+- `/next` теперь рендерит блоки транскрипта: text → официальный
+  `MarkdownText`, `tool_use`/`tool_result` → официальный `CodeBlock`
+  (input как JSON, output как текст); добавлен `?demo=tool` для проверки.
+- `plugin-smoke` проверяет transcript + tool-карточку + официальные кнопки;
+  **101/101**.

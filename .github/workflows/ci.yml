@@ -232,6 +232,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p dshr-cli
+      - name: vendored official design-system runtime
+        run: node scripts/vendor-ui-smoke.mjs
       - name: chat -> approval -> tool -> journal in headless Chrome
         shell: bash
         run: |

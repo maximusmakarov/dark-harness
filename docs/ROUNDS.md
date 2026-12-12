@@ -2014,3 +2014,21 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   conformance n=11) и вопросы приёмки Q1–Q14 с рекомендуемыми дефолтами.
   План: A — module loader + официальные примитивы, B — полнота SlotMap,
   C — host-сервисы, D — React 19 при необходимости, E — config/thread parity.
+
+## Раунд 360 — C-full: официальный ui-primitives вендорен и рендерится
+
+- Взят публичный npm-пакет `@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4`
+  (MIT): `client.js` + `assets` + `LICENSE` в
+  `crates/server/assets/vendor/ui-primitives`, source map убран, checksums и
+  provenance-README добавлены; `scripts/check-runtime-assets.sh` проверяет и
+  vendor, и runtime.
+- Реализованы `vendor-ui-loader.js` (собирает регистрации официального
+  `__ModuleLoader__.load`) и `vendor-ui-activate.js` (материализует entry,
+  ставит 50 stylesheets, публикует модуль как
+  `@deepseek-ai/dsh-client-ui-primitives/vendor`). Ручной шим остаётся
+  fallback'ом и дефолтным id, пока C2-проверки завязаны на его DOM.
+- Node-smoke: 349 экспортов (Button/Menu/MarkdownText/JsonBlock/Tooltip/Modal)
+  под React 18.3.1. `plugin-smoke`: **99/99**, включая официальный `Button` в
+  ui-kit-панели рядом с шимом; C2/KaTeX/Shiki-проверки шима не регрессировали.
+- Следующее: переписать C2/ui-kit селекторы на официальный DOM, переключить
+  дефолтный id на официальный пакет, затем ленивые chunks/assets и SlotMap.

@@ -3,8 +3,12 @@
 # matches the provenance manifest. JS assets are not covered by cargo-deny.
 set -euo pipefail
 cd "$(dirname "$0")/../crates/server/assets/runtime"
-if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum -c checksums.txt
-else
-  shasum -a 256 -c checksums.txt
-fi
+check() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c "$1"
+  else
+    shasum -a 256 -c "$1"
+  fi
+}
+check checksums.txt
+(cd ../vendor/ui-primitives && check checksums.txt)

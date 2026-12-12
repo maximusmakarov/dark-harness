@@ -549,14 +549,16 @@ export default {
 };
 """
 
-# C-lite design-system shim: the bundle imports the reference primitives id and
-# renders the shim components through host React.
+# C-lite design-system shim plus the vendored official package: the bundle
+# imports the reference primitives id (shim) and the official `/vendor` id, and
+# renders both through host React.
 UIKIT_CLIENT = """
 window.__ModuleLoader__.load({
   id: "@smoke/ui-kit",
   factory(require) {
     const React = require("react");
     const primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+    const official = require("@deepseek-ai/dsh-client-ui-primitives/vendor");
     function Panel() {
       return React.createElement(
         "div",
@@ -568,6 +570,7 @@ window.__ModuleLoader__.load({
           { label: "tip" },
           React.createElement("span", null, "hover me"),
         ),
+        React.createElement(official.Button, null, "Official button"),
       );
     }
     return {
@@ -2161,6 +2164,8 @@ def run(args: argparse.Namespace) -> int:
                     """JSON.stringify({
                         button: !!document.querySelector('.dshr-button'),
                         dot: !!document.querySelector('[data-state="done"]'),
+                        official: (document.getElementById('dshr-slot-root')?.textContent || '').includes('Official button'),
+                        vendorReady: window.__DSHR_VENDOR_UI__?.ready === true,
                         text: (document.getElementById('dshr-slot-root')?.textContent || ''),
                     })""",
                     lambda value: json.loads(str(value))["button"],
@@ -2171,8 +2176,12 @@ def run(args: argparse.Namespace) -> int:
             )
         )
         check(
-            "design-system primitives shim renders through host React",
-            ui_dom["button"] and ui_dom["dot"] and "Kit button" in ui_dom["text"],
+            "design-system shim and vendored official primitives render through host React",
+            ui_dom["button"]
+            and ui_dom["dot"]
+            and ui_dom["official"]
+            and ui_dom["vendorReady"]
+            and "Kit button" in ui_dom["text"],
             {"text": ui_text, **ui_dom},
         )
 

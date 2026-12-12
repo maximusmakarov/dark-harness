@@ -493,6 +493,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `ui-primitives`, `ui-theme`, Cordis + `ui-slots`/`ui-renderer`/`ui-session`/
   `ui-layout`/`ui-sidebar` — вендорены (MIT) с checksums и
   `THIRD_PARTY_NOTICES.md`.
+- **Slot-компоненты получают `ctx`:** bridge передаёт plugin-context в
+  slot-props (`props.ctx`) — это контракт, который используют реальные
+  плагины (dsh-remote: `props.ctx.get('sidebarRight')`); раньше `ctx` был
+  доступен только в registry-frame, не в slot-iframe.
 - **SlotMap/host-сервисы:** owner-renderer chain, `inputActions.setDraft` и
   `inputActions.submit` e2e, `use*` hooks (theme/session/status/workspace/
   panel/access/turn/menu/resource/retain/inputActions), `uiWorkspace`

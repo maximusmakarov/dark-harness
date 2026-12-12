@@ -2387,3 +2387,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   action-result, active-сессия не переключается — маршрут action → frame
   result требует отдельного разбора; e2e оставлен вне suite.
 - `plugin-smoke` — **107/107**.
+
+## Раунд 396 — C-full: props.ctx в slot-компонентах
+
+- Bridge передаёт `ctx` в host-props slot-компонентов (`props.ctx`), как
+  ожидают реальные плагины (dsh-remote: `props.ctx.get('sidebarRight')`);
+  раньше контекст был только у registry-frame.
+- `plugin-smoke` — **107/107**; bridge harness зелёный.
+- uiWorkspace e2e: slot-компонент теперь может звать
+  `props.ctx.get('uiWorkspace')`, но shell action всё ещё не переключает
+  active в пробе (создаются дубли сессий при повторном чтении POST) —
+  e2e оставлен вне suite.

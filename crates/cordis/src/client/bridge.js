@@ -809,6 +809,7 @@
     }
 
     cachedHostProps = {
+      ctx: ctx,
       useHostState: useHostState,
       useTheme: function () {
         return useHostState(function (state) {

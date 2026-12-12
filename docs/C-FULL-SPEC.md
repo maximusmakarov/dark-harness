@@ -379,8 +379,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   бюджет кадра. Suite: **111/111**.
 - **Официальный `ui-workspace`:** вендорен; изолированный probe применяет
   его с config `{recentViewLimit: 10}` (плагин читает `config.recentViewLimit`)
-  и получает `ctx.uiWorkspace`. Suite: **112/112**. Следующий шаг — применить
-  его в React-шелле до sidebar и заменить stub `uiWorkspace`.
+  и получает `ctx.uiWorkspace`. Suite: **112/112**. Попытка применить его в
+  layout-контексте до sidebar не дала `uiWorkspace` в session-scope (sidebar
+  UI не подтверждён); откатано. Следующий шаг — снять layout workspace
+  fiber/state и выровнять scope, затем заменить stub.
 - **Официальный `ui-responsive`:** вендорен/применён в React-шелле
   (inject: `slots`), provides `ctx.uiResponsive` — breakpoint-сервис,
   который нужен `ui-conversation`/`ui-chat`. Suite: **111/111**.

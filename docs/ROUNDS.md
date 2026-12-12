@@ -2494,3 +2494,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `plugin-smoke` — **112/112**.
 - Следующее: применить workspace в layout до sidebar (заменить stub
   `uiWorkspace`).
+
+## Раунд 408 — C-full: попытка ui-workspace в layout (откатана)
+
+- Workspace-плагин применяется в изолированном probe (config recentViewLimit),
+  но в layout-контексте до sidebar `uiWorkspace` в session-scope не появился
+  (sidebar UI не подтверждён); интеграция откатана, чтобы не ломать suite.
+- Дерево на зелёном `ec209c8` + docs; `plugin-smoke` — **112/112**.
+- Следующее: снять layout workspace fiber/state (scope/services) и выровнять.

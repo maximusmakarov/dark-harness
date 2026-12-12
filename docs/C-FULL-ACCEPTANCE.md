@@ -61,3 +61,24 @@ bash scripts/check-runtime-assets.sh
 python3 scripts/audit-unwraps.py --check
 python3 scripts/repo-hygiene.py --check
 ```
+
+## Final verification (round 58)
+
+```
+plugin-smoke                    114/114
+cargo test -p dshr-cordis --test bridge   ok
+vendor-ui-smoke.mjs             349 exports, exit 0
+test-web-fetch-distill-gate.py  OK
+check-runtime-assets.sh         OK
+audit-unwraps.py                production=0
+repo-hygiene.py                 clean
+```
+
+The original C-full core is verified. The owner-expanded parity
+(Q1/Q2/Q6/Q7) remains a separate track: the official `ui-chat` apply still
+fails (fiber state 3 with every inject satisfied), `ui-session-status` needs
+the API-gateway client, sidebar/workspace in the shell needs the inject/scope
+fix, and config/thread parity is not started.
+
+Per the reviewer's Q14, cutting parity must not cut the loader or SlotMap:
+those remain the verified foundation above.

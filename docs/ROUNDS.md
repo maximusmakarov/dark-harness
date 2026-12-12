@@ -2564,3 +2564,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Chat-проверка убрана, suite **114/114**; conversation engine/shell остаются.
 - Следующее: инструментировать `ui-chat` apply/factory (или взять Node-трейс
   с реальным React) перед повторной интеграцией.
+
+## Раунд 416 — C-full: final verification
+
+- Финальная батарея: plugin-smoke **114/114**, bridge test, vendor-ui-smoke
+  (349 exports), web-fetch gate OK, assets OK, audit production=0, hygiene
+  clean.
+- Acceptance report дополнен финальной верификацией и границей: ядро C-full
+  готово; owner-expanded parity (Q1/Q2/Q6/Q7) — отдельный трек, который по
+  Q14 режется последним, но loader/SlotMap не режутся.

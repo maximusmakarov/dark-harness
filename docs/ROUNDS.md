@@ -2059,3 +2059,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - В C2-probe добавлен ```rust```-фенс: после ленивой загрузки он рендерится с
   `pre.shiki`; `plugin-smoke` **99/99** (C2.7: KaTeX, Shiki, rust-грамматика,
   footnotes, streaming).
+
+## Раунд 363 — C-full: host-state и std hooks (`useWorkspaces`, `usePanelInfo`)
+
+- В `host-state` для каждого кадра теперь едут `cwd`, `model`, `turns` каждой
+  сессии и текущей сессии (web wasm пересобран); сессии в кадре больше не
+  теряют рабочую папку.
+- В bridge добавлены `useWorkspaces` (уникальные `cwd` из снимка, форма
+  `{path,cwd,name}`) и `usePanelInfo` (reference-shaped
+  `{activePanelId: null}` — панельного диалога в кадре нет); остальные std
+  hooks по-прежнему callable-заглушки, пока нет данных.
+- Hooks-probe рендерит `workspaces: <cwd> | panel: null`; `plugin-smoke`
+  **99/99**, web-тесты 65/65.

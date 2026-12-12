@@ -615,10 +615,14 @@ window.__ModuleLoader__.load({
     function Status(props) {
       const theme = props.useTheme();
       const session = props.useSession();
+      const workspaces = props.useWorkspaces ? props.useWorkspaces() : [];
+      const panel = props.usePanelInfo ? props.usePanelInfo((info) => info) : null;
       return React.createElement(
         "p",
         { id: "hooks-status" },
-        "theme: " + theme + " | session: " + (session && session.id ? session.id : "none") + " | wide: " + String(props.wide),
+        "theme: " + theme + " | session: " + (session && session.id ? session.id : "none") + " | wide: " + String(props.wide)
+          + " | workspaces: " + (workspaces.length > 0 ? workspaces[0].path : "none")
+          + " | panel: " + (panel ? String(panel.activePanelId) : "none"),
       );
     }
     return {
@@ -1808,7 +1812,9 @@ def run(args: argparse.Namespace) -> int:
             "React slot components receive host theme/session hooks",
             f"theme: {shell_theme}" in hooks_text
             and f"session: {session}" in hooks_text
-            and "wide: true" in hooks_text,
+            and "wide: true" in hooks_text
+            and "workspaces: none" not in hooks_text
+            and "panel: null" in hooks_text,
             hooks_text,
         )
         balance_text = wait_frame_text(

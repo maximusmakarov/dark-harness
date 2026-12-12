@@ -808,6 +808,33 @@
           return typeof selector === "function" ? selector(state.sessions) : state.sessions;
         });
       },
+      useWorkspaces: function (selector) {
+        return useHostState(function (state) {
+          const seen = Object.create(null);
+          const list = [];
+          (state.sessions || []).forEach(function (entry) {
+            const cwd = entry && entry.cwd;
+            if (typeof cwd !== "string" || cwd === "" || seen[cwd]) return;
+            seen[cwd] = true;
+            const parts = cwd.split(/[\\/]/).filter(Boolean);
+            list.push({
+              path: cwd,
+              cwd: cwd,
+              name: parts.length > 0 ? parts[parts.length - 1] : cwd,
+            });
+          });
+          return typeof selector === "function" ? selector(list) : list;
+        });
+      },
+      usePanelInfo: function (selector) {
+        // dshr has no panel-dialog state inside a frame; the reference "no
+        // panel" snapshot is the honest value, and it keeps selector-based
+        // components from reading undefined.
+        const info = { activePanelId: null };
+        return useHostState(function () {
+          return typeof selector === "function" ? selector(info) : info;
+        });
+      },
     };
     return cachedHostProps;
   }

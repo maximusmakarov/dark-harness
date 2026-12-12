@@ -6,7 +6,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::ui::api::*;
 use crate::ui::net::*;
-use crate::ui::slots::push_host_state_all;
+use crate::ui::slots::{HostSession, push_host_state_all};
 
 use serde_json::Value;
 
@@ -22,7 +22,7 @@ pub(crate) struct StateCtx {
 }
 
 #[allow(unused_variables)]
-pub(crate) fn session_entries(ctx: StateCtx) -> Vec<(String, String)> {
+pub(crate) fn session_entries(ctx: StateCtx) -> Vec<HostSession> {
     let StateCtx {
         access,
         current,
@@ -35,7 +35,16 @@ pub(crate) fn session_entries(ctx: StateCtx) -> Vec<(String, String)> {
     sessions
         .get_untracked()
         .iter()
-        .map(|session| (session.id.clone(), session.model.clone()))
+        .map(|session| HostSession {
+            id: session.id.clone(),
+            title: session
+                .title
+                .clone()
+                .unwrap_or_else(|| session.model.clone()),
+            cwd: session.cwd.clone(),
+            model: session.model.clone(),
+            turns: session.turns,
+        })
         .collect::<Vec<_>>()
 }
 

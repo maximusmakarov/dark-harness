@@ -57,6 +57,11 @@ Shiki-chunks через `/v1/runtime/ui-primitives/client.<lang>.js`, регис
 probe с ```rust``` подтверждает `pre.shiki` (ленивая грамматика), C2.7
 проходит.
 
+**Host-state и std hooks (раунд 363):** в кадры теперь уезжают `cwd`/`model`/
+`turns` каждой сессии и текущей сессии; реализованы `useWorkspaces` (уникальные
+`cwd` из снимка) и `usePanelInfo` (честный `{activePanelId: null}` — панельного
+диалога в кадре нет). Hooks-probe рендерит оба значения; `plugin-smoke` 99/99.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

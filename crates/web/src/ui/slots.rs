@@ -334,6 +334,17 @@ pub(crate) fn push_theme_all(theme: &str) {
     }
 }
 
+/// One session row carried into plugin frames: enough for `useSessions`,
+/// `useWorkspaces`, and the model/turn metadata a component may show.
+#[derive(Clone, Debug)]
+pub(crate) struct HostSession {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) cwd: String,
+    pub(crate) model: String,
+    pub(crate) turns: usize,
+}
+
 /// Pushes the host state (theme, sidebar width, current session, session list)
 /// into every frame. `ctx.get('sessions')` and the `useTheme`/`useSession`/
 /// `useSessions` hook props read it, so a React slot component re-renders when
@@ -346,7 +357,7 @@ pub(crate) fn host_wide(collapsed: bool, width: i32) -> bool {
 pub(crate) fn push_host_state_all(
     theme: &str,
     session: Option<&str>,
-    sessions: &[(String, String)],
+    sessions: &[HostSession],
     wide: bool,
 ) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
@@ -355,13 +366,31 @@ pub(crate) fn push_host_state_all(
     let Ok(frames) = document.query_selector_all("iframe") else {
         return;
     };
+    let current = session.and_then(|id| sessions.iter().find(|entry| entry.id == id));
+    let session_value = match (session, current) {
+        (Some(id), Some(entry)) => serde_json::json!({
+            "id": id,
+            "title": entry.title,
+            "cwd": entry.cwd,
+            "model": entry.model,
+            "turns": entry.turns,
+        }),
+        (Some(id), None) => serde_json::json!({ "id": id }),
+        (None, _) => serde_json::Value::Null,
+    };
     let state = serde_json::json!({
         "theme": theme,
         "wide": wide,
-        "session": session.map(|id| serde_json::json!({ "id": id, "title": id })),
+        "session": session_value,
         "sessions": sessions
             .iter()
-            .map(|(id, title)| serde_json::json!({ "id": id, "title": title }))
+            .map(|entry| serde_json::json!({
+                "id": entry.id,
+                "title": entry.title,
+                "cwd": entry.cwd,
+                "model": entry.model,
+                "turns": entry.turns,
+            }))
             .collect::<Vec<_>>(),
     });
     let state = js_sys::JSON::parse(&state.to_string()).unwrap_or(wasm_bindgen::JsValue::NULL);

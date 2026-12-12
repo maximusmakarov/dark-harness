@@ -43,12 +43,13 @@
     var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
     var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
     var sidebarModule = materialize("@deepseek-ai/dsh-client-ui-sidebar");
-    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule) {
+    var contextMenuModule = materialize("@deepseek-ai/dsh-client-ui-context-menu");
+    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule) {
       host.textContent = "official layout: module materialization failed";
       return;
     }
     if (typeof vendor.installStyles === "function") {
-      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar"].forEach(function (id) {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu"].forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
@@ -219,6 +220,8 @@
               )
             );
           }
+          ctx.plugin(contextMenuModule);
+          window.__nextContext = ctx;
           setTimeout(function () {
             try {
               ctx.slots.register({ name: "main", key: "conversation" }, ChatPane);

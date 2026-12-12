@@ -3497,6 +3497,20 @@ def run(args: argparse.Namespace) -> int:
             and tokens["dark"] != tokens["light"],
             tokens,
         )
+        context_menu_api = bool(
+            shell.eval("!!(window.__nextContext && window.__nextContext.get('contextMenus'))")
+        )
+        context_triggers = int(
+            shell.eval(
+                "document.querySelectorAll('#next-layout [data-context-menu-trigger]').length"
+            )
+            or 0
+        )
+        check(
+            "official ui-context-menu provides contextMenus in the React shell",
+            context_menu_api,
+            {"triggers": context_triggers},
+        )
         check(
             "official ui-sidebar renders inside the layout",
             layout_sidebar,

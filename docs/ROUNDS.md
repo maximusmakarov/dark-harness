@@ -2406,3 +2406,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   data-ds-dark-theme>`.
 - `plugin-smoke` проверяет light/dark: разные `--dsw-alias-bg-base`;
   **108/108**.
+
+## Раунд 398 — C-full: официальный ui-context-menu
+
+- Вендорен и применён `@deepseek-ai/dsh-client-ui-context-menu@0.2.3-alpha.4`
+  (MIT); inject — `slots`/`locale`/`shortcuts`, provides `ctx.contextMenus`.
+- `plugin-smoke` проверяет, что сервис доступен в React-шелле;
+  **109/109**.

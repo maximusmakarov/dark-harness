@@ -331,11 +331,11 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `0.2.3-alpha.4` (MIT) вендорены и доступны в `window.__DSHR_MODULES__`
   (id и `/client`); ui-kit probe проверяет все три API.
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
-  официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки
-  (официальный `CodeBlock`) из `/v1/sessions`; официальные
-  `Button`/`MarkdownText`/`CodeBlock` и токены. Leptos-шелл остаётся
-  дефолтным до визуального паритета; prototype проверяется `plugin-smoke`
-  (101/101).
+  официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки:
+  bash → официальный `TerminalBlock`, прочие инструменты → `CodeBlock`;
+  официальные `Button`/`MarkdownText`/`TerminalBlock` и токены. Leptos-шелл
+  остаётся дефолтным до визуального паритета; prototype проверяется
+  `plugin-smoke` (101/101).
 - Официальный `@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4` (MIT)
   вендорен, является **дефолтным**; ручные `primitives.js`/`markdown.js` в
   runtime не отдаются, остались reference-файлами.

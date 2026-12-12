@@ -3334,13 +3334,14 @@ def run(args: argparse.Namespace) -> int:
         next_text = str(shell.eval("document.getElementById('next-app')?.textContent || ''"))
         next_buttons = bool(shell.eval("!!document.querySelector('#next-app button')"))
         next_code = bool(shell.eval("!!document.querySelector('#next-app .md-code-block, #next-app pre')"))
+        next_terminal = bool(shell.eval("!!document.querySelector('#next-app [data-terminal]')"))
         check(
             "React 19 official-primitive shell renders the transcript and tool cards",
             "smoke prompt" in next_text
             and "demo output" in next_text
             and next_buttons
-            and next_code,
-            {"text": next_text[:300], "buttons": next_buttons, "code": next_code},
+            and next_terminal,
+            {"text": next_text[:300], "buttons": next_buttons, "code": next_code, "terminal": next_terminal},
         )
 
         shell.close()

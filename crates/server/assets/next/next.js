@@ -19,15 +19,62 @@
   function codeBlock(text, lang) {
     return h(ui.CodeBlock, { code: text, lang: lang, copyLabel: codeLabels.copyLabel, copiedLabel: codeLabels.copiedLabel });
   }
+  function terminalLabels() {
+    return {
+      commandLine: function (line) { return "Command line " + line; },
+      signal: function (signal) { return "Signal " + signal; },
+      exitCode: function (code) { return "Exit " + code; },
+      noExitCode: "No exit code",
+      running: "Running",
+      failed: "Failed",
+      done: "Done",
+      copy: "Copy",
+      copied: "Copied",
+      noOutput: "No output",
+      collapseAria: "Collapse output",
+      collapse: "Collapse",
+      expandAria: function (hidden) { return "Expand " + hidden + " hidden lines"; },
+      expand: function (hidden) { return "Expand " + hidden + " lines"; },
+    };
+  }
   function renderBlocks(message) {
     var content = message && Array.isArray(message.content) ? message.content : [];
+    var paired = {};
+    content.forEach(function (block, index) {
+      if (block && block.type === "tool_use" && block.name === "bash") {
+        for (var next = index + 1; next < content.length; next += 1) {
+          if (content[next] && content[next].type === "tool_result") {
+            paired[next] = true;
+            break;
+          }
+        }
+      }
+    });
     return content.map(function (block, index) {
+      if (paired[index]) return null;
       if (typeof block === "string") {
         return h(ui.MarkdownText, { key: index, text: block, labels: { code: codeLabels, footnotes: "" } });
       }
       if (!block || typeof block !== "object") return null;
       if (block.type === "text" && typeof block.text === "string") {
         return h(ui.MarkdownText, { key: index, text: block.text, labels: { code: codeLabels, footnotes: "" } });
+      }
+      if (block.type === "tool_use" && block.name === "bash") {
+        var command = block.input && typeof block.input.command === "string" ? block.input.command : "";
+        var result = null;
+        for (var next = index + 1; next < content.length; next += 1) {
+          if (content[next] && content[next].type === "tool_result") { result = content[next]; break; }
+        }
+        var output = result
+          ? (typeof result.content === "string" ? result.content : JSON.stringify(result.content, null, 2))
+          : "";
+        return h(ui.TerminalBlock, {
+          key: index,
+          command: command,
+          output: output,
+          exitCode: block.is_error ? 1 : 0,
+          labels: terminalLabels(),
+        });
       }
       if (block.type === "tool_use") {
         return h("div", { key: index, className: "next-tool-use" },

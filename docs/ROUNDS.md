@@ -2249,3 +2249,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   SlotRegistry; `plugin-smoke` **101/101**.
 - Следующее: поднять официальный SlotCore/SlotRegistry в React-шелле и
   подключить первый feature-пакет `ui-*` (ui-layout/ui-chat).
+
+## Раунд 382 — C-full: официальный TerminalBlock в prototype
+
+- `/next` рисует bash-вызовы официальным `TerminalBlock` (command/output/
+  exit-code, labels), прочие инструменты — `CodeBlock`; парные tool_result не
+  дублируются.
+- `plugin-smoke` проверяет `[data-terminal]` и текст вывода; **101/101**.

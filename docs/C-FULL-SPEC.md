@@ -367,6 +367,11 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `uiWorkspace` (sidebar/conversation pending). Откатано; официальный shell
   остаётся layout+conversation, workspace — отдельным probe. Suite:
   **114/114**.
+- **Попытка `ui-chat` в shell (414):** с реалистичным configForms
+  (`value`+`values`) и stubs connection/remote/sidebarRight/fileDrag
+  chat-фибра падает (state 3), а layout теряет root-регистрацию
+  (`'root' has no registration`) — взаимодействие theme/config/chat;
+  откатано, shell снова layout+conversation, suite **114/114**.
 - **Официальный shell (раунд 410):** probe-страница монтирует официальный
   `ui-layout` вместе с `ui-conversation` engine (`/conversation-probe?demo=shell`);
   layout + conversation work on the probe runtime. Suite: **114/114**.

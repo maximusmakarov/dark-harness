@@ -2546,3 +2546,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   завершается `process.exit(0)` — React 19 scheduler держал таймеры.
 - Результат: **349 exports**, exit 0; CI-регрессия после перехода на React 19
   закрыта. Остальные проверки батареи зелёные.
+
+## Раунд 414 — C-full: попытка ui-chat в official shell
+
+- Добавлены stubs connection/remote.session/sidebarRight/fileDrag и
+  configForms с `value`/`values`; chat-плагин всё равно падает (state 3), а
+  layout теряет root-регистрацию (`'root' has no registration`) —
+  взаимодействие theme/config/chat требует отдельного разбора.
+- Всё откатано; shell снова layout+conversation, `plugin-smoke` — **114/114**.

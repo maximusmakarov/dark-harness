@@ -1,58 +1,59 @@
-# C-full acceptance report
+# Приёмка C-full
 
-Status: **partial; the original C-full core is verified, the owner-expanded
-parity scope is not complete.** This file records the evidence and the exact
-remaining gaps; it does not claim completion.
+Статус: **частично; исходное ядро C-full проверено, расширенный
+owner-scope parity не завершён.** Этот файл фиксирует доказательства и
+точные оставшиеся пробелы; он не объявляет работу завершённой.
 
-## Verified evidence
+## Подтверждённые доказательства
 
-- `vendor-ui-smoke.mjs`: 349 official primitives exports under React 19.
+- `vendor-ui-smoke.mjs`: 349 экспортов официальных примитивов под React 19.
 - `plugin-smoke`: **114/114** (conformance n=11, chain owner-renderer,
-  `inputActions.setDraft`/`submit`, Shiki/KaTeX, security probes).
-- `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean; `check-runtime-assets.sh`: OK.
-- Loader: DSH-compatible `__ModuleLoader__`, `require.async`, `deps`, lazy
-  Shiki grammar chunks; no hand-written primitives shim in the runtime.
-- Runtime: official `@deepseek-ai/dsh-client-ui-react` (React 19),
+  `inputActions.setDraft`/`submit`, Shiki/KaTeX, проверки безопасности).
+- `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean;
+  `check-runtime-assets.sh`: OK.
+- Загрузчик: DSH-совместимый `__ModuleLoader__`, `require.async`, `deps`,
+  ленивые Shiki-грамматики; ручного шима примитивов в runtime нет.
+- Runtime: официальные `@deepseek-ai/dsh-client-ui-react` (React 19),
   `ui-primitives`, `ui-theme` (CSS + runtime), `ui-slots`, `ui-renderer`,
   `ui-session`, `ui-layout`, `ui-sidebar`, `ui-context-menu`, `ui-shortcuts`,
-  `ui-responsive`, `ui-workspace` (probe), `ui-conversation` (probe) — all
-  vendored with LICENSE/checksums and `THIRD_PARTY_NOTICES.md`.
-- Runtime split: plugin frames get the base tier; `/next` gets the shell
-  tier; the conversation probe has its own `/probe-runtime.js`.
-- Official shell probes: layout + conversation engine mount; the isolated
-  workspace and conversation services are provided.
-- Security: Host `X-Frame-Options: DENY`, plugin `frame-ancestors 'self'`,
-  `'unsafe-eval'` only behind `--allow-unsafe-eval`, same-origin assets,
-  official MarkdownText sanitization.
+  `ui-responsive`, `ui-workspace` (probe), `ui-conversation` (probe) — все
+  вендорены с LICENSE/checksums и `THIRD_PARTY_NOTICES.md`.
+- Разделение runtime: plugin-кадры получают base tier; `/next` — shell tier;
+  conversation probe имеет собственный `/probe-runtime.js`.
+- Официальные shell-probes: layout + conversation engine монтируются;
+  изолированные сервисы workspace и conversation предоставляются.
+- Безопасность: Host `X-Frame-Options: DENY`, plugin `frame-ancestors 'self'`,
+  `'unsafe-eval'` только за флагом `--allow-unsafe-eval`, same-origin ассеты,
+  официальная санитизация MarkdownText.
 
-## Owner answers (Q1–Q14) status
+## Статус ответов владельца (Q1–Q14)
 
-| Q | Answer | Status |
+| Q | Ответ | Статус |
 |---|---|---|
-| Q1 | all `ui-*` | **partial**: most design-system/ui packages vendored and applied; `ui-chat`, `ui-session-status`, full sidebar/workspace in the shell pending |
-| Q2 | visual parity | **partial**: official layout/sidebar/theme/conversation; no screenshot parity gate; `ui-chat` missing |
-| Q5 | React 19 | **done** (official `ui-react`) |
-| Q6 | host services as DSH | **partial**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation; `connection`/`remote`/`sidebarRight`/`fileDrag`/`sessionStatus` stubs |
-| Q7 | config/thread parity | **not done** |
-| Q8 | Tauri 2 platforms | documented; loader uses no Chromium-only API |
-| Q9 | security | done: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, sanitization |
-| Q10 | budgets | guardrail documented; frame runtime split implemented |
-| Q11 | acceptance | plugin-smoke 114/114 + conformance; visual smoke non-blocking |
-| Q12 | licenses | `THIRD_PARTY_NOTICES.md`; MIT licenses vendored |
-| Q13 | i18n/themes | light/dark tokens done; English locale |
-| Q14 | order | A/B done; C partially (conversation/workspace probes); E pending |
+| Q1 | все `ui-*` | **частично**: большинство design-system/ui-пакетов вендорены и применены; `ui-chat`, `ui-session-status`, полный sidebar/workspace в shell — в ожидании |
+| Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation; скриншотного gate паритета нет; `ui-chat` отсутствует |
+| Q5 | React 19 | **готово** (официальный `ui-react`) |
+| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation; `connection`/`remote`/`sidebarRight`/`fileDrag`/`sessionStatus` — заглушки |
+| Q7 | config/thread parity | **не сделано** |
+| Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
+| Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
+| Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
+| Q11 | приёмка | plugin-smoke 114/114 + conformance; визуальный smoke не блокирующий |
+| Q12 | лицензии | `THIRD_PARTY_NOTICES.md`; MIT-лицензии вендорены |
+| Q13 | i18n/темы | light/dark токены готовы; английская локаль |
+| Q14 | порядок | A/B готовы; C частично (conversation/workspace probes); E в ожидании |
 
-## Remaining work (ordered)
+## Оставшаяся работа (по порядку)
 
-1. `ui-chat` apply: resolve the apply ordering/`connection.state` and register
-   the chat view; then sidebar/workspace in the official shell.
-2. `ui-session-status` (needs the API gateway client) and the remaining host
-   services (`connection`, `remote`, `sidebarRight`, `fileDrag`).
-3. Sidebar/workspace integration in the official shell (inject/scope).
+1. `ui-chat` apply: разобрать порядок apply/`connection.state` и
+   зарегистрировать chat view; затем sidebar/workspace в официальном shell.
+2. `ui-session-status` (нужен клиент API-gateway) и остальные host-сервисы
+   (`connection`, `remote`, `sidebarRight`, `fileDrag`).
+3. Интеграция sidebar/workspace в официальном shell (inject/scope).
 4. Config engine / thread model parity (E).
-5. Full visual parity and an optional screenshot gate.
+5. Полный визуальный паритет и опциональный скриншотный gate.
 
-## How to verify
+## Как проверять
 
 ```bash
 cargo test -p dshr-cordis --test bridge
@@ -62,7 +63,7 @@ python3 scripts/audit-unwraps.py --check
 python3 scripts/repo-hygiene.py --check
 ```
 
-## Final verification (round 58)
+## Финальная верификация (раунд 58)
 
 ```
 plugin-smoke                    114/114
@@ -74,11 +75,11 @@ audit-unwraps.py                production=0
 repo-hygiene.py                 clean
 ```
 
-The original C-full core is verified. The owner-expanded parity
-(Q1/Q2/Q6/Q7) remains a separate track: the official `ui-chat` apply still
-fails (fiber state 3 with every inject satisfied), `ui-session-status` needs
-the API-gateway client, sidebar/workspace in the shell needs the inject/scope
-fix, and config/thread parity is not started.
+Исходное ядро C-full проверено. Расширенный owner-scope parity
+(Q1/Q2/Q6/Q7) остаётся отдельным треком: официальный `ui-chat` apply всё ещё
+падает (state 3 при всех удовлетворённых injects), `ui-session-status`
+требует клиент API-gateway, sidebar/workspace в shell требует фикса
+inject/scope, config/thread parity не начат.
 
-Per the reviewer's Q14, cutting parity must not cut the loader or SlotMap:
-those remain the verified foundation above.
+По Q14 ревьювера: резать parity нельзя за счёт загрузчика или SlotMap —
+они остаются проверенным фундаментом выше.

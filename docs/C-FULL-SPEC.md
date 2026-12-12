@@ -347,6 +347,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `locale`,`configForms`,`connection`,`remote`,`remote.session`,
   `sidebarRight`,`fileDrag`), поэтому это следующий крупный host-service
   порт.
+- **uiWorkspace:** в bridge добавлен сервис `uiWorkspace.openSession(id)` →
+  shell action `open-session` (`crates/web/src/main.rs`); unit-тест
+  `bridge_harness` проверяет exposed-сервис и posted action. e2e в
+  plugin-smoke отложен: hooks-frame не переживает reload/навигацию.
 - **Рабочий React-шелл:** официальный `ui-layout` + `ui-sidebar` + реальный
   dshr-chat-pane (наш компонент в слоте `main`) на реальных сессиях и
   транскрипте, с **композером**: отправка turn'а через

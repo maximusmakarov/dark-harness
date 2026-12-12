@@ -435,6 +435,22 @@ async function registryScenario() {
     sessions.list(),
   );
   check("unknown services stay undefined", dshr.get("nope") === undefined, dshr.get("nope"));
+  const workspace = dshr.get("uiWorkspace");
+  check(
+    "ctx.get exposes the uiWorkspace service",
+    Boolean(workspace) && typeof workspace.openSession === "function",
+    workspace,
+  );
+  workspace.openSession("s2");
+  const openAction = page.messages("action").pop();
+  check(
+    "uiWorkspace.openSession posts an open-session action",
+    Boolean(openAction)
+      && openAction.action === "open-session"
+      && openAction.payload
+      && openAction.payload.id === "s2",
+    openAction,
+  );
 
   // Reference service shims used by real plugins: slots alias, locale, inject.
   const slotsAlias = dshr.get("slots");

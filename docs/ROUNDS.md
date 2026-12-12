@@ -2350,3 +2350,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   **107/107**.
 - React-шелл теперь функционален: официальный layout + sidebar + chat +
   композер на реальных dshr-сессиях.
+
+## Раунд 392 — C-full: uiWorkspace/open-session
+
+- В bridge добавлен `uiWorkspace.openSession(id)` (постит `open-session`);
+  shell обрабатывает action через свой `open_session`.
+- `bridge_harness` проверяет exposed-сервис и exact action/payload.
+- e2e в plugin-smoke отложен: hooks-frame не переживает reload/навигацию
+  (проверка presence/switch падала на stale frame). `plugin-smoke` — 107/107.

@@ -941,6 +941,13 @@ fn App() -> impl IntoView {
                             prompt.set(field_of(&payload, "text"));
                             post_action_result(source, &id, true, "");
                         }
+                        "open-session" => {
+                            let session_id = field_of(&payload, "id");
+                            if !session_id.is_empty() {
+                                open_session(session_id);
+                            }
+                            post_action_result(source, &id, true, "");
+                        }
                         "submit" => {
                             let clicked = web_sys::window()
                                 .and_then(|window| window.document())

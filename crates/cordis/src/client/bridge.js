@@ -357,6 +357,16 @@
     },
   };
 
+  // Workspace navigation surface consumed by real plugins (dsh-plugin-notify):
+  // open an existing Session through the shell's own selector.
+  const uiWorkspaceService = {
+    openSession: function (id) {
+      if (typeof id !== "string" || id === "") return false;
+      ctx.action("open-session", { id: id });
+      return true;
+    },
+  };
+
   // The reference `slots` service (`ctx.get('slots')`) used by some halves: the
   // same registry as `ctx.slots`, plus `entries(key)` for introspection.
   const slotsService = {
@@ -1930,6 +1940,7 @@
     name: plugin,
     locale: localeService,
     configForms: configFormsService,
+    uiWorkspace: uiWorkspaceService,
     // Fiber-style timers: registered in the frame so dispose() tears them down.
     interval: function (callback, milliseconds) {
       if (typeof callback !== "function") return function () {};
@@ -1956,6 +1967,7 @@
       if (name === "slots") return slotsService;
       if (name === "locale") return localeService;
       if (name === "configForms") return configFormsService;
+      if (name === "uiWorkspace") return uiWorkspaceService;
       return undefined;
     },
     // Reference Cordis fiber helper: run `callback(inner)` only when every

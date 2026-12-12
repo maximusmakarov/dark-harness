@@ -2302,3 +2302,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Следующее: заменить stub-сервисы dshr-адаптерами (`sessions`, `remoteAccess`,
   `theme`, `locale`, `shortcuts`, `modules`) и подключить ui-chat/ui-sidebar
   для визуального паритета.
+
+## Раунд 387 — C-full: официальный layout на реальной dshr-сессии
+
+- `/next?demo=layout` загружает `/v1/sessions` (Bearer token), строит
+  `sessionsById` с `retainedBy.mainView` на первой сессии; `retainInfo`/
+  `binding` отдают реальные данные.
+- Официальный `ui-layout` через `ui-session` ставит `document.title` из
+  реальной сессии; `plugin-smoke` проверяет это — **103/103**.
+- Следующее: dshr-адаптеры для remoteAccess/theme/locale/shortcuts/modules,
+  затем ui-chat/ui-sidebar.

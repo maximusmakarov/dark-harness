@@ -9,7 +9,7 @@
     return;
   }
   var h = React.createElement;
-  function officialLayout(host) {
+  function officialLayout(host, sessions) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
     if (!cordis || typeof vendor.materialize !== "function") {
@@ -38,14 +38,24 @@
     function observable(value) {
       return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
     }
-    var sessionsById = {
-      demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
-    };
+    var sessionsById = {};
+    var mainId = null;
+    (sessions || []).forEach(function (session, index) {
+      if (!session || !session.id) return;
+      sessionsById[session.id] = Object.assign({}, session, {
+        retainedBy: { mainView: index === 0 ? 1 : 0 },
+      });
+      if (index === 0) mainId = session.id;
+    });
+    if (mainId === null) {
+      sessionsById.demo = { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } };
+      mainId = "demo";
+    }
     var ctx = new cordis.Context();
     host.textContent = "layout: context";
     ctx.provide("sessions", {
       list: observable({ byId: sessionsById }),
-      retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
+      retainInfo: function (id) { return observable({ retainedBy: { mainView: id === mainId ? 1 : 0 } }); },
       binding: function (id) {
         return sessionsById[id]
           ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
@@ -247,7 +257,17 @@
     host.style.cssText =
       "position:fixed;inset:0;z-index:2147483647;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee)";
     document.body.appendChild(host);
-    officialLayout(host);
+    host.textContent = "layout: loading sessions";
+    fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (data) { officialLayout(host, (data && data.sessions) || []); })
+      .catch(function (error) {
+        officialLayout(host, []);
+        host.dataset.sessionLoadError = String(error);
+      });
     return;
   }
   ReactDOM.createRoot(document.getElementById("root")).render(h(App));

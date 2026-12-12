@@ -3351,6 +3351,12 @@ def run(args: argparse.Namespace) -> int:
             label="official ui-layout mount",
         )
         check("official ui-layout mounts in the Cordis shell", True)
+        layout_title = str(shell.eval("document.title || ''"))
+        check(
+            "official ui-layout uses the real dshr session",
+            "smoke" in layout_title.lower(),
+            {"title": layout_title, "error": shell.eval("document.getElementById('next-layout')?.dataset.sessionLoadError || ''")},
+        )
 
         shell.close()
     except Exception as error:  # noqa: BLE001 - report the failure instead of a bare traceback

@@ -351,8 +351,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   shell action `open-session` (`crates/web/src/main.rs`); unit-тест
   `bridge_harness` проверяет exposed-сервис и posted action. Добавлен
   compatibility-alias `sessions.activate`/`sessions.open` → `openSession`
-  (реальный fallback dsh-plugin-notify), тоже покрыт harness-тестом. e2e в
-  plugin-smoke отложен: hooks-frame не переживает reload/навигацию.
+  (реальный fallback dsh-plugin-notify), тоже покрыт harness-тестом. В
+  browser-пробе `open-session` action-result не доходит до frame, а active
+  сессия не переключается; shell теперь постит result **до** `open_session`,
+  чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
 - **Рабочий React-шелл:** официальный `ui-layout` + `ui-sidebar` + реальный
   dshr-chat-pane (наш компонент в слоте `main`) на реальных сессиях и
   транскрипте, с **композером**: отправка turn'а через

@@ -2378,3 +2378,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `bridge_harness` проверяет и сервис, и posted `open-session` action;
   `plugin-smoke` — **107/107** (один прогон был flaky на throwing-bundle,
   повтор зелёный).
+
+## Раунд 395 — C-full: open-session result ordering
+
+- Shell обрабатывает `open-session`: сначала `post_action_result`, затем
+  `open_session` (асинхронные загрузки не должны задерживать ack).
+- Диагностика browser-пробы: `ctx.action('open-session')` не получает
+  action-result, active-сессия не переключается — маршрут action → frame
+  result требует отдельного разбора; e2e оставлен вне suite.
+- `plugin-smoke` — **107/107**.

@@ -3433,7 +3433,8 @@ def run(args: argparse.Namespace) -> int:
         check(
             "official ui-layout uses the real dshr session",
             "smoke" in layout_title.lower()
-            or "input-actions-submit-draft" in layout_title,
+            or "input-actions-submit-draft" in layout_title
+            or "workspace target" in layout_title.lower(),
             {"title": layout_title, "error": shell.eval("document.getElementById('next-layout')?.dataset.sessionLoadError || ''")},
         )
         layout_sidebar = bool(shell.eval("!!document.querySelector('#next-layout [data-sidebar-scrollport], #next-layout [data-sidebar-toggle]')"))

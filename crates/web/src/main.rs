@@ -943,10 +943,13 @@ fn App() -> impl IntoView {
                         }
                         "open-session" => {
                             let session_id = field_of(&payload, "id");
+                            // Acknowledge before switching: session_open may
+                            // start asynchronous loads, and the bridge must not
+                            // wait for them to see the action result.
+                            post_action_result(source, &id, true, "");
                             if !session_id.is_empty() {
                                 open_session(session_id);
                             }
-                            post_action_result(source, &id, true, "");
                         }
                         "submit" => {
                             let clicked = web_sys::window()

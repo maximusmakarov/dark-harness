@@ -2260,6 +2260,11 @@ def run(args: argparse.Namespace) -> int:
                         reactVersion: window.__DSHR_MODULES__ && window.__DSHR_MODULES__["react"]
                             ? window.__DSHR_MODULES__["react"].version
                             : null,
+                        cordisApi: !!(window.__DSHR_MODULES__ && window.__DSHR_MODULES__["@deepseek-ai/cordis"]),
+                        slotCoreApi: !!(window.__DSHR_MODULES__ && window.__DSHR_MODULES__["@deepseek-ai/dsh-client-ui-slots"]
+                            && window.__DSHR_MODULES__["@deepseek-ai/dsh-client-ui-slots"].SlotCore),
+                        slotRendererApi: !!(window.__DSHR_MODULES__ && window.__DSHR_MODULES__["@deepseek-ai/dsh-client-ui-renderer"]
+                            && window.__DSHR_MODULES__["@deepseek-ai/dsh-client-ui-renderer"].SlotRegistry),
                         font: (() => {
                             const style = document.querySelector('style[data-dshr-vendor-ui]');
                             const text = style ? style.textContent : '';
@@ -2286,6 +2291,9 @@ def run(args: argparse.Namespace) -> int:
             and ui_dom["vendorReady"]
             and bool(ui_dom.get("token"))
             and str(ui_dom.get("reactVersion") or "").startswith("19.")
+            and ui_dom.get("cordisApi") is True
+            and ui_dom.get("slotCoreApi") is True
+            and ui_dom.get("slotRendererApi") is True
             and str(ui_dom.get("font") or "").startswith("/v1/runtime/ui-primitives/assets/")
             and ui_dom.get("fontStatus") == 200
             and "Kit button" in ui_dom["text"],

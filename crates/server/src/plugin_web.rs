@@ -476,6 +476,8 @@ pub(crate) fn shared_runtime_body() -> &'static [u8] {
         let mut body = Vec::with_capacity(160 * 1024);
         body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
         body.push(b'\n');
+        body.extend_from_slice(include_bytes!("../assets/vendor/cordis/cordis.js"));
+        body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-loader.js"));
         body.push(b'\n');
         // Official React 19 runtime pack (immediate tier): its provides map
@@ -492,6 +494,10 @@ pub(crate) fn shared_runtime_body() -> &'static [u8] {
             body.extend_from_slice(chunk);
             body.push(b'\n');
         }
+        body.extend_from_slice(include_bytes!("../assets/vendor/ui-slots/client.js"));
+        body.push(b'\n');
+        body.extend_from_slice(include_bytes!("../assets/vendor/ui-renderer/client.js"));
+        body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));
         body.push(b'\n');
         // The activation materializes React 19 first, then the official

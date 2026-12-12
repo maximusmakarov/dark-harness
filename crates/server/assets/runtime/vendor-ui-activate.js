@@ -139,6 +139,14 @@
     window.React = modules["react"];
     window.ReactDOM = modules["react-dom"];
     ui.react = { ready: true, version: reactEntry && reactEntry.version };
+    var slotsId = "@deepseek-ai/dsh-client-ui-slots";
+    var slotsEntry = materialize(slotsId, undefined);
+    modules[slotsId] = slotsEntry;
+    modules[slotsId + "/client"] = slotsEntry;
+    var rendererId = "@deepseek-ai/dsh-client-ui-renderer";
+    var rendererEntry = materialize(rendererId, undefined);
+    modules[rendererId] = rendererEntry;
+    modules[rendererId + "/client"] = rendererEntry;
     var entry = materialize(ID, undefined);
     installStyles(ui.registry[key(ID, undefined)]);
     // The official entry is the default design system; the hand-written shim

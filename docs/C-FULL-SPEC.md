@@ -326,6 +326,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   (`@deepseek-ai/dsh-client-ui-theme@0.2.3-alpha.4`, MIT) вендорены и
   инлайнятся в plugin-кадры вместо ручного порта токенов; Leptos-шелл
   сохраняет свой `tokens.css`. ui-kit probe проверяет `--dsw-alias-bg-base`.
+- **Официальный slot-стек:** Cordis (`@deepseek-ai/cordis@4.2.0-alpha.3`,
+  browser bundle), `ui-slots` (`SlotCore`) и `ui-renderer` (`SlotRegistry`) из
+  `0.2.3-alpha.4` (MIT) вендорены и доступны в `window.__DSHR_MODULES__`
+  (id и `/client`); ui-kit probe проверяет все три API.
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
   официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки
   (официальный `CodeBlock`) из `/v1/sessions`; официальные

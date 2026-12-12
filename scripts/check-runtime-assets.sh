@@ -14,3 +14,6 @@ check checksums.txt
 (cd ../vendor/ui-primitives && check checksums.txt)
 (cd ../vendor/ui-react && check checksums.txt)
 (cd ../vendor/ui-theme && check checksums.txt)
+(cd ../vendor/cordis && check checksums.txt)
+(cd ../vendor/ui-slots && check checksums.txt)
+(cd ../vendor/ui-renderer && check checksums.txt)

@@ -2238,3 +2238,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (input как JSON, output как текст); добавлен `?demo=tool` для проверки.
 - `plugin-smoke` проверяет transcript + tool-карточку + официальные кнопки;
   **101/101**.
+
+## Раунд 381 — C-full: Cordis + официальные ui-slots/ui-renderer
+
+- Вендорены `@deepseek-ai/cordis@4.2.0-alpha.3` (esbuild browser bundle, MIT +
+  cosmokit), `ui-slots@0.2.3-alpha.4` (`SlotCore`) и `ui-renderer@0.2.3-alpha.4`
+  (`SlotRegistry`).
+- Runtime материализует ui-slots и ui-renderer после ui-react и публикует их
+  как `<id>` и `<id>/client`; ui-kit probe проверяет Cordis/SlotCore/
+  SlotRegistry; `plugin-smoke` **101/101**.
+- Следующее: поднять официальный SlotCore/SlotRegistry в React-шелле и
+  подключить первый feature-пакет `ui-*` (ui-layout/ui-chat).

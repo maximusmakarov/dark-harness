@@ -24,13 +24,13 @@ pub(crate) async fn page() -> Response {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dshr · next shell</title>
-<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/next-tokens.css">
 <style>
   html, body {{ margin: 0; height: 100%; background: var(--dsw-alias-bg-base, #111); color: var(--dsw-alias-label-primary, #eee); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
   #root {{ height: 100%; }}
 </style>
 </head>
-<body>
+<body data-ds-dark-theme>
 <div id="root"></div>
 <script src="{runtime}"></script>
 <script src="/next.js"></script>
@@ -44,6 +44,18 @@ pub(crate) async fn page() -> Response {
             .insert(name, HeaderValue::from_static(value));
     }
     response
+}
+
+/// Serves the official ui-theme tokens for the prototype shell.
+pub(crate) async fn tokens() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        crate::plugin_web::UI_THEME_CSS.as_bytes(),
+    )
+        .into_response()
 }
 
 /// Serves the prototype application script.

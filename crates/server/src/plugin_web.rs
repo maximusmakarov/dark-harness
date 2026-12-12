@@ -383,7 +383,7 @@ pub(crate) async fn vendor_ui_chunk(Path(file): Path<String>) -> Result<Response
 
 /// Official design tokens for plugin frames (the ui-theme source styles at the
 /// reference pin). The Leptos shell keeps its own tokens.css.
-const UI_THEME_CSS: &str = concat!(
+pub(crate) const UI_THEME_CSS: &str = concat!(
     include_str!("../assets/vendor/ui-theme/styles/design-platform.css"),
     "\n",
     include_str!("../assets/vendor/ui-theme/styles/base.css"),

@@ -3475,6 +3475,28 @@ def run(args: argparse.Namespace) -> int:
             in str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText || ''")),
             str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText?.slice(0, 300) || ''")),
         )
+        tokens = json.loads(
+            str(
+                shell.eval(
+                    """(() => {
+                        const body = document.body;
+                        const read = () => getComputedStyle(body).getPropertyValue('--dsw-alias-bg-base').trim();
+                        const dark = read();
+                        body.removeAttribute('data-ds-dark-theme');
+                        const light = read();
+                        body.setAttribute('data-ds-dark-theme', '');
+                        return JSON.stringify({dark, light});
+                    })()"""
+                )
+            )
+        )
+        check(
+            "official ui-theme tokens switch light/dark in the React shell",
+            bool(tokens.get("dark"))
+            and bool(tokens.get("light"))
+            and tokens["dark"] != tokens["light"],
+            tokens,
+        )
         check(
             "official ui-sidebar renders inside the layout",
             layout_sidebar,

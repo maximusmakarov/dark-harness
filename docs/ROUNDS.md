@@ -2398,3 +2398,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `props.ctx.get('uiWorkspace')`, но shell action всё ещё не переключает
   active в пробе (создаются дубли сессий при повторном чтении POST) —
   e2e оставлен вне suite.
+
+## Раунд 397 — C-full: официальный ui-theme в React-шелле
+
+- `/next` переведён с shell-порта `tokens.css` на официальные
+  `design-platform.css` + `base.css` (`/next-tokens.css`), `<body
+  data-ds-dark-theme>`.
+- `plugin-smoke` проверяет light/dark: разные `--dsw-alias-bg-base`;
+  **108/108**.

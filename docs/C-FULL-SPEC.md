@@ -355,6 +355,11 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
+- **Официальные токены в React-шелле:** `/next` больше не использует
+  shell-порт `tokens.css`, а получает официальные `design-platform.css` +
+  `base.css` через `/next-tokens.css`; `<body data-ds-dark-theme>`; проверка
+  переключает light/dark и видит разные `--dsw-alias-bg-base`. Suite:
+  **108/108**.
 - **Рабочий React-шелл:** официальный `ui-layout` + `ui-sidebar` + реальный
   dshr-chat-pane (наш компонент в слоте `main`) на реальных сессиях и
   транскрипте, с **композером**: отправка turn'а через

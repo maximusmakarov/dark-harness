@@ -3522,6 +3522,10 @@ def run(args: argparse.Namespace) -> int:
             "official ui-shortcuts registers its shell overlay",
             shortcuts_registered,
         )
+        responsive_api = bool(
+            shell.eval("!!(window.__nextContext && window.__nextContext.get('uiResponsive'))")
+        )
+        check("official ui-responsive provides uiResponsive", responsive_api)
         check(
             "official ui-sidebar renders inside the layout",
             layout_sidebar,

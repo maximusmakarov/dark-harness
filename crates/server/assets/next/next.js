@@ -46,12 +46,13 @@
     var contextMenuModule = materialize("@deepseek-ai/dsh-client-ui-context-menu");
     var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
     var shortcutsModule = materialize("@deepseek-ai/dsh-client-ui-shortcuts");
-    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule || !themeModule || !shortcutsModule) {
+    var responsiveModule = materialize("@deepseek-ai/dsh-client-ui-responsive");
+    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule || !themeModule || !shortcutsModule || !responsiveModule) {
       host.textContent = "official layout: module materialization failed";
       return;
     }
     if (typeof vendor.installStyles === "function") {
-      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu", "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts"].forEach(function (id) {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu", "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts", "@deepseek-ai/dsh-client-ui-responsive"].forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
@@ -126,6 +127,7 @@
       ctx.inject(["slots"], function (scope) {
         scope.plugin(themeModule);
         scope.plugin(shortcutsModule);
+        scope.plugin(responsiveModule);
         scope.slots.provideRoot({
           keyedHooks: {
             remoteAccess: function () { return observable(true); },

@@ -355,6 +355,9 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
+- **Официальный `ui-responsive`:** вендорен/применён в React-шелле
+  (inject: `slots`), provides `ctx.uiResponsive` — breakpoint-сервис,
+  который нужен `ui-conversation`/`ui-chat`. Suite: **111/111**.
 - **Официальный `ui-shortcuts`:** вендорен/применён в React-шелле;
   регистрирует `shell.overlay` (shortcut modal) и
   `settings.general.group.interaction.item`; shortcuts-сервис расширен

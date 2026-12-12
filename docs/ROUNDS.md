@@ -2430,3 +2430,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (`catalog/fixedCatalog/config/platform/recording/register/registerFixed/
   describeBinding/edit/open/runtime`).
 - `plugin-smoke` — **110/110**.
+
+## Раунд 401 — C-full: официальный ui-responsive
+
+- Вендорен/применён `@deepseek-ai/dsh-client-ui-responsive@0.2.3-alpha.4`
+  (MIT); inject `slots`, provides `ctx.uiResponsive` (breakpoints).
+- Это prerequisite для `ui-conversation`/`ui-chat`; `plugin-smoke` —
+  **111/111**.

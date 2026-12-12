@@ -45,12 +45,13 @@
     var sidebarModule = materialize("@deepseek-ai/dsh-client-ui-sidebar");
     var contextMenuModule = materialize("@deepseek-ai/dsh-client-ui-context-menu");
     var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
-    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule || !themeModule) {
+    var shortcutsModule = materialize("@deepseek-ai/dsh-client-ui-shortcuts");
+    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule || !sidebarModule || !contextMenuModule || !themeModule || !shortcutsModule) {
       host.textContent = "official layout: module materialization failed";
       return;
     }
     if (typeof vendor.installStyles === "function") {
-      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu", "@deepseek-ai/dsh-client-ui-theme"].forEach(function (id) {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-context-menu", "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts"].forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
@@ -108,13 +109,23 @@
     });
     ctx.provide("shortcuts", {
       catalog: observable([]),
+      fixedCatalog: observable([]),
+      config: observable({}),
+      platform: "web",
+      recording: observable(null),
       register: function () { return function () {}; },
+      registerFixed: function () { return function () {}; },
+      describeBinding: function () { return ""; },
+      edit: function () {},
+      open: function () {},
+      runtime: {},
     });
     ctx.provide("uiWorkspace", { startSession: function () {} });
     try {
       ctx.plugin(rendererModule);
       ctx.inject(["slots"], function (scope) {
         scope.plugin(themeModule);
+        scope.plugin(shortcutsModule);
         scope.slots.provideRoot({
           keyedHooks: {
             remoteAccess: function () { return observable(true); },

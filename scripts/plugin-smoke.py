@@ -3511,6 +3511,17 @@ def run(args: argparse.Namespace) -> int:
             context_menu_api,
             {"triggers": context_triggers},
         )
+        shortcuts_registered = bool(
+            shell.eval(
+                "(() => { const s = window.__nextContext && window.__nextContext.get('slots');"
+                " return !!(s && s.entries && (s.entries('shell.overlay').length"
+                " || s.entries('settings.general.group.interaction.item').length)); })()"
+            )
+        )
+        check(
+            "official ui-shortcuts registers its shell overlay",
+            shortcuts_registered,
+        )
         check(
             "official ui-sidebar renders inside the layout",
             layout_sidebar,

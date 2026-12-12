@@ -21,3 +21,4 @@ check checksums.txt
 (cd ../vendor/ui-session && check checksums.txt)
 (cd ../vendor/ui-sidebar && check checksums.txt)
 (cd ../vendor/ui-context-menu && check checksums.txt)
+(cd ../vendor/ui-shortcuts && check checksums.txt)

@@ -2420,3 +2420,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `ctx.theme`, icon sprite, configForms-backed настройки; layout/sidebar
   получают официальный theme-сервис вместо stub.
 - `plugin-smoke` — **109/109**; `check-runtime-assets` OK.
+
+## Раунд 400 — C-full: официальный ui-shortcuts
+
+- Вендорен/применён `@deepseek-ai/dsh-client-ui-shortcuts@0.2.3-alpha.4`
+  (MIT); регистрирует `shell.overlay` и settings-элемент
+  `settings.general.group.interaction.item`.
+- Shortcuts-сервис расширен до ожидаемого surface
+  (`catalog/fixedCatalog/config/platform/recording/register/registerFixed/
+  describeBinding/edit/open/runtime`).
+- `plugin-smoke` — **110/110**.

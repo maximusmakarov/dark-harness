@@ -1,0 +1,2 @@
+bdeb00cf105dd77ce03dfca7407877b24d2c314e8e10132f64dba6cc3e94d2e9  client.js
+ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be  LICENSE

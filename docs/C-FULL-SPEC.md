@@ -95,6 +95,12 @@ id и поддерживает selector-overloads (локального retain-�
 Hooks-probe печатает `resource: none | retain: undefined`; `plugin-smoke`
 98/98.
 
+**Официальный runtime вместо шима (раунд 371):** `shared_runtime_body` больше
+не включает ручные `primitives.js`/`markdown.js` — в кадре только официальный
+пакет (React UMD + bootstrap + vendor loader/client/activate). Файлы
+сохранены в дереве как reference/tooling, но не отдаются. `plugin-smoke`
+98/98 без шима.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

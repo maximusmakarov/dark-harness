@@ -397,15 +397,10 @@ pub(crate) fn shared_runtime_body() -> &'static [u8] {
         body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
         body.push(b'\n');
-        // Partial, independently implemented design-system shim (C-lite).
-        body.extend_from_slice(include_bytes!("../assets/runtime/primitives.js"));
-        body.push(b'\n');
-        body.extend_from_slice(include_bytes!("../assets/runtime/markdown.js"));
-        body.push(b'\n');
         // Official @deepseek-ai/dsh-client-ui-primitives (MIT, npm): the loader
         // captures its module registrations, then the activation publishes the
-        // entry and its stylesheets. The hand-written shim above stays as a
-        // fallback when materialization fails.
+        // entry and its stylesheets. The hand-written primitives/markdown ports
+        // are no longer served; they remain in the tree as reference tooling.
         body.extend_from_slice(include_bytes!("../assets/runtime/vendor-ui-loader.js"));
         body.push(b'\n');
         body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));

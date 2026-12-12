@@ -2140,3 +2140,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `require.async` теперь может догрузить любую грамматику пакета (включая
   цепочки `deps`, как html→css+javascript); rust/html-probes проходят,
   `plugin-smoke` **98/98**, `check-runtime-assets` зелёный.
+
+## Раунд 371 — C-full: официальный runtime без ручного шима
+
+- `shared_runtime_body` больше не включает `primitives.js`/`markdown.js`:
+  кадр собирается из React UMD + bootstrap + vendor loader/client/activate.
+- Файлы шима остаются в дереве как reference/tooling (и проверяются
+  checksums), но не отдаются и не загружаются.
+- `plugin-smoke` **98/98** без шима: C2/C2.7 (KaTeX/Shiki/footnotes/streaming),
+  ui-kit, hooks, chain owner-renderer — всё на официальном пакете.

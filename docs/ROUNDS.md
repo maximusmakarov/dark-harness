@@ -2189,3 +2189,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   трактуют это как отсутствие данных); genui рендерится без ошибки.
 - `plugin-smoke` **99/99**, включая явную проверку, что статус-бар больше не
   содержит `useTurnData`.
+
+## Раунд 376 — C-full: `inputActions` и shell-draft
+
+- Добавлен reference-shape `inputActions`: `setDraft`/`submit` идут в shell
+  (`set-draft`/`submit` actions), `insertText`/`insertQuote` — в compose,
+  `captureInsertion`/`persistDraft`/attachments — честные no-op/значения.
+- Реальный `dsh-genui` использует `setDraft`+`submit` в своём tool'е; e2e
+  проверяет, что `setDraft` пишет черновик в prompt; `submit` кликает
+  `button[type=submit]`.
+- `plugin-smoke` **100/100**.

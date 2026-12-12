@@ -126,6 +126,12 @@ host-service, а не скрытая заглушка.
 отсутствие данных). Видимая ошибка `dsh-genui: useTurnData is not a function`
 исчезла; `plugin-smoke` 99/99 с явной проверкой статус-бара.
 
+**`inputActions` (раунд 376):** reference-shape `inputActions` добавлен:
+`setDraft`/`submit` идут в shell (`set-draft`/`submit` actions), `insertText`/
+`insertQuote` — в compose, остальные — честные no-op/значения. Реальный
+`dsh-genui` использует `setDraft`+`submit` в своём tool'е; e2e проверяет, что
+`setDraft` пишет черновик в prompt. `plugin-smoke` 100/100.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

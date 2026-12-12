@@ -627,6 +627,11 @@ window.__ModuleLoader__.load({
       const running = currentStatus ? currentStatus.running : undefined;
       const status = running === true ? "busy" : running === false ? "idle" : "unknown";
       const turn = props.useTurnData ? props.useTurnData("turn-tail") : "n/a";
+      React.useEffect(() => {
+        if (props.inputActions && props.inputActions.setDraft) {
+          props.inputActions.setDraft("input-actions-draft");
+        }
+      }, []);
       const menu = props.useContextMenu ? props.useContextMenu() : null;
       const menuTrigger = menu && menu.getTriggerProps
         ? menu.getTriggerProps({ kind: "session", value: { sessionId: session && session.id, displayTitle: "smoke" } }, {}, "opener")
@@ -2281,6 +2286,17 @@ def run(args: argparse.Namespace) -> int:
             and ui_dom.get("fontStatus") == 200
             and "Kit button" in ui_dom["text"],
             {"text": ui_text, **ui_dom},
+        )
+
+        wait_until(
+            lambda: "input-actions-draft" in str(shell.eval("document.querySelector('textarea')?.value || ''")),
+            timeout=20,
+            label="inputActions.setDraft in the prompt",
+        )
+        check(
+            "inputActions.setDraft writes the shell draft",
+            "input-actions-draft" in str(shell.eval("document.querySelector('textarea')?.value || ''")),
+            str(shell.eval("document.querySelector('textarea')?.value || ''")),
         )
 
         # C2: the expanded design-system shim must render every modelled primitive

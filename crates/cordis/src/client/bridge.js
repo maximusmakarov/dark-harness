@@ -875,6 +875,31 @@
           });
         });
       },
+      inputActions: {
+        insertQuote: function (quote) {
+          ctx.action("compose", { text: String(quote == null ? "" : quote) });
+          return true;
+        },
+        captureInsertion: function () {
+          return { start: 0, end: 0, draftRev: 0 };
+        },
+        insertText: function (text) {
+          ctx.action("compose", { text: String(text == null ? "" : text) });
+          return true;
+        },
+        setDraft: function (text) {
+          ctx.action("set-draft", { text: String(text == null ? "" : text) });
+        },
+        persistDraft: function () {},
+        addAttachments: function () {
+          return false;
+        },
+        removeAttachment: function () {},
+        pruneAttachments: function () {},
+        submit: function () {
+          ctx.action("submit", {});
+        },
+      },
       useTurnData: function (key) {
         // No per-Turn location-data store exists in the dshr bridge yet; the
         // reference consumers treat the value as absent data, so returning

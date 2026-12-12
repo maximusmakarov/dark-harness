@@ -937,6 +937,36 @@ fn App() -> impl IntoView {
                             });
                             post_action_result(source, &id, true, "");
                         }
+                        "set-draft" => {
+                            prompt.set(field_of(&payload, "text"));
+                            post_action_result(source, &id, true, "");
+                        }
+                        "submit" => {
+                            let clicked = web_sys::window()
+                                .and_then(|window| window.document())
+                                .and_then(|document| {
+                                    document
+                                        .query_selector("button[type=submit]")
+                                        .ok()
+                                        .flatten()
+                                })
+                                .and_then(|element| {
+                                    element.dyn_into::<web_sys::HtmlButtonElement>().ok()
+                                })
+                                .is_some_and(|button| {
+                                    if button.disabled() {
+                                        return false;
+                                    }
+                                    button.click();
+                                    true
+                                });
+                            post_action_result(
+                                source,
+                                &id,
+                                clicked,
+                                if clicked { "" } else { "send button is unavailable" },
+                            );
+                        }
                         "callback" => {
                             // Owner props carrying functions: the shell owns the
                             // implementation, the frame only had a marker.

@@ -3519,6 +3519,10 @@ def run(args: argparse.Namespace) -> int:
                 " layout: !!(c && c.get('layout')),"
                 " renderer: !!(c && c.get('uiRenderer')),"
                 " root: s && s.entries ? s.entries('root').length : -1,"
+                " specMain: !!(s && s.specDynamic && s.specDynamic('main')),"
+                " errors: (window.__nextErrors || []).slice(-4).join(' | ').slice(0, 500),"
+                " cacheErrors: (s && s._locale ? '' : ''),"
+                " slotErrors: (window.__DSHR_VENDOR_UI__ && window.__DSHR_VENDOR_UI__.error) || null,"
                 " html: (document.getElementById('next-official-shell')?.innerHTML || '').slice(0, 900)"
                 " }); })()"
             ),

@@ -367,6 +367,12 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `uiWorkspace` (sidebar/conversation pending). Откатано; официальный shell
   остаётся layout+conversation, workspace — отдельным probe. Suite:
   **114/114**.
+- **Найдена причина пустого main (419):** `specDynamic('main')` = false —
+  layout frame рендерит `data-slot="main"`, но **спека `main` отсутствует** в
+  SlotRegistry, поэтому conversation-инъектор `slots.inject('main')` стоит в
+  ожидании и не регистрирует `main`/view. Chat-фибра ACTIVE, layout/root
+  entries есть. Следующее — почему children layout-root не дают спеку
+  `main` (или переобъявить её до conversation), затем chat view.
 - **Chat активен, view ещё нет (418):** official shell рендерит layout frame
   (root 1, sidebar/main/rightbar/shell.bottom/shell.overlay), но
   `slots.inject('main', generator)` conversation engine не материализуется —

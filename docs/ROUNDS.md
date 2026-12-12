@@ -2595,3 +2595,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `plugin-smoke` — **116/116** (диагностика печатается, не падает).
 - Следующее: inject-API/renderer для `main` slot (почему generator не
   исполняется), затем chat view.
+
+## Раунд 419 — C-full: main-спека отсутствует
+
+- Диагностика: `specDynamic('main')` = false при рендерящемся
+  `data-slot="main"`; conversation `slots.inject('main')` ждёт спеку и не
+  регистрирует main/view. Chat-фибра ACTIVE; root entry есть.
+- Ошибки в shell: `shell.overlay` profiles (shortcuts) — отдельно.
+- Следующее: исправить видимость children layout-root (или переобъявить
+  `main` до conversation), затем chat view. Suite **116/116**.

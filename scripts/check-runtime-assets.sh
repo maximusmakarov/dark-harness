@@ -26,4 +26,5 @@ check checksums.txt
 (cd ../vendor/ui-workspace && check checksums.txt)
 (cd ../vendor/zod && check checksums.txt)
 (cd ../vendor/ui-conversation && check checksums.txt)
+(cd ../vendor/ui-chat && check checksums.txt)
 (cd ../vendor/ui-workspace && check checksums.txt)

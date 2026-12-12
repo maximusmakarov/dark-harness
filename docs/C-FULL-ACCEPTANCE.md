@@ -7,7 +7,7 @@ owner-scope parity не завершён.** Этот файл фиксирует
 ## Подтверждённые доказательства
 
 - `vendor-ui-smoke.mjs`: 349 экспортов официальных примитивов под React 19.
-- `plugin-smoke`: **114/114** (conformance n=11, chain owner-renderer,
+- `plugin-smoke`: **116/116** (conformance n=11, chain owner-renderer, official ui-chat active in the shell,
   `inputActions.setDraft`/`submit`, Shiki/KaTeX, проверки безопасности).
 - `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean;
   `check-runtime-assets.sh`: OK.
@@ -30,7 +30,7 @@ owner-scope parity не завершён.** Этот файл фиксирует
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: большинство design-system/ui-пакетов вендорены и применены; `ui-chat`, `ui-session-status`, полный sidebar/workspace в shell — в ожидании |
+| Q1 | все `ui-*` | **частично**: большинство design-system/ui-пакетов вендорены и применены; `ui-chat` **активируется** в official shell (state 2), регистрация/рендер view — следующий шаг; `ui-session-status`, полный sidebar/workspace — в ожидании |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation; скриншотного gate паритета нет; `ui-chat` отсутствует |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
 | Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation; `connection`/`remote`/`sidebarRight`/`fileDrag`/`sessionStatus` — заглушки |

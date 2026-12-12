@@ -3445,6 +3445,27 @@ def run(args: argparse.Namespace) -> int:
                 ),
             },
         )
+        conversation_chat_views = int(
+            shell.eval(
+                "(() => { const c = window.__nextConversationContext;"
+                " const s = c && c.get('slots');"
+                " return s && s.entries ? s.entries('conversation.view').length : 0; })()"
+            )
+            or 0
+        )
+        conversation_chat_state = shell.eval(
+            "(() => { const f = window.__nextConversationChatFiber;"
+            " return JSON.stringify({state: f && f.state,"
+            " error: f && f._error ? String(f._error && f._error.stack || f._error).slice(0, 800) : null,"
+            " inject: f && f.inject ? Object.keys(f.inject) : null,"
+            " errors: (window.__nextErrors || []).slice(-4).join(' | ').slice(0, 500)}); })()"
+        )
+        conversation_chat = json.loads(str(conversation_chat_state))
+        check(
+            "official ui-chat activates in the conversation probe",
+            conversation_chat.get("state") == 2,
+            {"views": conversation_chat_views, "fiber": conversation_chat_state},
+        )
 
         # Official shell probe: layout + conversation on the probe runtime.
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/conversation-probe?token={TOKEN}&demo=shell"})
@@ -3468,6 +3489,19 @@ def run(args: argparse.Namespace) -> int:
                     "document.getElementById('next-official-shell')?.dataset.shellEnd || ''"
                 ),
             },
+        )
+
+        shell_chat_state = shell.eval(
+            "(() => { const f = window.__nextShellChatFiber;"
+            " return JSON.stringify({state: f && f.state,"
+            " error: f && f._error ? String(f._error && f._error.stack || f._error).slice(0, 800) : null,"
+            " errors: (window.__nextErrors || []).slice(-4).join(' | ').slice(0, 500)}); })()"
+        )
+        shell_chat = json.loads(str(shell_chat_state))
+        check(
+            "official ui-chat activates in the official shell",
+            shell_chat.get("state") == 2,
+            {"fiber": shell_chat_state},
         )
 
         # React 19 prototype shell (`/next`) --------------------------------

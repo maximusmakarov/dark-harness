@@ -68,14 +68,17 @@
     var sessionsById = {
       demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
     };
+    var sessionBindings = {};
     var ctx = new cordis.Context();
     ctx.provide("sessions", {
       list: observable({ byId: sessionsById }),
       retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
       binding: function (id) {
-        return sessionsById[id]
-          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
-          : undefined;
+        if (!sessionsById[id]) return undefined;
+        if (!sessionBindings[id]) {
+          sessionBindings[id] = { sessionId: id, session: observable(sessionsById[id]), ctx: ctx };
+        }
+        return sessionBindings[id];
       },
     });
     ctx.provide("remoteAccess", {
@@ -185,15 +188,16 @@
     var responsiveModule = materialize("@deepseek-ai/dsh-client-ui-responsive");
     var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
     var conversationModule = materialize("@deepseek-ai/dsh-client-ui-conversation");
+    var chatModule = materialize("@deepseek-ai/dsh-client-ui-chat");
     if (!slotsModule || !rendererModule || !themeModule || !shortcutsModule
-        || !responsiveModule || !sessionModule || !conversationModule) {
+        || !responsiveModule || !sessionModule || !conversationModule || !chatModule) {
       host.dataset.nextConversation = "failed";
       return;
     }
     if (typeof vendor.installStyles === "function") {
       ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-session",
        "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts",
-       "@deepseek-ai/dsh-client-ui-responsive", "@deepseek-ai/dsh-client-ui-conversation"].forEach(function (id) {
+       "@deepseek-ai/dsh-client-ui-responsive", "@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-chat"].forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
@@ -203,14 +207,17 @@
     var sessionsById = {
       demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
     };
+    var sessionBindings = {};
     var ctx = new cordis.Context();
     ctx.provide("sessions", {
       list: observable({ byId: sessionsById }),
       retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
       binding: function (id) {
-        return sessionsById[id]
-          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
-          : undefined;
+        if (!sessionsById[id]) return undefined;
+        if (!sessionBindings[id]) {
+          sessionBindings[id] = { sessionId: id, session: observable(sessionsById[id]), ctx: ctx };
+        }
+        return sessionBindings[id];
       },
     });
     ctx.provide("remoteAccess", {
@@ -222,10 +229,18 @@
       activeRecords: function () { return []; },
       resolveAsset: function (reference) { return reference; },
     });
+    var chatConfig = {
+      busyEnter: "queue",
+      linkOpening: "sidebar",
+      transcriptView: "standard",
+      performanceUsage: "off",
+      collapseTiming: "default",
+      foldedReplies: "default",
+    };
     ctx.provide("configForms", {
       get: function () {
         return {
-          getSnapshot: function () { return { values: {} }; },
+          getSnapshot: function () { return { value: chatConfig, values: chatConfig }; },
           subscribe: function () { return function () {}; },
           mutate: function () { return Promise.resolve(true); },
           set: function () { return Promise.resolve(true); },
@@ -234,8 +249,16 @@
       },
       developerTools: { enabled: observable(true) },
     });
-    ctx.provide("remote", {});
+    ctx.provide("remote", { session: {} });
+    ctx.provide("remote.session", {});
     ctx.provide("fileUpload", {});
+    ctx.provide("connection", { profiles: [], state: observable({ status: "ready" }) });
+    ctx.provide("sidebarRight", {
+      openContent: function () {},
+      openResource: function () {},
+      openTab: function () {},
+    });
+    ctx.provide("fileDrag", { actions: {} });
     ctx.provide("uiWorkspace", {
       openSession: function () { return true; },
       openWorkspace: function () { return true; },
@@ -274,6 +297,8 @@
         } catch (error) {
           host.dataset.conversationError = String(error && error.message || error).split("\n")[0];
         }
+        var chatFiber = inner.plugin(chatModule);
+        window.__nextConversationChatFiber = chatFiber;
         var attempts = 0;
         var timer = setInterval(function () {
           attempts += 1;
@@ -315,8 +340,10 @@
     var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
     var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
     var conversationModule = materialize("@deepseek-ai/dsh-client-ui-conversation");
+    var chatModule = materialize("@deepseek-ai/dsh-client-ui-chat");
     if (!slotsModule || !rendererModule || !themeModule || !shortcutsModule
-        || !responsiveModule || !sessionModule || !layoutModule || !conversationModule) {
+        || !responsiveModule || !sessionModule || !layoutModule || !conversationModule
+        || !chatModule) {
       host.dataset.nextShell = "failed";
       return;
     }
@@ -334,14 +361,17 @@
     var sessionsById = {
       demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
     };
+    var sessionBindings = {};
     var ctx = new cordis.Context();
     ctx.provide("sessions", {
       list: observable({ byId: sessionsById }),
       retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
       binding: function (id) {
-        return sessionsById[id]
-          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
-          : undefined;
+        if (!sessionsById[id]) return undefined;
+        if (!sessionBindings[id]) {
+          sessionBindings[id] = { sessionId: id, session: observable(sessionsById[id]), ctx: ctx };
+        }
+        return sessionBindings[id];
       },
     });
     ctx.provide("remoteAccess", {
@@ -353,21 +383,48 @@
       activeRecords: function () { return []; },
       resolveAsset: function (reference) { return reference; },
     });
+    var chatConfig = {
+      busyEnter: "queue",
+      linkOpening: "sidebar",
+      transcriptView: "standard",
+      performanceUsage: "off",
+      collapseTiming: "default",
+      foldedReplies: "default",
+    };
+    function configState(value) {
+      return {
+        getSnapshot: function () { return { value: value, values: value }; },
+        subscribe: function () { return function () {}; },
+        mutate: function () { return Promise.resolve(true); },
+        set: function () { return Promise.resolve(true); },
+        unset: function () { return Promise.resolve(true); },
+      };
+    }
+    var chatConfigState = configState(chatConfig);
+    var emptyConfigState = {
+      getSnapshot: function () { return { values: {} }; },
+      subscribe: function () { return function () {}; },
+      mutate: function () { return Promise.resolve(true); },
+      set: function () { return Promise.resolve(true); },
+      unset: function () { return Promise.resolve(true); },
+    };
     ctx.provide("configForms", {
-      get: function () {
-        return {
-          getSnapshot: function () { return { values: {} }; },
-          subscribe: function () { return function () {}; },
-          mutate: function () { return Promise.resolve(true); },
-          set: function () { return Promise.resolve(true); },
-          unset: function () { return Promise.resolve(true); },
-        };
+      get: function (namespace) {
+        return String(namespace) === "ui-chat" ? chatConfigState : emptyConfigState;
       },
       developerTools: { enabled: observable(true) },
     });
-    ctx.provide("remote", { directoryPicker: {} });
+    ctx.provide("remote", { directoryPicker: {}, session: {} });
     ctx.provide("remote.directoryPicker", {});
+    ctx.provide("remote.session", {});
     ctx.provide("fileUpload", {});
+    ctx.provide("connection", { profiles: [], state: observable({ status: "ready" }) });
+    ctx.provide("sidebarRight", {
+      openContent: function () {},
+      openResource: function () {},
+      openTab: function () {},
+    });
+    ctx.provide("fileDrag", { actions: {} });
     ctx.provide("uiWorkspace", {
       openSession: function () { return true; },
       openWorkspace: function () { return true; },
@@ -415,6 +472,8 @@
         } catch (error) {
           host.dataset.shellError = String(error && error.message || error).split("\n")[0];
         }
+        var chatFiber = inner.plugin(chatModule);
+        window.__nextShellChatFiber = chatFiber;
         var attempts = 0;
         var timer = setInterval(function () {
           attempts += 1;
@@ -476,6 +535,7 @@
       return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
     }
     var sessionsById = {};
+    var sessionBindings = {};
     var mainId = null;
     (sessions || []).forEach(function (session, index) {
       if (!session || !session.id) return;
@@ -494,9 +554,11 @@
       list: observable({ byId: sessionsById }),
       retainInfo: function (id) { return observable({ retainedBy: { mainView: id === mainId ? 1 : 0 } }); },
       binding: function (id) {
-        return sessionsById[id]
-          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
-          : undefined;
+        if (!sessionsById[id]) return undefined;
+        if (!sessionBindings[id]) {
+          sessionBindings[id] = { sessionId: id, session: observable(sessionsById[id]), ctx: ctx };
+        }
+        return sessionBindings[id];
       },
     });
     ctx.provide("remoteAccess", {

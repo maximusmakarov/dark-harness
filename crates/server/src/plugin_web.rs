@@ -516,6 +516,8 @@ fn runtime_body(shell: bool, probe: bool) -> Vec<u8> {
         if probe {
             body.extend_from_slice(include_bytes!("../assets/vendor/ui-conversation/client.js"));
             body.push(b'\n');
+            body.extend_from_slice(include_bytes!("../assets/vendor/ui-chat/client.js"));
+            body.push(b'\n');
         }
     }
     body.extend_from_slice(include_bytes!("../assets/vendor/ui-primitives/client.js"));

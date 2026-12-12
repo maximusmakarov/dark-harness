@@ -2573,3 +2573,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Acceptance report дополнен финальной верификацией и границей: ядро C-full
   готово; owner-expanded parity (Q1/Q2/Q6/Q7) — отдельный трек, который по
   Q14 режется последним, но loader/SlotMap не режутся.
+
+## Раунд 417 — C-full: официальный ui-chat активируется
+
+- Найдена причина падения chat apply: `sessions.binding` возвращал новый
+  owner на каждый вызов → `uiConversation.binding: inactive session "demo"`.
+  Кэширование session binding (во всех probe/layout) сделало chat-фибру
+  **ACTIVE (state 2)**.
+- Config namespace split: `ui-chat` получает chat state, остальные —
+  theme state `{values:{}}`; это вернуло layout root в official shell.
+- Official shell: layout + conversation + **ui-chat** активны;
+  `plugin-smoke` — **116/116**.

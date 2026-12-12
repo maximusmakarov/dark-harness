@@ -367,6 +367,13 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `uiWorkspace` (sidebar/conversation pending). Откатано; официальный shell
   остаётся layout+conversation, workspace — отдельным probe. Suite:
   **114/114**.
+- **Официальный `ui-chat` активируется (417):** причина падения apply —
+  нестабильный `sessions.binding` (новый owner на каждый вызов) → «inactive
+  session»; после кэширования binding chat-фибра в изолированном probe и в
+  **official shell** — state 2 (ACTIVE). Отдельно: config-namespace split
+  (`ui-chat` → chat state, остальные → theme state `{values:{}}`) вернул
+  layout root. Suite: **116/116**. Следующее — регистрация/рендер chat view,
+  sidebar/workspace, session-status, config/thread parity.
 - **Попытка `ui-chat` в изолированном probe (415):** все 12 injects
   удовлетворены, но chat-фибра падает (state 3) без console-ошибок и без
   регистрации `conversation.view`; ошибка apply не всплывает (Cordis/factory).

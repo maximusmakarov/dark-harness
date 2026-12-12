@@ -2289,3 +2289,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (`@deepseek-ai/dsh-api-session-controller`), а не минимальный stub.
   Блокер зафиксирован; следующий шаг — официальный controller.
 - Demo/проверка mount'а убраны, suite зелёный: **101/101**.
+
+## Раунд 386 — C-full: официальный ui-layout смонтирован
+
+- В store-subset добавлен `notifySubscribers` (требование официального
+  `@deepseek-ai/dsh-client-store`).
+- `ui-session` применяется с session-binding `{sessionId, session, ctx}` и
+  retainedBy.mainView; в `ui-renderer` установлен официальный locale face.
+- `/next?demo=layout` монтирует **официальный `ui-layout`** на Cordis +
+  ui-slots/ui-renderer/ui-session; в терминале видны `data-shell-bottom`/
+  `data-shell-overlay`. `plugin-smoke` **102/102**.
+- Следующее: заменить stub-сервисы dshr-адаптерами (`sessions`, `remoteAccess`,
+  `theme`, `locale`, `shortcuts`, `modules`) и подключить ui-chat/ui-sidebar
+  для визуального паритета.

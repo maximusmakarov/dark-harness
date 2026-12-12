@@ -9,6 +9,100 @@
     return;
   }
   var h = React.createElement;
+  function officialLayout(host) {
+    var cordis = modules["@deepseek-ai/cordis"];
+    var vendor = window.__DSHR_VENDOR_UI__ || {};
+    if (!cordis || typeof vendor.materialize !== "function") {
+      host.textContent = "official layout: module system missing";
+      return;
+    }
+    function materialize(id) {
+      var value = vendor.materialize(id);
+      modules[id] = value;
+      modules[id + "/client"] = value;
+      return value;
+    }
+    var slotsModule = materialize("@deepseek-ai/dsh-client-ui-slots");
+    var rendererModule = materialize("@deepseek-ai/dsh-client-ui-renderer");
+    var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
+    var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
+    if (!slotsModule || !rendererModule || !layoutModule || !sessionModule) {
+      host.textContent = "official layout: module materialization failed";
+      return;
+    }
+    if (typeof vendor.installStyles === "function") {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-session"].forEach(function (id) {
+        vendor.installStyles(vendor.definition(id));
+      });
+    }
+    function observable(value) {
+      return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
+    }
+    var sessionsById = {
+      demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
+    };
+    var ctx = new cordis.Context();
+    host.textContent = "layout: context";
+    ctx.provide("sessions", {
+      list: observable({ byId: sessionsById }),
+      retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
+      binding: function (id) {
+        return sessionsById[id]
+          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
+          : undefined;
+      },
+    });
+    ctx.provide("remoteAccess", {
+      source: function () { return observable({ allowed: true }); },
+      whenResourceAccess: function () { return function () {}; },
+    });
+    ctx.provide("modules", {
+      subscribeModules: function () { return function () {}; },
+      activeRecords: function () { return []; },
+      resolveAsset: function (reference) { return reference; },
+    });
+    ctx.provide("theme", {
+      getTheme: function () {
+        return {
+          active: { id: "dshr", colorScheme: "dark", tokens: {} },
+          preference: "dark",
+          fontSizes: { text: 14, code: 12, terminal: 12 },
+          fontFamilies: { text: "", code: "", terminal: "" },
+        };
+      },
+    });
+    ctx.provide("locale", {
+      register: function () {},
+      bind: function () { return function (key) { return key; }; },
+    });
+    ctx.provide("shortcuts", { register: function () { return function () {}; } });
+    try {
+      ctx.plugin(rendererModule);
+      ctx.inject(["slots"], function (scope) {
+        scope.slots.installLocale({
+          getSnapshot: function () { return { revision: 0 }; },
+          subscribe: function () { return function () {}; },
+          bind: function () { return function (key) { return key; }; },
+        });
+        scope.plugin(sessionModule);
+        scope.plugin(layoutModule);
+        host.textContent = "layout: plugins applied";
+        var timer = setInterval(function () {
+          if (ctx.uiRenderer && typeof ctx.uiRenderer.mount === "function") {
+            clearInterval(timer);
+            try {
+              ctx.uiRenderer.mount(host);
+              host.setAttribute("data-next-layout", "1");
+            } catch (error) {
+              host.textContent = "layout mount failed: " + String(error && error.stack || error);
+            }
+          }
+        }, 50);
+      });
+    } catch (error) {
+      host.textContent = "layout setup failed: " + String(error && error.stack || error);
+    }
+  }
   function api(path) {
     return fetch(path, { headers: { Authorization: "Bearer " + token } }).then(function (response) {
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -146,6 +240,15 @@
         })()
       )
     );
+  }
+  if (new URLSearchParams(location.search).get("demo") === "layout") {
+    var host = document.createElement("div");
+    host.id = "next-layout";
+    host.style.cssText =
+      "position:fixed;inset:0;z-index:2147483647;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee)";
+    document.body.appendChild(host);
+    officialLayout(host);
+    return;
   }
   ReactDOM.createRoot(document.getElementById("root")).render(h(App));
 })();

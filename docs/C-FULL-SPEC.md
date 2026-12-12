@@ -331,12 +331,13 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `0.2.3-alpha.4` (MIT) вендорены и доступны в `window.__DSHR_MODULES__`
   (id и `/client`); ui-kit probe проверяет все три API.
 - **ui-layout / ui-session:** `ui-layout` и `ui-session` (оба
-  `0.2.3-alpha.4`) вендорены; layout доступен лениво. Layout требует
-  `session`-scope adapter из `ui-session` (`scope 'session-maybe' rendered
-  without an installed adapter`). Прямой `apply` `ui-session` в Cordis-контексте
-  с заглушками `sessions`/`remoteAccess` дал fiber FAILED — нужен настоящий
-  session controller сервис (`@deepseek-ai/dsh-api-session-controller`), а не
-  заглушки. Следующий шаг — вендорить/применить официальный controller.
+  `0.2.3-alpha.4`) вендорены; layout **смонтирован** в `/next` на
+  Cordis + официальных `ui-slots`/`ui-renderer`/`ui-session` с официальным
+  locale face и минимальными сервисами `sessions`/`remoteAccess`/`theme`/
+  `locale`/`shortcuts`/`modules`. Для этого в store-subset добавлен
+  `notifySubscribers`, а session-binding отдаёт `{sessionId, session, ctx}`.
+  Suite: **102/102** (добавлена проверка mount'а). Следующий шаг — заменить
+  заглушки реальными dshr-сервисами и подключить ui-chat/ui-sidebar.
 - **React-шелл prototype (`/next`):** отдельная страница на React 19 +
   официальных `ui-primitives` рисует список сессий, транскрипт и tool-карточки:
   bash → официальный `TerminalBlock`, прочие инструменты → `CodeBlock`;

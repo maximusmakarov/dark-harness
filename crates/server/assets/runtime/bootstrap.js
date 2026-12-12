@@ -44,6 +44,20 @@
     });
   }
 
+  function notifySubscribers(listeners, label) {
+    var errors = [];
+    for (var listener of Array.from(listeners || [])) {
+      try {
+        listener();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) {
+      console.error("[dshr store] " + (label || "subscriber") + " failed", errors[0]);
+    }
+  }
+
   function createSnapshotStore(initial) {
     var state = initial;
     var listeners = new Set();
@@ -186,6 +200,7 @@
   window.__DSHR_MODULES__ = Object.assign(window.__DSHR_MODULES__ || {}, {
     "@deepseek-ai/dsh-client-store": {
       shallowEqual: shallowEqual,
+      notifySubscribers: notifySubscribers,
       createSnapshotStore: createSnapshotStore,
       defineStore: defineStore,
     },

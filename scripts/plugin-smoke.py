@@ -3344,6 +3344,14 @@ def run(args: argparse.Namespace) -> int:
             {"text": next_text[:300], "buttons": next_buttons, "code": next_code, "terminal": next_terminal},
         )
 
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=layout"})
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector('#next-layout [data-shell-bottom], #next-layout [data-shell-overlay]')")),
+            timeout=LOAD_TIMEOUT,
+            label="official ui-layout mount",
+        )
+        check("official ui-layout mounts in the Cordis shell", True)
+
         shell.close()
     except Exception as error:  # noqa: BLE001 - report the failure instead of a bare traceback
         failures.append(f"exception: {error}")

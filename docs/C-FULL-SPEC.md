@@ -357,6 +357,12 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
+- **Shell + sidebar/workspace (попытка 411):** workspace требует
+  `recentViewLimit` как observable и доступ к `contextMenus` по inject;
+  прямой apply упирается в `contextMenus`, а как plugin цепочка не отдаёт
+  `uiWorkspace` (sidebar/conversation pending). Откатано; официальный shell
+  остаётся layout+conversation, workspace — отдельным probe. Suite:
+  **114/114**.
 - **Официальный shell (раунд 410):** probe-страница монтирует официальный
   `ui-layout` вместе с `ui-conversation` engine (`/conversation-probe?demo=shell`);
   layout + conversation work on the probe runtime. Suite: **114/114**.

@@ -2521,3 +2521,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   регистрирует `main`/conversation, layout его рендерит.
 - `plugin-smoke` — **114/114**.
 - Следующее: sidebar/workspace в этом shell и `ui-chat` (12 сервисов).
+
+## Раунд 411 — C-full: попытка sidebar/workspace в официальном shell
+
+- Workspace: `recentViewLimit` должен быть observable (иначе `limit.subscribe`);
+  прямой apply → `cannot get property "contextMenus" without inject`.
+- Как Cordis-plugin цепочка не предоставила `uiWorkspace` (sidebar и
+  conversation остаются pending); интеграция откатана, suite **114/114**.
+- Следующее: применить workspace plugin в том же scope с contextMenus
+  (или предоставить contextMenus в inner), снять fiber injects.

@@ -895,6 +895,17 @@
           return select ? select(undefined) : undefined;
         });
       },
+      useContextMenu: function () {
+        // dshr has no context-menu contribution registry or shell popup for
+        // plugin frames. Return the reference binding shape, but keep the
+        // caller's handlers so the element retains native behavior instead of
+        // crashing on an undefined hook result.
+        return {
+          getTriggerProps: function (target, handlers) {
+            return handlers && typeof handlers === "object" ? handlers : {};
+          },
+        };
+      },
       usePanelInfo: function (selector) {
         // dshr has no panel-dialog state inside a frame; the reference "no
         // panel" snapshot is the honest value, and it keeps selector-based

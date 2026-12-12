@@ -113,6 +113,13 @@ Hooks-probe печатает `resource: none | retain: undefined`; `plugin-smoke
 разрешает `font-src origin`. ui-kit probe проверяет абсолютный `url()` и
 `fetch(font).status === 200`; `plugin-smoke` 98/98.
 
+**useContextMenu (раунд 374):** reference-форма `{getTriggerProps}` добавлена;
+реестра контекстных меню/попапа для plugin-кадров в dshr нет, поэтому
+`getTriggerProps` возвращает переданные handlers (native behavior), а не
+падает с `undefined`. Hooks-probe печатает `menu: bound/handlers`;
+`plugin-smoke` 98/98. Реальное меню требует shell-сервиса — это отдельный
+host-service, а не скрытая заглушка.
+
 ---
 
 ## 1. Спецификация продукта «как сейчас» (для приёмки)

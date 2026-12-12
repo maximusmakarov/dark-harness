@@ -626,6 +626,10 @@ window.__ModuleLoader__.load({
       const currentStatus = statuses && session && statuses.get ? statuses.get(session.id) : null;
       const running = currentStatus ? currentStatus.running : undefined;
       const status = running === true ? "busy" : running === false ? "idle" : "unknown";
+      const menu = props.useContextMenu ? props.useContextMenu() : null;
+      const menuTrigger = menu && menu.getTriggerProps
+        ? menu.getTriggerProps({ kind: "session", value: { sessionId: session && session.id, displayTitle: "smoke" } }, {}, "opener")
+        : null;
       const remote = props.useRemoteAccess ? props.useRemoteAccess("sessions/list") : null;
       // Hooks must run unconditionally: session is null on the first render.
       const access = props.useSessionAccess
@@ -642,6 +646,7 @@ window.__ModuleLoader__.load({
           + " | workspaces: " + (workspaces.length > 0 ? workspaces[0].path : "none")
           + " | panel: " + (panel ? String(panel.activePanelId) : "none")
           + " | status: " + status
+          + " | menu: " + (menu ? "bound" : "none") + "/" + (menuTrigger ? "handlers" : "none")
           + " | remote: " + String(remote)
           + " | access: " + String(access)
           + " | resource: " + (resource ? resource.status : "n/a")
@@ -1905,6 +1910,7 @@ def run(args: argparse.Namespace) -> int:
             and "workspaces: none" not in hooks_text
             and "panel: null" in hooks_text
             and "status: idle" in hooks_text
+            and "menu: bound/handlers" in hooks_text
             and "remote: true" in hooks_text
             and "access: true" in hooks_text
             and "resource: none" in hooks_text

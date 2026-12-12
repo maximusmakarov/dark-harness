@@ -2170,3 +2170,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - ui-kit probe проверяет абсолютный `url()` в установленном stylesheet и
   `fetch(font).status === 200`; `plugin-smoke` **98/98**, checksums покрывают
   шрифты.
+
+## Раунд 374 — C-full: `useContextMenu` без падения
+
+- Добавлена reference-форма `useContextMenu() -> {getTriggerProps}`. Реестра
+  контекстных меню/попапа для plugin-кадров в dshr нет, поэтому
+  `getTriggerProps(target, handlers)` возвращает переданные handlers
+  (native behavior), а не `undefined`.
+- Hooks-probe печатает `menu: bound/handlers`; `plugin-smoke` **98/98**.
+- Реальное меню — отдельный shell/host-service, не выдаётся за готовое.

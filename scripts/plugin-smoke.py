@@ -3446,6 +3446,30 @@ def run(args: argparse.Namespace) -> int:
             },
         )
 
+        # Official shell probe: layout + conversation on the probe runtime.
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/conversation-probe?token={TOKEN}&demo=shell"})
+        wait_until(
+            lambda: shell.eval("document.getElementById('next-official-shell')?.dataset.nextShell || ''") != "",
+            timeout=30,
+            label="official shell probe",
+        )
+        shell_status = str(
+            shell.eval("document.getElementById('next-official-shell')?.dataset.nextShell || ''")
+        )
+        check(
+            "official layout mounts the conversation engine",
+            shell_status == "ready",
+            {
+                "status": shell_status,
+                "error": shell.eval(
+                    "document.getElementById('next-official-shell')?.dataset.shellError || ''"
+                ),
+                "end": shell.eval(
+                    "document.getElementById('next-official-shell')?.dataset.shellEnd || ''"
+                ),
+            },
+        )
+
         # React 19 prototype shell (`/next`) --------------------------------
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=tool"})
         wait_until(

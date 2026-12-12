@@ -357,6 +357,10 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   browser-пробе `open-session` action-result не доходит до frame, а active
   сессия не переключается; shell теперь постит result **до** `open_session`,
   чтобы это не блокировало ack. e2e отложен; unit-тесты bridge зелёные.
+- **Официальный shell (раунд 410):** probe-страница монтирует официальный
+  `ui-layout` вместе с `ui-conversation` engine (`/conversation-probe?demo=shell`);
+  layout + conversation work on the probe runtime. Suite: **114/114**.
+  Следующий шаг — добавить официальный sidebar/workspace и `ui-chat`.
 - **Официальный `ui-conversation` работает (раунд 409):** с config
   `{busyEnter:"queue", maxConcurrentFileUploads:2}` и полным набором сервисов
   (`sessions`, `fileUpload`, `uiSession` + nested `sessionStatus`,

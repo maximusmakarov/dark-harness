@@ -2513,3 +2513,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   **113/113**.
 - Следующее: интегрировать conversation в layout (официальный чат вместо
   custom pane) и подключить `ui-chat`.
+
+## Раунд 410 — C-full: официальный layout + conversation engine
+
+- Probe-страница `/conversation-probe?demo=shell` монтирует официальный
+  `ui-layout` с `ui-conversation` engine на probe-рантайме; conversation
+  регистрирует `main`/conversation, layout его рендерит.
+- `plugin-smoke` — **114/114**.
+- Следующее: sidebar/workspace в этом shell и `ui-chat` (12 сервисов).

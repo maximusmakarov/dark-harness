@@ -294,6 +294,153 @@
       });
     });
   }
+  function startOfficialShellProbe(host) {
+    var cordis = modules["@deepseek-ai/cordis"];
+    var vendor = window.__DSHR_VENDOR_UI__ || {};
+    if (!cordis || typeof vendor.materialize !== "function") {
+      host.dataset.nextShell = "failed";
+      return;
+    }
+    function materialize(id) {
+      var value = vendor.materialize(id);
+      modules[id] = value;
+      modules[id + "/client"] = value;
+      return value;
+    }
+    var slotsModule = materialize("@deepseek-ai/dsh-client-ui-slots");
+    var rendererModule = materialize("@deepseek-ai/dsh-client-ui-renderer");
+    var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
+    var shortcutsModule = materialize("@deepseek-ai/dsh-client-ui-shortcuts");
+    var responsiveModule = materialize("@deepseek-ai/dsh-client-ui-responsive");
+    var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
+    var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
+    var conversationModule = materialize("@deepseek-ai/dsh-client-ui-conversation");
+    if (!slotsModule || !rendererModule || !themeModule || !shortcutsModule
+        || !responsiveModule || !sessionModule || !layoutModule || !conversationModule) {
+      host.dataset.nextShell = "failed";
+      return;
+    }
+    if (typeof vendor.installStyles === "function") {
+      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-session",
+       "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts",
+       "@deepseek-ai/dsh-client-ui-responsive", "@deepseek-ai/dsh-client-ui-layout",
+       "@deepseek-ai/dsh-client-ui-conversation"].forEach(function (id) {
+        vendor.installStyles(vendor.definition(id));
+      });
+    }
+    function observable(value) {
+      return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
+    }
+    var sessionsById = {
+      demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
+    };
+    var ctx = new cordis.Context();
+    ctx.provide("sessions", {
+      list: observable({ byId: sessionsById }),
+      retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
+      binding: function (id) {
+        return sessionsById[id]
+          ? { sessionId: id, session: observable(sessionsById[id]), ctx: ctx }
+          : undefined;
+      },
+    });
+    ctx.provide("remoteAccess", {
+      source: function () { return observable({ allowed: true }); },
+      whenResourceAccess: function () { return function () {}; },
+    });
+    ctx.provide("modules", {
+      subscribeModules: function () { return function () {}; },
+      activeRecords: function () { return []; },
+      resolveAsset: function (reference) { return reference; },
+    });
+    ctx.provide("configForms", {
+      get: function () {
+        return {
+          getSnapshot: function () { return { values: {} }; },
+          subscribe: function () { return function () {}; },
+          mutate: function () { return Promise.resolve(true); },
+          set: function () { return Promise.resolve(true); },
+          unset: function () { return Promise.resolve(true); },
+        };
+      },
+      developerTools: { enabled: observable(true) },
+    });
+    ctx.provide("remote", { directoryPicker: {} });
+    ctx.provide("remote.directoryPicker", {});
+    ctx.provide("fileUpload", {});
+    ctx.provide("uiWorkspace", {
+      openSession: function () { return true; },
+      openWorkspace: function () { return true; },
+      startSession: function () { return true; },
+    });
+    ctx.provide("locale", {
+      register: function () { return function () {}; },
+      subscribe: function () { return function () {}; },
+      bind: function () { return function (key) { return key; }; },
+    });
+    ctx.provide("shortcuts", {
+      catalog: observable([]),
+      fixedCatalog: observable([]),
+      config: observable({}),
+      platform: "web",
+      recording: observable(null),
+      register: function () { return function () {}; },
+      registerFixed: function () { return function () {}; },
+      describeBinding: function () { return { keys: [] }; },
+      edit: function () {},
+      open: function () {},
+      runtime: {},
+    });
+    window.__nextShellContext = ctx;
+    ctx.plugin(rendererModule);
+    ctx.inject(["slots"], function (scope) {
+      scope.plugin(themeModule);
+      scope.plugin(shortcutsModule);
+      scope.plugin(responsiveModule);
+      scope.slots.provideRoot({
+        keyedHooks: { remoteAccess: function () { return observable(true); } },
+      });
+      scope.slots.installLocale({
+        getSnapshot: function () { return { revision: 0 }; },
+        subscribe: function () { return function () {}; },
+        bind: function () { return function (key) { return key; }; },
+      });
+      scope.plugin(sessionModule);
+      scope.plugin(layoutModule);
+      scope.inject(["uiSession"], function (inner) {
+        inner.provide("uiSession.sessionStatus", {});
+        try {
+          conversationModule.apply(inner, { busyEnter: "queue", maxConcurrentFileUploads: 2 });
+          host.dataset.shellConversation = "applied";
+        } catch (error) {
+          host.dataset.shellError = String(error && error.message || error).split("\n")[0];
+        }
+        var attempts = 0;
+        var timer = setInterval(function () {
+          attempts += 1;
+          if (ctx.get("uiConversation") && ctx.uiRenderer && typeof ctx.uiRenderer.mount === "function") {
+            clearInterval(timer);
+            try {
+              ctx.uiRenderer.mount(host);
+              host.dataset.nextShell = "ready";
+              host.textContent = "official shell: ready";
+            } catch (error) {
+              host.dataset.nextShell = "failed";
+              host.dataset.shellError = String(error && error.message || error).split("\n")[0];
+            }
+          } else if (attempts >= 150) {
+            clearInterval(timer);
+            host.dataset.nextShell = "failed";
+            host.dataset.shellEnd = JSON.stringify({
+              uiConversation: !!ctx.get("uiConversation"),
+              error: host.dataset.shellError || null,
+              errors: (window.__nextErrors || []).slice(-4).join(" | ").slice(0, 800),
+            });
+          }
+        }, 100);
+      });
+    });
+  }
   function officialLayout(host, sessions) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -696,6 +843,14 @@
     workspaceHost.style.cssText = "position:fixed;inset:0;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee);padding:16px";
     document.body.appendChild(workspaceHost);
     startWorkspaceProbe(workspaceHost);
+    return;
+  }
+  if (new URLSearchParams(location.search).get("demo") === "shell") {
+    var shellHost = document.createElement("div");
+    shellHost.id = "next-official-shell";
+    shellHost.style.cssText = "position:fixed;inset:0;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee)";
+    document.body.appendChild(shellHost);
+    startOfficialShellProbe(shellHost);
     return;
   }
   if (new URLSearchParams(location.search).get("demo") === "conversation") {

@@ -3503,6 +3503,26 @@ def run(args: argparse.Namespace) -> int:
             shell_chat.get("state") == 2,
             {"fiber": shell_chat_state},
         )
+        print(
+            "shell diag:",
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const s = c && c.get('slots');"
+                " const n = k => s && s.entries ? s.entries(k).length : -1;"
+                " return JSON.stringify({"
+                " text: (document.getElementById('next-official-shell')?.innerText || '').slice(0, 300),"
+                " main: n('main'), mainConv: n('main.conversation'),"
+                " session: n('conversation.session'), view: n('conversation.view'),"
+                " composer: n('conversation.composer'), content: n('conversation.content'),"
+                " uiSession: !!(c && c.get('uiSession')),"
+                " uiConversation: !!(c && c.get('uiConversation')),"
+                " theme: !!(c && c.get('theme')),"
+                " layout: !!(c && c.get('layout')),"
+                " renderer: !!(c && c.get('uiRenderer')),"
+                " root: s && s.entries ? s.entries('root').length : -1,"
+                " html: (document.getElementById('next-official-shell')?.innerHTML || '').slice(0, 900)"
+                " }); })()"
+            ),
+        )
 
         # React 19 prototype shell (`/next`) --------------------------------
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=tool"})

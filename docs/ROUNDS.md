@@ -2584,3 +2584,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   theme state `{values:{}}`; это вернуло layout root в official shell.
 - Official shell: layout + conversation + **ui-chat** активны;
   `plugin-smoke` — **116/116**.
+
+## Раунд 418 — C-full: chat активен, main slot пуст
+
+- Диагностика official shell: layout frame рендерится (root=1, колонки
+  sidebar/main/rightbar, shell.bottom, shell.overlay entries), но
+  `slots.inject('main', generator)` conversation engine не регистрирует
+  `main`/`main.conversation`/`conversation.session`/`conversation.view` (=0).
+- Chat-фибра ACTIVE; `ui-session`/`uiConversation`/theme/layout/renderer есть.
+- `plugin-smoke` — **116/116** (диагностика печатается, не падает).
+- Следующее: inject-API/renderer для `main` slot (почему generator не
+  исполняется), затем chat view.

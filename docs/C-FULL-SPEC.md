@@ -367,6 +367,12 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `uiWorkspace` (sidebar/conversation pending). Откатано; официальный shell
   остаётся layout+conversation, workspace — отдельным probe. Suite:
   **114/114**.
+- **Chat активен, view ещё нет (418):** official shell рендерит layout frame
+  (root 1, sidebar/main/rightbar/shell.bottom/shell.overlay), но
+  `slots.inject('main', generator)` conversation engine не материализуется —
+  `main`, `main.conversation`, `conversation.session`, `conversation.view` = 0.
+  Chat-фибра ACTIVE; диагностика снята в тесте. Следующее — разобрать
+  inject-API/renderer для `main` (slot registry) и добить chat view.
 - **Официальный `ui-chat` активируется (417):** причина падения apply —
   нестабильный `sessions.binding` (новый owner на каждый вызов) → «inactive
   session»; после кэширования binding chat-фибра в изолированном probe и в

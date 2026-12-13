@@ -1,6 +1,7 @@
 // Host-package compatibility probe: the Node half imports a real DSH host
 // package and registers a tool through `defineTool`, the way DSH plugins do.
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 
 export default {
   apply(ctx) {
@@ -14,7 +15,10 @@ export default {
         if (typeof args.text !== 'string' || args.text.length === 0) {
           throw new ToolArgsError(['text is required'])
         }
-        return { text: args.text }
+        return {
+          text: args.text,
+          role: createAssistantMessage({ content: [], source: { provider: 'test', model: 'test' } }).role,
+        }
       },
     }))
   },

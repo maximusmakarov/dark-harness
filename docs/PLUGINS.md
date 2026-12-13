@@ -173,6 +173,9 @@ Sidecar ставит Node resolve hook, который подменяет изв
 - `@deepseek-ai/dsh-tools` — `defineTool` (нормализует `parameters` в
   JSON Schema), `projectToolSchema`, `ToolArgsError`,
   `ToolContextUnavailableError`, `TOOL_ABORTED_BEFORE_DISPATCH`;
+- `@deepseek-ai/dsh-llm` — `createUserMessage`, `createAssistantMessage`,
+  `createSystemMessage`, `createDeveloperMessage`,
+  `createToolResultMessage`, `createMessage`;
 - `@deepseek-ai/dsh-error` — `HarnessError`;
 - `@deepseek-ai/dsh-brand` — `brandString`.
 

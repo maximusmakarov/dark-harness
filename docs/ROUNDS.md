@@ -3070,3 +3070,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   оставляли процессы, и следующие запуски флакали по ресурсам.
 - Проверка: полный `plugin-smoke` — 148/148, после завершения не остаётся
   sidecar'ов текущего home.
+
+## Раунд 459 — `@deepseek-ai/dsh-llm` в host-шиме
+
+- Добавлен `dsh-llm.mjs`: `createUserMessage`/`createAssistantMessage`/
+  `createSystemMessage`/`createDeveloperMessage`/`createToolResultMessage`/
+  `createMessage` (id, role, content, source; tool-result — callId/isError).
+- Fixture теперь импортирует и `defineTool` (dsh-tools), и
+  `createAssistantMessage` (dsh-llm); тест проверяет роль в результате.
+- Граница та же: неизвестные `@deepseek-ai/dsh-*` дают явную ошибку.

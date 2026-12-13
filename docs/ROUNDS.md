@@ -2830,3 +2830,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (новый ключ внутри существующей workspace-проверки).
 - Границы: add/create workspace и server-side состояние; delete не
   персистится.
+
+## Раунд 437 — live tool cards
+
+- SSE `tool_start`/`tool_end` мапятся в live `tool/call`/`tool/result`
+  события (callId на ход), окно публикуется той же replace-ревизией;
+  официальный `ToolConversationNode` рисует карточку с «Ran commands»
+  ещё до durable settlement.
+- `plugin-smoke` синтетически проигрывает `liveToolStart`/`liveToolEnd` и
+  проверяет `tool-call` в chat snapshot — **137/137**.
+- Границы: approval/question live-события не проецируются; tool-дельты
+  перерисовывают окно целиком.

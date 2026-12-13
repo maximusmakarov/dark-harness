@@ -3909,6 +3909,42 @@ def run(args: argparse.Namespace) -> int:
                 "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
             },
         )
+        live_tool_applied = False
+        try:
+            shell.eval(
+                "(() => { const c = window.__nextShellContext;"
+                " const env = window.__nextShellEnvironment;"
+                " const u = c.get('uiSession'); const id = u.current.value.key;"
+                " if (!env || !id) return false;"
+                " env.beginLive(id, 'live tool prompt');"
+                " env.liveToolStart(id, 'bash', '{\"command\":\"echo smoke-tool\"}');"
+                " env.liveToolEnd(id, 'bash', 'smoke-tool output', true);"
+                " return true; })()"
+            )
+            wait_until(
+                lambda: "tool-call"
+                in str(
+                    shell.eval(
+                        "(() => { const c = window.__nextShellContext;"
+                        " const u = c.get('uiSession'); const id = u.current.value.key;"
+                        " const conv = c.get('uiConversation');"
+                        " if (!id || !conv) return '';"
+                        " return JSON.stringify(conv.binding(id).target('chat').getSnapshot()); })()"
+                    )
+                ),
+                timeout=10,
+                label="live tool card",
+            )
+            live_tool_applied = True
+        except TimeoutError:
+            live_tool_applied = False
+        check(
+            "official shell renders live tool cards",
+            live_tool_applied,
+            {
+                "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
+            },
+        )
         current_main = str(
             shell.eval(
                 "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"

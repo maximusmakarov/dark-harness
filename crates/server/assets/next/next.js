@@ -567,6 +567,18 @@
           environment.liveText(sessionId, data.text);
           return;
         }
+        if (data.type === "tool_start") {
+          environment.liveToolStart(
+            sessionId,
+            data.name,
+            data.input || data.summary,
+          );
+          return;
+        }
+        if (data.type === "tool_end") {
+          environment.liveToolEnd(sessionId, data.name, data.content, data.ok !== false);
+          return;
+        }
         if (
           data.type === "done" ||
           data.type === "cancelled" ||
@@ -1469,6 +1481,43 @@
       );
       publishWindow(id, state.entries, { kind: "replace" });
     }
+    function liveToolStart(id, name, input) {
+      var state = liveTurns[id];
+      if (!state) return;
+      var callId = "live-call-" + state.seq;
+      state.lastCallId = callId;
+      liveEntry(state, "tool/call", {
+        turn: state.turn,
+        step: state.step,
+        callId: callId,
+        name: String(name || ""),
+        arguments: String(input || "{}"),
+      });
+      publishWindow(id, state.entries, { kind: "replace" });
+    }
+    function liveToolEnd(id, name, content, ok) {
+      var state = liveTurns[id];
+      if (!state) return;
+      var callId = state.lastCallId || "live-call-" + state.seq;
+      state.lastCallId = undefined;
+      liveEntry(
+        state,
+        "tool/result",
+        {
+          turn: state.turn,
+          step: state.step,
+          message: {
+            id: "live-result-" + state.seq,
+            role: "tool",
+            source: { callId: callId, name: String(name || "") },
+            content: [{ type: "text", text: String(content || "") }],
+            isError: ok === false,
+          },
+        },
+        "append",
+      );
+      publishWindow(id, state.entries, { kind: "replace" });
+    }
     function endLive(id) {
       delete liveTurns[id];
     }
@@ -1589,6 +1638,8 @@
       setTranscript: setTranscript,
       beginLive: beginLive,
       liveText: liveText,
+      liveToolStart: liveToolStart,
+      liveToolEnd: liveToolEnd,
       endLive: endLive,
       onSelect: function (callback) {
         onSelect = typeof callback === "function" ? callback : null;

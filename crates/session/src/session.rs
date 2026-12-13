@@ -24,6 +24,9 @@ pub struct SessionSummary {
     pub cwd: String,
     pub turns: usize,
     pub events: usize,
+    /// The last turn ended with an execution error.
+    #[serde(default)]
+    pub failed: bool,
 }
 
 impl Session {
@@ -115,6 +118,7 @@ impl Session {
             cwd: self.header.cwd.clone(),
             turns: self.turn_count(),
             events: self.events.len(),
+            failed: matches!(self.ended_reason(), Some(TurnEndReason::Error)),
         }
     }
 
@@ -294,5 +298,24 @@ mod tests {
             turn: TurnId::new(),
         });
         assert_eq!(session.next_seq(), 8);
+    }
+
+    #[test]
+    fn summary_marks_error_turns() {
+        let mut session = session();
+        let turn = TurnId::new();
+        session.events.push(SessionEvent::TurnStart {
+            seq: 1,
+            at: now_rfc3339(),
+            turn: turn.clone(),
+        });
+        assert!(!session.summary().failed);
+        session.events.push(SessionEvent::TurnEnd {
+            seq: 2,
+            at: now_rfc3339(),
+            turn,
+            reason: TurnEndReason::Error,
+        });
+        assert!(session.summary().failed);
     }
 }

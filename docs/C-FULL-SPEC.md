@@ -610,7 +610,7 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 - **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
   plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
   санитизация официального MarkdownText.
-- **Приёмка:** `plugin-smoke` **131/131**; conformance n=11; chain/inputActions/
+- **Приёмка:** `plugin-smoke` **132/132**; conformance n=11; chain/inputActions/
   Shiki/KaTeX/security и official chat view без регрессий; audit
   `production=0`, hygiene clean.
 
@@ -628,8 +628,8 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 3. **Полные host-сервисы DSH Desktop:** `attachments`, `inputTriggers`,
    `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
    `connection`, реальные context menus; `ui-session-status` обновляет `running`
-   из `/v1/sessions` polling'ом, `completionUnread` — из прироста turns, read — статический, `remote.$host` уже отдаёт home/workspace из `/v1/health`,
-   `connection`/`fileDrag` — заглушки, `sidebarRight` открывает файл workspace в rightbar-viewer.
+   из `/v1/sessions` polling'ом, `completionUnread`/`completionFailed` — из turns/`failed`, read — статический, `remote.$host` уже отдаёт home/workspace из `/v1/health`,
+   `connection.state` и `sidebarRight` живые, `fileDrag` — заглушка.
 4. **Config engine / thread model parity.**
 5. **Все feature `ui-*` и визуальный паритет** с DSH Desktop.
 

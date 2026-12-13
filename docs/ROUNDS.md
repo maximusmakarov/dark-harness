@@ -2770,3 +2770,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   его содержимое в `#next-file-viewer` — **131/131**.
 - Границы: rightbar не разворачивается автоматически, `openTab`/`openContent`
   остаются no-op, `fileDrag`/`connection` — заглушки.
+
+## Раунд 432 — connection/failed-статус
+
+- `connection.state` стал live-строкой reference-формы: `connecting` →
+  `connected`/`disconnected` по `/v1/health` и пятисекундному polling
+  `/v1/sessions`; раньше отдавался объект `{status}`.
+- `SessionSummary`/`SummaryCache` получили `failed` (последний turn
+  закончился `TurnEndReason::Error`, версия sidecar 4); `GET /v1/sessions`
+  отдаёт поле, shell помечает `completionFailed` у фонового завершённого
+  turn'а и снимает флаг при выборе сессии.
+- Проверки: `dshr-session::summary_marks_error_turns`, http-тест
+  `failed=false`, `plugin-smoke` **132/132** (включая `connection=connected`).
+- Границы: `read`/`pendingInteraction`/`fileDrag` остаются.

@@ -21,13 +21,14 @@ use std::time::UNIX_EPOCH;
 use dshr_core::{DshrError, Result};
 use dshr_llm::ContentBlock;
 use dshr_session::{
-    SESSION_FORMAT_VERSION, Session, SessionEvent, SessionHeader, SessionSummary, now_rfc3339,
+    SESSION_FORMAT_VERSION, Session, SessionEvent, SessionHeader, SessionSummary, TurnEndReason,
+    now_rfc3339,
 };
 
 const HEADER_FILE: &str = "header.json";
 const EVENTS_FILE: &str = "session.v1.jsonl";
 const SUMMARY_FILE: &str = "summary.json";
-const SUMMARY_VERSION: u32 = 3;
+const SUMMARY_VERSION: u32 = 4;
 
 #[cfg(test)]
 std::thread_local! {
@@ -63,6 +64,8 @@ struct SummaryCache {
     cwd: String,
     turns: usize,
     events: usize,
+    #[serde(default)]
+    failed: bool,
     last_seq: u64,
     journal_len: u64,
     journal_mtime_ns: u64,
@@ -267,6 +270,7 @@ impl SessionStore {
                     cwd: summary.cwd,
                     turns: summary.turns,
                     events: summary.events,
+                    failed: summary.failed,
                 });
                 continue;
             }
@@ -528,6 +532,7 @@ fn refresh_summary(dir: &Path, session: &Session) {
         cwd: session.header.cwd.clone(),
         turns: session.turn_count(),
         events: session.events.len(),
+        failed: matches!(session.ended_reason(), Some(TurnEndReason::Error)),
         last_seq: session.events.last().map_or(0, SessionEvent::seq),
         journal_len,
         journal_mtime_ns,

@@ -425,6 +425,7 @@
       cwd: "",
     };
     var lastSessions = [];
+    var connectionState = nextLive("connecting");
     var workspacesState = nextLive({
       byId: {},
       items: [],
@@ -459,14 +460,18 @@
         return response.json();
       })
       .then(function (info) {
-        if (!info || info.status !== "ok") return;
+        if (!info || info.status !== "ok") {
+          connectionState.set("disconnected");
+          return;
+        }
+        connectionState.set("connected");
         hostFacts.home = typeof info.home === "string" ? info.home : hostFacts.home;
         hostFacts.workspace = typeof info.workspace === "string" ? info.workspace : hostFacts.workspace;
         hostFacts.cwd = hostFacts.workspace || hostFacts.cwd;
         ctx.emit("connection/reset");
         syncWorkspaces();
       })
-      .catch(function () {});
+      .catch(function () { connectionState.set("disconnected"); });
     fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
       .then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
@@ -552,8 +557,9 @@
         })
         .then(function (data) {
           environment.setStatuses((data && data.sessions) || []);
+          connectionState.set("connected");
         })
-        .catch(function () {});
+        .catch(function () { connectionState.set("disconnected"); });
     }, 5000);
     ctx.provide("remote", {
       $host: hostFacts,
@@ -572,7 +578,7 @@
     });
     ctx.provide("connection", {
       profiles: [],
-      state: nextObservable({ status: "ready" }),
+      state: connectionState,
     });
     var fileViewer = nextLive(null);
     window.__nextFileViewer = fileViewer;
@@ -929,8 +935,11 @@
       if (id !== null && statusMap.has(id)) {
         var nextStatus = new Map(statusMap);
         var current = nextStatus.get(id);
-        if (current.completionUnread === true) {
-          nextStatus.set(id, Object.assign({}, current, { completionUnread: false }));
+        if (current.completionUnread === true || current.completionFailed === true) {
+          nextStatus.set(id, Object.assign({}, current, {
+            completionUnread: false,
+            completionFailed: false,
+          }));
           statusMap = nextStatus;
           notify(statusListeners);
         }
@@ -1248,6 +1257,7 @@
           pendingInteraction: undefined,
           completionUnread: false,
           completionFailed: false,
+          failed: raw.failed === true,
           turns: typeof raw.turns === "number" ? raw.turns : 0,
         });
       });
@@ -1298,7 +1308,12 @@
             raw.id === mainId
               ? false
               : (previous ? previous.completionUnread === true : false) || completedNewTurn,
-          completionFailed: previous ? previous.completionFailed === true : false,
+          completionFailed:
+            raw.id === mainId
+              ? false
+              : (previous ? previous.completionFailed === true : false) ||
+                (completedNewTurn && raw.failed === true),
+          failed: raw.failed === true,
           turns: turns,
         });
       });

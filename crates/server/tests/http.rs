@@ -213,6 +213,7 @@ async fn creates_session_runs_turn_and_lists_it() {
     assert_eq!(listed["sessions"].as_array().expect("sessions").len(), 1);
     // The shell's status table reads this field; an idle finished turn is false.
     assert_eq!(listed["sessions"][0]["running"], json!(false), "{listed}");
+    assert_eq!(listed["sessions"][0]["failed"], json!(false), "{listed}");
 }
 
 #[tokio::test]

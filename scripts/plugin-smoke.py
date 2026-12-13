@@ -3532,6 +3532,7 @@ def run(args: argparse.Namespace) -> int:
                     " uiSession: !!(c && c.get('uiSession')),"
                     " uiConversation: !!(c && c.get('uiConversation')),"
                     " uiWorkspace: !!(c && c.get('uiWorkspace')),"
+                    " connection: (c && c.get('connection') && c.get('connection').state) ? c.get('connection').state.getSnapshot() : '',"
                     " workspacePath: (c && c.get('workspaces')) ? (c.get('workspaces').list.getSnapshot().items[0] || {}).path || '' : '',"
                     " workspaceSessions: (c && c.get('workspaces')) ? (((c.get('workspaces').list.getSnapshot().items[0] || {}).sessionIds) || []).length : 0,"
                     " sessionCount: (c && c.get('sessions')) ? c.get('sessions').list.getSnapshot().ids.length : 0,"
@@ -3792,6 +3793,11 @@ def run(args: argparse.Namespace) -> int:
                 if attachment_session
                 else "",
             },
+        )
+        check(
+            "official shell reports a connected transport",
+            str(shell_diag.get("connection", "")) == "connected",
+            {"connection": shell_diag.get("connection")},
         )
         check(
             "official shell has the workspace and sidebar services",

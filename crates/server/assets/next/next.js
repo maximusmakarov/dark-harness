@@ -678,8 +678,103 @@
       openTab: function () {},
     });
     ctx.provide("fileDrag", { actions: {} });
+    function updateWorkspaces(mutate) {
+      var current = workspacesState.getSnapshot();
+      var next = {
+        byId: current.byId || {},
+        items: (current.items || []).slice(),
+        phase: current.phase || "ready",
+        state: current.state,
+        archivedSessionIds: (current.archivedSessionIds || []).slice(),
+        pinnedSessionIds: (current.pinnedSessionIds || []).slice(),
+      };
+      mutate(next);
+      workspacesState.set(next);
+    }
     ctx.provide("workspaces", {
       list: workspacesState,
+      rename: function (workspaceId, title) {
+        updateWorkspaces(function (next) {
+          next.items = next.items.map(function (item) {
+            return item.workspaceId === workspaceId
+              ? Object.assign({}, item, { title: String(title) })
+              : item;
+          });
+        });
+      },
+      delete: function (workspaceId) {
+        updateWorkspaces(function (next) {
+          next.items = next.items.filter(function (item) {
+            return item.workspaceId !== workspaceId;
+          });
+        });
+      },
+      insertBefore: function (workspaceId, beforeWorkspaceId) {
+        updateWorkspaces(function (next) {
+          var index = next.items.findIndex(function (item) {
+            return item.workspaceId === workspaceId;
+          });
+          if (index < 0) return;
+          var item = next.items.splice(index, 1)[0];
+          var before = next.items.findIndex(function (candidate) {
+            return candidate.workspaceId === beforeWorkspaceId;
+          });
+          if (before < 0) before = next.items.length;
+          next.items.splice(before, 0, item);
+        });
+      },
+      pinSession: function (sessionId) {
+        updateWorkspaces(function (next) {
+          if (!next.pinnedSessionIds.includes(sessionId)) {
+            next.pinnedSessionIds.unshift(sessionId);
+          }
+        });
+      },
+      unpinSession: function (sessionId) {
+        updateWorkspaces(function (next) {
+          next.pinnedSessionIds = next.pinnedSessionIds.filter(function (id) {
+            return id !== sessionId;
+          });
+        });
+      },
+      archiveSession: function (sessionId) {
+        updateWorkspaces(function (next) {
+          if (!next.archivedSessionIds.includes(sessionId)) {
+            next.archivedSessionIds.push(sessionId);
+          }
+          next.pinnedSessionIds = next.pinnedSessionIds.filter(function (id) {
+            return id !== sessionId;
+          });
+        });
+      },
+      unarchiveSession: function (sessionId) {
+        updateWorkspaces(function (next) {
+          next.archivedSessionIds = next.archivedSessionIds.filter(function (id) {
+            return id !== sessionId;
+          });
+        });
+      },
+      archiveAllSessions: function (workspaceId) {
+        var archived = [];
+        updateWorkspaces(function (next) {
+          var item = next.items.find(function (candidate) {
+            return candidate.workspaceId === workspaceId;
+          });
+          var ids = item ? item.sessionIds : next.items.flatMap(function (candidate) {
+            return candidate.sessionIds;
+          });
+          ids.forEach(function (id) {
+            if (!next.archivedSessionIds.includes(id)) {
+              next.archivedSessionIds.push(id);
+              archived.push(id);
+            }
+          });
+          next.pinnedSessionIds = next.pinnedSessionIds.filter(function (id) {
+            return !archived.includes(id);
+          });
+        });
+        return archived;
+      },
     });
     ctx.provide("locale", locale.face);
     ctx.provide("shortcuts", {

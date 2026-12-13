@@ -3818,6 +3818,38 @@ def run(args: argparse.Namespace) -> int:
             shell_diag.get("sessionCount", 0) >= 1,
             {"count": shell_diag.get("sessionCount"), "title": shell_diag.get("sessionTitle")},
         )
+        workspace_ops = json.loads(
+            str(
+                shell.eval(
+                    "(() => { const c = window.__nextShellContext;"
+                    " const ws = c.get('workspaces'); const u = c.get('uiSession');"
+                    " const item = ws.list.getSnapshot().items[0];"
+                    " if (!item || !u.current.value.key) return JSON.stringify({});"
+                    " const original = item.title;"
+                    " ws.rename(item.workspaceId, 'Renamed smoke workspace');"
+                    " const renamed = ws.list.getSnapshot().items[0].title === 'Renamed smoke workspace';"
+                    " ws.rename(item.workspaceId, original);"
+                    " const restored = ws.list.getSnapshot().items[0].title === original;"
+                    " const id = u.current.value.key;"
+                    " ws.pinSession(id);"
+                    " const pinned = ws.list.getSnapshot().pinnedSessionIds.includes(id);"
+                    " ws.unpinSession(id);"
+                    " const unpinned = !ws.list.getSnapshot().pinnedSessionIds.includes(id);"
+                    " ws.archiveSession(id);"
+                    " const archived = ws.list.getSnapshot().archivedSessionIds.includes(id);"
+                    " ws.unarchiveSession(id);"
+                    " const unarchived = !ws.list.getSnapshot().archivedSessionIds.includes(id);"
+                    " return JSON.stringify({renamed, restored, pinned, unpinned, archived, unarchived}); })()"
+                )
+            )
+        )
+        check(
+            "official shell supports workspace rename/pin/archive",
+            all(workspace_ops.get(key) is True for key in (
+                "renamed", "restored", "pinned", "unpinned", "archived", "unarchived"
+            )),
+            workspace_ops,
+        )
         check(
             "official shell receives host facts from /v1/health",
             bool(shell_diag.get("hostHome"))

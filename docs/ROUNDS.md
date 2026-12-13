@@ -2783,3 +2783,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Проверки: `dshr-session::summary_marks_error_turns`, http-тест
   `failed=false`, `plugin-smoke` **132/132** (включая `connection=connected`).
 - Границы: `read`/`pendingInteraction`/`fileDrag` остаются.
+
+## Раунд 433 — workspace-операции локально
+
+- `workspaces`-сервис получил `rename`/`delete`/`insertBefore` и
+  session-операции `pinSession`/`unpinSession`/`archiveSession`/
+  `unarchiveSession`/`archiveAllSessions` поверх live-store: UI больше не
+  падает на context-menu действиях, изменения сразу видны в списке.
+- `plugin-smoke` проверяет rename/restore, pin/unpin и archive/unarchive —
+  **133/133**.
+- Границы: изменения локальные (не персистятся), create/add workspace и
+  server-side состояние остаются.

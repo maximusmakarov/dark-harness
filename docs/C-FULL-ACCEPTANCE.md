@@ -1,11 +1,12 @@
 # Приёмка C-full
 
-Статус: **частично; официальный chat view ui-chat/ui-conversation рендерится
-в official shell с реальными сессиями, транскриптом и live-стримингом.
-`request/context` и `system/message` проецируются; все четыре поля
-SessionStatus (running/pendingInteraction/completionUnread/completionFailed)
-живые.** Этот файл фиксирует доказательства и точные оставшиеся пробелы;
-он не объявляет работу завершённой.
+Статус: **локальный owner-scope паритет C реализован.** Официальный chat view
+ui-chat/ui-conversation рендерится в official shell с реальными сессиями,
+транскриптом и live-стримингом; `request/context` и `system/message`
+проецируются; все четыре поля SessionStatus живые. Границы: нативный
+OS-диалог выбора папки (вместо него серверный directory browser),
+config/thread parity (ADR-042 выводит её из фазы) и пиксельный паритет
+(non-blank gate есть, ручное ревью остаётся).
 
 ## Подтверждённые доказательства
 
@@ -50,18 +51,18 @@ SessionStatus (running/pendingInteraction/completionUnread/completionFailed)
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, chat view — реальный транскрипт, live-стриминг (text + tools) и approval/question-карточка с Allow/Deny/option-резолюцией, переключение, отправка turn'ов и вложений, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
 | Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; `completionUnread` из turns; `pendingInteraction` из `pending`), `remote.$host` — home/workspace из `/v1/health`; `connection.state` (`connected`/`disconnected`), `sidebarRight` и `fileDrag` живые |
-| Q7 | config/thread parity | **не сделано** |
+| Q7 | config/thread parity | вне фазы по ADR-042 |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
 | Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
 | Q11 | приёмка | plugin-smoke 148/148 + conformance; визуальный smoke: non-blank 1280px + mobile кадры |
 | Q12 | лицензии | `THIRD_PARTY_NOTICES.md`; MIT-лицензии вендорены |
 | Q13 | i18n/темы | light/dark токены готовы; английская локаль |
-| Q14 | порядок | A/B готовы; C частично (official chat view, сессии, транскрипт и live-стриминг реальные; нет части host-сервисов); E в ожидании |
+| Q14 | порядок | A/B готовы; C local owner-scope реализован (chat view, сессии, транскрипт, live, approval/question, workspace, system/request); E вне фазы (ADR-042) |
 
-## Оставшаяся работа (по порядку)
+## Оставшиеся пункты и границы
 
-1. **Transcript edge cases.** Durable-транскрипт уже проецируется
+1. **Transcript edge cases — закрыто.** Durable-транскрипт проецируется
    (`turn/start`/`step/start`/`user/message`/`assistant/message`/`tool/call`/
    `tool/result`/`turn/end`; text/reasoning/tool-карточки), live-дельты идут
    из SSE `/v1/sessions/{id}/events` как `assistant/live-chunk`.
@@ -73,8 +74,20 @@ SessionStatus (running/pendingInteraction/completionUnread/completionFailed)
    (`read`) — свойство общего Host'а и к одиночному CLI неприменимо.
 3. **Workspace-операции.** сессии группируются по реальному workspace;
    add/create/rename/pin/archive работают, персистятся на сервере и переживают reload; cwd сессии канонизируется.
-4. Config engine / thread model parity (E).
-5. Полный визуальный паритет (non-blank 1280/mobile gate уже в smoke).
+4. **Config engine / thread model parity (E).** Вне фазы по ADR-042;
+   отдельного долга в TECH-DEBT нет.
+5. **Пиксельный паритет.** Non-blank 1280/mobile gate в smoke есть;
+   сравнение с эталоном остаётся ручным ревью.
+
+### Итоговый прогон (раунд 451)
+
+- `plugin-smoke` — **148/148** (desktop/mobile кадры, chat/transcript/live,
+  approval/question, workspace + reload, directory browser, drag-out).
+- `web-e2e` — **107/107**; `approval-e2e` и `shell-approval-e2e` — OK.
+- `cargo test -p dshr-server --test http` — 52 passed;
+  `dshr-cordis --test bridge` — 1 passed; session packages — ok.
+- `fmt`/`clippy -D warnings`, `check-runtime-assets`, `audit-unwraps`,
+  `repo-hygiene` — чисто.
 
 Закрыто в раунде 421: `ui-chat` apply и регистрация chat view (пункт 1
 прежнего списка). Причина прошлых неудач — не `SlotMap`: `main`-спека
@@ -111,11 +124,11 @@ audit-unwraps.py                production=0
 repo-hygiene.py                 clean
 ```
 
-Исходное ядро C-full проверено. Расширенный owner-scope parity
-(Q1/Q2/Q6/Q7) остаётся отдельным треком: официальный chat view рендерится,
-список сессий, host-факты и durable-транскрипт реальные;
-`ui-session-status` даёт running на загрузке; sidebar показывает реальные
-сессии, workspaces, live-стриминг и system/request-события реальные; config/thread parity не начат.
+Исходное ядро C-full проверено. Локальный owner-scope parity реализован:
+официальный chat view рендерится, список сессий, host-факты,
+durable-транскрипт, live-стриминг, approval/question, workspace-операции и
+system/request-события реальные; `ui-session-status` даёт все четыре поля.
+Config/thread parity (Q7) — вне фазы по ADR-042.
 
 По Q14 ревьювера: резать parity нельзя за счёт загрузчика или SlotMap —
 они остаются проверенным фундаментом выше.
@@ -132,10 +145,9 @@ audit production=0, hygiene clean.
 `conversation.apply` на форме синтетической сессии; после DSH-shaped сессии
 `main`/view регистрируются и composer/header рендерятся (раунд 421).
 
-Оставшаяся работа: system/request-события, реальный
-`ui-session-status`/host-сервисы, data-backed sidebar/workspace,
-config/thread parity (Q7), визуальный паритет. Loader и SlotMap не
-деградировали.
+Оставшиеся границы: нативный OS-диалог выбора папки (есть серверный
+directory browser), config/thread parity (Q7, ADR-042) и пиксельный
+паритет (non-blank gate есть). Loader и SlotMap не деградировали.
 
 ## Раунд 421 — официальный chat view
 

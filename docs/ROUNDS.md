@@ -2986,3 +2986,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (prompt); `DirectoryFlowCard` рисует список подкаталогов, Go/Up/Add.
 - `plugin-smoke` проверяет `directoryPicker.list` на extra-workspace —
   **148/148**. Нативный OS-диалог не используется (boundary).
+
+## Раунд 451 — итоговая приёмка C-full (local owner-scope)
+
+- Все заявленные локальные пункты C закрыты; остались границы: нативный
+  OS-диалог папки (заменён серверным directory browser), config/thread
+  parity (ADR-042 вне фазы) и пиксельный паритет (non-blank gate есть).
+- Итоговый прогон: plugin-smoke 148/148, web-e2e 107/107, approval-e2e и
+  shell-approval-e2e OK, http 52, bridge 1, fmt/clippy/assets/unwraps/
+  hygiene чисто.

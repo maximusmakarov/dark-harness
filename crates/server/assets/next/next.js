@@ -463,6 +463,17 @@
         .catch(function () {});
     }
     environment.onSelect(loadTranscript);
+    setInterval(function () {
+      fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (data) {
+          environment.setStatuses((data && data.sessions) || []);
+        })
+        .catch(function () {});
+    }, 5000);
     ctx.provide("remote", {
       $host: hostFacts,
       directoryPicker: {},
@@ -866,6 +877,20 @@
       notify(statusListeners);
       notify(mainListeners);
     }
+    function setStatuses(list) {
+      var next = new Map();
+      (list || []).forEach(function (raw) {
+        if (!raw || !raw.id) return;
+        next.set(raw.id, {
+          running: !!raw.running,
+          pendingInteraction: undefined,
+          completionUnread: false,
+          completionFailed: false,
+        });
+      });
+      statusMap = next;
+      notify(statusListeners);
+    }
     if (options && options.id) {
       setSessions([{ id: options.id, title: options.title, model: options.model }]);
     }
@@ -888,6 +913,7 @@
       sessions: sessions,
       statusTable: statusSource,
       setSessions: setSessions,
+      setStatuses: setStatuses,
       setTranscript: setTranscript,
       onSelect: function (callback) {
         onSelect = typeof callback === "function" ? callback : null;

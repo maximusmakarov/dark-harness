@@ -2653,7 +2653,7 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Проверки: `cargo test -p dshr-server --test http
   creates_session_runs_turn_and_lists_it` (idle → `running=false`),
   clippy/fmt, `plugin-smoke` **122/122**.
-- Границы: снимок один на загрузку (без polling/SSE), `read`/
+- Границы: снимок один на загрузку (polling добавлен в раунде 425), `read`/
   `completionUnread`/`pendingInteraction` остаются статическими — это
   остаток `ui-session-status`.
 
@@ -2686,3 +2686,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `plugin-smoke` переключает вторую сессию через
   `uiWorkspace.openSession` и проверяет её prompt в chat flow —
   **124/124**. Скриншот обновлён (две сессии, выбрана вторая).
+
+## Раунд 425 — official shell: live running-статус
+
+- `setStatuses` обновляет `uiSession.sessionStatus`-таблицу из
+  `/v1/sessions` без пересборки списка; shell опрашивает список каждые 5 с.
+- `useSessionStatus`/sidebar-строки получают актуальный `running` во время
+  turn'а; `read`/`completionUnread`/`pendingInteraction` остаются
+  статическими (нет reading/API-gateway контракта).
+- `plugin-smoke` — **124/124** без регрессий.

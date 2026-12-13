@@ -39,10 +39,10 @@ images/system-события, live-статус и остальные host-се�
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` берёт `running` из `/v1/sessions` на загрузке (read/completion — статические), `remote.$host` берётся из `/v1/health`, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт и переключается между сессиями через `uiWorkspace.openSession` (text/reasoning/tool-call/tool-result; images/system — нет), `workspaces.list` пуст |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (read/completion/pending — статические), `remote.$host` берётся из `/v1/health`, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт и переключается между сессиями через `uiWorkspace.openSession` (text/reasoning/tool-call/tool-result; images/system — нет), `workspaces.list` пуст |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, chat view — реальный транскрипт и переключение сессий, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
-| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, read/completion статические), `remote.$host` — home/workspace из `/v1/health`; `connection`/`sidebarRight`/`fileDrag` — заглушки |
+| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; read/completion статические), `remote.$host` — home/workspace из `/v1/health`; `connection`/`sidebarRight`/`fileDrag` — заглушки |
 | Q7 | config/thread parity | **не сделано** |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
@@ -59,10 +59,9 @@ images/system-события, live-статус и остальные host-се�
    `tool/result`/`turn/end`; text/reasoning/tool-карточки). Нет live-стриминга
    (SSE/`assistant/live-chunk`), images/system/request-событий и пагинации
    старой истории; переключение сессий уже работает (раунд 424).
-2. **`ui-session-status`** (running уже из `/v1/sessions`; нужны
-   live-обновления, `read`/`completionUnread`/`pendingInteraction`) и
-   остальные host-сервисы (`connection`, `sidebarRight`, `fileDrag`;
-   `remote.$host` уже реальный).
+2. **`ui-session-status`** (running обновляется polling'ом; нужны
+   `read`/`completionUnread`/`pendingInteraction`) и остальные host-сервисы
+   (`connection`, `sidebarRight`, `fileDrag`; `remote.$host` уже реальный).
 3. **Sidebar/workspace данные.** `ui-sidebar` уже листает реальные сессии;
    `workspaces.list` пуст (home/workspace уже из `/v1/health`); связать
    workspace'ы с cwd и клики по сессиям с переключением main-binding.

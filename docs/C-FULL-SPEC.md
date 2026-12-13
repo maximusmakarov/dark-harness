@@ -610,7 +610,7 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 - **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
   plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
   санитизация официального MarkdownText.
-- **Приёмка:** `plugin-smoke` **143/143**; conformance n=11; chain/inputActions/
+- **Приёмка:** `plugin-smoke` **144/144**; conformance n=11; chain/inputActions/
   Shiki/KaTeX/security и official chat view без регрессий; audit
   `production=0`, hygiene clean.
 

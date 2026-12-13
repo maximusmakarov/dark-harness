@@ -489,18 +489,19 @@
         .then(function (state) {
           if (!state) return false;
           var workspaces = Array.isArray(state.workspaces) ? state.workspaces : [];
-          workspacePrefs.paths = workspaces
+          var serverPaths = workspaces
             .map(function (item) { return String(item.path || ""); })
             .filter(Boolean);
+          if (serverPaths.length > 0) workspacePrefs.paths = serverPaths;
           workspaces.forEach(function (item) {
             if (item && item.path && item.title) {
               workspacePrefs.titles[item.path] = String(item.title);
             }
           });
-          if (Array.isArray(state.pinnedSessionIds)) {
+          if (Array.isArray(state.pinnedSessionIds) && state.pinnedSessionIds.length > 0) {
             workspacePrefs.pinnedSessionIds = state.pinnedSessionIds.slice();
           }
-          if (Array.isArray(state.archivedSessionIds)) {
+          if (Array.isArray(state.archivedSessionIds) && state.archivedSessionIds.length > 0) {
             workspacePrefs.archivedSessionIds = state.archivedSessionIds.slice();
           }
           try {

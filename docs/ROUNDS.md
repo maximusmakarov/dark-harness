@@ -2948,3 +2948,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   в журнал dshr, поэтому фабриковать его нельзя.
 - `plugin-smoke` проверяет наличие `request/context` в eventSource —
   **143/143**.
+
+## Раунд 447 — reload workspace и канонический cwd
+
+- `POST /v1/sessions` канонизирует `cwd` (симлинки `/var` → `/private/var`),
+  поэтому `cwd` сессии и путь workspace из `/v1/workspaces` совпадают.
+- `loadServerWorkspaces` больше не затирает локальные paths, если сервер
+  вернул пустое состояние; первый PUT засевает сервер.
+- `plugin-smoke` после всех проверок делает `Page.reload` и подтверждает,
+  что extra-workspace с непустым `sessionIds` восстановился — **144/144**.

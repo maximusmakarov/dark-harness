@@ -45,7 +45,13 @@ pub(crate) async fn create_session(
     {
         Some(path) => {
             let folder = std::path::PathBuf::from(path);
-            if !folder.is_absolute() || !folder.is_dir() {
+            if !folder.is_absolute() {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+            let folder = tokio::fs::canonicalize(&folder)
+                .await
+                .map_err(|_| StatusCode::BAD_REQUEST)?;
+            if !folder.is_dir() {
                 return Err(StatusCode::BAD_REQUEST);
             }
             folder.display().to_string()

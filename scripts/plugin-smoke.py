@@ -3883,6 +3883,7 @@ def run(args: argparse.Namespace) -> int:
         )
         extra_workspace = plugins / "extra-workspace"
         extra_workspace.mkdir(exist_ok=True)
+        extra_workspace_real = os.path.realpath(str(extra_workspace))
         add_started = False
         try:
             add_started = bool(
@@ -3894,7 +3895,7 @@ def run(args: argparse.Namespace) -> int:
                     "   .then(item => u.startSession(item.workspaceId, {clearPreviousDraft: false}))"
                     "   .catch(error => console.error('add workspace', error));"
                     " return true; })()"
-                    % json.dumps(str(extra_workspace))
+                    % json.dumps(extra_workspace_real)
                 )
             )
         except Exception:  # noqa: BLE001 - diagnostics only
@@ -3914,9 +3915,9 @@ def run(args: argparse.Namespace) -> int:
                         "s => s.cwd === %s) && item.sessionIds.length > 0"
                         " && Array.isArray(prefs.paths) && prefs.paths.includes(%s); })()"
                         % (
-                            json.dumps(str(extra_workspace)),
-                            json.dumps(str(extra_workspace)),
-                            json.dumps(str(extra_workspace)),
+                            json.dumps(extra_workspace_real),
+                            json.dumps(extra_workspace_real),
+                            json.dumps(extra_workspace_real),
                         )
                     )
                 )
@@ -3933,17 +3934,17 @@ def run(args: argparse.Namespace) -> int:
                 entry.get("path", "")
                 for entry in server_workspaces.get("workspaces", [])
             ]
-            if os.path.realpath(str(extra_workspace)) in server_workspace_paths:
+            if extra_workspace_real in server_workspace_paths:
                 break
             time.sleep(0.3)
         server_workspace_persisted = (
-            os.path.realpath(str(extra_workspace)) in server_workspace_paths
+            extra_workspace_real in server_workspace_paths
         )
         check(
             "official shell creates a workspace and a session in it",
             add_created and server_workspace_persisted,
             {
-                "path": str(extra_workspace),
+                "path": extra_workspace_real,
                 "started": add_started,
                 "server_paths": server_workspace_paths[:5],
             },
@@ -4354,6 +4355,28 @@ def run(args: argparse.Namespace) -> int:
             and "/questions/fake-question" in question_fetches[-1]["url"]
             and json.loads(question_fetches[-1]["body"]) == {"answer": "Option A"},
             {"resolved": question_resolved, "fetches": question_fetches[-1:]},
+        )
+        time.sleep(0.8)
+        shell.call("Page.reload")
+        wait_until(
+            lambda: shell.eval(
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''"
+            )
+            != "",
+            timeout=LOAD_TIMEOUT,
+            label="reloaded official shell",
+        )
+        workspace_after_reload = bool(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext;"
+                " const ws = c.get('workspaces').list.getSnapshot();"
+                " return ws.items.some(item => item.path.endsWith('/extra-workspace')"
+                " && item.sessionIds.length > 0); })()"
+            )
+        )
+        check(
+            "official shell restores a server-persisted workspace after reload",
+            workspace_after_reload,
         )
         print("shell diag:", json.dumps(shell_diag))
 

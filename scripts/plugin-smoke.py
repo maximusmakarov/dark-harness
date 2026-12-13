@@ -1359,6 +1359,18 @@ def png_metrics(data: bytes) -> dict[str, float]:
     }
 
 
+def reap_sidecars(home: Path) -> None:
+    """Best-effort cleanup for Cordis sidecars left behind by a killed server."""
+    if os.name == "nt":
+        return
+    subprocess.run(
+        ["pkill", "-9", "-f", str(home / "cordis" / "bootstrap.mjs")],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
 def run(args: argparse.Namespace) -> int:
     if not shutil.which("node"):
         if require_live():
@@ -4699,6 +4711,7 @@ def run(args: argparse.Namespace) -> int:
                 server.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 server.kill()
+        reap_sidecars(home)
         if args.keep:
             print(f"workdir kept at {workspace}")
         else:

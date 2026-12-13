@@ -3062,3 +3062,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   tool; Rust-тест проверяет и схему (`text: string`), и вызов.
 - Граница: остальные `@deepseek-ai/dsh-*` пока не шимятся; неизвестный
   пакет даёт явную ошибку, а не подмену.
+
+## Раунд 458 — очистка sidecar'ов в plugin-smoke
+
+- После прогона `plugin-smoke` добивает Cordis-sidecar'ы текущего home
+  (`pkill -9 -f <home>/cordis/bootstrap.mjs`); раньше неудачные прогоны
+  оставляли процессы, и следующие запуски флакали по ресурсам.
+- Проверка: полный `plugin-smoke` — 148/148, после завершения не остаётся
+  sidecar'ов текущего home.

@@ -424,6 +424,35 @@
       platform: detectPlatform(),
       cwd: "",
     };
+    var lastSessions = [];
+    var workspacesState = nextLive({
+      byId: {},
+      items: [],
+      phase: "ready",
+      archivedSessionIds: [],
+      pinnedSessionIds: [],
+    });
+    function syncWorkspaces() {
+      if (!hostFacts.workspace) return;
+      var path = hostFacts.workspace;
+      var title = path.split(/[\\/]/).filter(Boolean).pop() || path;
+      var sessionIds = lastSessions
+        .filter(function (session) { return session && session.cwd === path; })
+        .map(function (session) { return session.id; });
+      workspacesState.set({
+        byId: {},
+        items: [{
+          workspaceId: path,
+          path: path,
+          title: title,
+          createdAt: new Date().toISOString(),
+          sessionIds: sessionIds,
+        }],
+        phase: "ready",
+        archivedSessionIds: [],
+        pinnedSessionIds: [],
+      });
+    }
     fetch("/v1/health", { headers: { Authorization: "Bearer " + token } })
       .then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
@@ -435,6 +464,7 @@
         hostFacts.workspace = typeof info.workspace === "string" ? info.workspace : hostFacts.workspace;
         hostFacts.cwd = hostFacts.workspace || hostFacts.cwd;
         ctx.emit("connection/reset");
+        syncWorkspaces();
       })
       .catch(function () {});
     fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
@@ -444,7 +474,9 @@
       })
       .then(function (data) {
         var list = (data && data.sessions) || [];
+        lastSessions = list;
         environment.setSessions(list);
+        syncWorkspaces();
         return loadTranscript(list.length > 0 ? list[0].id : undefined);
       })
       .catch(function () {});
@@ -501,13 +533,7 @@
     });
     ctx.provide("fileDrag", { actions: {} });
     ctx.provide("workspaces", {
-      list: nextObservable({
-        byId: {},
-        items: [],
-        phase: "ready",
-        archivedSessionIds: [],
-        pinnedSessionIds: [],
-      }),
+      list: workspacesState,
     });
     ctx.provide("locale", locale.face);
     ctx.provide("shortcuts", {

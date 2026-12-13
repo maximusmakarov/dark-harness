@@ -3532,6 +3532,8 @@ def run(args: argparse.Namespace) -> int:
                     " uiSession: !!(c && c.get('uiSession')),"
                     " uiConversation: !!(c && c.get('uiConversation')),"
                     " uiWorkspace: !!(c && c.get('uiWorkspace')),"
+                    " workspacePath: (c && c.get('workspaces')) ? (c.get('workspaces').list.getSnapshot().items[0] || {}).path || '' : '',"
+                    " workspaceSessions: (c && c.get('workspaces')) ? (((c.get('workspaces').list.getSnapshot().items[0] || {}).sessionIds) || []).length : 0,"
                     " sessionCount: (c && c.get('sessions')) ? c.get('sessions').list.getSnapshot().ids.length : 0,"
                     " sessionId: (c && c.get('sessions')) ? c.get('sessions').list.getSnapshot().ids[0] || '' : '',"
                     " sessionTitle: (c && c.get('sessions')) ? ((() => { const l = c.get('sessions').list.getSnapshot(); const id = l.ids[0]; return id ? l.byId[id]?.displayTitle || l.byId[id]?.title || '' : ''; })()) : '',"
@@ -3795,6 +3797,15 @@ def run(args: argparse.Namespace) -> int:
             "official shell has the workspace and sidebar services",
             bool(shell_diag.get("uiWorkspace")),
             shell_diag,
+        )
+        check(
+            "official shell groups sessions under the real workspace",
+            bool(shell_diag.get("workspacePath"))
+            and shell_diag.get("workspaceSessions", 0) >= 1,
+            {
+                "path": shell_diag.get("workspacePath"),
+                "sessions": shell_diag.get("workspaceSessions"),
+            },
         )
         check(
             "official shell lists the real dshr sessions",

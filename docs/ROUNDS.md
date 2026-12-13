@@ -2722,3 +2722,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   содержимым — **126/126**.
 - Границы: без drag-and-drop `fileDrag.actions`, без upload-прогресса в UI
   и без images/system events.
+
+## Раунд 428 — official shell: workspace из реальных cwd
+
+- `workspaces.list` стал live-store: после `/v1/health` и `/v1/sessions` он
+  содержит один workspace (`path`/`title` из health) и `sessionIds` сессий,
+  чей `cwd` совпадает; `WorkspaceBrowser` группирует их под именем
+  workspace вместо «Ungrouped».
+- `plugin-smoke` проверяет `workspaces.items[0].path` и непустой
+  `sessionIds` — **127/127**.
+- Границы: add/rename/delete/pin workspace'ов и server-side состояние
+  остаются; drag-and-drop сессий между workspace'ами не подключён.

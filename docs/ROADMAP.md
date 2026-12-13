@@ -13,6 +13,18 @@
 
 ---
 
+## C-full — статус
+
+C-full принят владельцем **13.12.2026** в объёме local owner-scope parity
+([приёмка](C-FULL-ACCEPTANCE.md)). Отдельный трек не открывается:
+нативный OS-диалог папки — P3/optional backlog (только по продуктовому
+требованию, критерии Tauri 2 + macOS/Windows/Linux + fallback на server
+browser + security-ревью), config/thread parity не планируется до
+пересмотра ADR-042, пиксельный паритет — non-blocking manual review.
+Следующая фаза — вне C-full.
+
+---
+
 ## M0 — Фундамент (3–5 ИД)
 
 **Статус:** выполнен 12.11.2026 — Rust 1.100, 28 тестов, CI-конфигурация, ADR-001…013.
@@ -190,7 +202,7 @@
 | C5.6b | Browser-`configForms` через host-relay (frame → shell → store) | 1.5 | ✅ раунд 113: relay в bridge + shell, harness 121, smoke 89/89 (файл настроек создаётся) |
 | C5.7 | Закрытие фазы: сверка направлений, матрица, отчёт | 1 | ✅ раунд 114: 376+3 ignored / desktop 38 / web 11 / harness 121 / smoke 89; документы обновлены; границы вне-scope записаны |
 
-**Статус:** открыта 16.11.2026 (ADR-042); C5.1 — раунд 106, C5.2 — 107, C5.3 — 108, C5.4a — 109; следующий срез — C5.4b (проекции: `llmMs`, история turn'ов).
+**Статус:** закрыта 16.11.2026 (C5.1–C5.7, раунды 106–114); 13.12.2026 C-full повторно принят как local owner-scope parity (официальный shell/chat view) с зафиксированными границами в [C-FULL-ACCEPTANCE](C-FULL-ACCEPTANCE.md).
 
 **Выход фазы:** renderer-семантика ядра воспроизводит shadowing reference (с записанным отличием: builtin-capture недоступен), сессии живут на событийной модели, `pluginManager`/`settings` существуют как host-сервисы; C-full снимается с повестки как неопределённость.
 

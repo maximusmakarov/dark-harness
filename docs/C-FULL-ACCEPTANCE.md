@@ -1,6 +1,7 @@
 # Приёмка C-full
 
-Статус: **локальный owner-scope паритет C реализован.** Официальный chat view
+Статус: **C-full принят владельцем 13.12.2026 в объёме local owner-scope
+parity.** Официальный chat view
 ui-chat/ui-conversation рендерится в official shell с реальными сессиями,
 транскриптом и live-стримингом; `request/context` и `system/message`
 проецируются; все четыре поля SessionStatus живые. Границы: нативный
@@ -11,7 +12,7 @@ config/thread parity (ADR-042 выводит её из фазы) и пиксел
 ## Подтверждённые доказательства
 
 - `vendor-ui-smoke.mjs`: 349 экспортов официальных примитивов под React 19.
-- `plugin-smoke`: **141/141** (conformance n=11, chain owner-renderer,
+- `plugin-smoke`: **148/148** (conformance n=11, chain owner-renderer,
   official ui-chat **рендерит chat view** в shell, реальный список сессий и
   **транскрипт**, host-факты, `inputActions.setDraft`/`submit`, Shiki/KaTeX,
   проверки безопасности).
@@ -51,7 +52,7 @@ config/thread parity (ADR-042 выводит её из фазы) и пиксел
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, chat view — реальный транскрипт, live-стриминг (text + tools) и approval/question-карточка с Allow/Deny/option-резолюцией, переключение, отправка turn'ов и вложений, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
 | Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; `completionUnread` из turns; `pendingInteraction` из `pending`), `remote.$host` — home/workspace из `/v1/health`; `connection.state` (`connected`/`disconnected`), `sidebarRight` и `fileDrag` живые |
-| Q7 | config/thread parity | вне фазы по ADR-042 |
+| Q7 | config/thread parity | не планируется до пересмотра ADR-042 |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
 | Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
@@ -74,10 +75,25 @@ config/thread parity (ADR-042 выводит её из фазы) и пиксел
    (`read`) — свойство общего Host'а и к одиночному CLI неприменимо.
 3. **Workspace-операции.** сессии группируются по реальному workspace;
    add/create/rename/pin/archive работают, персистятся на сервере и переживают reload; cwd сессии канонизируется.
-4. **Config engine / thread model parity (E).** Вне фазы по ADR-042;
-   отдельного долга в TECH-DEBT нет.
+4. **Config engine / thread model parity (E).** Не планируется, пока
+   ADR-042 не пересмотрен; отдельного долга в TECH-DEBT нет.
 5. **Пиксельный паритет.** Non-blank 1280/mobile gate в smoke есть;
    сравнение с эталоном остаётся ручным ревью.
+
+## Зафиксированные границы C-full
+
+C-full **закрыт**; отдельный трек не открывается. Решение владельца
+13.12.2026:
+
+- **Нативный OS-диалог выбора папки** — P3/optional backlog. Открывать
+  только при продуктовом требовании; критерии: Tauri 2, матрица
+  macOS/Windows/Linux, fallback на серверный directory browser,
+  security-ревью. Если требование появится — это отдельная UX-задача,
+  а не возврат C-full.
+- **Config/thread parity** — не планировать, пока ADR-042 не пересмотрен.
+- **Пиксельный паритет** — non-blocking; non-blank gate уже в smoke,
+  остальное — ручное ревью.
+- **Пагинация истории** — не нужна: история грузится целиком.
 
 ### Итоговый прогон (раунд 451)
 

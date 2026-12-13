@@ -605,8 +605,9 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   `/conversation-probe?demo=shell` — полный официальный стек
   (`ui-layout`/`ui-sidebar`/`ui-workspace`/`ui-conversation`/`ui-chat`):
   официальный chat view и composer рендерятся, sidebar листает реальные
-  сессии из `/v1/sessions` и реальный durable-транскрипт (text/reasoning/
-  tool-call/tool-result; без live-стриминга и images/system, раунд 423).
+  сессии из `/v1/sessions`, реальный durable-транскрипт (text/reasoning/
+  tool-call/tool-result, user/assistant images), live text/tool-дельты из
+  SSE, `system/message`/`request/context`, approval/question-карточка.
 - **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
   plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
   санитизация официального MarkdownText.
@@ -614,27 +615,26 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   Shiki/KaTeX/security и official chat view без регрессий; audit
   `production=0`, hygiene clean.
 
-### Открытые пробелы (не блокируют текущий suite, блокируют Q1/Q2 parity)
+### Закрытые пункты и границы (13.12.2026)
 
-1. **Live transcript:** durable-транскрипт уже проецируется в DSH-shaped
-   события; нужны live-стриминг (`assistant/live-chunk`), images/system/
-   request-события, пагинация истории; переключение сессий уже работает.
-   Отправка turn'ов и файловых вложений через composer уже работает;
-  остаются system-события и пагинация истории (user images рендерятся через собственный slot-entry); live-стриминг
-  подключён через SSE.
-2. **Frame-level e2e `uiWorkspace.openSession`:** unit-тест проходит, но
-   shell action не переключает активную сессию в browser-пробе (sidebar
-   active не меняется); нужно разобрать маршрут action → `open_session`.
-3. **Полные host-сервисы DSH Desktop:** `attachments`, `inputTriggers`,
-   `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
-   `connection`, реальные context menus; `ui-session-status` обновляет `running`
-   из `/v1/sessions` polling'ом, `completionUnread`/`completionFailed`/`pendingInteraction` — из turns/`failed`/`pending`, все четыре поля SessionStatus живые, `remote.$host` уже отдаёт home/workspace из `/v1/health`,
-   `connection.state` и `sidebarRight` живые, `fileDrag` — prepare/start с File для drag-out.
-4. **Config engine / thread model parity.**
-5. **Все feature `ui-*` и визуальный паритет** с DSH Desktop.
+C-full принят в объёме local owner-scope parity; отдельный трек не открывается.
+
+1. **Live transcript — закрыто:** durable-транскрипт, `assistant/live-chunk`,
+   live `tool/call`/`tool/result`, user/assistant images, `system/message`,
+   `request/context`; пагинация не нужна — история грузится целиком.
+2. **Frame-level `uiWorkspace.openSession` — закрыто:** shell action
+   переключает активную сессию, e2e в `plugin-smoke`.
+3. **Host-сервисы — закрыто в local scope:** все четыре поля SessionStatus,
+   `remote.$host`, `connection`, `sidebarRight`, `fileDrag`,
+   `directoryPicker.list/pick`, workspace CRUD/персистентность.
+   Нативный OS-диалог папки — P3/optional backlog (Tauri 2, матрица
+   macOS/Windows/Linux, fallback на server browser, security-ревью).
+4. **Config engine / thread model parity:** не планировать до пересмотра
+   ADR-042; отдельного долга нет.
+5. **Визуальный паритет:** non-blank 1280/mobile gate в smoke; эталонное
+   сравнение — ручное ревью.
 
 ### Следующий порядок
 
-A/B закрыты; далее C (host-сервисы по потребителям, начиная с
-`uiConversation`/`remote`) и только затем E (config/thread). Parity режем
-последним, загрузчик/SlotMap не режем.
+C-full закрыт; следующая фаза — вне C-full (по ROADMAP/PLAN), отдельный
+трек под нативный диалог не открывается. Загрузчик/SlotMap не режем.

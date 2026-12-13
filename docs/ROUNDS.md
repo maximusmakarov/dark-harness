@@ -2995,3 +2995,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Итоговый прогон: plugin-smoke 148/148, web-e2e 107/107, approval-e2e и
   shell-approval-e2e OK, http 52, bridge 1, fmt/clippy/assets/unwraps/
   hygiene чисто.
+
+## Раунд 452 — C-full принят, границы зафиксированы
+
+- Владелец принял C-full **13.12.2026** в объёме local owner-scope parity.
+- Нативный OS-диалог папки — **P3/optional backlog**: открывать только по
+  продуктовому требованию; критерии — Tauri 2, матрица
+  macOS/Windows/Linux, fallback на серверный directory browser,
+  security-ревью; это отдельная UX-задача, не возврат C-full.
+- Config/thread parity не планируется до пересмотра ADR-042; пиксельный
+  паритет — non-blocking (non-blank gate есть).
+- Отдельный трек не открывается; следующая фаза — вне C-full (по
+  ROADMAP/PLAN). Границы записаны в
+  [C-FULL-ACCEPTANCE](C-FULL-ACCEPTANCE.md), [C-FULL-SPEC](C-FULL-SPEC.md),
+  [TECH-DEBT](TECH-DEBT.md) и [ROADMAP](ROADMAP.md).

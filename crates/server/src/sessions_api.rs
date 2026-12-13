@@ -268,8 +268,18 @@ pub(crate) async fn get_session(
             llm_ms = llm_ms.saturating_add(latency_ms.unwrap_or(0));
         }
     }
+    let preset = session
+        .header
+        .preset
+        .as_deref()
+        .and_then(TurnPreset::from_key);
+    let system_prompt = preset.map_or_else(
+        || state.config.system_prompt.clone(),
+        |role| format!("{}\n\n{}", state.config.system_prompt, role.system_prompt()),
+    );
     Ok(Json(json!({
         "session": session.header,
+        "system_prompt": system_prompt,
         "messages": session.derive_messages(),
         "usage": {
             "input_tokens": usage.input_tokens,

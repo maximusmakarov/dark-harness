@@ -2957,3 +2957,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   вернул пустое состояние; первый PUT засевает сервер.
 - `plugin-smoke` после всех проверок делает `Page.reload` и подтверждает,
   что extra-workspace с непустым `sessionIds` восстановился — **144/144**.
+
+## Раунд 448 — system/message из конфига
+
+- `GET /v1/sessions/{id}` отдаёт `system_prompt`, собранный из
+  `config.system_prompt` + prompt пресета сессии (та же формула, что в
+  `start_turn`); это inspection-поле, не запись журнала.
+- `buildTranscriptWindow` добавляет `system/message` (роль system,
+  text-блок) на первом turn'е; `request/context` уже был.
+- `plugin-smoke` проверяет `system/message` в eventSource — **145/145**;
+  http-тест требует непустой `system_prompt`.

@@ -200,6 +200,12 @@ async fn creates_session_runs_turn_and_lists_it() {
     let messages = session["messages"].as_array().expect("messages");
     assert_eq!(messages.len(), 2, "{session}");
     assert!(session.to_string().contains("pong"), "{session}");
+    assert!(
+        session["system_prompt"]
+            .as_str()
+            .is_some_and(|prompt| !prompt.is_empty()),
+        "{session}"
+    );
 
     let (status, listed) = call(
         &app,

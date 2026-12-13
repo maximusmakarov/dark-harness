@@ -2130,6 +2130,7 @@
     var openStep = false;
     var stepHasAssistant = false;
     var stepHasToolResults = false;
+    var systemPushed = false;
     function push(type, data, surfaceOp) {
       seq += 1;
       time += 1;
@@ -2172,6 +2173,19 @@
         push("turn/start", { turn: turn });
         push("step/start", { turn: turn, step: step });
         pushRequestContext();
+        if (!systemPushed && typeof payload.system_prompt === "string" && payload.system_prompt !== "") {
+          systemPushed = true;
+          push("system/message", {
+            turn: turn,
+            step: step,
+            message: {
+              id: "system-0",
+              role: "system",
+              content: [{ type: "text", text: payload.system_prompt }],
+              source: { kind: "system" },
+            },
+          });
+        }
         var content = blocks.map(dshContentBlock).filter(Boolean);
         if (content.length === 0) content = [{ type: "text", text: "" }];
         push(

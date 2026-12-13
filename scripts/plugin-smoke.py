@@ -3601,6 +3601,20 @@ def run(args: argparse.Namespace) -> int:
             "official shell projects request/context events",
             request_context,
         )
+        system_message = bool(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext;"
+                " const u = c.get('uiSession'); const id = u.current.value.key;"
+                " if (!id) return false;"
+                " const binding = c.get('sessions').binding(id);"
+                " return !!binding && JSON.stringify(binding.eventSource.getSnapshot())"
+                ".includes('system/message'); })()"
+            )
+        )
+        check(
+            "official shell projects the system prompt message",
+            system_message,
+        )
         session_list = api(port, "GET", "/v1/sessions")["sessions"]
         switch_target = next(
             (

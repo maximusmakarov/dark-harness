@@ -16,10 +16,13 @@ pub struct PluginArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum PluginAction {
-    /// List configured MCP plugins
+    /// List configured plugins
     List {
         #[arg(long)]
         json: bool,
+        /// Include Cordis/npm plugins alongside MCP servers
+        #[arg(long)]
+        all: bool,
     },
     /// Add or replace an MCP plugin
     Add {
@@ -122,7 +125,7 @@ pub enum NpmAction {
 
 pub async fn execute(loader: &ConfigLoader, args: &PluginArgs) -> Result<u8> {
     match &args.action {
-        PluginAction::List { json } => list(loader, *json),
+        PluginAction::List { json, all } => list(loader, *json, *all),
         PluginAction::Add {
             name,
             command,
@@ -652,8 +655,72 @@ fn verify(manifest: &Path, key: Option<&str>) -> Result<u8> {
     Ok(0)
 }
 
-fn list(loader: &ConfigLoader, json: bool) -> Result<u8> {
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+struct PluginRow {
+    kind: &'static str,
+    name: String,
+    source: String,
+    enabled: bool,
+}
+
+fn inventory_rows(config: &dshr_config::Config) -> Vec<PluginRow> {
+    let mut rows = Vec::new();
+    for server in &config.mcp.servers {
+        rows.push(PluginRow {
+            kind: "mcp",
+            name: server.name.clone(),
+            source: server.url.clone().unwrap_or_else(|| {
+                let mut source = server.command.clone();
+                if !server.args.is_empty() {
+                    source.push(' ');
+                    source.push_str(&server.args.join(" "));
+                }
+                source
+            }),
+            enabled: server.enabled,
+        });
+    }
+    for plugin in &config.plugins.cordis {
+        rows.push(PluginRow {
+            kind: "cordis",
+            name: plugin.name.clone(),
+            source: plugin.entry.display().to_string(),
+            enabled: plugin.enabled,
+        });
+    }
+    rows
+}
+
+fn list(loader: &ConfigLoader, json: bool, all: bool) -> Result<u8> {
     let config = loader.load()?.config;
+    if all {
+        let rows = inventory_rows(&config);
+        if json {
+            let encoded = serde_json::to_string_pretty(&rows)
+                .map_err(|error| DshrError::config(format!("serialize plugins: {error}")))?;
+            println!("{encoded}");
+            return Ok(0);
+        }
+        if rows.is_empty() {
+            println!("{}", current().no_plugins());
+            return Ok(0);
+        }
+        println!("{:<8} {:<24} {:<40} ENABLED", "KIND", "NAME", "SOURCE");
+        for row in rows {
+            println!(
+                "{:<8} {:<24} {:<40} {}",
+                row.kind,
+                row.name,
+                row.source,
+                if row.enabled {
+                    current().enabled()
+                } else {
+                    current().disabled()
+                }
+            );
+        }
+        return Ok(0);
+    }
     if json {
         let encoded = serde_json::to_string_pretty(&config.mcp.servers)
             .map_err(|error| DshrError::config(format!("serialize plugins: {error}")))?;
@@ -877,5 +944,36 @@ mod tests {
             2
         );
         assert_eq!(root["mcp"]["servers"].as_array().expect("array").len(), 0);
+    }
+}
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::inventory_rows;
+    use dshr_config::{Config, CordisPluginConfig, McpServerConfig};
+
+    #[test]
+    fn inventory_merges_mcp_and_cordis_rows() {
+        let mut config = Config::default();
+        config.mcp.servers.push(McpServerConfig {
+            name: "echo".into(),
+            command: "npx".into(),
+            args: vec!["echo".into()],
+            ..McpServerConfig::default()
+        });
+        config.plugins.cordis.push(CordisPluginConfig {
+            name: "demo".into(),
+            entry: "plugins/demo".into(),
+            ..CordisPluginConfig::default()
+        });
+
+        let rows = inventory_rows(&config);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].kind, "mcp");
+        assert_eq!(rows[0].name, "echo");
+        assert_eq!(rows[0].source, "npx echo");
+        assert_eq!(rows[1].kind, "cordis");
+        assert_eq!(rows[1].name, "demo");
+        assert_eq!(rows[1].source, "plugins/demo");
     }
 }

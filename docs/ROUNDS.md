@@ -3009,3 +3009,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   ROADMAP/PLAN). Границы записаны в
   [C-FULL-ACCEPTANCE](C-FULL-ACCEPTANCE.md), [C-FULL-SPEC](C-FULL-SPEC.md),
   [TECH-DEBT](TECH-DEBT.md) и [ROADMAP](ROADMAP.md).
+
+## Раунд 453 — unified plugin inventory (M5b, шаг к 5.14)
+
+- `dshr plugin list --all` сводит MCP-серверы и Cordis-плагины в один
+  KIND/NAME/SOURCE/ENABLED-список; `--json` отдаёт массив строк, дефолтный
+  `plugin list` остаётся MCP-only для совместимости.
+- `inventory_rows` покрыт unit-тестом, CLI-тест проверяет `--all --json` на
+  пустом home; документировано в PLUGINS.
+- Аудит M5b: runtime pack, `dshr-npm` (resolver/CAS/lock) и nightly
+  conformance уже в коде; ROADMAP-статус обновлён.

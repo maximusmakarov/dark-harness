@@ -1525,6 +1525,14 @@ fn plugin_list_and_keygen_messages_follow_lang() {
         .success()
         .stdout(predicate::str::contains("(no plugins)"));
 
+    dshr()
+        .args([
+            "--home", home, "--lang", "en", "plugin", "list", "--all", "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("[]"));
+
     let key = dir.path().join("plugin.key");
     dshr()
         .args(["--home", home, "--lang", "ru", "plugin", "keygen", "--out"])

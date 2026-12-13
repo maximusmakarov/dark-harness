@@ -574,9 +574,101 @@
       profiles: [],
       state: nextObservable({ status: "ready" }),
     });
+    var fileViewer = nextLive(null);
+    window.__nextFileViewer = fileViewer;
+    function openFileResource(address) {
+      var match = /^dsh-resource:\/\/file\/session\/[^/]+\/(.+)$/.exec(String(address));
+      if (!match) return;
+      var path = decodeURIComponent(match[1]);
+      var title = path.split("/").filter(Boolean).pop() || path;
+      fileViewer.set({ loading: true, path: path, title: title });
+      fetch("/v1/workspace/file?path=" + encodeURIComponent(path), {
+        headers: { Authorization: "Bearer " + token },
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (data) {
+          fileViewer.set({
+            loading: false,
+            path: data.path || path,
+            title: title,
+            content: data.content || "",
+            truncated: data.truncated === true,
+          });
+        })
+        .catch(function (error) {
+          fileViewer.set({
+            loading: false,
+            path: path,
+            title: title,
+            error: String(error && error.message || error),
+          });
+        });
+    }
+    function FileViewer() {
+      var state = React.useSyncExternalStore(fileViewer.subscribe, fileViewer.getSnapshot);
+      if (state === null) return null;
+      return h(
+        "div",
+        {
+          id: "next-file-viewer",
+          style: {
+            display: "flex",
+            flexDirection: "column",
+            height: "100%",
+            minWidth: "280px",
+            borderLeft: "0.5px solid var(--dsw-alias-border-l2, #333)",
+          },
+        },
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "8px 12px",
+              borderBottom: "0.5px solid var(--dsw-alias-border-l2, #333)",
+              fontSize: "13px",
+            },
+          },
+          h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" } }, state.title || state.path),
+          h(
+            "button",
+            {
+              type: "button",
+              "aria-label": "Close file viewer",
+              onClick: function () { fileViewer.set(null); },
+            },
+            "×",
+          ),
+        ),
+        h(
+          "pre",
+          {
+            style: {
+              flex: 1,
+              margin: 0,
+              padding: "12px",
+              overflow: "auto",
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+              font: "12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace",
+            },
+          },
+          state.loading
+            ? "Loading…"
+            : state.error
+              ? "Failed: " + state.error
+              : state.content + (state.truncated ? "\n… (truncated)" : ""),
+        ),
+      );
+    }
     ctx.provide("sidebarRight", {
       openContent: function () {},
-      openResource: function () {},
+      openResource: openFileResource,
       openTab: function () {},
     });
     ctx.provide("fileDrag", { actions: {} });
@@ -610,6 +702,12 @@
       scope.slots.installLocale(locale.face);
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-session"]);
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-layout"]);
+      scope.slots.inject("rightbar", function () {
+        return scope.slots.register(
+          { name: "rightbar", id: "dshr-file-viewer" },
+          FileViewer,
+        );
+      });
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-context-menu"]);
       scope.inject(["uiSession"], function (inner) {
         try {

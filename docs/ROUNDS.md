@@ -2759,3 +2759,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   получила 3 попытки, чтобы не флакать на разсинхронизации ревизий.
 - Границы: `read` и `pendingInteraction` остаются статическими; ошибка
   завершения (`completionFailed`) не выводится из `/v1/sessions`.
+
+## Раунд 431 — official shell: rightbar file viewer
+
+- `sidebarRight.openResource` разбирает `dsh-resource://file/session/<id>/<path>`,
+  читает `/v1/workspace/file?path=…` и публикует состояние в live-store;
+  `rightbar`-слот получает React-компонент с заголовком/закрытием и `<pre>`
+  содержимым (truncated-маркер).
+- `plugin-smoke` открывает `attachment-smoke.txt` из workspace и проверяет
+  его содержимое в `#next-file-viewer` — **131/131**.
+- Границы: rightbar не разворачивается автоматически, `openTab`/`openContent`
+  остаются no-op, `fileDrag`/`connection` — заглушки.

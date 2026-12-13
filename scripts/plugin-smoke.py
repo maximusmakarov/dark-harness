@@ -3695,7 +3695,7 @@ def run(args: argparse.Namespace) -> int:
             },
         )
         attachment_text = "attachment smoke content"
-        attachment_path = workspace / "attachment-smoke.txt"
+        attachment_path = plugins / "attachment-smoke.txt"
         attachment_path.write_text(attachment_text, encoding="utf-8")
         document = shell.call("DOM.getDocument", {"depth": -1})
         file_node = shell.call(
@@ -3927,6 +3927,34 @@ def run(args: argparse.Namespace) -> int:
             "official shell clears unread when the session is selected",
             unread_cleared,
             {"session": background},
+        )
+        viewer_session = str(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"
+                " return u.current.value.key || ''; })()"
+            )
+        )
+        if viewer_session:
+            shell.eval(
+                "window.__nextShellContext.get('sidebarRight').openResource("
+                "'dsh-resource://file/session/' + encodeURIComponent(%s) + '/'"
+                " + encodeURIComponent('attachment-smoke.txt')); true"
+                % json.dumps(viewer_session)
+            )
+        viewer_text = ""
+        for _ in range(20):
+            viewer_text = str(
+                shell.eval(
+                    "document.getElementById('next-file-viewer')?.innerText || ''"
+                )
+            )
+            if "attachment smoke content" in viewer_text:
+                break
+            time.sleep(0.25)
+        check(
+            "official shell opens a file in the rightbar viewer",
+            "attachment smoke content" in viewer_text,
+            {"session": viewer_session, "text": viewer_text[:300]},
         )
         print("shell diag:", json.dumps(shell_diag))
 

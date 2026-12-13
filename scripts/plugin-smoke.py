@@ -43,6 +43,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 import time
 import urllib.error
 import urllib.parse
@@ -1265,6 +1266,97 @@ def wait_registry_ready(port: int, count: int, timeout: float = LOAD_TIMEOUT) ->
 
 def require_live() -> bool:
     return os.environ.get("DSHR_REQUIRE_LIVE") == "1"
+
+
+def decode_png(data: bytes) -> tuple[int, int, bytes]:
+    """Decode a non-interlaced 8-bit PNG (gray/RGB/RGBA) for pixel metrics."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    offset = 8
+    width = height = color_type = None
+    compressed = bytearray()
+    while offset + 8 <= len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        kind = data[offset + 4:offset + 8]
+        payload = data[offset + 8:offset + 8 + length]
+        offset += 12 + length
+        if kind == b"IHDR":
+            width, height, depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", payload)
+            if depth != 8 or interlace != 0:
+                raise ValueError(f"unsupported PNG depth/interlace: {depth}/{interlace}")
+        elif kind == b"IDAT":
+            compressed.extend(payload)
+        elif kind == b"IEND":
+            break
+    if width is None or height is None or color_type not in (0, 2, 4, 6):
+        raise ValueError("unsupported PNG header")
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}[color_type]
+    stride = width * channels
+    raw = zlib.decompress(bytes(compressed))
+    if len(raw) != height * (stride + 1):
+        raise ValueError("unexpected PNG payload size")
+    rows = bytearray(height * stride)
+    previous = bytearray(stride)
+    position = 0
+
+    def paeth(a: int, b: int, c: int) -> int:
+        estimate = a + b - c
+        da, db, dc = abs(estimate - a), abs(estimate - b), abs(estimate - c)
+        if da <= db and da <= dc:
+            return a
+        return b if db <= dc else c
+
+    for y in range(height):
+        filter_type = raw[position]
+        position += 1
+        line = bytearray(raw[position:position + stride])
+        position += stride
+        if filter_type == 1:
+            for x in range(channels, stride):
+                line[x] = (line[x] + line[x - channels]) & 0xFF
+        elif filter_type == 2:
+            for x in range(stride):
+                line[x] = (line[x] + previous[x]) & 0xFF
+        elif filter_type == 3:
+            for x in range(stride):
+                left = line[x - channels] if x >= channels else 0
+                line[x] = (line[x] + ((left + previous[x]) >> 1)) & 0xFF
+        elif filter_type == 4:
+            for x in range(stride):
+                left = line[x - channels] if x >= channels else 0
+                upper_left = previous[x - channels] if x >= channels else 0
+                line[x] = (line[x] + paeth(left, previous[x], upper_left)) & 0xFF
+        elif filter_type != 0:
+            raise ValueError(f"unsupported PNG filter {filter_type}")
+        rows[y * stride:(y + 1) * stride] = line
+        previous = line
+    return width, height, bytes(rows)
+
+
+def png_metrics(data: bytes) -> dict[str, float]:
+    width, height, pixels = decode_png(data)
+    channels = len(pixels) // (width * height)
+    step_x = max(1, width // 240)
+    step_y = max(1, height // 160)
+    colors: dict[tuple[int, int, int], int] = {}
+    total = 0
+    for y in range(0, height, step_y):
+        row = y * width * channels
+        for x in range(0, width, step_x):
+            base = row + x * channels
+            if channels >= 3:
+                color = (pixels[base], pixels[base + 1], pixels[base + 2])
+            else:
+                color = (pixels[base], pixels[base], pixels[base])
+            colors[color] = colors.get(color, 0) + 1
+            total += 1
+    background = max(colors.values())
+    return {
+        "width": width,
+        "height": height,
+        "colors": len(colors),
+        "background_ratio": background / max(1, total),
+    }
 
 
 def run(args: argparse.Namespace) -> int:
@@ -4391,6 +4483,40 @@ def run(args: argparse.Namespace) -> int:
         check(
             "official shell restores a server-persisted workspace after reload",
             workspace_after_reload,
+        )
+        shell.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False},
+        )
+        time.sleep(0.4)
+        desktop_png = shell.call("Page.captureScreenshot", {"format": "png"})
+        desktop_metrics = png_metrics(base64.b64decode(desktop_png["data"]))
+        check(
+            "official shell paints a non-blank 1280px frame",
+            desktop_metrics["width"] >= 1200
+            and desktop_metrics["height"] >= 700
+            and desktop_metrics["colors"] >= 32
+            and desktop_metrics["background_ratio"] < 0.995,
+            desktop_metrics,
+        )
+        shell.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True},
+        )
+        time.sleep(0.5)
+        mobile_png = shell.call("Page.captureScreenshot", {"format": "png"})
+        mobile_metrics = png_metrics(base64.b64decode(mobile_png["data"]))
+        check(
+            "official shell paints a non-blank mobile frame",
+            mobile_metrics["width"] == 390
+            and mobile_metrics["height"] == 844
+            and mobile_metrics["colors"] >= 16
+            and mobile_metrics["background_ratio"] < 0.995,
+            mobile_metrics,
+        )
+        shell.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False},
         )
         print("shell diag:", json.dumps(shell_diag))
 

@@ -2967,3 +2967,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   text-блок) на первом turn'е; `request/context` уже был.
 - `plugin-smoke` проверяет `system/message` в eventSource — **145/145**;
   http-тест требует непустой `system_prompt`.
+
+## Раунд 449 — visual smoke gate
+
+- `plugin-smoke` снимает `Page.captureScreenshot`, декодирует PNG stdlib'ом
+  (zlib + фильтры) и проверяет: 1280×800 кадр и mobile 390×844, ≥32/≥16
+  цветов, доля фонового цвета < 0.995 — пустой/сломанный кадр теперь
+  валит gate.
+- Проверок стало **147/147**; полноценный пиксельный паритет остаётся
+  отдельной задачей.

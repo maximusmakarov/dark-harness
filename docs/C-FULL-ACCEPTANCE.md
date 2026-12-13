@@ -87,6 +87,7 @@ python3 scripts/plugin-smoke.py --binary target/debug/dshr
 bash scripts/check-runtime-assets.sh
 python3 scripts/audit-unwraps.py --check
 python3 scripts/repo-hygiene.py --check
+python3 scripts/approval-e2e.py
 ```
 
 ## Финальная верификация (раунд 58)

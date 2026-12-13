@@ -2875,3 +2875,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   резолюций — **141/141**.
 - Границы: реальный tool_use + approval-mode turn не гоняется; карточка
   полагается на SSE события текущего turn'а.
+
+## Раунд 441 — approval e2e на реальном tool-turn
+
+- `scripts/approval-e2e.py`: отдельный `dshr serve` с кассетой из четырёх
+  вызовов (`write` вне workspace → `tool_use`, финальный текст, `ask_user`
+  → `tool_use`, финальный текст),
+  SSE-подписка, approval event, `POST /approvals/{id}`,
+  проверка записи файла и финального ответа в транскрипте.
+- Тот же сервер прогоняет второй turn: `ask_user` → question event →
+  `POST /questions/{id}` → ответ «Blue» виден в транскрипте.
+- Скрипт добавлен в `scripts/check.sh`; `plugin-smoke` остаётся **141/141**.

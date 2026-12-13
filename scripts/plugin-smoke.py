@@ -3503,6 +3503,16 @@ def run(args: argparse.Namespace) -> int:
             shell_chat.get("state") == 2,
             {"fiber": shell_chat_state},
         )
+        wait_until(
+            lambda: str(
+                shell.eval(
+                    "document.querySelector('#next-official-shell [data-slot=\"conversation.chat.flow\"]')?.innerText || ''"
+                )
+            ).strip()
+            != "",
+            timeout=20,
+            label="official shell transcript",
+        )
         shell_diag = json.loads(
             str(
                 shell.eval(
@@ -3518,6 +3528,7 @@ def run(args: argparse.Namespace) -> int:
                     " composerNodes: composer?.querySelectorAll('*').length || 0,"
                     " composerPlaceholder: composer?.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')"
                     "   ?? composer?.querySelector('[contenteditable]')?.getAttribute('data-placeholder') ?? null,"
+                    " chatText: (root?.querySelector('[data-slot=\"conversation.chat.flow\"]')?.innerText || '').slice(0, 500),"
                     " uiSession: !!(c && c.get('uiSession')),"
                     " uiConversation: !!(c && c.get('uiConversation')),"
                     " uiWorkspace: !!(c && c.get('uiWorkspace')),"
@@ -3551,6 +3562,11 @@ def run(args: argparse.Namespace) -> int:
                 "nodes": shell_diag.get("composerNodes"),
                 "text": shell_diag.get("text"),
             },
+        )
+        check(
+            "official shell projects the real session transcript",
+            "replayed answer for the smoke test" in str(shell_diag.get("chatText", "")),
+            {"chat": shell_diag.get("chatText")},
         )
         check(
             "official shell has the workspace and sidebar services",

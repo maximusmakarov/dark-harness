@@ -442,7 +442,21 @@
         return response.json();
       })
       .then(function (data) {
-        environment.setSessions((data && data.sessions) || []);
+        var list = (data && data.sessions) || [];
+        environment.setSessions(list);
+        if (list.length === 0 || !list[0].id) return;
+        var sessionId = list[0].id;
+        return fetch("/v1/sessions/" + encodeURIComponent(sessionId), {
+          headers: { Authorization: "Bearer " + token },
+        })
+          .then(function (detail) {
+            if (!detail.ok) throw new Error("HTTP " + detail.status);
+            return detail.json();
+          })
+          .then(function (detail) {
+            environment.setTranscript(sessionId, buildTranscriptWindow(detail));
+          })
+          .catch(function () {});
       })
       .catch(function () {});
     ctx.provide("remote", {
@@ -565,6 +579,23 @@
     };
   }
 
+  /// Settable observable for the shell's live session and transcript feeds.
+  function nextLive(value) {
+    var current = value;
+    var listeners = new Set();
+    return {
+      getSnapshot: function () { return current; },
+      subscribe: function (listener) {
+        listeners.add(listener);
+        return function () { listeners.delete(listener); };
+      },
+      set: function (next) {
+        current = next;
+        listeners.forEach(function (listener) { listener(); });
+      },
+    };
+  }
+
   /// Reference platform ids used by shortcut defaults in the official packages.
   function detectPlatform() {
     var value = String((navigator && navigator.platform) || "").toLowerCase();
@@ -620,6 +651,8 @@
     var snapshots = {};
     var controllers = {};
     var bindings = {};
+    var transcripts = {};
+    var eventSources = {};
     var sessionsById = {};
     var ids = [];
     var projectionsBySession = {};
@@ -697,16 +730,28 @@
         bindings[id] = {
           sessionId: id,
           session: controllerFor(id),
-          eventSource: nextObservable({
-            entries: [],
-            hasMore: false,
-            revision: 0,
-            change: { kind: "replace" },
-          }),
+          eventSource: eventSourceFor(id),
           ctx: ctx,
         };
       }
       return bindings[id];
+    }
+    function eventSourceFor(id) {
+      if (!eventSources[id]) {
+        eventSources[id] = nextLive(
+          transcripts[id] || {
+            entries: [],
+            hasMore: false,
+            revision: 0,
+            change: { kind: "replace" },
+          },
+        );
+      }
+      return eventSources[id];
+    }
+    function setTranscript(id, window) {
+      transcripts[id] = window;
+      if (eventSources[id]) eventSources[id].set(window);
     }
     function setSessions(list) {
       var nextById = {};
@@ -746,6 +791,8 @@
         if (nextById[id]) return;
         delete bindings[id];
         delete controllers[id];
+        delete transcripts[id];
+        delete eventSources[id];
       });
       listValue = {
         byId: sessionsById,
@@ -782,6 +829,7 @@
       sessions: sessions,
       statusTable: statusSource,
       setSessions: setSessions,
+      setTranscript: setTranscript,
       attach: function (value) {
         ctx = value;
         Object.keys(bindings).forEach(function (id) {
@@ -791,6 +839,162 @@
       setConversation: function (service) {
         conversation = service || null;
       },
+    };
+  }
+
+  /// Map one dshr content block onto the DSH model-surface vocabulary.
+  function dshContentBlock(block) {
+    if (!block || typeof block !== "object") return null;
+    if (block.type === "text") return { type: "text", text: String(block.text || "") };
+    if (block.type === "thinking") return { type: "reasoning", text: String(block.text || "") };
+    if (block.type === "tool_use") {
+      return {
+        type: "tool-call",
+        id: String(block.id || ""),
+        name: String(block.name || ""),
+        arguments: JSON.stringify(block.input || {}),
+      };
+    }
+    return null;
+  }
+
+  function toolResultText(block) {
+    if (typeof block.content === "string") return block.content;
+    try {
+      return JSON.stringify(block.content);
+    } catch (ignored) {
+      return String(block.content);
+    }
+  }
+
+  /// Project the dshr message history into the DSH event log the official
+  /// conversation assembler consumes. Text/reasoning/tool calls and results are
+  /// covered; images and request/system events are not part of this probe yet.
+  function buildTranscriptWindow(payload) {
+    var session = (payload && payload.session) || {};
+    var messages = (payload && payload.messages) || [];
+    var events = [];
+    var seq = 0;
+    var time = Date.now();
+    var turn = 0;
+    var step = 0;
+    var openTurn = false;
+    var openStep = false;
+    function push(type, data, surfaceOp) {
+      seq += 1;
+      time += 1;
+      var event = { type: type, seq: seq, time: time, data: data };
+      if (surfaceOp) event.surfaceOp = surfaceOp;
+      events.push({ event: event });
+    }
+    function closeStep() {
+      if (!openStep) return;
+      push("step/end", { turn: turn, step: step });
+      openStep = false;
+    }
+    function closeTurn() {
+      closeStep();
+      if (!openTurn) return;
+      push("turn/end", { turn: turn, reason: { kind: "completed" } });
+      openTurn = false;
+    }
+    messages.forEach(function (message, index) {
+      var blocks = message && Array.isArray(message.content) ? message.content : [];
+      var toolResults = blocks.filter(function (block) {
+        return block && block.type === "tool_result";
+      });
+      var human = message && message.role === "user" && toolResults.length === 0;
+      if (human) {
+        closeTurn();
+        turn += 1;
+        step = 1;
+        openTurn = true;
+        openStep = true;
+        push("turn/start", { turn: turn });
+        push("step/start", { turn: turn, step: step });
+        var content = blocks.map(dshContentBlock).filter(Boolean);
+        if (content.length === 0) content = [{ type: "text", text: "" }];
+        push(
+          "user/message",
+          {
+            id: "user-" + index,
+            role: "user",
+            turn: turn,
+            step: step,
+            content: content,
+            source: { kind: "user" },
+          },
+          "append",
+        );
+        return;
+      }
+      if (toolResults.length > 0) {
+        toolResults.forEach(function (block, resultIndex) {
+          push(
+            "tool/result",
+            {
+              turn: turn,
+              step: step,
+              message: {
+                id: "tool-result-" + index + "-" + resultIndex,
+                role: "tool",
+                source: { callId: String(block.tool_use_id || "") },
+                content: [{ type: "text", text: toolResultText(block) }],
+                isError: block.is_error === true,
+              },
+            },
+            "append",
+          );
+        });
+        return;
+      }
+      if (!message || message.role !== "assistant") return;
+      closeStep();
+      step += 1;
+      openStep = true;
+      push("step/start", { turn: turn, step: step });
+      var assistantContent = [];
+      var calls = [];
+      blocks.forEach(function (block) {
+        var mapped = dshContentBlock(block);
+        if (mapped) assistantContent.push(mapped);
+        if (block && block.type === "tool_use") calls.push(block);
+      });
+      push(
+        "assistant/message",
+        {
+          turn: turn,
+          step: step,
+          message: {
+            id: "assistant-" + index,
+            role: "assistant",
+            content: assistantContent,
+            source: {
+              kind: "model",
+              provider: session.provider || "",
+              model: session.model || "",
+            },
+          },
+          stream: [],
+        },
+        "append",
+      );
+      calls.forEach(function (block, callIndex) {
+        push("tool/call", {
+          turn: turn,
+          step: step,
+          callId: String(block.id || "call-" + index + "-" + callIndex),
+          name: String(block.name || ""),
+          arguments: JSON.stringify(block.input || {}),
+        });
+      });
+    });
+    closeTurn();
+    return {
+      entries: events,
+      hasMore: false,
+      revision: 1,
+      change: { kind: "replace" },
     };
   }
 

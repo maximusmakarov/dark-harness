@@ -2656,3 +2656,20 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Границы: снимок один на загрузку (без polling/SSE), `read`/
   `completionUnread`/`pendingInteraction` остаются статическими — это
   остаток `ui-session-status`.
+
+## Раунд 423 — official shell: durable-транскрипт
+
+- `/v1/sessions/{id}` (messages + usage) проецируется в DSH-shaped event log:
+  `turn/start` → `step/start` → `user/message` / `assistant/message` /
+  `tool/call` / `tool/result` → `step/end` → `turn/end`; content blocks
+  `text`/`thinking`/`tool_use`/`tool_result` мапятся на
+  `text`/`reasoning`/`tool-call`/tool-result-message, surface — `append`.
+- `createSessionEnvironment` держит live `eventSource` на binding: transcript
+  приходит после списка сессий и применяется через `replace`-окно; официальный
+  `ConversationNodeAssembler` строит узлы без shell-специфики.
+- Результат: official shell показывает реальные user/assistant-узлы, время и
+  «Completed in N s»; `plugin-smoke` расширен проверкой транскрипта —
+  **123/123**. Скриншот обновлён.
+- Границы: нет live-стриминга (`assistant/live-chunk`), images/system/
+  request-событий и пагинации истории; транскрипт грузится только для первой
+  сессии, клик по строке sidebar не переключает binding.

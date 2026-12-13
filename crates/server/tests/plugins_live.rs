@@ -221,6 +221,7 @@ async fn reports_plugin_status_and_hot_reloads() {
     assert_eq!(status, StatusCode::OK);
     let plugins = body["plugins"].as_array().expect("plugins");
     assert_eq!(plugins.len(), 1);
+    assert!(body["wasm"].as_array().expect("wasm").is_empty(), "{body}");
     assert_eq!(plugins[0]["name"], "demo");
     assert_eq!(plugins[0]["running"], true);
     assert!(

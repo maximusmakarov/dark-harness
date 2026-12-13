@@ -28,7 +28,19 @@ pub(crate) async fn plugin_status(
         .as_ref()
         .map(|manager| manager.statuses())
         .unwrap_or_default();
-    Ok(Json(json!({"plugins": plugins})))
+    let wasm: Vec<Value> = state
+        .config
+        .wasm
+        .as_ref()
+        .map(|manager| {
+            manager
+                .plugins()
+                .into_iter()
+                .map(|(name, tools)| json!({"name": name, "tools": tools, "enabled": true}))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Json(json!({"plugins": plugins, "wasm": wasm})))
 }
 
 /// Settings namespaces exposed by running plugins (C5.6c).

@@ -16,6 +16,7 @@ pub struct WasmManager {
     dirs: Vec<PathBuf>,
     policy: SignaturePolicy,
     fingerprint: Mutex<Option<u64>>,
+    plugins: Mutex<Vec<(String, usize)>>,
     ops: tokio::sync::Mutex<()>,
 }
 
@@ -36,6 +37,7 @@ impl WasmManager {
             dirs,
             policy,
             fingerprint: Mutex::new(None),
+            plugins: Mutex::new(Vec::new()),
             ops: tokio::sync::Mutex::new(()),
         })
     }
@@ -54,18 +56,25 @@ impl WasmManager {
         };
         if !unchanged {
             self.registry.remove_prefix("wasm__");
+            let mut plugins = Vec::new();
             for plugin in discover(&self.dirs, &self.policy) {
                 match plugin.tools() {
                     Ok(tools) => {
+                        plugins.push((plugin.name().to_owned(), tools.len()));
                         for definition in tools {
                             register_plugin_tools(&self.registry, Arc::clone(&plugin), definition);
                         }
                     }
                     Err(error) => {
+                        plugins.push((plugin.name().to_owned(), 0));
                         tracing::warn!(plugin = plugin.name(), %error, "wasm tools skipped");
                     }
                 }
             }
+            *self
+                .plugins
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = plugins;
             *self
                 .fingerprint
                 .lock()
@@ -76,6 +85,15 @@ impl WasmManager {
             .into_iter()
             .filter(|name| name.starts_with("wasm__"))
             .count()
+    }
+
+    /// Last discovered WASM plugins and their tool counts (name, tools).
+    #[must_use]
+    pub fn plugins(&self) -> Vec<(String, usize)> {
+        self.plugins
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 
     /// Spawns a periodic sync loop on the current runtime.
@@ -169,6 +187,7 @@ mod tests {
             SignaturePolicy::default(),
         );
         assert_eq!(manager.sync().await, 0);
+        assert!(manager.plugins().is_empty());
         assert_eq!(registry.names(), vec!["read".to_owned()]);
     }
 }

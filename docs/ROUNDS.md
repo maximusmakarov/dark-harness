@@ -3027,3 +3027,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `SignaturePolicy`, что и рантайм; MCP/Cordis остаются как были.
 - Unit-тест inventory не зависит от реальных директорий; CLI-тест
   `--all --json` на пустом home по-прежнему даёт `[]`.
+
+## Раунд 455 — WASM в /v1/plugins/status
+
+- `WasmManager` кэширует последние обнаруженные плагины (name, tools) при
+  sync; `GET /v1/plugins/status` отдаёт их рядом с Cordis-статусами в
+  поле `wasm` (пустой массив в тестах без WASM).
+- Unit-тест manager'а дополнен проверкой кэша; `plugins_live` проверяет
+  наличие `wasm` в ответе.
+- Унифицированный статус теперь покрывает MCP (конфиг), Cordis (runtime)
+  и WASM (discovery); CLI-инвентарь — раунд 454.

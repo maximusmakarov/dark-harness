@@ -336,8 +336,9 @@ serving-реестр инструментов (`ToolRegistry` — общий м�
 - **HTTP/UI**: `POST /v1/plugins/reload` `{ "name": "demo" }` или `{}` для всех;
   кнопка Reload в панели Plugins.
 
-Статус: `GET /v1/plugins/status` — `name`, `enabled`, `running`, `generation`,
-`tools`, `routes` (живые host-маршруты C1), `started_at`, `error`. Ошибка старта запоминается в статусе и
+Статус: `GET /v1/plugins/status` — `plugins` (`name`, `enabled`, `running`, `generation`,
+`tools`, `routes` (живые host-маршруты C1), `started_at`, `error`) и `wasm`
+(последние обнаруженные WASM-плагины: `name`, `tools`, `enabled`). Ошибка старта запоминается в статусе и
 перепопытка происходит при следующем изменении или Reload. Отключить watcher:
 `dshr serve --no-watch-plugins`.
 

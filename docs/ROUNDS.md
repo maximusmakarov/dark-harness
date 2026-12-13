@@ -2852,3 +2852,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `plugin-smoke` проверяет `cancel()` на idle-сессии — **138/138**.
 - Границы: отмена в середине реального turn'а не гоняется в smoke
   (mock-провайдер завершает turn мгновенно).
+
+## Раунд 439 — approval/question карточка в shell
+
+- SSE `approval`/`question` пишут детали в live-store и `pendingInteraction`
+  в статус; `shell.overlay` получает `InteractionCard` с Allow/Deny и
+  кнопками вариантов вопроса, которые POST'ят
+  `/approvals/{id}` / `/questions/{id}` и снимают pending.
+- `plugin-smoke` синтетически ставит approval в store и проверяет карточку
+  (`rm -rf build`, `Allow`) — **139/139**.
+- Границы: реальный e2e approval/question turn не гоняется (нужен
+  approval-mode tool и mock-провайдер с tool_use); pending из SSE
+  перекрывается polling'ом.

@@ -4127,6 +4127,40 @@ def run(args: argparse.Namespace) -> int:
             pending_kind == "question",
             {"pending": pending_kind},
         )
+        approval_card = ""
+        try:
+            shell.eval(
+                "(() => { const c = window.__nextShellContext;"
+                " const u = c.get('uiSession'); const id = u.current.value.key;"
+                " const store = window.__nextInteraction;"
+                " if (!store || !id) return false;"
+                " store.set({kind: 'approval', sessionId: id, id: 'fake-approval',"
+                " tool: 'bash', summary: 'rm -rf build', reason: 'test approval'});"
+                " return true; })()"
+            )
+            wait_until(
+                lambda: "Approval required"
+                in str(
+                    shell.eval(
+                        "document.getElementById('next-approval-card')?.innerText || ''"
+                    )
+                ),
+                timeout=10,
+                label="approval card",
+            )
+            approval_card = str(
+                shell.eval(
+                    "document.getElementById('next-approval-card')?.innerText || ''"
+                )
+            )
+        except TimeoutError:
+            approval_card = ""
+        shell.eval("window.__nextInteraction && window.__nextInteraction.set(null); true")
+        check(
+            "official shell shows an approval card for a pending interaction",
+            "rm -rf build" in approval_card and "Allow" in approval_card,
+            {"card": approval_card[:300]},
+        )
         print("shell diag:", json.dumps(shell_diag))
 
         # React 19 prototype shell (`/next`) --------------------------------

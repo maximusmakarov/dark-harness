@@ -552,6 +552,8 @@
       liveSources[sessionId] = source;
       function finish() {
         stopLiveStream(sessionId);
+        interaction.set(null);
+        environment.clearPending(sessionId);
         loadTranscript(sessionId);
         setTimeout(function () { loadTranscript(sessionId); }, 500);
       }
@@ -577,6 +579,29 @@
         }
         if (data.type === "tool_end") {
           environment.liveToolEnd(sessionId, data.name, data.content, data.ok !== false);
+          return;
+        }
+        if (data.type === "approval") {
+          interaction.set({
+            kind: "approval",
+            sessionId: sessionId,
+            id: data.id,
+            tool: data.tool,
+            summary: data.summary,
+            reason: data.reason,
+          });
+          environment.setPending(sessionId, "approval");
+          return;
+        }
+        if (data.type === "question") {
+          interaction.set({
+            kind: "question",
+            sessionId: sessionId,
+            id: data.id,
+            question: data.question,
+            options: Array.isArray(data.options) ? data.options : [],
+          });
+          environment.setPending(sessionId, "question");
           return;
         }
         if (
@@ -760,6 +785,98 @@
         }),
       );
     }
+    var interaction = nextLive(null);
+    window.__nextInteraction = interaction;
+    function answerInteraction(approved, answer) {
+      var pending = interaction.getSnapshot();
+      if (!pending) return;
+      var path = pending.kind === "approval"
+        ? "/v1/sessions/" + encodeURIComponent(pending.sessionId) +
+          "/approvals/" + encodeURIComponent(pending.id)
+        : "/v1/sessions/" + encodeURIComponent(pending.sessionId) +
+          "/questions/" + encodeURIComponent(pending.id);
+      fetch(path, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          pending.kind === "approval"
+            ? { approved: approved === true }
+            : { answer: String(answer || "") },
+        ),
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          interaction.set(null);
+          environment.clearPending(pending.sessionId);
+        })
+        .catch(function (error) {
+          interaction.set(Object.assign({}, pending, {
+            error: String(error && error.message || error),
+          }));
+        });
+    }
+    function InteractionCard() {
+      var pending = React.useSyncExternalStore(
+        interaction.subscribe,
+        interaction.getSnapshot,
+      );
+      if (pending === null) return null;
+      var approval = pending.kind === "approval";
+      return h(
+        "div",
+        {
+          id: "next-approval-card",
+          style: {
+            position: "fixed",
+            zIndex: 2147483000,
+            right: "16px",
+            bottom: "16px",
+            width: "min(420px, calc(100vw - 32px))",
+            padding: "14px 16px",
+            borderRadius: "12px",
+            background: "var(--dsw-specific-menu, #1b1b1b)",
+            color: "var(--dsw-alias-label-primary, #eee)",
+            border: "0.5px solid var(--dsw-alias-border-l2, #333)",
+            boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+            fontSize: "13px",
+          },
+        },
+        h("div", { style: { fontWeight: 600, marginBottom: "6px" } },
+          approval ? "Approval required" : "Question"),
+        h("div", { style: { whiteSpace: "pre-wrap", marginBottom: "6px" } },
+          approval
+            ? (pending.summary || pending.tool || "")
+            : (pending.question || "")),
+        pending.reason
+          ? h("div", { style: { opacity: 0.7, marginBottom: "8px" } }, pending.reason)
+          : null,
+        pending.error
+          ? h("div", { style: { color: "var(--dsw-alias-state-error-primary, #ef4444)", marginBottom: "8px" } }, pending.error)
+          : null,
+        h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } },
+          approval
+            ? [
+                h("button", { key: "allow", type: "button", onClick: function () { answerInteraction(true, ""); } }, "Allow"),
+                h("button", { key: "deny", type: "button", onClick: function () { answerInteraction(false, ""); } }, "Deny"),
+              ]
+            : (pending.options && pending.options.length > 0
+                ? pending.options.map(function (option, index) {
+                    return h("button", {
+                      key: index,
+                      type: "button",
+                      onClick: function () { answerInteraction(false, option); },
+                    }, option);
+                  })
+                : h("button", {
+                    key: "ok",
+                    type: "button",
+                    onClick: function () { answerInteraction(false, ""); },
+                  }, "Answer empty"))),
+      );
+    }
     ctx.provide("sidebarRight", {
       openContent: function () {},
       openResource: openFileResource,
@@ -933,6 +1050,12 @@
         );
       });
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-context-menu"]);
+      scope.slots.inject("shell.overlay", function () {
+        return scope.slots.register(
+          { name: "shell.overlay", id: "dshr-interaction-card" },
+          InteractionCard,
+        );
+      });
       scope.inject(["uiSession"], function (inner) {
         try {
           inner.provide("uiSession.sessionStatus", environment.statusTable);
@@ -1631,6 +1754,25 @@
       statusMap = next;
       notify(statusListeners);
     }
+    function setPending(id, kind) {
+      var next = new Map(statusMap);
+      var previous = next.get(id) || {
+        running: false,
+        completionUnread: false,
+        completionFailed: false,
+        turns: 0,
+      };
+      next.set(id, Object.assign({}, previous, {
+        pendingInteraction: kind ? { kind: String(kind) } : undefined,
+      }));
+      statusMap = next;
+      notify(statusListeners);
+    }
+    function clearPending(id) {
+      var current = statusMap.get(id);
+      if (!current || current.pendingInteraction === undefined) return;
+      setPending(id, null);
+    }
     if (options && options.id) {
       setSessions([{ id: options.id, title: options.title, model: options.model }]);
     }
@@ -1657,6 +1799,8 @@
       statusTable: statusSource,
       setSessions: setSessions,
       setStatuses: setStatuses,
+      setPending: setPending,
+      clearPending: clearPending,
       setTranscript: setTranscript,
       beginLive: beginLive,
       liveText: liveText,

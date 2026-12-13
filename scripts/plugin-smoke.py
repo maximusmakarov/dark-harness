@@ -3852,6 +3852,53 @@ def run(args: argparse.Namespace) -> int:
             )),
             workspace_ops,
         )
+        extra_workspace = plugins / "extra-workspace"
+        extra_workspace.mkdir(exist_ok=True)
+        add_started = False
+        try:
+            add_started = bool(
+                shell.eval(
+                    "(() => { const c = window.__nextShellContext;"
+                    " const ws = c.get('workspaces'); const u = c.get('uiWorkspace');"
+                    " if (!ws || !u) return false;"
+                    " ws.create({path: %s})"
+                    "   .then(item => u.startSession(item.workspaceId, {clearPreviousDraft: false}))"
+                    "   .catch(error => console.error('add workspace', error));"
+                    " return true; })()"
+                    % json.dumps(str(extra_workspace))
+                )
+            )
+        except Exception:  # noqa: BLE001 - diagnostics only
+            add_started = False
+        add_created = False
+        if add_started:
+            for _ in range(40):
+                add_created = bool(
+                    shell.eval(
+                        "(() => { const c = window.__nextShellContext;"
+                        " const list = c.get('sessions').list.getSnapshot();"
+                        " const workspaces = c.get('workspaces').list.getSnapshot();"
+                        " const item = workspaces.items.find("
+                        "w => w.path === %s);"
+                        " const prefs = JSON.parse(localStorage.getItem('dshr.workspaces.v1') || '{}');"
+                        " return !!item && Object.values(list.byId).some("
+                        "s => s.cwd === %s) && item.sessionIds.length > 0"
+                        " && Array.isArray(prefs.paths) && prefs.paths.includes(%s); })()"
+                        % (
+                            json.dumps(str(extra_workspace)),
+                            json.dumps(str(extra_workspace)),
+                            json.dumps(str(extra_workspace)),
+                        )
+                    )
+                )
+                if add_created:
+                    break
+                time.sleep(0.5)
+        check(
+            "official shell creates a workspace and a session in it",
+            add_created,
+            {"path": str(extra_workspace), "started": add_started},
+        )
         check(
             "official shell receives host facts from /v1/health",
             bool(shell_diag.get("hostHome"))

@@ -2894,3 +2894,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   карточка Allow нажимается в headless Chrome, tool пишет файл, финальный
   ответ проверяется в chat snapshot.
 - Скрипт добавлен в `scripts/check.sh`; `plugin-smoke` остаётся 141/141.
+
+## Раунд 443 — add/create workspace и сессия в нём
+
+- `workspaces.create({path})` добавляет workspace в live-store и
+  `dshr.workspaces.v1.paths`; `sessions.create({workspaceId})` делает
+  `POST /v1/sessions` с `cwd`, перечитывает список и возвращает id.
+- Зарегистрирован `DirectoryFlowCard` во всех `*.directoryFlow`-слотах
+  (ручной ввод абсолютного пути), поэтому Add Workspace UI получает flow.
+- `plugin-smoke` создаёт extra-workspace, запускает в нём сессию,
+  проверяет `cwd`, непустой `sessionIds` и persisted path — **142/142**.
+- Границы: server-side состояние workspace'ов (общее между клиентами) не
+  вводится; путь вводится вручную, без нативного directory picker.

@@ -53,7 +53,7 @@ system-события, read-статус и часть host-сервисов е�
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
 | Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
-| Q11 | приёмка | plugin-smoke 141/141 + conformance; визуальный smoke не блокирующий |
+| Q11 | приёмка | plugin-smoke 142/142 + conformance; визуальный smoke не блокирующий |
 | Q12 | лицензии | `THIRD_PARTY_NOTICES.md`; MIT-лицензии вендорены |
 | Q13 | i18n/темы | light/dark токены готовы; английская локаль |
 | Q14 | порядок | A/B готовы; C частично (official chat view, сессии, транскрипт и live-стриминг реальные; нет части host-сервисов); E в ожидании |
@@ -70,7 +70,7 @@ system-события, read-статус и часть host-сервисов е�
    живые; остаются `read`/`pendingInteraction`, `connection` и `fileDrag`
    (`remote.$host` и `sidebarRight` уже реальные).
 3. **Workspace-операции.** сессии группируются по реальному workspace;
-   rename/pin/archive уже персистятся локально; остаются add/create и server-side состояние.
+   add/create/rename/pin/archive работают и персистятся локально; остаётся server-side состояние.
 4. Config engine / thread model parity (E).
 5. Полный визуальный паритет и опциональный скриншотный gate.
 
@@ -121,7 +121,7 @@ repo-hygiene.py                 clean
 
 ## Итог сессии (финальный раунд 64)
 
-Проверено: **141/141** (на момент раунда 64 было 116/116), bridge test,
+Проверено: **142/142** (на момент раунда 64 было 116/116), bridge test,
 vendor-ui-smoke 349, web-fetch gate, assets,
 audit production=0, hygiene clean.
 
@@ -145,7 +145,7 @@ official shell (probe runtime):
   slots crashes: none; chat fiber state=2
   real sessions in sidebar: 2; header title from session displayTitle
   transcript: user/assistant/tool events projected; no live streaming
-plugin-smoke                    141/141
+plugin-smoke                    142/142
 cargo test -p dshr-cordis --test bridge   ok
 check-runtime-assets.sh         OK
 audit-unwraps.py                production=0

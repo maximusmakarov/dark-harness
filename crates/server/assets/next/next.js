@@ -441,11 +441,12 @@
         var stored = JSON.parse(localStorage.getItem(WORKSPACE_STORE) || "{}");
         return {
           titles: stored.titles && typeof stored.titles === "object" ? stored.titles : {},
+          paths: Array.isArray(stored.paths) ? stored.paths : [],
           pinnedSessionIds: Array.isArray(stored.pinnedSessionIds) ? stored.pinnedSessionIds : [],
           archivedSessionIds: Array.isArray(stored.archivedSessionIds) ? stored.archivedSessionIds : [],
         };
       } catch (ignored) {
-        return { titles: {}, pinnedSessionIds: [], archivedSessionIds: [] };
+        return { titles: {}, paths: [], pinnedSessionIds: [], archivedSessionIds: [] };
       }
     }
     function saveWorkspacePrefs() {
@@ -463,21 +464,30 @@
     });
     function syncWorkspaces() {
       if (!hostFacts.workspace) return;
-      var path = hostFacts.workspace;
-      var title = workspacePrefs.titles[path] ||
-        path.split(/[\\/]/).filter(Boolean).pop() || path;
-      var sessionIds = lastSessions
-        .filter(function (session) { return session && session.cwd === path; })
-        .map(function (session) { return session.id; });
-      workspacesState.set({
-        byId: {},
-        items: [{
+      var paths = [hostFacts.workspace];
+      (workspacePrefs.paths || []).forEach(function (path) {
+        if (paths.indexOf(path) < 0) paths.push(path);
+      });
+      var previous = workspacesState.getSnapshot().items || [];
+      previous.forEach(function (item) {
+        if (item.path && paths.indexOf(item.path) < 0) paths.push(item.path);
+      });
+      var items = paths.map(function (path) {
+        var known = previous.find(function (item) { return item.path === path; });
+        return {
           workspaceId: path,
           path: path,
-          title: title,
-          createdAt: new Date().toISOString(),
-          sessionIds: sessionIds,
-        }],
+          title: workspacePrefs.titles[path] ||
+            path.split(/[\\/]/).filter(Boolean).pop() || path,
+          createdAt: known && known.createdAt ? known.createdAt : new Date().toISOString(),
+          sessionIds: lastSessions
+            .filter(function (session) { return session && session.cwd === path; })
+            .map(function (session) { return session.id; }),
+        };
+      });
+      workspacesState.set({
+        byId: {},
+        items: items,
         phase: "ready",
         archivedSessionIds: workspacePrefs.archivedSessionIds.slice(),
         pinnedSessionIds: workspacePrefs.pinnedSessionIds.slice(),
@@ -530,6 +540,10 @@
         .catch(function () {});
     }
     environment.onSelect(loadTranscript);
+    environment.setSessionsChanged(function (list) {
+      lastSessions = list;
+      syncWorkspaces();
+    });
     window.__nextReloadTranscript = loadTranscript;
     var liveSources = {};
     function stopLiveStream(sessionId) {
@@ -877,6 +891,60 @@
                   }, "Answer empty"))),
       );
     }
+    function DirectoryFlowCard(props) {
+      var value = React.useState("");
+      var path = value[0];
+      var setPath = value[1];
+      if (!props.open) return null;
+      return h(
+        "div",
+        {
+          id: "next-directory-flow",
+          style: {
+            position: "fixed",
+            zIndex: 2147483000,
+            left: "50%",
+            top: "30%",
+            transform: "translate(-50%, -30%)",
+            width: "min(520px, calc(100vw - 32px))",
+            padding: "16px",
+            borderRadius: "12px",
+            background: "var(--dsw-specific-menu, #1b1b1b)",
+            color: "var(--dsw-alias-label-primary, #eee)",
+            border: "0.5px solid var(--dsw-alias-border-l2, #333)",
+            boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+            fontSize: "13px",
+          },
+        },
+        h("div", { style: { fontWeight: 600, marginBottom: "10px" } },
+          "Add workspace"),
+        h("input", {
+          value: path,
+          onChange: function (event) { setPath(event.target.value); },
+          placeholder: "/absolute/path/to/folder",
+          style: {
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "8px 10px",
+            borderRadius: "8px",
+            border: "0.5px solid var(--dsw-alias-border-l2, #444)",
+            background: "transparent",
+            color: "inherit",
+          },
+        }),
+        h("div", { style: { display: "flex", gap: "8px", marginTop: "10px" } },
+          h("button", {
+            type: "button",
+            disabled: props.busy || path.trim() === "",
+            onClick: function () { props.onPicked(path.trim()); },
+          }, "Add"),
+          h("button", {
+            type: "button",
+            onClick: function () { props.onCancel(); },
+          }, "Cancel"),
+        ),
+      );
+    }
     ctx.provide("sidebarRight", {
       openContent: function () {},
       openResource: openFileResource,
@@ -907,6 +975,32 @@
     }
     ctx.provide("workspaces", {
       list: workspacesState,
+      create: function (input) {
+        var path = String((input && input.path) || "").trim();
+        if (path === "") return Promise.reject(new Error("workspace path is required"));
+        var existing = workspacesState.getSnapshot().items.find(function (item) {
+          return item.path === path || item.workspaceId === path;
+        });
+        if (existing) return Promise.resolve(existing);
+        var title = path.split(/[\\/]/).filter(Boolean).pop() || path;
+        var item = {
+          workspaceId: path,
+          path: path,
+          title: workspacePrefs.titles[path] || title,
+          createdAt: new Date().toISOString(),
+          sessionIds: lastSessions
+            .filter(function (session) { return session && session.cwd === path; })
+            .map(function (session) { return session.id; }),
+        };
+        if (!workspacePrefs.paths.includes(path)) {
+          workspacePrefs.paths.push(path);
+          saveWorkspacePrefs();
+        }
+        updateWorkspaces(function (next) {
+          next.items.push(item);
+        });
+        return Promise.resolve(item);
+      },
       rename: function (workspaceId, title) {
         workspacePrefs.titles[workspaceId] = String(title);
         saveWorkspacePrefs();
@@ -920,6 +1014,9 @@
       },
       delete: function (workspaceId) {
         delete workspacePrefs.titles[workspaceId];
+        workspacePrefs.paths = workspacePrefs.paths.filter(function (path) {
+          return path !== workspaceId;
+        });
         saveWorkspacePrefs();
         updateWorkspaces(function (next) {
           next.items = next.items.filter(function (item) {
@@ -1086,6 +1183,18 @@
               UserImages,
             );
           });
+          [
+            "sidebar.workspaces.directoryFlow",
+            "workspace.picker.directoryFlow",
+            "conversation.hero.workspace.directoryFlow",
+          ].forEach(function (slotName) {
+            inner.slots.inject(slotName, function () {
+              return inner.slots.register(
+                { name: slotName, id: "dshr-directory-flow" },
+                DirectoryFlowCard,
+              );
+            });
+          });
           environment.setConversation(inner.get("conversation"));
           host.dataset.shellConversation = "applied";
         } catch (error) {
@@ -1247,6 +1356,7 @@
     var mainId = null;
     var onSelect = null;
     var streamStarter = null;
+    var afterSessionsChanged = null;
     var statusMap = new Map();
     var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession };
     var conversation = null;
@@ -1368,6 +1478,39 @@
             ok: false,
             error: { code: "CANCEL_FAILED", message: String(error) },
           };
+        });
+    }
+    function createSession(request) {
+      var path = request && request.workspaceId;
+      if (!path) return Promise.reject(new Error("workspace is required"));
+      return fetch("/v1/sessions", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ cwd: path }),
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (created) {
+          var id = created && created.session && created.session.id;
+          if (!id) throw new Error("session create returned no id");
+          return fetch("/v1/sessions", {
+            headers: { Authorization: "Bearer " + token },
+          })
+            .then(function (response) {
+              if (!response.ok) throw new Error("HTTP " + response.status);
+              return response.json();
+            })
+            .then(function (data) {
+              var list = (data && data.sessions) || [];
+              setSessions(list);
+              if (afterSessionsChanged !== null) afterSessionsChanged(list);
+              return id;
+            });
         });
     }
     function controllerFor(id) {
@@ -1781,6 +1924,8 @@
       retainInfo: retainInfoFor,
       retain: retainSession,
       binding: bindingFor,
+      create: createSession,
+      refreshProjections: function () { return Promise.resolve(); },
       sessionOf: function () { return undefined; },
       subagentAddress: function () { return undefined; },
       scope: function (sessionId) {
@@ -1812,6 +1957,9 @@
       },
       setStreamStarter: function (callback) {
         streamStarter = typeof callback === "function" ? callback : null;
+      },
+      setSessionsChanged: function (callback) {
+        afterSessionsChanged = typeof callback === "function" ? callback : null;
       },
       attach: function (value) {
         ctx = value;

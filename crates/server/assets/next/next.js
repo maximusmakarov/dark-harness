@@ -1228,6 +1228,25 @@
       };
       return snapshots[id];
     }
+    function cancelSession(id) {
+      return fetch("/v1/sessions/" + encodeURIComponent(id) + "/cancel", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (data) {
+          return { ok: true, cancelled: data && data.cancelled === true };
+        })
+        .catch(function (error) {
+          return {
+            ok: false,
+            error: { code: "CANCEL_FAILED", message: String(error) },
+          };
+        });
+    }
     function controllerFor(id) {
       if (controllers[id]) return controllers[id];
       controllers[id] = {
@@ -1340,7 +1359,7 @@
             });
         },
         updateQueue: function () { return Promise.resolve({ ok: true }); },
-        cancel: function () { return Promise.resolve({ ok: true }); },
+        cancel: function () { return cancelSession(id); },
         beginSubmission: function (request) {
           var abandoned = false;
           return {
@@ -1622,10 +1641,13 @@
       binding: bindingFor,
       sessionOf: function () { return undefined; },
       subagentAddress: function () { return undefined; },
-      scope: function () {
+      scope: function (sessionId) {
         return {
           get: function (name) {
-            return name === "conversation" ? conversation : undefined;
+            if (name !== "conversation") return undefined;
+            return {
+              cancel: function () { return cancelSession(sessionId); },
+            };
           },
         };
       },

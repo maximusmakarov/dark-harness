@@ -2841,3 +2841,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   проверяет `tool-call` в chat snapshot — **137/137**.
 - Границы: approval/question live-события не проецируются; tool-дельты
   перерисовывают окно целиком.
+
+## Раунд 438 — stop/cancel через scoped conversation
+
+- `sessions.scope(id).get('conversation')` отдаёт facade с `cancel()`,
+  который делает `POST /v1/sessions/{id}/cancel`; официальная stop-кнопка
+  composer'а больше не уходит в `scopeOf`-фейл ui-conversation.
+- `controller.cancel` использует тот же путь; при простое сервер отвечает
+  `cancelled=false`, ошибки транспорта — `{ok:false, error}`.
+- `plugin-smoke` проверяет `cancel()` на idle-сессии — **138/138**.
+- Границы: отмена в середине реального turn'а не гоняется в smoke
+  (mock-провайдер завершает turn мгновенно).

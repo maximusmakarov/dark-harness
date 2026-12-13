@@ -3945,6 +3945,23 @@ def run(args: argparse.Namespace) -> int:
                 "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
             },
         )
+        cancel_result = json.loads(
+            str(
+                shell.eval(
+                    "(() => { const c = window.__nextShellContext;"
+                    " const u = c.get('uiSession'); const id = u.current.value.key;"
+                    " const scoped = c.get('sessions').scope(id).get('conversation');"
+                    " if (!scoped) return JSON.stringify({ok: false});"
+                    " return scoped.cancel().then(result => JSON.stringify(result)); })()",
+                    await_promise=True,
+                )
+            )
+        )
+        check(
+            "official shell cancels an idle session through the scoped conversation",
+            cancel_result.get("ok") is True,
+            cancel_result,
+        )
         current_main = str(
             shell.eval(
                 "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"

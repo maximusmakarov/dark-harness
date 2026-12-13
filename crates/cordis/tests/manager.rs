@@ -500,6 +500,47 @@ fn stub_http_server() -> (String, std::thread::JoinHandle<()>) {
 }
 
 #[tokio::test]
+async fn host_package_imports_resolve_to_the_compat_shim() {
+    if !node_available() {
+        eprintln!("node is not installed; skipping Cordis manager test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let registry = Arc::new(ToolRegistry::new());
+    let manager = CordisManager::new(
+        Arc::clone(&registry),
+        dir.path().to_path_buf(),
+        dir.path().to_path_buf(),
+        ToolFilter::default(),
+    );
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host-package-probe");
+    let probe = CordisPluginSpec {
+        name: "hostpkg".to_owned(),
+        entry: fixture.join("plugin.mjs"),
+        root: fixture,
+        env: Default::default(),
+        grants: CordisGrants::default(),
+    };
+    manager
+        .start(probe)
+        .await
+        .expect("host package plugin starts");
+    let name = format!("{TOOL_PREFIX}hostpkg__host_package_echo");
+    let tool = registry.get(&name).expect("tool registered");
+    assert_eq!(tool.schema()["properties"]["text"]["type"], "string");
+    let outcome = tool
+        .execute(&tool_ctx(), json!({"text": "hello from dsh-tools"}))
+        .await
+        .expect("tool call");
+    assert!(
+        outcome.content.contains("hello from dsh-tools"),
+        "{}",
+        outcome.content
+    );
+    manager.stop("hostpkg").await;
+}
+
+#[tokio::test]
 async fn the_plugin_manager_service_reaches_the_server_endpoints() {
     if !node_available() {
         eprintln!("node is not installed; skipping Cordis manager test");

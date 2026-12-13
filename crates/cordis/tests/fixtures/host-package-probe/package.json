@@ -1,0 +1,7 @@
+{
+  "name": "@dshr-fixtures/host-package-probe",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "plugin.mjs"
+}

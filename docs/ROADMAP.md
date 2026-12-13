@@ -159,8 +159,8 @@ browser + security-ревью), config/thread parity не планируется
 **Статус (13.12.2026): закрыт в объёме текущей экосистемы.** Runtime pack
 (`dshr runtime`), npm-резолвер/CAS (`dshr-npm`), HMR sidecar, capability-гранты
 (`fs` работает, `exec`/`net` fail-closed), conformance n=11 и unified
-inventory/status (MCP + Cordis + WASM) реализованы. Граница: плагины, которые
-импортируют host-пакеты `@deepseek-ai/dsh-*`, не шимятся, и сервисы
+inventory/status (MCP + Cordis + WASM) реализованы. Граница: host-пакеты `@deepseek-ai/dsh-*` шимятся частично
+(`dsh-tools`/`dsh-error`/`dsh-brand`), остальные дают явную ошибку; сервисы
 `llm`/`conversation`/`attachments`/`inputTriggers`/`spillStore`/
 `sandboxPolicy`/`directoryPicker`/`configEditor`/`connection` остаются
 `undefined`; ни один плагин conformance-набора их не требует. Это отдельный

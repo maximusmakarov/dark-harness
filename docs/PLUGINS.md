@@ -163,10 +163,22 @@ PATH. Кэша грантов нет: каждый запуск sidecar полу
 
 Ограничения: `peerDependencies` не устанавливаются (npm ≥ 7 ставит их сам), а
 спеки `workspace:^`/`link:…`/`file:` отклоняются с явной ошибкой — такие
-зависимости бывают у неаккуратно опубликованных пакетов. Плагины, которые
-импортируют host-пакеты DSH (`@deepseek-ai/dsh-tools` и подобные), по-прежнему
-не загрузятся: это граница шима `@dshr/cordis-compat@1`, а не резолвера.
-Спеки `file:`/`git+` обслуживает прежний путь через бинарь npm (`DSHR_NPM`).
+зависимости бывают у неаккуратно опубликованных пакетов.
+
+### Host-пакеты `@deepseek-ai/dsh-*`
+
+Sidecar ставит Node resolve hook, который подменяет известные host-пакеты
+встроенными шимами до импорта плагина:
+
+- `@deepseek-ai/dsh-tools` — `defineTool` (нормализует `parameters` в
+  JSON Schema), `projectToolSchema`, `ToolArgsError`,
+  `ToolContextUnavailableError`, `TOOL_ABORTED_BEFORE_DISPATCH`;
+- `@deepseek-ai/dsh-error` — `HarnessError`;
+- `@deepseek-ai/dsh-brand` — `brandString`.
+
+Неизвестные `@deepseek-ai/dsh-*` пока не шимятся и дают явную ошибку
+резолва: лучше честный отказ, чем неверный экспорт. Спеки `file:`/`git+`
+обслуживает прежний путь через бинарь npm (`DSHR_NPM`).
 
 ## Runtime pack (Node для sidecar)
 

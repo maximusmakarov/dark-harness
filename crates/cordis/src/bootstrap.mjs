@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const entry = process.argv[2];
@@ -1601,12 +1601,114 @@ addTool({
   },
 });
 
+
+// ---------------------------------------------------------------------------
+// Host-package compatibility (`@deepseek-ai/dsh-*`).
+//
+// Real DSH plugins often import host packages such as `@deepseek-ai/dsh-tools`
+// from their Node half. A sidecar only provides the `ctx` surface, so those
+// imports used to fail before `apply` ran. We install a Node resolve hook that
+// maps the packages we can emulate onto small in-tree shims. Unknown host
+// packages still fail normally: a wrong export is worse than a clear error.
+// ---------------------------------------------------------------------------
+const compatDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "compat");
+const COMPAT_SHIMS = {
+  "dsh-tools.mjs": `export class ToolArgsError extends Error {
+  constructor(reasons) {
+    const list = Array.isArray(reasons) ? reasons : [String(reasons)];
+    super(list.join("; "));
+    this.name = "ToolArgsError";
+    this.reasons = list;
+  }
+}
+export class ToolContextUnavailableError extends Error {
+  constructor(message = "tool context is unavailable") {
+    super(message);
+    this.name = "ToolContextUnavailableError";
+  }
+}
+export const TOOL_ABORTED_BEFORE_DISPATCH = "TOOL_ABORTED_BEFORE_DISPATCH";
+export function projectToolSchema(parameters) {
+  if (!parameters || typeof parameters !== "object") return { type: "object", properties: {} };
+  if (parameters.type === "object" && parameters.properties) return parameters;
+  const properties = {};
+  const required = [];
+  for (const [key, value] of Object.entries(parameters)) {
+    if (!value || typeof value !== "object") continue;
+    const next = { ...value };
+    if (next.required === true) required.push(key);
+    delete next.required;
+    properties[key] = next;
+  }
+  const schema = { type: "object", properties };
+  if (required.length > 0) schema.required = required;
+  return schema;
+}
+export function defineTool(definition) {
+  if (!definition || typeof definition !== "object") {
+    throw new TypeError("defineTool expects an object");
+  }
+  return {
+    ...definition,
+    inputSchema: definition.inputSchema ?? projectToolSchema(definition.parameters),
+    handler: definition.handler ?? definition.execute,
+  };
+}
+export default { defineTool, projectToolSchema, ToolArgsError, ToolContextUnavailableError, TOOL_ABORTED_BEFORE_DISPATCH };
+`,
+  "dsh-error.mjs": `export class HarnessError extends Error {
+  constructor(message, code, options) {
+    super(message, options);
+    this.name = "HarnessError";
+    this.code = code;
+  }
+}
+export default { HarnessError };
+`,
+  "dsh-brand.mjs": `export function brandString(value) { return value; }
+export default { brandString };
+`,
+};
+async function installCompatShims() {
+  await fs.mkdir(compatDir, { recursive: true });
+  for (const [name, source] of Object.entries(COMPAT_SHIMS)) {
+    const file = path.join(compatDir, name);
+    let current = "";
+    try {
+      current = await fs.readFile(file, "utf8");
+    } catch {
+      current = "";
+    }
+    if (current !== source) await fs.writeFile(file, source);
+  }
+  const loaderSource = `import path from "node:path";
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+const dir = ${JSON.stringify(compatDir)};
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith("@deepseek-ai/")) {
+    const base = specifier.slice("@deepseek-ai/".length).split("/")[0];
+    const file = path.join(dir, base + ".mjs");
+    if (fs.existsSync(file)) return { url: pathToFileURL(file).href, shortCircuit: true };
+  }
+  return nextResolve(specifier, context);
+}
+`;
+  const loader = path.join(compatDir, "loader.mjs");
+  await fs.writeFile(loader, loaderSource);
+  const { register } = await import("node:module");
+  if (typeof register === "function") {
+    register(pathToFileURL(loader).href);
+  }
+}
+
 let resolvedEntry = path.resolve(root, entry);
 try {
   resolvedEntry = require.resolve(resolvedEntry);
 } catch {
   // Keep the explicit path; the import below reports the real error.
 }
+await installCompatShims();
 const module = await import(pathToFileURL(resolvedEntry).href);
 const plugin = module.default ?? module;
 

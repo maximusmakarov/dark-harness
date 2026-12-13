@@ -1,0 +1,21 @@
+// Host-package compatibility probe: the Node half imports a real DSH host
+// package and registers a tool through `defineTool`, the way DSH plugins do.
+import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
+
+export default {
+  apply(ctx) {
+    ctx.tools.register(defineTool({
+      name: 'host_package_echo',
+      description: 'Echoes text through the @deepseek-ai/dsh-tools shim',
+      parameters: {
+        text: { type: 'string', required: true, description: 'Text to echo' },
+      },
+      async execute(args) {
+        if (typeof args.text !== 'string' || args.text.length === 0) {
+          throw new ToolArgsError(['text is required'])
+        }
+        return { text: args.text }
+      },
+    }))
+  },
+}

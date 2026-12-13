@@ -3049,3 +3049,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   требует. Открывать отдельным слоем только по спросу.
 - M5b в ROADMAP помечен закрытым с этой границей; C-full и нативный диалог
   не возвращаются.
+
+## Раунд 457 — host-пакеты `@deepseek-ai/dsh-*` (шим, часть 1)
+
+- Sidecar ставит `node:module` resolve hook перед импортом плагина и
+  подменяет известные host-пакеты встроенными `.mjs`-шимами в
+  `<home>/cordis/compat/`.
+- `@deepseek-ai/dsh-tools`: `defineTool` (parameters → JSON Schema),
+  `projectToolSchema`, `ToolArgsError`, `ToolContextUnavailableError`,
+  `TOOL_ABORTED_BEFORE_DISPATCH`; плюс `dsh-error`/`dsh-brand`.
+- Fixture `host-package-probe` импортирует `defineTool` и регистрирует
+  tool; Rust-тест проверяет и схему (`text: string`), и вызов.
+- Граница: остальные `@deepseek-ai/dsh-*` пока не шимятся; неизвестный
+  пакет даёт явную ошибку, а не подмену.

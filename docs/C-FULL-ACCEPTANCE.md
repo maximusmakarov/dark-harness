@@ -9,10 +9,16 @@ system-события, read-статус и часть host-сервисов е�
 ## Подтверждённые доказательства
 
 - `vendor-ui-smoke.mjs`: 349 экспортов официальных примитивов под React 19.
-- `plugin-smoke`: **128/128** (conformance n=11, chain owner-renderer,
+- `plugin-smoke`: **141/141** (conformance n=11, chain owner-renderer,
   official ui-chat **рендерит chat view** в shell, реальный список сессий и
   **транскрипт**, host-факты, `inputActions.setDraft`/`submit`, Shiki/KaTeX,
   проверки безопасности).
+- `approval-e2e.py`: реальный `write` вне workspace → approval → tool →
+  финальный ответ; затем `ask_user` → question event →
+  `POST /questions/{id}` → ответ в транскрипте.
+- `shell-approval-e2e.py`: тот же tool-turn через официальный composer в
+  `/conversation-probe?demo=shell`, Allow нажат в браузере, финальный ответ
+  в chat snapshot.
 - `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean;
   `check-runtime-assets.sh`: OK.
 - Загрузчик: DSH-совместимый `__ModuleLoader__`, `require.async`, `deps`,
@@ -88,6 +94,7 @@ bash scripts/check-runtime-assets.sh
 python3 scripts/audit-unwraps.py --check
 python3 scripts/repo-hygiene.py --check
 python3 scripts/approval-e2e.py
+python3 scripts/shell-approval-e2e.py
 ```
 
 ## Финальная верификация (раунд 58)

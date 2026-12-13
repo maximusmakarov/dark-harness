@@ -123,6 +123,7 @@ fi
 step python3 scripts/web-e2e.py
 step python3 scripts/plugin-smoke.py
 step python3 scripts/approval-e2e.py
+step python3 scripts/shell-approval-e2e.py
 
 echo
 echo "all gates passed"

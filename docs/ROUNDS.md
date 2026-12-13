@@ -2886,3 +2886,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Тот же сервер прогоняет второй turn: `ask_user` → question event →
   `POST /questions/{id}` → ответ «Blue» виден в транскрипте.
 - Скрипт добавлен в `scripts/check.sh`; `plugin-smoke` остаётся **141/141**.
+
+## Раунд 442 — browser approval e2e в official shell
+
+- `scripts/shell-approval-e2e.py`: отдельный сервер с `write`-tool вне
+  workspace, официальный composer отправляет prompt, SSE приносит approval,
+  карточка Allow нажимается в headless Chrome, tool пишет файл, финальный
+  ответ проверяется в chat snapshot.
+- Скрипт добавлен в `scripts/check.sh`; `plugin-smoke` остаётся 141/141.

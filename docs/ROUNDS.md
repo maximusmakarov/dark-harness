@@ -3019,3 +3019,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   пустом home; документировано в PLUGINS.
 - Аудит M5b: runtime pack, `dshr-npm` (resolver/CAS/lock) и nightly
   conformance уже в коде; ROADMAP-статус обновлён.
+
+## Раунд 454 — WASM в unified inventory
+
+- `plugin list --all` добавляет строки `wasm` из `<home>/plugins` и
+  `<cwd>/.dshr/plugins` (name + число tools), используя тот же
+  `SignaturePolicy`, что и рантайм; MCP/Cordis остаются как были.
+- Unit-тест inventory не зависит от реальных директорий; CLI-тест
+  `--all --json` на пустом home по-прежнему даёт `[]`.

@@ -663,7 +663,7 @@ struct PluginRow {
     enabled: bool,
 }
 
-fn inventory_rows(config: &dshr_config::Config) -> Vec<PluginRow> {
+fn inventory_rows(config: &dshr_config::Config, home: &Path, cwd: &Path) -> Vec<PluginRow> {
     let mut rows = Vec::new();
     for server in &config.mcp.servers {
         rows.push(PluginRow {
@@ -688,13 +688,26 @@ fn inventory_rows(config: &dshr_config::Config) -> Vec<PluginRow> {
             enabled: plugin.enabled,
         });
     }
+    if let Ok(policy) = dshr_wasm::SignaturePolicy::new(&config.plugins.trusted_keys) {
+        let dirs = [home.join("plugins"), cwd.join(".dshr/plugins")];
+        for plugin in dshr_wasm::discover(&dirs, &policy) {
+            let tools = plugin.tools().map_or(0, |tools| tools.len());
+            rows.push(PluginRow {
+                kind: "wasm",
+                name: plugin.name().to_owned(),
+                source: format!("{tools} tool(s)"),
+                enabled: true,
+            });
+        }
+    }
     rows
 }
 
 fn list(loader: &ConfigLoader, json: bool, all: bool) -> Result<u8> {
     let config = loader.load()?.config;
     if all {
-        let rows = inventory_rows(&config);
+        let cwd = std::env::current_dir().unwrap_or_else(|_| loader.home().to_path_buf());
+        let rows = inventory_rows(&config, loader.home(), &cwd);
         if json {
             let encoded = serde_json::to_string_pretty(&rows)
                 .map_err(|error| DshrError::config(format!("serialize plugins: {error}")))?;
@@ -967,7 +980,11 @@ mod inventory_tests {
             ..CordisPluginConfig::default()
         });
 
-        let rows = inventory_rows(&config);
+        let rows = inventory_rows(
+            &config,
+            std::path::Path::new("/nonexistent-home"),
+            std::path::Path::new("/nonexistent-cwd"),
+        );
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].kind, "mcp");
         assert_eq!(rows[0].name, "echo");

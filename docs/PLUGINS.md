@@ -1020,7 +1020,7 @@ dshr plugin npm add @scope/plugin@1.2.3
 dshr plugin npm update [name]
 dshr plugin npm remove name
 dshr plugin npm list
-dshr plugin list --all        # MCP + Cordis в одном списке (--json для машинного вывода)
+dshr plugin list --all        # MCP + Cordis + WASM в одном списке (--json для машинного вывода)
 ```
 
 Управление установленными Cordis-плагинами без удаления:

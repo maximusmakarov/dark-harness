@@ -444,21 +444,25 @@
       .then(function (data) {
         var list = (data && data.sessions) || [];
         environment.setSessions(list);
-        if (list.length === 0 || !list[0].id) return;
-        var sessionId = list[0].id;
-        return fetch("/v1/sessions/" + encodeURIComponent(sessionId), {
-          headers: { Authorization: "Bearer " + token },
-        })
-          .then(function (detail) {
-            if (!detail.ok) throw new Error("HTTP " + detail.status);
-            return detail.json();
-          })
-          .then(function (detail) {
-            environment.setTranscript(sessionId, buildTranscriptWindow(detail));
-          })
-          .catch(function () {});
+        return loadTranscript(list.length > 0 ? list[0].id : undefined);
       })
       .catch(function () {});
+
+    function loadTranscript(sessionId) {
+      if (!sessionId) return Promise.resolve();
+      return fetch("/v1/sessions/" + encodeURIComponent(sessionId), {
+        headers: { Authorization: "Bearer " + token },
+      })
+        .then(function (detail) {
+          if (!detail.ok) throw new Error("HTTP " + detail.status);
+          return detail.json();
+        })
+        .then(function (detail) {
+          environment.setTranscript(sessionId, buildTranscriptWindow(detail));
+        })
+        .catch(function () {});
+    }
+    environment.onSelect(loadTranscript);
     ctx.provide("remote", {
       $host: hostFacts,
       directoryPicker: {},
@@ -658,6 +662,10 @@
     var projectionsBySession = {};
     var listListeners = new Set();
     var statusListeners = new Set();
+    var mainListeners = new Set();
+    var retainCache = {};
+    var mainId = null;
+    var onSelect = null;
     var statusMap = new Map();
     var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession };
     var conversation = null;
@@ -678,6 +686,53 @@
     };
     function notify(listeners) {
       listeners.forEach(function (listener) { listener(); });
+    }
+    function mainRetained(id) {
+      return mainId !== null && mainId === id;
+    }
+    function setMain(id) {
+      if (mainId === id) return;
+      mainId = id;
+      Object.keys(sessionsById).forEach(function (sessionId) {
+        sessionsById[sessionId].retainedBy = { mainView: mainId === sessionId ? 1 : 0 };
+      });
+      retainCache = {};
+      listValue = {
+        byId: sessionsById,
+        ids: ids,
+        projectionsBySession: projectionsBySession,
+      };
+      notify(listListeners);
+      notify(mainListeners);
+      if (onSelect !== null && id !== null) onSelect(id);
+    }
+    function retainInfoFor(id) {
+      if (retainCache[id]) return retainCache[id];
+      retainCache[id] = {
+        getSnapshot: function () {
+          var retained = mainRetained(id) ? 1 : 0;
+          return {
+            retainedBy: { mainView: retained },
+            retainedFacets: { conversation: retained, mainView: retained },
+          };
+        },
+        subscribe: function (listener) {
+          mainListeners.add(listener);
+          return function () { mainListeners.delete(listener); };
+        },
+      };
+      return retainCache[id];
+    }
+    function retainSession(id) {
+      setMain(id);
+      var released = false;
+      return {
+        sessionId: id,
+        release: function () {
+          released = true;
+        },
+        released: function () { return released; },
+      };
     }
     function projectionFace(id, key) {
       var projections = projectionsBySession[id] || (projectionsBySession[id] = {});
@@ -773,7 +828,7 @@
           blank: false,
           createdAt: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
           updatedAt: raw.updated_at ? Date.parse(raw.updated_at) : Date.now(),
-          retainedBy: { mainView: index === 0 ? 1 : 0 },
+          retainedBy: { mainView: 0 },
         };
         nextProjections[id] = { values: raw.projectionValues || {} };
         nextStatus.set(id, {
@@ -783,6 +838,13 @@
           completionFailed: false,
         });
       });
+      if (mainId === null || !nextById[mainId]) {
+        mainId = nextIds.length > 0 ? nextIds[0] : null;
+      }
+      Object.keys(nextById).forEach(function (sessionId) {
+        nextById[sessionId].retainedBy = { mainView: mainId === sessionId ? 1 : 0 };
+      });
+      retainCache = {};
       sessionsById = nextById;
       ids = nextIds;
       projectionsBySession = nextProjections;
@@ -802,21 +864,18 @@
       statusMap = nextStatus;
       notify(listListeners);
       notify(statusListeners);
+      notify(mainListeners);
     }
     if (options && options.id) {
       setSessions([{ id: options.id, title: options.title, model: options.model }]);
     }
     var sessions = {
       list: listSource,
-      retainInfo: function (id) {
-        var main = ids.length > 0 && ids[0] === id;
-        return nextObservable({
-          retainedBy: { mainView: main ? 1 : 0 },
-          retainedFacets: { conversation: 1, mainView: main ? 1 : 0 },
-        });
-      },
+      retainInfo: retainInfoFor,
+      retain: retainSession,
       binding: bindingFor,
       sessionOf: function () { return undefined; },
+      subagentAddress: function () { return undefined; },
       scope: function () {
         return {
           get: function (name) {
@@ -830,6 +889,9 @@
       statusTable: statusSource,
       setSessions: setSessions,
       setTranscript: setTranscript,
+      onSelect: function (callback) {
+        onSelect = typeof callback === "function" ? callback : null;
+      },
       attach: function (value) {
         ctx = value;
         Object.keys(bindings).forEach(function (id) {

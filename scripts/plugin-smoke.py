@@ -3533,6 +3533,7 @@ def run(args: argparse.Namespace) -> int:
                     " uiConversation: !!(c && c.get('uiConversation')),"
                     " uiWorkspace: !!(c && c.get('uiWorkspace')),"
                     " sessionCount: (c && c.get('sessions')) ? c.get('sessions').list.getSnapshot().ids.length : 0,"
+                    " sessionId: (c && c.get('sessions')) ? c.get('sessions').list.getSnapshot().ids[0] || '' : '',"
                     " sessionTitle: (c && c.get('sessions')) ? ((() => { const l = c.get('sessions').list.getSnapshot(); const id = l.ids[0]; return id ? l.byId[id]?.displayTitle || l.byId[id]?.title || '' : ''; })()) : '',"
                     " hostHome: (c && c.get('remote') && c.get('remote').$host && c.get('remote').$host.home) || '',"
                     " hostPlatform: (c && c.get('remote') && c.get('remote').$host && c.get('remote').$host.platform) || '',"
@@ -3567,6 +3568,53 @@ def run(args: argparse.Namespace) -> int:
             "official shell projects the real session transcript",
             "replayed answer for the smoke test" in str(shell_diag.get("chatText", "")),
             {"chat": shell_diag.get("chatText")},
+        )
+        session_list = api(port, "GET", "/v1/sessions")["sessions"]
+        switch_target = next(
+            (
+                session
+                for session in session_list
+                if session.get("id") and session["id"] != shell_diag.get("sessionId")
+            ),
+            None,
+        )
+        switched = False
+        switch_detail: dict = {}
+        if switch_target is not None:
+            switch_detail = api(port, "GET", f"/v1/sessions/{switch_target['id']}")
+            prompt_text = next(
+                (
+                    block.get("text", "")
+                    for message in switch_detail.get("messages", [])
+                    if message.get("role") == "user"
+                    for block in message.get("content", [])
+                    if block.get("type") == "text" and block.get("text")
+                ),
+                "",
+            )
+            shell.eval(
+                "window.__nextShellContext.get('uiWorkspace').openSession(%s); true"
+                % json.dumps(switch_target["id"])
+            )
+            try:
+                wait_until(
+                    lambda: prompt_text
+                    and prompt_text
+                    in str(
+                        shell.eval(
+                            "document.querySelector('#next-official-shell [data-slot=\"conversation.chat.flow\"]')?.innerText || ''"
+                        )
+                    ),
+                    timeout=20,
+                    label="switched transcript",
+                )
+                switched = True
+            except TimeoutError:
+                switched = False
+        check(
+            "official shell switches sessions through uiWorkspace.openSession",
+            switched,
+            {"target": switch_target, "messages": switch_detail.get("messages", [])[:1]},
         )
         check(
             "official shell has the workspace and sidebar services",

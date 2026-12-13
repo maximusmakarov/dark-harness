@@ -2673,3 +2673,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Границы: нет live-стриминга (`assistant/live-chunk`), images/system/
   request-событий и пагинации истории; транскрипт грузится только для первой
   сессии, клик по строке sidebar не переключает binding.
+
+## Раунд 424 — official shell: переключение сессий
+
+- `sessions.retain(id, {source:"mainView"})` обновляет `retainedBy`/
+  `retainedFacets`, нотифицирует `retainInfo`-подписчиков и переключает
+  `uiSession` main-binding; `uiWorkspace.openSession` получает рабочий
+  reference вместо заглушки.
+- `onSelect`-хук окружения дозагружает `/v1/sessions/{id}` и заменяет
+  event-window транскрипта (text/reasoning/tool-call/tool-result) без
+  перемонтирования shell.
+- `plugin-smoke` переключает вторую сессию через
+  `uiWorkspace.openSession` и проверяет её prompt в chat flow —
+  **124/124**. Скриншот обновлён (две сессии, выбрана вторая).

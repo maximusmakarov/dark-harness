@@ -3828,6 +3828,8 @@ def run(args: argparse.Namespace) -> int:
                     " const original = item.title;"
                     " ws.rename(item.workspaceId, 'Renamed smoke workspace');"
                     " const renamed = ws.list.getSnapshot().items[0].title === 'Renamed smoke workspace';"
+                    " const prefs = JSON.parse(localStorage.getItem('dshr.workspaces.v1') || '{}');"
+                    " const persisted = prefs.titles && prefs.titles[item.workspaceId] === 'Renamed smoke workspace';"
                     " ws.rename(item.workspaceId, original);"
                     " const restored = ws.list.getSnapshot().items[0].title === original;"
                     " const id = u.current.value.key;"
@@ -3839,14 +3841,14 @@ def run(args: argparse.Namespace) -> int:
                     " const archived = ws.list.getSnapshot().archivedSessionIds.includes(id);"
                     " ws.unarchiveSession(id);"
                     " const unarchived = !ws.list.getSnapshot().archivedSessionIds.includes(id);"
-                    " return JSON.stringify({renamed, restored, pinned, unpinned, archived, unarchived}); })()"
+                    " return JSON.stringify({renamed, persisted, restored, pinned, unpinned, archived, unarchived}); })()"
                 )
             )
         )
         check(
             "official shell supports workspace rename/pin/archive",
             all(workspace_ops.get(key) is True for key in (
-                "renamed", "restored", "pinned", "unpinned", "archived", "unarchived"
+                "renamed", "persisted", "restored", "pinned", "unpinned", "archived", "unarchived"
             )),
             workspace_ops,
         )

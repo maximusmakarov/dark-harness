@@ -2817,3 +2817,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Проверки: http `pending=null`, `plugin-smoke` **136/136** (pending→
   `question`, fileDrag actions).
 - Границы: `read` остаётся; полноценный drag-out изображений не реализован.
+
+## Раунд 436 — персистентность workspace и assistant images
+
+- `workspaces`-операции пишут titles/pinned/archived в
+  `localStorage["dshr.workspaces.v1"]`; `syncWorkspaces` гидрирует их, так
+  что rename/pin/archive переживают reload (delete остаётся локальным).
+- Слот `conversation.chat.message.images` получил тот же `UserImages`
+  компонент, что и user-images, поэтому image-блоки assistant-step
+  рендерятся.
+- `plugin-smoke` проверяет persisted-title в localStorage — **136/136**
+  (новый ключ внутри существующей workspace-проверки).
+- Границы: add/create workspace и server-side состояние; delete не
+  персистится.

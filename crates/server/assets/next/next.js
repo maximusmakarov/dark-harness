@@ -435,6 +435,25 @@
     };
     var lastSessions = [];
     var connectionState = nextLive("connecting");
+    var WORKSPACE_STORE = "dshr.workspaces.v1";
+    function loadWorkspacePrefs() {
+      try {
+        var stored = JSON.parse(localStorage.getItem(WORKSPACE_STORE) || "{}");
+        return {
+          titles: stored.titles && typeof stored.titles === "object" ? stored.titles : {},
+          pinnedSessionIds: Array.isArray(stored.pinnedSessionIds) ? stored.pinnedSessionIds : [],
+          archivedSessionIds: Array.isArray(stored.archivedSessionIds) ? stored.archivedSessionIds : [],
+        };
+      } catch (ignored) {
+        return { titles: {}, pinnedSessionIds: [], archivedSessionIds: [] };
+      }
+    }
+    function saveWorkspacePrefs() {
+      try {
+        localStorage.setItem(WORKSPACE_STORE, JSON.stringify(workspacePrefs));
+      } catch (ignored) {}
+    }
+    var workspacePrefs = loadWorkspacePrefs();
     var workspacesState = nextLive({
       byId: {},
       items: [],
@@ -445,7 +464,8 @@
     function syncWorkspaces() {
       if (!hostFacts.workspace) return;
       var path = hostFacts.workspace;
-      var title = path.split(/[\\/]/).filter(Boolean).pop() || path;
+      var title = workspacePrefs.titles[path] ||
+        path.split(/[\\/]/).filter(Boolean).pop() || path;
       var sessionIds = lastSessions
         .filter(function (session) { return session && session.cwd === path; })
         .map(function (session) { return session.id; });
@@ -459,8 +479,8 @@
           sessionIds: sessionIds,
         }],
         phase: "ready",
-        archivedSessionIds: [],
-        pinnedSessionIds: [],
+        archivedSessionIds: workspacePrefs.archivedSessionIds.slice(),
+        pinnedSessionIds: workspacePrefs.pinnedSessionIds.slice(),
       });
     }
     fetch("/v1/health", { headers: { Authorization: "Bearer " + token } })
@@ -759,6 +779,8 @@
     ctx.provide("workspaces", {
       list: workspacesState,
       rename: function (workspaceId, title) {
+        workspacePrefs.titles[workspaceId] = String(title);
+        saveWorkspacePrefs();
         updateWorkspaces(function (next) {
           next.items = next.items.map(function (item) {
             return item.workspaceId === workspaceId
@@ -768,6 +790,8 @@
         });
       },
       delete: function (workspaceId) {
+        delete workspacePrefs.titles[workspaceId];
+        saveWorkspacePrefs();
         updateWorkspaces(function (next) {
           next.items = next.items.filter(function (item) {
             return item.workspaceId !== workspaceId;
@@ -789,6 +813,10 @@
         });
       },
       pinSession: function (sessionId) {
+        if (!workspacePrefs.pinnedSessionIds.includes(sessionId)) {
+          workspacePrefs.pinnedSessionIds.unshift(sessionId);
+          saveWorkspacePrefs();
+        }
         updateWorkspaces(function (next) {
           if (!next.pinnedSessionIds.includes(sessionId)) {
             next.pinnedSessionIds.unshift(sessionId);
@@ -796,6 +824,10 @@
         });
       },
       unpinSession: function (sessionId) {
+        workspacePrefs.pinnedSessionIds = workspacePrefs.pinnedSessionIds.filter(function (id) {
+          return id !== sessionId;
+        });
+        saveWorkspacePrefs();
         updateWorkspaces(function (next) {
           next.pinnedSessionIds = next.pinnedSessionIds.filter(function (id) {
             return id !== sessionId;
@@ -803,6 +835,13 @@
         });
       },
       archiveSession: function (sessionId) {
+        if (!workspacePrefs.archivedSessionIds.includes(sessionId)) {
+          workspacePrefs.archivedSessionIds.push(sessionId);
+        }
+        workspacePrefs.pinnedSessionIds = workspacePrefs.pinnedSessionIds.filter(function (id) {
+          return id !== sessionId;
+        });
+        saveWorkspacePrefs();
         updateWorkspaces(function (next) {
           if (!next.archivedSessionIds.includes(sessionId)) {
             next.archivedSessionIds.push(sessionId);
@@ -813,6 +852,10 @@
         });
       },
       unarchiveSession: function (sessionId) {
+        workspacePrefs.archivedSessionIds = workspacePrefs.archivedSessionIds.filter(function (id) {
+          return id !== sessionId;
+        });
+        saveWorkspacePrefs();
         updateWorkspaces(function (next) {
           next.archivedSessionIds = next.archivedSessionIds.filter(function (id) {
             return id !== sessionId;
@@ -837,7 +880,10 @@
           next.pinnedSessionIds = next.pinnedSessionIds.filter(function (id) {
             return !archived.includes(id);
           });
+          workspacePrefs.archivedSessionIds = next.archivedSessionIds.slice();
+          workspacePrefs.pinnedSessionIds = next.pinnedSessionIds.slice();
         });
+        saveWorkspacePrefs();
         return archived;
       },
     });
@@ -896,6 +942,12 @@
           inner.slots.inject("conversation.chat.user.images", function () {
             return inner.slots.register(
               { name: "conversation.chat.user.images", id: "dshr-user-images" },
+              UserImages,
+            );
+          });
+          inner.slots.inject("conversation.chat.message.images", function () {
+            return inner.slots.register(
+              { name: "conversation.chat.message.images", id: "dshr-message-images" },
               UserImages,
             );
           });

@@ -2920,3 +2920,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   **142/142**; http-тест `workspaces_round_trip_and_validate`.
 - Заодно `start_server` получил 120-с дедлайн и до трёх попыток запуска,
   чтобы транзиентный «server did not become healthy» не флакал suite.
+
+## Раунд 445 — drag-out изображений
+
+- `fileDrag.actions.prepare` теперь реально готовит источник: blob из
+  источника/`data:` (base64 декодируется без fetch, чтобы не упираться в
+  CSP) или `fetch(blob:/http)`, `start` кладёт `File` в DataTransfer и
+  возвращает true; ошибки — безопасный no-op.
+- `plugin-smoke` проверяет prepare/start на data-URL PNG и `items.length`
+  — **142/142** (проверка заменена, счётчик тот же).

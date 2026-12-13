@@ -262,16 +262,7 @@
       openResource: function () {},
       openTab: function () {},
     });
-    ctx.provide("fileDrag", {
-      actions: {
-        prepare: function () {
-          return Promise.resolve({
-            release: function () {},
-            start: function () { return false; },
-          });
-        },
-      },
-    });
+    ctx.provide("fileDrag", { actions: createFileDragActions() });
     ctx.provide("uiWorkspace", {
       openSession: function () { return true; },
       openWorkspace: function () { return true; },
@@ -1011,16 +1002,7 @@
       openResource: openFileResource,
       openTab: function () {},
     });
-    ctx.provide("fileDrag", {
-      actions: {
-        prepare: function () {
-          return Promise.resolve({
-            release: function () {},
-            start: function () { return false; },
-          });
-        },
-      },
-    });
+    ctx.provide("fileDrag", { actions: createFileDragActions() });
     function updateWorkspaces(mutate) {
       var current = workspacesState.getSnapshot();
       var next = {
@@ -1300,6 +1282,63 @@
     return {
       getSnapshot: function () { return value; },
       subscribe: function () { return function () {}; },
+    };
+  }
+
+  /// Drag-out adapter: prepare one image source and add a File to the drag.
+  function createFileDragActions() {
+    return {
+      prepare: function (source, signal) {
+        var unavailable = {
+          release: function () {},
+          start: function () { return false; },
+        };
+        if (!source) return Promise.resolve(unavailable);
+        var pending;
+        if (source.kind === "blob" && source.blob) {
+          pending = Promise.resolve(source.blob);
+        } else if (typeof source.url === "string" && source.url.indexOf("data:") === 0) {
+          try {
+            var comma = source.url.indexOf(",");
+            var meta = source.url.slice(5, comma);
+            var payload = source.url.slice(comma + 1);
+            var binary = meta.indexOf(";base64") >= 0 ? atob(payload) : decodeURIComponent(payload);
+            var bytes = new Uint8Array(binary.length);
+            for (var index = 0; index < binary.length; index += 1) {
+              bytes[index] = binary.charCodeAt(index);
+            }
+            pending = Promise.resolve(
+              new Blob([bytes], { type: source.mediaType || "application/octet-stream" }),
+            );
+          } catch (error) {
+            return Promise.resolve(unavailable);
+          }
+        } else if (source.url) {
+          pending = fetch(source.url, { signal: signal }).then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.blob();
+          });
+        } else {
+          return Promise.resolve(unavailable);
+        }
+        return pending
+          .then(function (blob) {
+            var name = source.name || "image";
+            var mediaType = source.mediaType || blob.type || "application/octet-stream";
+            return {
+              release: function () {},
+              start: function (dataTransfer) {
+                try {
+                  dataTransfer.items.add(new File([blob], name, { type: mediaType }));
+                  return true;
+                } catch (error) {
+                  return false;
+                }
+              },
+            };
+          })
+          .catch(function () { return unavailable; });
+      },
     };
   }
 

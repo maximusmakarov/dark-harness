@@ -629,7 +629,7 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
    `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
    `connection`, реальные context menus; `ui-session-status` обновляет `running`
    из `/v1/sessions` polling'ом, `completionUnread`/`completionFailed`/`pendingInteraction` — из turns/`failed`/`pending`, read — статический, `remote.$host` уже отдаёт home/workspace из `/v1/health`,
-   `connection.state` и `sidebarRight` живые, `fileDrag` — безопасные no-op actions.
+   `connection.state` и `sidebarRight` живые, `fileDrag` — prepare/start с File для drag-out.
 4. **Config engine / thread model parity.**
 5. **Все feature `ui-*` и визуальный паритет** с DSH Desktop.
 

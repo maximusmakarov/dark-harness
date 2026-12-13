@@ -4186,8 +4186,20 @@ def run(args: argparse.Namespace) -> int:
         )
         file_drag_ready = bool(
             shell.eval(
-                "(() => { const c = window.__nextShellContext; const drag = c.get('fileDrag');"
-                " return !!(drag && drag.actions && typeof drag.actions.prepare === 'function'); })()"
+                "(() => { const c = window.__nextShellContext;"
+                " const drag = c.get('fileDrag');"
+                " if (!drag || !drag.actions || typeof drag.actions.prepare !== 'function') return false;"
+                " const transfer = new DataTransfer();"
+                " return drag.actions.prepare({kind: 'url',"
+                " url: 'data:image/png;base64,"
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',"
+                " name: 'pixel.png', mediaType: 'image/png'},"
+                " new AbortController().signal).then(prepared => {"
+                " const started = prepared.start(transfer, document.body);"
+                " prepared.release();"
+                " return started && transfer.items.length === 1;"
+                " }); })()",
+                await_promise=True,
             )
         )
         check(

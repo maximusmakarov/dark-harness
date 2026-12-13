@@ -23,6 +23,7 @@ mod sessions_api;
 mod turn_api;
 mod turn_runtime;
 mod web_assets;
+mod workspaces_api;
 
 use turn_runtime::Runtime;
 mod settings_api;
@@ -616,6 +617,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/sessions/{id}/questions/{question_id}",
             post(turn_api::resolve_question),
+        )
+        .route(
+            "/v1/workspaces",
+            get(workspaces_api::get_workspaces).put(workspaces_api::put_workspaces),
         )
         .route("/v1/rpc", post(turn_api::rpc))
         .layer(shell_cors())

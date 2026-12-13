@@ -2906,3 +2906,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   проверяет `cwd`, непустой `sessionIds` и persisted path — **142/142**.
 - Границы: server-side состояние workspace'ов (общее между клиентами) не
   вводится; путь вводится вручную, без нативного directory picker.
+
+## Раунд 444 — server-side workspace state
+
+- `GET/PUT /v1/workspaces` хранит `<home>/workspaces.json`
+  (`workspaces` path/title + `pinnedSessionIds`/`archivedSessionIds`);
+  пути канонизируются и проверяются на абсолютность/каталог, id — на
+  безопасный алфавит; запись атомарная (`.part` + rename).
+- Shell загружает состояние при старте, сливает в prefs и дебаунсит PUT
+  на 300 мс; добавленные workspace'ы переживают reload и общие для
+  клиентов одного home.
+- `plugin-smoke` проверяет persisted path через `GET /v1/workspaces` —
+  **142/142**; http-тест `workspaces_round_trip_and_validate`.
+- Заодно `start_server` получил 120-с дедлайн и до трёх попыток запуска,
+  чтобы транзиентный «server did not become healthy» не флакал suite.

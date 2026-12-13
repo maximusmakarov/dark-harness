@@ -70,7 +70,7 @@ system-события, read-статус и часть host-сервисов е�
    живые; остаются `read`/`pendingInteraction`, `connection` и `fileDrag`
    (`remote.$host` и `sidebarRight` уже реальные).
 3. **Workspace-операции.** сессии группируются по реальному workspace;
-   add/create/rename/pin/archive работают и персистятся локально; остаётся server-side состояние.
+   add/create/rename/pin/archive работают и персистятся на сервере и локально.
 4. Config engine / thread model parity (E).
 5. Полный визуальный паритет и опциональный скриншотный gate.
 

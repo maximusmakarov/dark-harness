@@ -453,6 +453,7 @@
       try {
         localStorage.setItem(WORKSPACE_STORE, JSON.stringify(workspacePrefs));
       } catch (ignored) {}
+      if (typeof scheduleWorkspaceUpload === "function") scheduleWorkspaceUpload();
     }
     var workspacePrefs = loadWorkspacePrefs();
     var workspacesState = nextLive({
@@ -462,6 +463,63 @@
       archivedSessionIds: [],
       pinnedSessionIds: [],
     });
+    var workspaceUploadTimer = null;
+    function uploadWorkspaces() {
+      var snapshot = workspacesState.getSnapshot();
+      if (!snapshot.items || snapshot.items.length === 0) return;
+      var body = {
+        workspaces: (snapshot.items || []).map(function (item) {
+          return { path: item.path, title: item.title };
+        }),
+        pinnedSessionIds: workspacePrefs.pinnedSessionIds.slice(),
+        archivedSessionIds: workspacePrefs.archivedSessionIds.slice(),
+      };
+      fetch("/v1/workspaces", {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }).catch(function () {});
+    }
+    function scheduleWorkspaceUpload() {
+      if (workspaceUploadTimer !== null) clearTimeout(workspaceUploadTimer);
+      workspaceUploadTimer = setTimeout(uploadWorkspaces, 300);
+    }
+    function loadServerWorkspaces() {
+      return fetch("/v1/workspaces", {
+        headers: { Authorization: "Bearer " + token },
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (state) {
+          if (!state) return false;
+          var workspaces = Array.isArray(state.workspaces) ? state.workspaces : [];
+          workspacePrefs.paths = workspaces
+            .map(function (item) { return String(item.path || ""); })
+            .filter(Boolean);
+          workspaces.forEach(function (item) {
+            if (item && item.path && item.title) {
+              workspacePrefs.titles[item.path] = String(item.title);
+            }
+          });
+          if (Array.isArray(state.pinnedSessionIds)) {
+            workspacePrefs.pinnedSessionIds = state.pinnedSessionIds.slice();
+          }
+          if (Array.isArray(state.archivedSessionIds)) {
+            workspacePrefs.archivedSessionIds = state.archivedSessionIds.slice();
+          }
+          try {
+            localStorage.setItem(WORKSPACE_STORE, JSON.stringify(workspacePrefs));
+          } catch (ignored) {}
+          syncWorkspaces();
+          return workspaces.length > 0;
+        })
+        .catch(function () { return false; });
+    }
     function syncWorkspaces() {
       if (!hostFacts.workspace) return;
       var paths = [hostFacts.workspace];
@@ -543,6 +601,9 @@
     environment.setSessionsChanged(function (list) {
       lastSessions = list;
       syncWorkspaces();
+    });
+    loadServerWorkspaces().then(function (hadServerState) {
+      if (!hadServerState) setTimeout(scheduleWorkspaceUpload, 1000);
     });
     window.__nextReloadTranscript = loadTranscript;
     var liveSources = {};

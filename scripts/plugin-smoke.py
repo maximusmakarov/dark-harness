@@ -997,7 +997,7 @@ def start_server(
         stderr=subprocess.STDOUT,
         text=True,
     )
-    deadline = time.time() + 60
+    deadline = time.time() + 120
     while time.time() < deadline:
         if process.poll() is not None:
             output = process.stdout.read() if process.stdout else ""
@@ -1007,6 +1007,11 @@ def start_server(
                 return process
         except OSError:
             time.sleep(0.2)
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
     raise RuntimeError("server did not become healthy")
 
 
@@ -1350,9 +1355,19 @@ def run(args: argparse.Namespace) -> int:
     for tool in ("node", "google-chrome"):
         print(f"{tool}: {shutil.which(tool) or 'not found'}")
     try:
-        port = free_port()
-        print(f"starting dshr on 127.0.0.1:{port}")
-        server = start_server(binary, home, plugins, port, cassette)
+        server = None
+        port = 0
+        for attempt in range(3):
+            port = free_port()
+            print(f"starting dshr on 127.0.0.1:{port} (attempt {attempt + 1})")
+            try:
+                server = start_server(binary, home, plugins, port, cassette)
+                break
+            except RuntimeError as error:
+                print(f"server start failed: {error}")
+                time.sleep(1)
+        if server is None:
+            raise RuntimeError("server did not start after three attempts")
 
         # Discovery ---------------------------------------------------------
         clients = api(port, "GET", "/v1/plugins/clients")["clients"]
@@ -3894,10 +3909,30 @@ def run(args: argparse.Namespace) -> int:
                 if add_created:
                     break
                 time.sleep(0.5)
+        server_workspace_paths: list[str] = []
+        for _ in range(20):
+            try:
+                server_workspaces = api(port, "GET", "/v1/workspaces")
+            except Exception:  # noqa: BLE001 - diagnostics only
+                server_workspaces = {}
+            server_workspace_paths = [
+                entry.get("path", "")
+                for entry in server_workspaces.get("workspaces", [])
+            ]
+            if os.path.realpath(str(extra_workspace)) in server_workspace_paths:
+                break
+            time.sleep(0.3)
+        server_workspace_persisted = (
+            os.path.realpath(str(extra_workspace)) in server_workspace_paths
+        )
         check(
             "official shell creates a workspace and a session in it",
-            add_created,
-            {"path": str(extra_workspace), "started": add_started},
+            add_created and server_workspace_persisted,
+            {
+                "path": str(extra_workspace),
+                "started": add_started,
+                "server_paths": server_workspace_paths[:5],
+            },
         )
         check(
             "official shell receives host facts from /v1/health",

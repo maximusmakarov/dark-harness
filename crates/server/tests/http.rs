@@ -218,6 +218,56 @@ async fn creates_session_runs_turn_and_lists_it() {
 }
 
 #[tokio::test]
+async fn workspaces_round_trip_and_validate() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let canonical = std::fs::canonicalize(dir.path())
+        .expect("canonical")
+        .display()
+        .to_string();
+    let (status, saved) = call(
+        &app,
+        "PUT",
+        "/v1/workspaces",
+        Some("test-token"),
+        Body::from(
+            json!({
+                "workspaces": [{"path": dir.path(), "title": "Main"}],
+                "pinnedSessionIds": ["ses_pinned"],
+                "archivedSessionIds": [],
+            })
+            .to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["workspaces"][0]["path"], json!(canonical));
+    assert_eq!(saved["workspaces"][0]["title"], json!("Main"));
+    assert_eq!(saved["pinnedSessionIds"], json!(["ses_pinned"]));
+
+    let (status, listed) = call(
+        &app,
+        "GET",
+        "/v1/workspaces",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed, saved);
+
+    let (status, _) = call(
+        &app,
+        "PUT",
+        "/v1/workspaces",
+        Some("test-token"),
+        Body::from(json!({"workspaces": [{"path": "relative/dir"}]}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn new_sessions_inherit_the_configured_default_preset() {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(

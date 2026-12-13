@@ -3994,6 +3994,59 @@ def run(args: argparse.Namespace) -> int:
             "attachment smoke content" in viewer_text,
             {"session": viewer_session, "text": viewer_text[:300]},
         )
+        image_session = str(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"
+                " return u.current.value.key || ''; })()"
+            )
+        )
+        image_rendered = False
+        if image_session:
+            api(
+                port,
+                "POST",
+                f"/v1/sessions/{image_session}/turns",
+                {
+                    "prompt": "image smoke turn",
+                    "attachments": [{
+                        "name": "pixel.png",
+                        "media_type": "image/png",
+                        "data": (
+                            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8"
+                            "z8BQDwAFgwJ/lK3DEwAAAABJRU5ErkJggg=="
+                        ),
+                    }],
+                },
+            )
+            shell.eval(
+                "window.__nextReloadTranscript(%s); true" % json.dumps(image_session)
+            )
+            for _ in range(60):
+                shell.eval(
+                    "(() => { const sc = document.querySelector("
+                    "'#next-official-shell [data-conversation-scroll]');"
+                    " if (sc) sc.scrollTop = sc.scrollHeight; return true; })()"
+                )
+                time.sleep(0.25)
+                if bool(
+                    shell.eval(
+                        "document.querySelectorAll("
+                        "'#next-official-shell [data-user-image]').length > 0"
+                    )
+                ):
+                    image_rendered = True
+                    break
+        check(
+            "official shell renders a user image attachment",
+            image_rendered,
+            {
+                "session": image_session,
+                "images": shell.eval(
+                    "document.querySelectorAll('#next-official-shell [data-user-image]').length"
+                ),
+                "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
+            },
+        )
         print("shell diag:", json.dumps(shell_diag))
 
         # React 19 prototype shell (`/next`) --------------------------------

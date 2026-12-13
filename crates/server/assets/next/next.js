@@ -501,6 +501,7 @@
         .catch(function () {});
     }
     environment.onSelect(loadTranscript);
+    window.__nextReloadTranscript = loadTranscript;
     var liveSources = {};
     function stopLiveStream(sessionId) {
       var source = liveSources[sessionId];
@@ -672,6 +673,52 @@
         ),
       );
     }
+    function UserImages(props) {
+      var images = props.images || [];
+      var loadImage = props.loadImage;
+      var paired = React.useState([]);
+      var urls = paired[0];
+      var setUrls = paired[1];
+      React.useEffect(function () {
+        var cancelled = false;
+        Promise.all(
+          images.map(function (image) {
+            return Promise.resolve(loadImage(image.attachment)).catch(function () {
+              return "";
+            });
+          }),
+        ).then(function (list) {
+          if (!cancelled) setUrls(list);
+        });
+        return function () { cancelled = true; };
+      }, [images, loadImage]);
+      return h(
+        "div",
+        {
+          "data-user-images": "1",
+          style: {
+            display: "flex",
+            gap: "6px",
+            flexWrap: "wrap",
+            justifyContent: props.align === "end" ? "flex-end" : "flex-start",
+          },
+        },
+        urls.map(function (url, index) {
+          if (!url) return null;
+          return h("img", {
+            key: index,
+            src: url,
+            alt: "",
+            "data-user-image": "1",
+            style: {
+              maxWidth: props.compact ? "120px" : "240px",
+              maxHeight: "240px",
+              borderRadius: "8px",
+            },
+          });
+        }),
+      );
+    }
     ctx.provide("sidebarRight", {
       openContent: function () {},
       openResource: openFileResource,
@@ -827,6 +874,12 @@
           loaded["@deepseek-ai/dsh-client-ui-conversation"].apply(inner, {
             busyEnter: "queue",
             maxConcurrentFileUploads: nextObservable(2),
+          });
+          inner.slots.inject("conversation.chat.user.images", function () {
+            return inner.slots.register(
+              { name: "conversation.chat.user.images", id: "dshr-user-images" },
+              UserImages,
+            );
           });
           environment.setConversation(inner.get("conversation"));
           host.dataset.shellConversation = "applied";
@@ -1102,8 +1155,33 @@
         projections: {
           faceOf: function (key) { return projectionFace(id, key); },
         },
-        readAttachment: function () {
-          return Promise.resolve({ ok: false, error: { code: "NOT_FOUND", message: "no attachment" } });
+        readAttachment: function (attachment) {
+          var stored = attachment ? nextImageData[attachment.attachmentId] : undefined;
+          if (!stored) {
+            return Promise.resolve({
+              ok: false,
+              error: { code: "NOT_FOUND", message: "no attachment" },
+            });
+          }
+          try {
+            var binary = atob(stored.data);
+            var bytes = new Uint8Array(binary.length);
+            for (var index = 0; index < binary.length; index += 1) {
+              bytes[index] = binary.charCodeAt(index);
+            }
+            return Promise.resolve({
+              ok: true,
+              value: {
+                attachment: { mediaType: stored.mediaType },
+                data: bytes,
+              },
+            });
+          } catch (error) {
+            return Promise.resolve({
+              ok: false,
+              error: { code: "DECODE_FAILED", message: String(error) },
+            });
+          }
         },
         loadOlder: function () { return Promise.resolve(); },
         consumeOlder: function () { return Promise.resolve(); },
@@ -1461,10 +1539,26 @@
   }
 
   /// Map one dshr content block onto the DSH model-surface vocabulary.
+  var nextImageData = {};
+  var nextImageSeq = 0;
   function dshContentBlock(block) {
     if (!block || typeof block !== "object") return null;
     if (block.type === "text") return { type: "text", text: String(block.text || "") };
     if (block.type === "thinking") return { type: "reasoning", text: String(block.text || "") };
+    if (block.type === "image" && block.data) {
+      var attachmentId = "image-" + (nextImageSeq += 1);
+      nextImageData[attachmentId] = {
+        mediaType: block.media_type || "image/png",
+        data: String(block.data),
+      };
+      return {
+        type: "image",
+        attachment: {
+          attachmentId: attachmentId,
+          mediaType: block.media_type || "image/png",
+        },
+      };
+    }
     if (block.type === "tool_use") {
       return {
         type: "tool-call",

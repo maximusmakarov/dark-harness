@@ -2,7 +2,7 @@
 
 Статус: **частично; официальный chat view ui-chat/ui-conversation рендерится
 в official shell с реальными сессиями, транскриптом и live-стримингом, но
-images/system-события, read-статус и часть host-сервисов ещё не
+system-события, read-статус и часть host-сервисов ещё не
 подключены.** Этот файл фиксирует доказательства и точные оставшиеся пробелы;
 он не объявляет работу завершённой.
 
@@ -39,7 +39,7 @@ images/system-события, read-статус и часть host-сервис�
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (read/pending — статические, `completionUnread` — из прироста `turns`), `remote.$host` берётся из `/v1/health`, `sidebarRight` открывает файл workspace в rightbar-viewer'е, `fileDrag` — заглушка, `connection.state` живой, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт и live-дельты из SSE, переключается между сессиями, отправляет turn'ы и вложения через composer (`POST /v1/sessions/{id}/turns`) (text/reasoning/tool-call/tool-result; images/system — нет), `workspaces.list` содержит реальный workspace (cwd сессий), группировка работает |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (read/pending — статические, `completionUnread` — из прироста `turns`), `remote.$host` берётся из `/v1/health`, `sidebarRight` открывает файл workspace в rightbar-viewer'е, `fileDrag` — заглушка, `connection.state` живой, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт и live-дельты из SSE, переключается между сессиями, отправляет turn'ы и вложения через composer (`POST /v1/sessions/{id}/turns`) (text/reasoning/tool-call/tool-result + user images; system — нет), `workspaces.list` содержит реальный workspace (cwd сессий), группировка работает |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, chat view — реальный транскрипт и live-стриминг, переключение, отправка turn'ов и вложений, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
 | Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; `completionUnread` из turns, read статический), `remote.$host` — home/workspace из `/v1/health`; `connection.state` (`connected`/`disconnected`) и `sidebarRight` живые, `fileDrag` — заглушка |
@@ -47,7 +47,7 @@ images/system-события, read-статус и часть host-сервис�
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
 | Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
-| Q11 | приёмка | plugin-smoke 133/133 + conformance; визуальный smoke не блокирующий |
+| Q11 | приёмка | plugin-smoke 134/134 + conformance; визуальный smoke не блокирующий |
 | Q12 | лицензии | `THIRD_PARTY_NOTICES.md`; MIT-лицензии вендорены |
 | Q13 | i18n/темы | light/dark токены готовы; английская локаль |
 | Q14 | порядок | A/B готовы; C частично (official chat view, сессии, транскрипт и live-стриминг реальные; нет части host-сервисов); E в ожидании |
@@ -58,7 +58,7 @@ images/system-события, read-статус и часть host-сервис�
    (`turn/start`/`step/start`/`user/message`/`assistant/message`/`tool/call`/
    `tool/result`/`turn/end`; text/reasoning/tool-карточки), live-дельты идут
    из SSE `/v1/sessions/{id}/events` как `assistant/live-chunk`. Нет
-   images/system/request-событий и пагинации старой истории. Переключение,
+   system/request-событий и пагинации старой истории. Переключение,
    отправка turn'ов, вложения и стриминг уже работают (раунды 424/426/427/429).
 2. **`ui-session-status` и host-сервисы.** running/`completionUnread`
    живые; остаются `read`/`pendingInteraction`, `connection` и `fileDrag`
@@ -105,7 +105,7 @@ repo-hygiene.py                 clean
 (Q1/Q2/Q6/Q7) остаётся отдельным треком: официальный chat view рендерится,
 список сессий, host-факты и durable-транскрипт реальные;
 `ui-session-status` даёт running на загрузке; sidebar показывает реальные
-сессии, workspaces и live-стриминг реальные; нет images/system-событий; config/thread parity не начат.
+сессии, workspaces и live-стриминг реальные; нет system/request-событий; config/thread parity не начат.
 
 По Q14 ревьювера: резать parity нельзя за счёт загрузчика или SlotMap —
 они остаются проверенным фундаментом выше.
@@ -113,7 +113,7 @@ repo-hygiene.py                 clean
 
 ## Итог сессии (финальный раунд 64)
 
-Проверено: **133/133** (на момент раунда 64 было 116/116), bridge test,
+Проверено: **134/134** (на момент раунда 64 было 116/116), bridge test,
 vendor-ui-smoke 349, web-fetch gate, assets,
 audit production=0, hygiene clean.
 
@@ -122,7 +122,7 @@ audit production=0, hygiene clean.
 `conversation.apply` на форме синтетической сессии; после DSH-shaped сессии
 `main`/view регистрируются и composer/header рендерятся (раунд 421).
 
-Оставшаяся работа: live-стриминг/images, реальный
+Оставшаяся работа: system/request-события, реальный
 `ui-session-status`/host-сервисы, data-backed sidebar/workspace,
 config/thread parity (Q7), визуальный паритет. Loader и SlotMap не
 деградировали.
@@ -137,7 +137,7 @@ official shell (probe runtime):
   slots crashes: none; chat fiber state=2
   real sessions in sidebar: 2; header title from session displayTitle
   transcript: user/assistant/tool events projected; no live streaming
-plugin-smoke                    133/133
+plugin-smoke                    134/134
 cargo test -p dshr-cordis --test bridge   ok
 check-runtime-assets.sh         OK
 audit-unwraps.py                production=0

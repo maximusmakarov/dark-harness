@@ -2794,3 +2794,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   **133/133**.
 - Границы: изменения локальные (не персистятся), create/add workspace и
   server-side состояние остаются.
+
+## Раунд 434 — user images в transcript
+
+- `ContentBlock::Image` проецируется в DSH `{type:"image", attachment}`; байты
+  хранятся в `nextImageData`, `session.readAttachment` декодирует base64 в
+  `Uint8Array` для `HistoricalImageCache` (blob URL).
+- В `conversation.chat.user.images` зарегистрирован `UserImages`-компонент:
+  `loadImage` → `<img data-user-image>` с ограничением размера.
+- `plugin-smoke` отправляет turn с 1×1 PNG, перечитывает транскрипт и
+  проверяет `[data-user-image]` — **134/134**.
+- Границы: system/request-события, assistant-images и пагинация истории
+  остаются.

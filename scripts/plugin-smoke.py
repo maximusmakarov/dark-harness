@@ -4155,11 +4155,97 @@ def run(args: argparse.Namespace) -> int:
             )
         except TimeoutError:
             approval_card = ""
-        shell.eval("window.__nextInteraction && window.__nextInteraction.set(null); true")
         check(
             "official shell shows an approval card for a pending interaction",
             "rm -rf build" in approval_card and "Allow" in approval_card,
             {"card": approval_card[:300]},
+        )
+        shell.eval(
+            "window.__approvalFetches = [];"
+            " window.__originalFetch = window.fetch;"
+            " window.fetch = function (url, options) {"
+            "   window.__approvalFetches.push({url: String(url), body: options && options.body});"
+            "   return Promise.resolve(new Response('{\"resolved\":\"fake\"}',"
+            "     {status: 200, headers: {'Content-Type': 'application/json'}}));"
+            " }; true"
+        )
+        approval_resolved = False
+        try:
+            shell.eval(
+                "(() => { const button = [...document.querySelectorAll("
+                "'#next-approval-card button')].find("
+                "b => (b.textContent || '').trim() === 'Allow');"
+                " if (!button) return false; button.click(); return true; })()"
+            )
+            wait_until(
+                lambda: shell.eval(
+                    "window.__nextInteraction ? window.__nextInteraction.getSnapshot() === null : true"
+                ),
+                timeout=10,
+                label="approval resolution",
+            )
+            approval_resolved = True
+        except TimeoutError:
+            approval_resolved = False
+        approval_fetches = json.loads(
+            str(shell.eval("JSON.stringify(window.__approvalFetches || [])"))
+        )
+        check(
+            "official shell resolves a pending approval through the API",
+            approval_resolved
+            and bool(approval_fetches)
+            and "/approvals/fake-approval" in approval_fetches[-1]["url"]
+            and json.loads(approval_fetches[-1]["body"]) == {"approved": True},
+            {"resolved": approval_resolved, "fetches": approval_fetches[-1:]},
+        )
+        question_resolved = False
+        try:
+            shell.eval(
+                "(() => { const c = window.__nextShellContext;"
+                " const u = c.get('uiSession'); const id = u.current.value.key;"
+                " const store = window.__nextInteraction;"
+                " if (!store || !id) return false;"
+                " store.set({kind: 'question', sessionId: id, id: 'fake-question',"
+                " question: 'Pick one', options: ['Option A']});"
+                " return true; })()"
+            )
+            wait_until(
+                lambda: "Option A"
+                in str(
+                    shell.eval(
+                        "document.getElementById('next-approval-card')?.innerText || ''"
+                    )
+                ),
+                timeout=10,
+                label="question card",
+            )
+            shell.eval(
+                "(() => { const button = [...document.querySelectorAll("
+                "'#next-approval-card button')].find("
+                "b => (b.textContent || '').trim() === 'Option A');"
+                " if (!button) return false; button.click(); return true; })()"
+            )
+            wait_until(
+                lambda: shell.eval(
+                    "window.__nextInteraction ? window.__nextInteraction.getSnapshot() === null : true"
+                ),
+                timeout=10,
+                label="question resolution",
+            )
+            question_resolved = True
+        except TimeoutError:
+            question_resolved = False
+        question_fetches = json.loads(
+            str(shell.eval("JSON.stringify(window.__approvalFetches || [])"))
+        )
+        shell.eval("window.fetch = window.__originalFetch; true")
+        check(
+            "official shell answers a pending question through the API",
+            question_resolved
+            and bool(question_fetches)
+            and "/questions/fake-question" in question_fetches[-1]["url"]
+            and json.loads(question_fetches[-1]["body"]) == {"answer": "Option A"},
+            {"resolved": question_resolved, "fetches": question_fetches[-1:]},
         )
         print("shell diag:", json.dumps(shell_diag))
 

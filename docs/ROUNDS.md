@@ -2864,3 +2864,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Границы: реальный e2e approval/question turn не гоняется (нужен
   approval-mode tool и mock-провайдер с tool_use); pending из SSE
   перекрывается polling'ом.
+
+## Раунд 440 — резолюция approval/question карточки
+
+- `InteractionCard` подтверждён end-to-end на уровне fetch: Allow POST'ит
+  `/v1/sessions/{id}/approvals/{id}` с `{approved:true}`, опция вопроса —
+  `/questions/{id}` с `{answer}`; успех снимает store и pending, ошибка
+  остаётся в карточке.
+- `plugin-smoke` подменяет `window.fetch` и проверяет URL/body обеих
+  резолюций — **141/141**.
+- Границы: реальный tool_use + approval-mode turn не гоняется; карточка
+  полагается на SSE события текущего turn'а.

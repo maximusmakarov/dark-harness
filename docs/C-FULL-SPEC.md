@@ -601,23 +601,31 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   panel/access/turn/menu/resource/retain/inputActions), `uiWorkspace`
   (unit-тест bridge), sessions/locale/configForms/store.
 - **React-шелл:** `/next?demo=layout` — официальный layout + sidebar +
-  рабочий dshr чат с композером (реальные сессии/turn'ы).
+  рабочий dshr чат с композером (реальные сессии/turn'ы);
+  `/conversation-probe?demo=shell` — полный официальный стек
+  (`ui-layout`/`ui-sidebar`/`ui-workspace`/`ui-conversation`/`ui-chat`):
+  официальный chat view и composer рендерятся (данные — in-memory demo,
+  раунд 421).
 - **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
   plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
   санитизация официального MarkdownText.
-- **Приёмка:** `plugin-smoke` **107/107**; conformance n=11; chain/inputActions/
-  Shiki/KaTeX/security без регрессий; audit `production=0`, hygiene clean.
+- **Приёмка:** `plugin-smoke` **120/120**; conformance n=11; chain/inputActions/
+  Shiki/KaTeX/security и official chat view без регрессий; audit
+  `production=0`, hygiene clean.
 
 ### Открытые пробелы (не блокируют текущий suite, блокируют Q1/Q2 parity)
 
-1. **`ui-chat`:** требует 12 сервисов, в первую очередь `uiConversation`,
-   `connection`/`remote`/`remote.session`; текущий чат — наш pane.
+1. **Данные official shell:** chat view рендерится, но на in-memory
+   demo-сессии; нужны реальные `/v1/sessions` + транскрипт/turn-события,
+   отправка turn'ов и file upload через dshr API.
 2. **Frame-level e2e `uiWorkspace.openSession`:** unit-тест проходит, но
    shell action не переключает активную сессию в browser-пробе (sidebar
    active не меняется); нужно разобрать маршрут action → `open_session`.
 3. **Полные host-сервисы DSH Desktop:** `attachments`, `inputTriggers`,
    `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
-   `connection`, реальные context menus.
+   `connection`, реальные context menus; `ui-session-status` пока отдаёт
+   статический idle-Map, `remote.$host`/`sidebarRight`/`fileDrag` —
+   заглушки.
 4. **Config engine / thread model parity.**
 5. **Все feature `ui-*` и визуальный паритет** с DSH Desktop.
 

@@ -1,14 +1,16 @@
 # Приёмка C-full
 
-Статус: **частично; исходное ядро C-full проверено, расширенный
-owner-scope parity не завершён.** Этот файл фиксирует доказательства и
-точные оставшиеся пробелы; он не объявляет работу завершённой.
+Статус: **частично; официальный chat view ui-chat/ui-conversation теперь
+рендерится в official shell, но данные и оставшиеся host-сервисы ещё не
+реальные.** Этот файл фиксирует доказательства и точные оставшиеся пробелы;
+он не объявляет работу завершённой.
 
 ## Подтверждённые доказательства
 
 - `vendor-ui-smoke.mjs`: 349 экспортов официальных примитивов под React 19.
-- `plugin-smoke`: **116/116** (conformance n=11, chain owner-renderer, official ui-chat active in the shell but its main/view not registered,
-  `inputActions.setDraft`/`submit`, Shiki/KaTeX, проверки безопасности).
+- `plugin-smoke`: **120/120** (conformance n=11, chain owner-renderer,
+  official ui-chat **рендерит chat view** в shell, `inputActions.setDraft`/
+  `submit`, Shiki/KaTeX, проверки безопасности).
 - `audit-unwraps.py`: production=0; `repo-hygiene.py`: clean;
   `check-runtime-assets.sh`: OK.
 - Загрузчик: DSH-совместимый `__ModuleLoader__`, `require.async`, `deps`,
@@ -20,8 +22,12 @@ owner-scope parity не завершён.** Этот файл фиксирует
   вендорены с LICENSE/checksums и `THIRD_PARTY_NOTICES.md`.
 - Разделение runtime: plugin-кадры получают base tier; `/next` — shell tier;
   conversation probe имеет собственный `/probe-runtime.js`.
-- Официальные shell-probes: layout + conversation engine монтируются;
-  изолированные сервисы workspace и conversation предоставляются.
+- Официальный shell (`/conversation-probe?demo=shell`) монтирует
+  `ui-layout` + `ui-context-menu` + `ui-workspace` + `ui-sidebar` +
+  `ui-conversation` + `ui-chat`: `main`/`main.conversation`/
+  `conversation.session`/`conversation.view` регистрируются, официальный
+  composer и header рендерятся, `plugin-smoke` проверяет это без
+  slot-крашей. Скриншот — `docs/screenshots/ui/official-shell-1280-dark.png`.
 - Безопасность: Host `X-Frame-Options: DENY`, plugin `frame-ancestors 'self'`,
   `'unsafe-eval'` только за флагом `--allow-unsafe-eval`, same-origin ассеты,
   официальная санитизация MarkdownText.
@@ -30,28 +36,43 @@ owner-scope parity не завершён.** Этот файл фиксирует
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` **ACTIVE** в official shell, но `slots.inject('main')` conversation-движка не регистрирует `main`/view → официальный chat view не рендерится; `ui-session-status`, sidebar/workspace — в ожидании |
-| Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation; скриншотного gate паритета нет; `ui-chat` отсутствует |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` отдаёт статическую idle-таблицу, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы с пустым списком workspace'ов |
+| Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; данные — in-memory demo-сессия, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
-| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation; `connection`/`remote`/`sidebarRight`/`fileDrag`/`sessionStatus` — заглушки |
+| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (таблица-заглушка); `connection`/`remote`/`sidebarRight`/`fileDrag` — заглушки |
 | Q7 | config/thread parity | **не сделано** |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
 | Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
-| Q11 | приёмка | plugin-smoke 114/114 + conformance; визуальный smoke не блокирующий |
+| Q11 | приёмка | plugin-smoke 120/120 + conformance; визуальный smoke не блокирующий |
 | Q12 | лицензии | `THIRD_PARTY_NOTICES.md`; MIT-лицензии вендорены |
 | Q13 | i18n/темы | light/dark токены готовы; английская локаль |
-| Q14 | порядок | A/B готовы; C частично (conversation/workspace probes); E в ожидании |
+| Q14 | порядок | A/B готовы; C частично (official chat view рендерится, данные — demo); E в ожидании |
 
 ## Оставшаяся работа (по порядку)
 
-1. `ui-chat` apply: разобрать порядок apply/`connection.state` и
-   зарегистрировать chat view; затем sidebar/workspace в официальном shell.
-2. `ui-session-status` (нужен клиент API-gateway) и остальные host-сервисы
-   (`connection`, `remote`, `sidebarRight`, `fileDrag`).
-3. Интеграция sidebar/workspace в официальном shell (inject/scope).
+1. **Данные official shell.** Сейчас `main`/view рисуются на in-memory
+   demo-сессии; нужно подключить реальные `/v1/sessions` + транскрипт/turn-
+   события, чтобы официальный chat view показывал сессии dshr, а не demo.
+2. **`ui-session-status`** (нужен running/read-контракт; сейчас таблица
+   статическая) и остальные host-сервисы (`connection`, `remote.$host`,
+   `sidebarRight`, `fileDrag`).
+3. **Sidebar/workspace данные.** `ui-sidebar`/`ui-workspace` смонтированы,
+   но `workspaces.list` пуст, а `remote.$host.home` — заглушка; связать с
+   реальными cwd/workspace'ами и сессиями.
 4. Config engine / thread model parity (E).
 5. Полный визуальный паритет и опциональный скриншотный gate.
+
+Закрыто в раунде 421: `ui-chat` apply и регистрация chat view (пункт 1
+прежнего списка). Причина прошлых неудач — не `SlotMap`: `main`-спека
+существовала (`s.spec('main')` = `keyed/root`), а `conversation.apply`
+падал раньше `slots.inject('main')` на форме синтетической сессии
+(`uiSession.provide` синхронно резолвит текущий binding → `InputHub.shellFor`
+→ `session.projections.faceOf`). DSH-shaped сессия (snapshot, projections,
+eventSource-window, binding, retainInfo-facets, `sessions.scope`) +
+`uiSession.sessionStatus` + реальный `uiWorkspace` из `ui-workspace` +
+`useContextMenu` + locale/tokens довели apply до конца; sidebar/workspace
+смонтированы в том же shell.
 
 ## Как проверять
 
@@ -76,10 +97,9 @@ repo-hygiene.py                 clean
 ```
 
 Исходное ядро C-full проверено. Расширенный owner-scope parity
-(Q1/Q2/Q6/Q7) остаётся отдельным треком: официальный `ui-chat` apply всё ещё
-падает (state 3 при всех удовлетворённых injects), `ui-session-status`
-требует клиент API-gateway, sidebar/workspace в shell требует фикса
-inject/scope, config/thread parity не начат.
+(Q1/Q2/Q6/Q7) остаётся отдельным треком: официальный chat view рендерится,
+но на demo-данных; `ui-session-status` — статическая таблица; sidebar/
+workspace смонтированы без реальных данных; config/thread parity не начат.
 
 По Q14 ревьювера: резать parity нельзя за счёт загрузчика или SlotMap —
 они остаются проверенным фундаментом выше.
@@ -87,18 +107,35 @@ inject/scope, config/thread parity не начат.
 
 ## Итог сессии (финальный раунд 64)
 
-Проверено: **116/116**, bridge test, vendor-ui-smoke 349, web-fetch gate, assets,
+Проверено: **120/120** (на момент раунда 64 было 116/116), bridge test,
+vendor-ui-smoke 349, web-fetch gate, assets,
 audit production=0, hygiene clean.
 
-Официальный chat: **активен** (`ui-chat` fiber state 2) в shell и probe; layout
-frame рендерится; `uiSession`/`uiConversation`/theme/layout/renderer есть.
-Блокер рендера: conversation-движок содержит `slots.inject('main', function*(){...})`,
-но в нашей композиции он не материализует `main`/`main.conversation`/
-`conversation.session`/`conversation.view` (`main=0`). Патч прототипа
-`SlotRegistry.inject` для `main` не перехватил вызов (`injectMain: null`);
-применение conversation через Cordis-plugin уходит в pending (не все injects
-видны в `inner`-scope). Это последний слой до официального chat view.
+Официальный chat: **активен и рендерится** — диагноз раунда 64 («движок
+`slots.inject('main')` не материализует main») оказался следствием падения
+`conversation.apply` на форме синтетической сессии; после DSH-shaped сессии
+`main`/view регистрируются и composer/header рендерятся (раунд 421).
 
-Оставшаяся работа не выполнена в этой сессии: регистрация `main` injector,
-sidebar/workspace в shell, `ui-session-status`/host-сервисы, config/thread
-parity (Q7), визуальный паритет. Loader и SlotMap при этом не деградировали.
+Оставшаяся работа: demo-данные → реальные сессии/транскрипт, реальный
+`ui-session-status`/host-сервисы, data-backed sidebar/workspace,
+config/thread parity (Q7), визуальный паритет. Loader и SlotMap не
+деградировали.
+
+## Раунд 421 — официальный chat view
+
+```
+official shell (probe runtime):
+  main=1, main.conversation=1, conversation.session=1,
+  conversation.view=1, conversation.chat.flow=1,
+  composer.bar nodes=33, root=1
+  slots crashes: none; chat fiber state=2
+plugin-smoke                    120/120
+cargo test -p dshr-cordis --test bridge   ok
+check-runtime-assets.sh         OK
+audit-unwraps.py                production=0
+repo-hygiene.py                 clean
+```
+
+Скриншот: [official-shell-1280-dark.png](screenshots/ui/official-shell-1280-dark.png).
+Shell по-прежнему использует probe-runtime (shell tier не несёт
+conversation/chat-бандлы); это осознанная граница, а не регрессия.

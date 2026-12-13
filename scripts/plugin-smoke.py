@@ -3503,30 +3503,62 @@ def run(args: argparse.Namespace) -> int:
             shell_chat.get("state") == 2,
             {"fiber": shell_chat_state},
         )
-        print(
-            "shell diag:",
-            shell.eval(
-                "(() => { const c = window.__nextShellContext; const s = c && c.get('slots');"
-                " const n = k => s && s.entries ? s.entries(k).length : -1;"
-                " return JSON.stringify({"
-                " text: (document.getElementById('next-official-shell')?.innerText || '').slice(0, 300),"
-                " main: n('main'), mainConv: n('main.conversation'),"
-                " session: n('conversation.session'), view: n('conversation.view'),"
-                " composer: n('conversation.composer'), content: n('conversation.content'),"
-                " uiSession: !!(c && c.get('uiSession')),"
-                " uiConversation: !!(c && c.get('uiConversation')),"
-                " theme: !!(c && c.get('theme')),"
-                " layout: !!(c && c.get('layout')),"
-                " renderer: !!(c && c.get('uiRenderer')),"
-                " root: s && s.entries ? s.entries('root').length : -1,"
-                " specMain: !!(s && s.specDynamic && s.specDynamic('main')),"
-                " errors: (window.__nextErrors || []).slice(-4).join(' | ').slice(0, 500),"
-                " cacheErrors: (s && s._locale ? '' : ''),"
-                " slotErrors: (window.__DSHR_VENDOR_UI__ && window.__DSHR_VENDOR_UI__.error) || null,"
-                " html: (document.getElementById('next-official-shell')?.innerHTML || '').slice(0, 900)"
-                " }); })()"
-            ),
+        shell_diag = json.loads(
+            str(
+                shell.eval(
+                    "(() => { const c = window.__nextShellContext; const s = c && c.get('slots');"
+                    " const n = k => s && s.entries ? s.entries(k).length : -1;"
+                    " const root = document.getElementById('next-official-shell');"
+                    " const composer = root?.querySelector('[data-slot=\"conversation.composer.bar\"]');"
+                    " return JSON.stringify({"
+                    " text: (root?.innerText || '').slice(0, 300),"
+                    " main: n('main'), mainConv: n('main.conversation'),"
+                    " session: n('conversation.session'), view: n('conversation.view'),"
+                    " composer: n('conversation.composer'), content: n('conversation.content'),"
+                    " composerNodes: composer?.querySelectorAll('*').length || 0,"
+                    " composerPlaceholder: composer?.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')"
+                    "   ?? composer?.querySelector('[contenteditable]')?.getAttribute('data-placeholder') ?? null,"
+                    " uiSession: !!(c && c.get('uiSession')),"
+                    " uiConversation: !!(c && c.get('uiConversation')),"
+                    " uiWorkspace: !!(c && c.get('uiWorkspace')),"
+                    " theme: !!(c && c.get('theme')),"
+                    " layout: !!(c && c.get('layout')),"
+                    " renderer: !!(c && c.get('uiRenderer')),"
+                    " root: s && s.entries ? s.entries('root').length : -1,"
+                    " specMain: !!(s && s.spec && s.spec('main')),"
+                    " errors: (window.__nextErrors || []).slice(-4).join(' | ').slice(0, 900),"
+                    " }); })()"
+                )
+            )
         )
+        check(
+            "official shell registers the chat view chain",
+            shell_diag.get("main", 0) >= 1
+            and shell_diag.get("mainConv", 0) >= 1
+            and shell_diag.get("session", 0) >= 1
+            and shell_diag.get("view", 0) >= 1,
+            shell_diag,
+        )
+        check(
+            "official shell renders the conversation composer",
+            shell_diag.get("composerNodes", 0) > 0,
+            {
+                "composer": shell_diag.get("composer"),
+                "nodes": shell_diag.get("composerNodes"),
+                "text": shell_diag.get("text"),
+            },
+        )
+        check(
+            "official shell has the workspace and sidebar services",
+            bool(shell_diag.get("uiWorkspace")),
+            shell_diag,
+        )
+        check(
+            "official shell renders without slot crashes",
+            "crashed" not in str(shell_diag.get("errors", "")),
+            shell_diag.get("errors"),
+        )
+        print("shell diag:", json.dumps(shell_diag))
 
         # React 19 prototype shell (`/next`) --------------------------------
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=tool"})

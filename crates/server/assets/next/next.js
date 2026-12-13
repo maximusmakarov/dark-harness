@@ -20,7 +20,11 @@
     var original = console.error;
     console.error = function () {
       try {
-        window.__nextErrors.push("console: " + Array.prototype.map.call(arguments, String).join(" "));
+        var text = Array.prototype.map.call(arguments, function (value) {
+          if (value instanceof Error) return String(value.stack || value);
+          return String(value);
+        }).join(" ");
+        window.__nextErrors.push("console: " + text);
       } catch (ignored) {}
       original.apply(console, arguments);
     };
@@ -319,6 +323,8 @@
       });
     });
   }
+  // Official-stack shell probe: ui-layout + ui-conversation + ui-chat render
+  // the real conversation surface on top of the shared runtime.
   function startOfficialShellProbe(host) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -332,50 +338,45 @@
       modules[id + "/client"] = value;
       return value;
     }
-    var slotsModule = materialize("@deepseek-ai/dsh-client-ui-slots");
-    var rendererModule = materialize("@deepseek-ai/dsh-client-ui-renderer");
-    var themeModule = materialize("@deepseek-ai/dsh-client-ui-theme");
-    var shortcutsModule = materialize("@deepseek-ai/dsh-client-ui-shortcuts");
-    var responsiveModule = materialize("@deepseek-ai/dsh-client-ui-responsive");
-    var sessionModule = materialize("@deepseek-ai/dsh-client-ui-session");
-    var layoutModule = materialize("@deepseek-ai/dsh-client-ui-layout");
-    var conversationModule = materialize("@deepseek-ai/dsh-client-ui-conversation");
-    var chatModule = materialize("@deepseek-ai/dsh-client-ui-chat");
-    if (!slotsModule || !rendererModule || !themeModule || !shortcutsModule
-        || !responsiveModule || !sessionModule || !layoutModule || !conversationModule
-        || !chatModule) {
-      host.dataset.nextShell = "failed";
-      return;
+    var modulesToLoad = [
+      "@deepseek-ai/dsh-client-ui-slots",
+      "@deepseek-ai/dsh-client-ui-renderer",
+      "@deepseek-ai/dsh-client-ui-theme",
+      "@deepseek-ai/dsh-client-ui-shortcuts",
+      "@deepseek-ai/dsh-client-ui-responsive",
+      "@deepseek-ai/dsh-client-ui-session",
+      "@deepseek-ai/dsh-client-ui-layout",
+      "@deepseek-ai/dsh-client-ui-context-menu",
+      "@deepseek-ai/dsh-client-ui-sidebar",
+      "@deepseek-ai/dsh-client-ui-workspace",
+      "@deepseek-ai/dsh-client-ui-conversation",
+      "@deepseek-ai/dsh-client-ui-chat",
+    ];
+    var loaded = {};
+    for (var index = 0; index < modulesToLoad.length; index += 1) {
+      loaded[modulesToLoad[index]] = materialize(modulesToLoad[index]);
+      if (!loaded[modulesToLoad[index]]) {
+        host.dataset.nextShell = "failed";
+        return;
+      }
     }
     if (typeof vendor.installStyles === "function") {
-      ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-session",
-       "@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-shortcuts",
-       "@deepseek-ai/dsh-client-ui-responsive", "@deepseek-ai/dsh-client-ui-layout",
-       "@deepseek-ai/dsh-client-ui-conversation"].forEach(function (id) {
+      modulesToLoad.forEach(function (id) {
         vendor.installStyles(vendor.definition(id));
       });
     }
-    function observable(value) {
-      return { getSnapshot: function () { return value; }, subscribe: function () { return function () {}; } };
-    }
-    var sessionsById = {
-      demo: { id: "demo", title: "Demo session", model: "deepseek-flash", status: "idle", retainedBy: { mainView: 1 } },
-    };
-    var sessionBindings = {};
-    var ctx = new cordis.Context();
-    ctx.provide("sessions", {
-      list: observable({ byId: sessionsById }),
-      retainInfo: function () { return observable({ retainedBy: { mainView: 1 } }); },
-      binding: function (id) {
-        if (!sessionsById[id]) return undefined;
-        if (!sessionBindings[id]) {
-          sessionBindings[id] = { sessionId: id, session: observable(sessionsById[id]), ctx: ctx };
-        }
-        return sessionBindings[id];
-      },
+
+    var locale = createLocaleFace();
+    var environment = createSessionEnvironment({
+      id: "demo",
+      title: "Demo session",
+      model: "deepseek-flash",
     });
+    var ctx = new cordis.Context();
+    ctx.provide("sessions", environment.sessions);
+    environment.attach(ctx);
     ctx.provide("remoteAccess", {
-      source: function () { return observable({ allowed: true }); },
+      source: function () { return nextObservable({ allowed: true }); },
       whenResourceAccess: function () { return function () {}; },
     });
     ctx.provide("modules", {
@@ -387,9 +388,9 @@
       busyEnter: "queue",
       linkOpening: "sidebar",
       transcriptView: "standard",
-      performanceUsage: "off",
-      collapseTiming: "default",
-      foldedReplies: "default",
+      performanceUsage: "compact",
+      collapseTiming: "completion",
+      foldedReplies: "all",
     };
     function configState(value) {
       return {
@@ -401,7 +402,8 @@
       };
     }
     var chatConfigState = configState(chatConfig);
-    var emptyConfigState = {
+    var emptyConfigState = configState({});
+    var themeConfigState = {
       getSnapshot: function () { return { values: {} }; },
       subscribe: function () { return function () {}; },
       mutate: function () { return Promise.resolve(true); },
@@ -410,37 +412,53 @@
     };
     ctx.provide("configForms", {
       get: function (namespace) {
-        return String(namespace) === "ui-chat" ? chatConfigState : emptyConfigState;
+        var name = String(namespace);
+        if (name === "ui-chat") return chatConfigState;
+        if (name === "ui-theme") return themeConfigState;
+        return emptyConfigState;
       },
-      developerTools: { enabled: observable(true) },
+      developerTools: { enabled: nextObservable(true) },
     });
-    ctx.provide("remote", { directoryPicker: {}, session: {} });
+    // Host facts stay a probe placeholder until dshr exposes the host bridge.
+    var hostFacts = {
+      home: "/Users/dshr",
+      platform: "darwin",
+      cwd: "/Users/dshr",
+    };
+    ctx.provide("remote", {
+      $host: hostFacts,
+      directoryPicker: {},
+      session: {},
+    });
     ctx.provide("remote.directoryPicker", {});
     ctx.provide("remote.session", {});
     ctx.provide("fileUpload", {});
-    ctx.provide("connection", { profiles: [], state: observable({ status: "ready" }) });
+    ctx.provide("connection", {
+      profiles: [],
+      state: nextObservable({ status: "ready" }),
+    });
     ctx.provide("sidebarRight", {
       openContent: function () {},
       openResource: function () {},
       openTab: function () {},
     });
     ctx.provide("fileDrag", { actions: {} });
-    ctx.provide("uiWorkspace", {
-      openSession: function () { return true; },
-      openWorkspace: function () { return true; },
-      startSession: function () { return true; },
+    ctx.provide("workspaces", {
+      list: nextObservable({
+        byId: {},
+        items: [],
+        phase: "ready",
+        archivedSessionIds: [],
+        pinnedSessionIds: [],
+      }),
     });
-    ctx.provide("locale", {
-      register: function () { return function () {}; },
-      subscribe: function () { return function () {}; },
-      bind: function () { return function (key) { return key; }; },
-    });
+    ctx.provide("locale", locale.face);
     ctx.provide("shortcuts", {
-      catalog: observable([]),
-      fixedCatalog: observable([]),
-      config: observable({}),
+      catalog: nextObservable([]),
+      fixedCatalog: nextObservable([]),
+      config: nextObservable({ document: { profiles: {} } }),
       platform: "web",
-      recording: observable(null),
+      recording: nextObservable(null),
       register: function () { return function () {}; },
       registerFixed: function () { return function () {}; },
       describeBinding: function () { return { keys: [] }; },
@@ -449,31 +467,49 @@
       runtime: {},
     });
     window.__nextShellContext = ctx;
-    ctx.plugin(rendererModule);
+    ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-renderer"]);
     ctx.inject(["slots"], function (scope) {
-      scope.plugin(themeModule);
-      scope.plugin(shortcutsModule);
-      scope.plugin(responsiveModule);
+      scope.plugin(loaded["@deepseek-ai/dsh-client-ui-theme"]);
+      scope.plugin(loaded["@deepseek-ai/dsh-client-ui-shortcuts"]);
+      scope.plugin(loaded["@deepseek-ai/dsh-client-ui-responsive"]);
       scope.slots.provideRoot({
-        keyedHooks: { remoteAccess: function () { return observable(true); } },
+        keyedHooks: { remoteAccess: function () { return nextObservable(true); } },
       });
-      scope.slots.installLocale({
-        getSnapshot: function () { return { revision: 0 }; },
-        subscribe: function () { return function () {}; },
-        bind: function () { return function (key) { return key; }; },
-      });
-      scope.plugin(sessionModule);
-      scope.plugin(layoutModule);
+      scope.slots.installLocale(locale.face);
+      scope.plugin(loaded["@deepseek-ai/dsh-client-ui-session"]);
+      scope.plugin(loaded["@deepseek-ai/dsh-client-ui-layout"]);
+      scope.plugin(loaded["@deepseek-ai/dsh-client-ui-context-menu"]);
       scope.inject(["uiSession"], function (inner) {
-        inner.provide("uiSession.sessionStatus", {});
         try {
-          conversationModule.apply(inner, { busyEnter: "queue", maxConcurrentFileUploads: 2 });
+          inner.provide("uiSession.sessionStatus", environment.statusTable);
+          inner.uiSession.provide({
+            hooks: ["sessionStatus"],
+            props: [],
+            resolve: function () {
+              return { hooks: { sessionStatus: environment.statusTable } };
+            },
+          });
+          inner.plugin(loaded["@deepseek-ai/dsh-client-ui-workspace"], {
+            recentViewLimit: nextObservable(10),
+          });
+          inner.plugin(loaded["@deepseek-ai/dsh-client-ui-sidebar"]);
+          loaded["@deepseek-ai/dsh-client-ui-conversation"].apply(inner, {
+            busyEnter: "queue",
+            maxConcurrentFileUploads: nextObservable(2),
+          });
+          environment.setConversation(inner.get("conversation"));
           host.dataset.shellConversation = "applied";
         } catch (error) {
+          window.__nextShellErrorStack = String(error && error.stack || error);
           host.dataset.shellError = String(error && error.message || error).split("\n")[0];
         }
-        var chatFiber = inner.plugin(chatModule);
-        window.__nextShellChatFiber = chatFiber;
+        var chatFiber = null;
+        try {
+          chatFiber = inner.plugin(loaded["@deepseek-ai/dsh-client-ui-chat"]);
+          window.__nextShellChatFiber = chatFiber;
+        } catch (error) {
+          window.__nextShellPluginsError = String(error && error.stack || error);
+        }
         var attempts = 0;
         var timer = setInterval(function () {
           attempts += 1;
@@ -499,6 +535,157 @@
       });
     });
   }
+
+  /// Observable with a constant snapshot and no subscribers.
+  function nextObservable(value) {
+    return {
+      getSnapshot: function () { return value; },
+      subscribe: function () { return function () {}; },
+    };
+  }
+
+  /// Minimal English locale face: official packages register dictionaries and
+  /// bind namespaced translators, exactly like the reference locale service.
+  function createLocaleFace() {
+    var tables = {};
+    var listeners = new Set();
+    var revision = 0;
+    function register(namespace, dictionaries) {
+      var table = tables[namespace] || (tables[namespace] = {});
+      var source = dictionaries && (dictionaries.en || dictionaries["en-US"] || dictionaries);
+      if (source && typeof source === "object") Object.assign(table, source);
+      revision += 1;
+      listeners.forEach(function (listener) { listener(); });
+      return function () {};
+    }
+    function translate(namespace, key, params) {
+      var table = tables[namespace] || {};
+      var common = tables.common || {};
+      var template = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : common[key];
+      if (typeof template !== "string") return key;
+      if (params && typeof params === "object") {
+        template = template.replace(/\{(\w+)\}/g, function (match, name) {
+          return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
+        });
+      }
+      return template;
+    }
+    function bind(namespace) {
+      return function (key, params) { return translate(namespace, key, params); };
+    }
+    var face = {
+      getSnapshot: function () { return { active: "en", locale: "en", revision: revision }; },
+      subscribe: function (listener) {
+        listeners.add(listener);
+        return function () { listeners.delete(listener); };
+      },
+      bind: bind,
+      register: register,
+    };
+    return { face: face, translate: translate };
+  }
+
+  /// One in-memory DSH-shaped session: the snapshot, projections, live feed and
+  /// the binding table the official conversation/chat packages render.
+  function createSessionEnvironment(options) {
+    var snapshot = {
+      sessionId: options.id,
+      title: options.title,
+      model: options.model,
+      status: "idle",
+      blank: false,
+      turns: [],
+      running: false,
+      removed: false,
+      openState: "open",
+      subagent: null,
+      pendingSubmissions: [],
+      cwd: "",
+    };
+    var projections = {};
+    function projectionFace(key) {
+      if (!projections[key]) projections[key] = nextObservable(undefined);
+      return projections[key];
+    }
+    var controller = {
+      sessionId: options.id,
+      getSnapshot: function () { return snapshot; },
+      subscribe: function () { return function () {}; },
+      projections: { faceOf: projectionFace },
+      readAttachment: function () {
+        return Promise.resolve({ ok: false, error: { code: "NOT_FOUND", message: "no attachment" } });
+      },
+      loadOlder: function () { return Promise.resolve(); },
+      consumeOlder: function () { return Promise.resolve(); },
+      loadThrough: function () { return Promise.resolve(); },
+      prompt: function () { return Promise.resolve({ ok: true }); },
+      updateQueue: function () { return Promise.resolve({ ok: true }); },
+      cancel: function () { return Promise.resolve({ ok: true }); },
+    };
+    var binding = {
+      sessionId: options.id,
+      session: controller,
+      eventSource: nextObservable({
+        entries: [],
+        hasMore: false,
+        revision: 0,
+        change: { kind: "replace" },
+      }),
+      ctx: null,
+    };
+    var conversation = null;
+    var sessionsById = {};
+    sessionsById[options.id] = {
+      id: options.id,
+      title: options.title,
+      model: options.model,
+      status: "idle",
+      cwd: "",
+      blank: false,
+      retainedBy: { mainView: 1 },
+    };
+    var sessions = {
+      list: nextObservable({
+        byId: sessionsById,
+        ids: [options.id],
+        projectionsBySession: {},
+      }),
+      retainInfo: function (id) {
+        return nextObservable({
+          retainedBy: { mainView: id === options.id ? 1 : 0 },
+          retainedFacets: { conversation: 1, mainView: id === options.id ? 1 : 0 },
+        });
+      },
+      binding: function (id) {
+        return id === options.id ? binding : undefined;
+      },
+      sessionOf: function () { return undefined; },
+      scope: function () {
+        return {
+          get: function (name) {
+            return name === "conversation" ? conversation : undefined;
+          },
+        };
+      },
+    };
+    var statusTable = nextObservable(new Map([[options.id, {
+      running: false,
+      pendingInteraction: undefined,
+      completionUnread: false,
+      completionFailed: false,
+    }]]));
+    return {
+      sessions: sessions,
+      statusTable: statusTable,
+      attach: function (ctx) {
+        binding.ctx = ctx;
+      },
+      setConversation: function (service) {
+        conversation = service || null;
+      },
+    };
+  }
+
   function officialLayout(host, sessions) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};

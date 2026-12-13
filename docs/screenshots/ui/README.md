@@ -37,3 +37,8 @@ access chips и DSH-настройки; окно 1280×860.
 
 `dshr-full-access-confirm-1440-dark.png` — risk gate перед включением Full
 access: предупреждение, обязательный checkbox и disabled confirm.
+
+`official-shell-1280-dark.png` — C-full official shell
+(`/conversation-probe?demo=shell`): официальные `ui-layout`/`ui-sidebar`/
+`ui-conversation`/`ui-chat` — brand, New Session, header и composer;
+данные — in-memory demo-сессия (раунд 421).

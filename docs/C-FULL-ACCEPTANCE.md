@@ -2,8 +2,8 @@
 
 Статус: **частично; официальный chat view ui-chat/ui-conversation рендерится
 в official shell с реальными сессиями, транскриптом и live-стримингом, но
-system-события, read-статус и часть host-сервисов ещё не
-подключены.** Этот файл фиксирует доказательства и точные оставшиеся пробелы;
+system-события ещё не подключены; все четыре поля SessionStatus
+(running/pendingInteraction/completionUnread/completionFailed) живые.** Этот файл фиксирует доказательства и точные оставшиеся пробелы;
 он не объявляет работу завершённой.
 
 ## Подтверждённые доказательства
@@ -45,10 +45,10 @@ system-события, read-статус и часть host-сервисов е�
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (read — статический, `completionUnread`/`pendingInteraction` — из `turns`/`pending`), `remote.$host` берётся из `/v1/health`, `sidebarRight` открывает файл workspace в rightbar-viewer'е, `fileDrag` — prepare/start с File для drag-out, `connection.state` живой, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт, live text/tool-дельты и approval/question-карточку из SSE с резолюцией через API, переключается между сессиями, отправляет/отменяет turn'ы и вложения через composer (`POST /v1/sessions/{id}/turns`) (text/reasoning/tool-call/tool-result + user images; system — нет), `workspaces.list` содержит реальный workspace (cwd сессий), группировка работает |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (все четыре поля SessionStatus: `running`/`pendingInteraction`/`completionUnread`/`completionFailed`), `remote.$host` берётся из `/v1/health`, `sidebarRight` открывает файл workspace в rightbar-viewer'е, `fileDrag` — prepare/start с File для drag-out, `connection.state` живой, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт, live text/tool-дельты и approval/question-карточку из SSE с резолюцией через API, переключается между сессиями, отправляет/отменяет turn'ы и вложения через composer (`POST /v1/sessions/{id}/turns`) (text/reasoning/tool-call/tool-result + user images; system — нет), `workspaces.list` содержит реальный workspace (cwd сессий), группировка работает |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, chat view — реальный транскрипт, live-стриминг (text + tools) и approval/question-карточка с Allow/Deny/option-резолюцией, переключение, отправка turn'ов и вложений, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
-| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; `completionUnread` из turns, read статический), `remote.$host` — home/workspace из `/v1/health`; `connection.state` (`connected`/`disconnected`) и `sidebarRight` живые, `fileDrag` — заглушка |
+| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; `completionUnread` из turns; `pendingInteraction` из `pending`), `remote.$host` — home/workspace из `/v1/health`; `connection.state` (`connected`/`disconnected`), `sidebarRight` и `fileDrag` живые |
 | Q7 | config/thread parity | **не сделано** |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
@@ -64,11 +64,12 @@ system-события, read-статус и часть host-сервисов е�
    (`turn/start`/`step/start`/`user/message`/`assistant/message`/`tool/call`/
    `tool/result`/`turn/end`; text/reasoning/tool-карточки), live-дельты идут
    из SSE `/v1/sessions/{id}/events` как `assistant/live-chunk`. Нет
-   system/request-событий и пагинации старой истории. Переключение,
-   отправка turn'ов, вложения и стриминг уже работают (раунды 424/426/427/429).
-2. **`ui-session-status` и host-сервисы.** running/`completionUnread`
-   живые; остаются `read`/`pendingInteraction`, `connection` и `fileDrag`
-   (`remote.$host` и `sidebarRight` уже реальные).
+   system/request-событий; пагинация не нужна, потому что история грузится
+   целиком. Переключение, отправка turn'ов, вложения и стриминг работают
+   (раунды 424/426/427/429).
+2. **`ui-session-status` и host-сервисы.** закрыто: все поля SessionStatus,
+   `connection`, `pendingInteraction`, `fileDrag`; host reading records
+   (`read`) — свойство общего Host'а и к одиночному CLI неприменимо.
 3. **Workspace-операции.** сессии группируются по реальному workspace;
    add/create/rename/pin/archive работают и персистятся на сервере и локально.
 4. Config engine / thread model parity (E).

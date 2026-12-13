@@ -2929,3 +2929,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   возвращает true; ошибки — безопасный no-op.
 - `plugin-smoke` проверяет prepare/start на data-URL PNG и `items.length`
   — **142/142** (проверка заменена, счётчик тот же).
+
+## Раунд 445 (продолжение) — read закрыт как N/A
+
+- Сверка с reference `ui-session-status`: `SessionStatus` содержит только
+  `running`/`pendingInteraction`/`completionUnread`/`completionFailed`;
+  отдельного `read` нет. Все четыре поля у нас живые, а host reading
+  records — свойство общего Host'а, не одиночного CLI.
+- C-FULL-ACCEPTANCE/TECH-DEBT обновлены: в остатке только system/request
+  события, нативный picker, config parity и визуальный gate.

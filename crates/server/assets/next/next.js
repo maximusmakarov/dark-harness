@@ -828,6 +828,15 @@
       };
       notify(listListeners);
       notify(mainListeners);
+      if (id !== null && statusMap.has(id)) {
+        var nextStatus = new Map(statusMap);
+        var current = nextStatus.get(id);
+        if (current.completionUnread === true) {
+          nextStatus.set(id, Object.assign({}, current, { completionUnread: false }));
+          statusMap = nextStatus;
+          notify(statusListeners);
+        }
+      }
       if (onSelect !== null && id !== null) onSelect(id);
     }
     function retainInfoFor(id) {
@@ -1141,6 +1150,7 @@
           pendingInteraction: undefined,
           completionUnread: false,
           completionFailed: false,
+          turns: typeof raw.turns === "number" ? raw.turns : 0,
         });
       });
       if (mainId === null || !nextById[mainId]) {
@@ -1176,11 +1186,22 @@
       var next = new Map();
       (list || []).forEach(function (raw) {
         if (!raw || !raw.id) return;
+        var previous = statusMap.get(raw.id);
+        var turns = typeof raw.turns === "number" ? raw.turns : previous ? previous.turns : 0;
+        var completedNewTurn =
+          previous !== undefined &&
+          typeof previous.turns === "number" &&
+          turns > previous.turns &&
+          raw.id !== mainId;
         next.set(raw.id, {
           running: !!raw.running,
           pendingInteraction: undefined,
-          completionUnread: false,
-          completionFailed: false,
+          completionUnread:
+            raw.id === mainId
+              ? false
+              : (previous ? previous.completionUnread === true : false) || completedNewTurn,
+          completionFailed: previous ? previous.completionFailed === true : false,
+          turns: turns,
         });
       });
       statusMap = next;

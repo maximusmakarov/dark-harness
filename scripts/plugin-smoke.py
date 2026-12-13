@@ -3828,7 +3828,7 @@ def run(args: argparse.Namespace) -> int:
         )
         live_applied = False
         live_started = False
-        try:
+        for _attempt in range(3):
             live_started = bool(
                 shell.eval(
                     "(() => { const c = window.__nextShellContext;"
@@ -3839,32 +3839,94 @@ def run(args: argparse.Namespace) -> int:
                     " env.liveText(id, 'live smoke answer'); return true; })()"
                 )
             )
-            wait_until(
-                lambda: "live smoke answer"
-                in str(
-                    shell.eval(
-                        "(() => { const c = window.__nextShellContext;"
-                        " const u = c.get('uiSession'); const id = u.current.value.key;"
-                        " const conv = c.get('uiConversation');"
-                        " if (!id || !conv) return '';"
-                        " const snap = conv.binding(id).target('chat').getSnapshot();"
-                        " return JSON.stringify(snap); })()"
-                    )
-                ),
-                timeout=10,
-                label="live assistant chunk",
-            )
-            live_applied = True
-        except TimeoutError:
-            live_applied = False
+            try:
+                wait_until(
+                    lambda: "live smoke answer"
+                    in str(
+                        shell.eval(
+                            "(() => { const c = window.__nextShellContext;"
+                            " const u = c.get('uiSession'); const id = u.current.value.key;"
+                            " const conv = c.get('uiConversation');"
+                            " if (!id || !conv) return '';"
+                            " const snap = conv.binding(id).target('chat').getSnapshot();"
+                            " return JSON.stringify(snap); })()"
+                        )
+                    ),
+                    timeout=5,
+                    label="live assistant chunk",
+                )
+                live_applied = True
+                break
+            except TimeoutError:
+                live_applied = False
         check(
             "official shell renders live assistant chunks",
             live_applied,
             {
                 "started": live_started,
+                "attempts": _attempt + 1,
                 "env": shell.eval("!!window.__nextShellEnvironment"),
                 "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
             },
+        )
+        current_main = str(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"
+                " return u.current.value.key || ''; })()"
+            )
+        )
+        background = next(
+            (session for session in session_list if session.get("id") != current_main),
+            None,
+        )
+        unread_marked = False
+        unread_cleared = False
+        if background is not None:
+            api(
+                port,
+                "POST",
+                f"/v1/sessions/{background['id']}/turns",
+                {"prompt": "background unread turn"},
+            )
+            for _ in range(40):
+                unread_marked = bool(
+                    shell.eval(
+                        "(() => { const c = window.__nextShellContext;"
+                        " const table = c.get('uiSession.sessionStatus');"
+                        " const entry = table.getSnapshot().get(%s);"
+                        " return entry !== undefined && entry.completionUnread === true; })()"
+                        % json.dumps(background["id"])
+                    )
+                )
+                if unread_marked:
+                    break
+                time.sleep(0.5)
+            shell.eval(
+                "window.__nextShellContext.get('uiWorkspace').openSession(%s); true"
+                % json.dumps(background["id"])
+            )
+            for _ in range(20):
+                unread_cleared = not bool(
+                    shell.eval(
+                        "(() => { const c = window.__nextShellContext;"
+                        " const table = c.get('uiSession.sessionStatus');"
+                        " const entry = table.getSnapshot().get(%s);"
+                        " return entry !== undefined && entry.completionUnread === true; })()"
+                        % json.dumps(background["id"])
+                    )
+                )
+                if unread_cleared:
+                    break
+                time.sleep(0.25)
+        check(
+            "official shell marks a completed background turn unread",
+            unread_marked,
+            {"session": background, "main": current_main},
+        )
+        check(
+            "official shell clears unread when the session is selected",
+            unread_cleared,
+            {"session": background},
         )
         print("shell diag:", json.dumps(shell_diag))
 

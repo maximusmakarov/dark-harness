@@ -2748,3 +2748,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   подтверждён счётчиком `liveText` на реальном turn'е.
 - Границы: images/system/request-события и пагинация истории; live-окно
   пока пересобирается на каждую дельту (для alpha-трафика приемлемо).
+
+## Раунд 430 — status: completionUnread из прироста turns
+
+- `setStatuses` помнит `turns` каждой сессии: прирост у не-main сессии
+  помечает `completionUnread=true`; выбор сессии через
+  `uiWorkspace.openSession`/`retain` снимает флаг.
+- `plugin-smoke` отправляет turn в фоновую сессию, ждёт unread, затем
+  выбирает её и проверяет очистку — **130/130**. Live-chunk проверка
+  получила 3 попытки, чтобы не флакать на разсинхронизации ревизий.
+- Границы: `read` и `pendingInteraction` остаются статическими; ошибка
+  завершения (`completionFailed`) не выводится из `/v1/sessions`.

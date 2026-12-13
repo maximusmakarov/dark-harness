@@ -3037,3 +3037,15 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   наличие `wasm` в ответе.
 - Унифицированный статус теперь покрывает MCP (конфиг), Cordis (runtime)
   и WASM (discovery); CLI-инвентарь — раунд 454.
+
+## Раунд 456 — M5b закрыт в объёме текущей экосистемы
+
+- Проверены и зафиксированы: runtime pack (`dshr runtime`, 19 unit + 3 CLI
+  runtime), `dshr-npm` (18+6 тестов), Cordis (11+16 тестов, HMR), WASM
+  (11 тестов), unified inventory (`plugin list --all`) и unified status
+  (`/v1/plugins/status` → `plugins` + `wasm`).
+- Граница: host-пакеты `@deepseek-ai/dsh-*` не шимятся, сервисы
+  `llm`/`conversation`/… остаются `undefined`; conformance n=11 их не
+  требует. Открывать отдельным слоем только по спросу.
+- M5b в ROADMAP помечен закрытым с этой границей; C-full и нативный диалог
+  не возвращаются.

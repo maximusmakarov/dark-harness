@@ -2695,3 +2695,17 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   turn'а; `read`/`completionUnread`/`pendingInteraction` остаются
   статическими (нет reading/API-gateway контракта).
 - `plugin-smoke` — **124/124** без регрессий.
+
+## Раунд 426 — official shell: отправка turn'ов из composer
+
+- `session.beginSubmission` и `session.prompt` подключены к dshr:
+  `prompt` собирает text-блоки и делает `POST /v1/sessions/{id}/turns`,
+  возвращает `{ok}`/`{ok:false,error}`; после принятия — периодический
+  `loadTranscript` до 15 с.
+- `setTranscript` теперь выдаёт уникальную ревизию окна: повторный
+  `replace`-window больше не игнорируется `BoundConversation.accept`
+  (раньше revision=1 у всех обновлений).
+- `plugin-smoke` печатает текст в contenteditable, кликает Send и ждёт
+  появления prompt'а в официальном chat flow — **125/125**.
+- Границы: только текст; вложения/file upload, live-стриминг и
+  images/system-события остаются.

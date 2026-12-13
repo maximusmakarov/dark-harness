@@ -3616,6 +3616,82 @@ def run(args: argparse.Namespace) -> int:
             switched,
             {"target": switch_target, "messages": switch_detail.get("messages", [])[:1]},
         )
+        composer_text = "official composer turn"
+        focused = bool(
+            shell.eval(
+                "(() => { const ed = document.querySelector("
+                "'#next-official-shell [data-slot=\"conversation.composer.bar\"] [contenteditable=\"true\"]');"
+                " if (!ed) return false; ed.focus(); return document.activeElement === ed; })()"
+            )
+        )
+        if focused:
+            shell.call("Input.insertText", {"text": composer_text})
+            try:
+                wait_until(
+                    lambda: composer_text
+                    == str(
+                        shell.eval(
+                            "(() => { const c = window.__nextShellContext;"
+                            " const u = c.get('uiSession'); const id = u.current.value.key;"
+                            " if (!id) return ''; const src = u.bindingSource({sessionId: id,"
+                            " binding: c.get('sessions').binding(id)});"
+                            " return src.value.hooks.input.getSnapshot().draft; })()"
+                        )
+                    ),
+                    timeout=5,
+                    label="composer draft",
+                )
+            except TimeoutError:
+                pass
+        clicked = bool(
+            shell.eval(
+                "(() => { const root = document.getElementById('next-official-shell');"
+                " const button = [...root.querySelectorAll("
+                "'[data-slot=\"conversation.composer.bar\"] button')]"
+                ".find(b => (b.getAttribute('aria-label') || '').toLowerCase().includes('send'));"
+                " if (!button) return false; button.click(); return true; })()"
+            )
+        )
+        composer_sent = False
+        if focused and clicked:
+            try:
+                wait_until(
+                    lambda: composer_text
+                    in str(
+                        shell.eval(
+                            "document.querySelector('#next-official-shell [data-slot=\"conversation.chat.flow\"]')?.innerText || ''"
+                        )
+                    ),
+                    timeout=25,
+                    label="composer turn",
+                )
+                composer_sent = True
+            except TimeoutError:
+                composer_sent = False
+        delivered_to = []
+        for listed in session_list:
+            try:
+                listed_detail = api(port, "GET", f"/v1/sessions/{listed['id']}")
+            except Exception:  # noqa: BLE001 - diagnostics only
+                continue
+            if composer_text in json.dumps(listed_detail, ensure_ascii=False):
+                delivered_to.append(listed["id"])
+        check(
+            "official shell composer sends a real turn",
+            composer_sent,
+            {
+                "focused": focused,
+                "clicked": clicked,
+                "delivered_to": delivered_to,
+                "current": shell.eval(
+                    "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"
+                    " const id = u.current.value.key; return id || ''; })()"
+                ),
+                "chat": shell.eval(
+                    "document.querySelector('#next-official-shell [data-slot=\"conversation.chat.flow\"]')?.innerText?.slice(0, 300) || ''"
+                ),
+            },
+        )
         check(
             "official shell has the workspace and sidebar services",
             bool(shell_diag.get("uiWorkspace")),

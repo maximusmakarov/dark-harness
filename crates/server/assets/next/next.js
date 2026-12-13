@@ -667,6 +667,7 @@
     var controllers = {};
     var bindings = {};
     var transcripts = {};
+    var transcriptRevisions = {};
     var eventSources = {};
     var sessionsById = {};
     var ids = [];
@@ -784,9 +785,64 @@
         loadOlder: function () { return Promise.resolve(); },
         consumeOlder: function () { return Promise.resolve(); },
         loadThrough: function () { return Promise.resolve(); },
-        prompt: function () { return Promise.resolve({ ok: true }); },
+        prompt: function (content) {
+          var text = (Array.isArray(content) ? content : [])
+            .filter(function (block) { return block && block.type === "text"; })
+            .map(function (block) { return String(block.text || ""); })
+            .join("\n");
+          if (text.trim() === "") return Promise.resolve({ ok: true });
+          return fetch("/v1/sessions/" + encodeURIComponent(id) + "/turns", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + token,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ prompt: text, attachments: [] }),
+          })
+            .then(function (response) {
+              if (!response.ok) throw new Error("HTTP " + response.status);
+              return response.json();
+            })
+            .then(function () {
+              if (onSelect === null) return { ok: true };
+              onSelect(id);
+              var attempts = 0;
+              var timer = setInterval(function () {
+                attempts += 1;
+                onSelect(id);
+                if (attempts >= 15) clearInterval(timer);
+              }, 1000);
+              return { ok: true };
+            })
+            .catch(function (error) {
+              return {
+                ok: false,
+                error: {
+                  code: "SUBMIT_FAILED",
+                  message: String(error && error.message || error),
+                },
+              };
+            });
+        },
         updateQueue: function () { return Promise.resolve({ ok: true }); },
         cancel: function () { return Promise.resolve({ ok: true }); },
+        beginSubmission: function (request) {
+          var abandoned = false;
+          return {
+            requestId: "submission-" + Date.now() + "-" + Math.random().toString(16).slice(2),
+            abandon: function () { abandoned = true; },
+            accept: function () {
+              if (!abandoned && request && typeof request.onAccept === "function") {
+                request.onAccept();
+              }
+            },
+            retire: function (reason) {
+              if (request && typeof request.onRetire === "function") {
+                request.onRetire({ reason: reason });
+              }
+            },
+          };
+        },
       };
       return controllers[id];
     }
@@ -816,8 +872,16 @@
       return eventSources[id];
     }
     function setTranscript(id, window) {
-      transcripts[id] = window;
-      if (eventSources[id]) eventSources[id].set(window);
+      var revision = (transcriptRevisions[id] || 0) + 1;
+      transcriptRevisions[id] = revision;
+      var next = {
+        entries: window.entries || [],
+        hasMore: window.hasMore === true,
+        revision: revision,
+        change: { kind: "replace" },
+      };
+      transcripts[id] = next;
+      if (eventSources[id]) eventSources[id].set(next);
     }
     function setSessions(list) {
       var nextById = {};
@@ -865,6 +929,7 @@
         delete bindings[id];
         delete controllers[id];
         delete transcripts[id];
+        delete transcriptRevisions[id];
         delete eventSources[id];
       });
       listValue = {

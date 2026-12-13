@@ -3521,6 +3521,8 @@ def run(args: argparse.Namespace) -> int:
                     " uiSession: !!(c && c.get('uiSession')),"
                     " uiConversation: !!(c && c.get('uiConversation')),"
                     " uiWorkspace: !!(c && c.get('uiWorkspace')),"
+                    " sessionCount: (c && c.get('sessions')) ? c.get('sessions').list.getSnapshot().ids.length : 0,"
+                    " sessionTitle: (c && c.get('sessions')) ? ((() => { const l = c.get('sessions').list.getSnapshot(); const id = l.ids[0]; return id ? l.byId[id]?.displayTitle || l.byId[id]?.title || '' : ''; })()) : '',"
                     " hostHome: (c && c.get('remote') && c.get('remote').$host && c.get('remote').$host.home) || '',"
                     " hostPlatform: (c && c.get('remote') && c.get('remote').$host && c.get('remote').$host.platform) || '',"
                     " theme: !!(c && c.get('theme')),"
@@ -3554,6 +3556,11 @@ def run(args: argparse.Namespace) -> int:
             "official shell has the workspace and sidebar services",
             bool(shell_diag.get("uiWorkspace")),
             shell_diag,
+        )
+        check(
+            "official shell lists the real dshr sessions",
+            shell_diag.get("sessionCount", 0) >= 1,
+            {"count": shell_diag.get("sessionCount"), "title": shell_diag.get("sessionTitle")},
         )
         check(
             "official shell receives host facts from /v1/health",

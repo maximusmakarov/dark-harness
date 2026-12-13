@@ -2629,12 +2629,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `uiSession.sessionStatus` (+ root-hook `useSessionStatus`), реальный
   `uiWorkspace` из `ui-workspace`, `useContextMenu` из `ui-context-menu`,
   `ui-sidebar`, locale-сервис с английскими словарями и `remote.$host`
-  house/workspace из `/v1/health` (platform — `macos`/`windows`/`linux`). Порядок: workspace → sidebar → conversation → chat.
+  home/workspace из `/v1/health` (platform — `macos`/`windows`/`linux`).
+  Sidebar и header получают реальный список сессий из `/v1/sessions`
+  (`displayTitle`/`origin`/`createdAt`), транскрипт пока пуст. Порядок: workspace → sidebar → conversation → chat.
 - Результат: `main=1`, `main.conversation=1`, `conversation.session=1`,
   `conversation.view=1`, `conversation.chat.flow=1`, официальный composer
   (33 узла) и header рендерятся без slot-крашей; chat-фибра ACTIVE.
-  `plugin-smoke` расширен четырьмя проверками chat view/composer/
-  workspace/no-crashes — **120/120**. Скриншот:
+  `plugin-smoke` расширен шестью проверками chat view/composer/workspace/
+  host-facts/real-sessions/no-crashes — **122/122**. Скриншот:
   `docs/screenshots/ui/official-shell-1280-dark.png`.
 - Границы: данные — demo-сессия в памяти; реальные `/v1/sessions`/
   транскрипт, running-статус, `sidebarRight`/`fileDrag`/`connection` и

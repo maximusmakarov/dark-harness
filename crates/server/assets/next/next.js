@@ -367,11 +367,7 @@
     }
 
     var locale = createLocaleFace();
-    var environment = createSessionEnvironment({
-      id: "demo",
-      title: "Demo session",
-      model: "deepseek-flash",
-    });
+    var environment = createSessionEnvironment();
     var ctx = new cordis.Context();
     ctx.provide("sessions", environment.sessions);
     environment.attach(ctx);
@@ -438,6 +434,15 @@
         hostFacts.workspace = typeof info.workspace === "string" ? info.workspace : hostFacts.workspace;
         hostFacts.cwd = hostFacts.workspace || hostFacts.cwd;
         ctx.emit("connection/reset");
+      })
+      .catch(function () {});
+    fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (data) {
+        environment.setSessions((data && data.sessions) || []);
       })
       .catch(function () {});
     ctx.provide("remote", {
@@ -612,79 +617,158 @@
   /// One in-memory DSH-shaped session: the snapshot, projections, live feed and
   /// the binding table the official conversation/chat packages render.
   function createSessionEnvironment(options) {
-    var snapshot = {
-      sessionId: options.id,
-      title: options.title,
-      model: options.model,
-      status: "idle",
-      blank: false,
-      turns: [],
-      running: false,
-      removed: false,
-      openState: "open",
-      subagent: null,
-      pendingSubmissions: [],
-      cwd: "",
+    var snapshots = {};
+    var controllers = {};
+    var bindings = {};
+    var sessionsById = {};
+    var ids = [];
+    var projectionsBySession = {};
+    var listListeners = new Set();
+    var statusListeners = new Set();
+    var statusMap = new Map();
+    var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession };
+    var conversation = null;
+    var ctx = null;
+    var listSource = {
+      getSnapshot: function () { return listValue; },
+      subscribe: function (listener) {
+        listListeners.add(listener);
+        return function () { listListeners.delete(listener); };
+      },
     };
-    var projections = {};
-    function projectionFace(key) {
+    var statusSource = {
+      getSnapshot: function () { return statusMap; },
+      subscribe: function (listener) {
+        statusListeners.add(listener);
+        return function () { statusListeners.delete(listener); };
+      },
+    };
+    function notify(listeners) {
+      listeners.forEach(function (listener) { listener(); });
+    }
+    function projectionFace(id, key) {
+      var projections = projectionsBySession[id] || (projectionsBySession[id] = {});
       if (!projections[key]) projections[key] = nextObservable(undefined);
       return projections[key];
     }
-    var controller = {
-      sessionId: options.id,
-      getSnapshot: function () { return snapshot; },
-      subscribe: function () { return function () {}; },
-      projections: { faceOf: projectionFace },
-      readAttachment: function () {
-        return Promise.resolve({ ok: false, error: { code: "NOT_FOUND", message: "no attachment" } });
-      },
-      loadOlder: function () { return Promise.resolve(); },
-      consumeOlder: function () { return Promise.resolve(); },
-      loadThrough: function () { return Promise.resolve(); },
-      prompt: function () { return Promise.resolve({ ok: true }); },
-      updateQueue: function () { return Promise.resolve({ ok: true }); },
-      cancel: function () { return Promise.resolve({ ok: true }); },
-    };
-    var binding = {
-      sessionId: options.id,
-      session: controller,
-      eventSource: nextObservable({
-        entries: [],
-        hasMore: false,
-        revision: 0,
-        change: { kind: "replace" },
-      }),
-      ctx: null,
-    };
-    var conversation = null;
-    var sessionsById = {};
-    sessionsById[options.id] = {
-      id: options.id,
-      title: options.title,
-      model: options.model,
-      status: "idle",
-      cwd: "",
-      blank: false,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      retainedBy: { mainView: 1 },
-    };
-    var sessions = {
-      list: nextObservable({
+    function snapshotFor(id) {
+      if (snapshots[id]) return snapshots[id];
+      var meta = sessionsById[id] || {};
+      snapshots[id] = {
+        sessionId: id,
+        title: meta.title || "",
+        model: meta.model || "",
+        status: meta.status || "idle",
+        blank: false,
+        turns: [],
+        running: meta.status === "running",
+        removed: false,
+        openState: "open",
+        subagent: null,
+        pendingSubmissions: [],
+        cwd: meta.cwd || "",
+      };
+      return snapshots[id];
+    }
+    function controllerFor(id) {
+      if (controllers[id]) return controllers[id];
+      controllers[id] = {
+        sessionId: id,
+        getSnapshot: function () { return snapshotFor(id); },
+        subscribe: function () { return function () {}; },
+        projections: {
+          faceOf: function (key) { return projectionFace(id, key); },
+        },
+        readAttachment: function () {
+          return Promise.resolve({ ok: false, error: { code: "NOT_FOUND", message: "no attachment" } });
+        },
+        loadOlder: function () { return Promise.resolve(); },
+        consumeOlder: function () { return Promise.resolve(); },
+        loadThrough: function () { return Promise.resolve(); },
+        prompt: function () { return Promise.resolve({ ok: true }); },
+        updateQueue: function () { return Promise.resolve({ ok: true }); },
+        cancel: function () { return Promise.resolve({ ok: true }); },
+      };
+      return controllers[id];
+    }
+    function bindingFor(id) {
+      if (!sessionsById[id]) return undefined;
+      if (!bindings[id]) {
+        bindings[id] = {
+          sessionId: id,
+          session: controllerFor(id),
+          eventSource: nextObservable({
+            entries: [],
+            hasMore: false,
+            revision: 0,
+            change: { kind: "replace" },
+          }),
+          ctx: ctx,
+        };
+      }
+      return bindings[id];
+    }
+    function setSessions(list) {
+      var nextById = {};
+      var nextIds = [];
+      var nextProjections = {};
+      var nextStatus = new Map();
+      (list || []).forEach(function (raw, index) {
+        var id = raw && raw.id;
+        if (!id) return;
+        nextIds.push(id);
+        nextById[id] = {
+          id: id,
+          title: raw.title || "",
+          displayTitle: raw.title || "",
+          origin: "user",
+          model: raw.model || "",
+          status: raw.running ? "running" : "idle",
+          cwd: raw.cwd || "",
+          blank: false,
+          createdAt: raw.created_at ? Date.parse(raw.created_at) : Date.now(),
+          updatedAt: raw.updated_at ? Date.parse(raw.updated_at) : Date.now(),
+          retainedBy: { mainView: index === 0 ? 1 : 0 },
+        };
+        nextProjections[id] = { values: raw.projectionValues || {} };
+        nextStatus.set(id, {
+          running: !!raw.running,
+          pendingInteraction: undefined,
+          completionUnread: false,
+          completionFailed: false,
+        });
+      });
+      sessionsById = nextById;
+      ids = nextIds;
+      projectionsBySession = nextProjections;
+      snapshots = {};
+      Object.keys(bindings).forEach(function (id) {
+        if (nextById[id]) return;
+        delete bindings[id];
+        delete controllers[id];
+      });
+      listValue = {
         byId: sessionsById,
-        ids: [options.id],
-        projectionsBySession: {},
-      }),
+        ids: ids,
+        projectionsBySession: projectionsBySession,
+      };
+      statusMap = nextStatus;
+      notify(listListeners);
+      notify(statusListeners);
+    }
+    if (options && options.id) {
+      setSessions([{ id: options.id, title: options.title, model: options.model }]);
+    }
+    var sessions = {
+      list: listSource,
       retainInfo: function (id) {
+        var main = ids.length > 0 && ids[0] === id;
         return nextObservable({
-          retainedBy: { mainView: id === options.id ? 1 : 0 },
-          retainedFacets: { conversation: 1, mainView: id === options.id ? 1 : 0 },
+          retainedBy: { mainView: main ? 1 : 0 },
+          retainedFacets: { conversation: 1, mainView: main ? 1 : 0 },
         });
       },
-      binding: function (id) {
-        return id === options.id ? binding : undefined;
-      },
+      binding: bindingFor,
       sessionOf: function () { return undefined; },
       scope: function () {
         return {
@@ -694,17 +778,15 @@
         };
       },
     };
-    var statusTable = nextObservable(new Map([[options.id, {
-      running: false,
-      pendingInteraction: undefined,
-      completionUnread: false,
-      completionFailed: false,
-    }]]));
     return {
       sessions: sessions,
-      statusTable: statusTable,
-      attach: function (ctx) {
-        binding.ctx = ctx;
+      statusTable: statusSource,
+      setSessions: setSessions,
+      attach: function (value) {
+        ctx = value;
+        Object.keys(bindings).forEach(function (id) {
+          bindings[id].ctx = value;
+        });
       },
       setConversation: function (service) {
         conversation = service || null;

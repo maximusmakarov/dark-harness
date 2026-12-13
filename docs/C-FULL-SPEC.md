@@ -604,8 +604,9 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
   рабочий dshr чат с композером (реальные сессии/turn'ы);
   `/conversation-probe?demo=shell` — полный официальный стек
   (`ui-layout`/`ui-sidebar`/`ui-workspace`/`ui-conversation`/`ui-chat`):
-  официальный chat view и composer рендерятся (данные — in-memory demo,
-  раунд 421).
+  официальный chat view и composer рендерятся, sidebar листает реальные
+  сессии из `/v1/sessions` (транскрипт пока пуст — eventSource не
+  проецируется, раунд 421).
 - **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
   plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
   санитизация официального MarkdownText.
@@ -615,9 +616,9 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 
 ### Открытые пробелы (не блокируют текущий suite, блокируют Q1/Q2 parity)
 
-1. **Данные official shell:** chat view рендерится, но на in-memory
-   demo-сессии; нужны реальные `/v1/sessions` + транскрипт/turn-события,
-   отправка turn'ов и file upload через dshr API.
+1. **Транскрипт official shell:** список сессий уже реальный, но
+   `eventSource` пуст; нужна проекция `/v1/sessions/{id}` в DSH-shaped
+   turn/tool-события, затем отправка turn'ов и file upload через dshr API.
 2. **Frame-level e2e `uiWorkspace.openSession`:** unit-тест проходит, но
    shell action не переключает активную сессию в browser-пробе (sidebar
    active не меняется); нужно разобрать маршрут action → `open_session`.

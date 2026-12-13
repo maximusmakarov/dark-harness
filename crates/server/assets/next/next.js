@@ -419,12 +419,27 @@
       },
       developerTools: { enabled: nextObservable(true) },
     });
-    // Host facts stay a probe placeholder until dshr exposes the host bridge.
+    // Host facts are filled from the authenticated /v1/health handshake; the
+    // defaults keep the first render stable while the request is in flight.
     var hostFacts = {
-      home: "/Users/dshr",
-      platform: "darwin",
-      cwd: "/Users/dshr",
+      home: "",
+      workspace: "",
+      platform: detectPlatform(),
+      cwd: "",
     };
+    fetch("/v1/health", { headers: { Authorization: "Bearer " + token } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (info) {
+        if (!info || info.status !== "ok") return;
+        hostFacts.home = typeof info.home === "string" ? info.home : hostFacts.home;
+        hostFacts.workspace = typeof info.workspace === "string" ? info.workspace : hostFacts.workspace;
+        hostFacts.cwd = hostFacts.workspace || hostFacts.cwd;
+        ctx.emit("connection/reset");
+      })
+      .catch(function () {});
     ctx.provide("remote", {
       $host: hostFacts,
       directoryPicker: {},
@@ -473,6 +488,7 @@
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-shortcuts"]);
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-responsive"]);
       scope.slots.provideRoot({
+        hooks: { sessionStatus: environment.statusTable },
         keyedHooks: { remoteAccess: function () { return nextObservable(true); } },
       });
       scope.slots.installLocale(locale.face);
@@ -542,6 +558,14 @@
       getSnapshot: function () { return value; },
       subscribe: function () { return function () {}; },
     };
+  }
+
+  /// Reference platform ids used by shortcut defaults in the official packages.
+  function detectPlatform() {
+    var value = String((navigator && navigator.platform) || "").toLowerCase();
+    if (value.indexOf("mac") >= 0) return "macos";
+    if (value.indexOf("win") >= 0) return "windows";
+    return "linux";
   }
 
   /// Minimal English locale face: official packages register dictionaries and
@@ -642,6 +666,8 @@
       status: "idle",
       cwd: "",
       blank: false,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
       retainedBy: { mainView: 1 },
     };
     var sessions = {

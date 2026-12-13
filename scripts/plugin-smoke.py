@@ -3521,6 +3521,8 @@ def run(args: argparse.Namespace) -> int:
                     " uiSession: !!(c && c.get('uiSession')),"
                     " uiConversation: !!(c && c.get('uiConversation')),"
                     " uiWorkspace: !!(c && c.get('uiWorkspace')),"
+                    " hostHome: (c && c.get('remote') && c.get('remote').$host && c.get('remote').$host.home) || '',"
+                    " hostPlatform: (c && c.get('remote') && c.get('remote').$host && c.get('remote').$host.platform) || '',"
                     " theme: !!(c && c.get('theme')),"
                     " layout: !!(c && c.get('layout')),"
                     " renderer: !!(c && c.get('uiRenderer')),"
@@ -3552,6 +3554,15 @@ def run(args: argparse.Namespace) -> int:
             "official shell has the workspace and sidebar services",
             bool(shell_diag.get("uiWorkspace")),
             shell_diag,
+        )
+        check(
+            "official shell receives host facts from /v1/health",
+            bool(shell_diag.get("hostHome"))
+            and shell_diag.get("hostPlatform") in {"macos", "windows", "linux"},
+            {
+                "home": shell_diag.get("hostHome"),
+                "platform": shell_diag.get("hostPlatform"),
+            },
         )
         check(
             "official shell renders without slot crashes",

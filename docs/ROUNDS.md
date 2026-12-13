@@ -2626,9 +2626,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   in-memory сессию: snapshot (`blank/running/openState/subagent/...`),
   `projections.faceOf`, `eventSource` `{entries,hasMore,revision,change}`,
   binding с `retainInfo.retainedFacets`, `sessions.scope`,
-  `uiSession.sessionStatus`, реальный `uiWorkspace` из `ui-workspace`,
-  `useContextMenu` из `ui-context-menu`, `ui-sidebar` и locale-сервис с
-  английскими словарями. Порядок: workspace → sidebar → conversation → chat.
+  `uiSession.sessionStatus` (+ root-hook `useSessionStatus`), реальный
+  `uiWorkspace` из `ui-workspace`, `useContextMenu` из `ui-context-menu`,
+  `ui-sidebar`, locale-сервис с английскими словарями и `remote.$host`
+  house/workspace из `/v1/health` (platform — `macos`/`windows`/`linux`). Порядок: workspace → sidebar → conversation → chat.
 - Результат: `main=1`, `main.conversation=1`, `conversation.session=1`,
   `conversation.view=1`, `conversation.chat.flow=1`, официальный composer
   (33 узла) и header рендерятся без slot-крашей; chat-фибра ACTIVE.

@@ -36,10 +36,10 @@
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` отдаёт статическую idle-таблицу, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы с пустым списком workspace'ов |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` отдаёт статическую idle-таблицу, `remote.$host` берётся из `/v1/health`, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы с пустым списком workspace'ов |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; данные — in-memory demo-сессия, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
-| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (таблица-заглушка); `connection`/`remote`/`sidebarRight`/`fileDrag` — заглушки |
+| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (таблица-заглушка), `remote.$host` — home/workspace из `/v1/health`; `connection`/`sidebarRight`/`fileDrag` — заглушки |
 | Q7 | config/thread parity | **не сделано** |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
@@ -58,7 +58,7 @@
    статическая) и остальные host-сервисы (`connection`, `remote.$host`,
    `sidebarRight`, `fileDrag`).
 3. **Sidebar/workspace данные.** `ui-sidebar`/`ui-workspace` смонтированы,
-   но `workspaces.list` пуст, а `remote.$host.home` — заглушка; связать с
+   `workspaces.list` пуст (home/workspace уже из `/v1/health`); связать с
    реальными cwd/workspace'ами и сессиями.
 4. Config engine / thread model parity (E).
 5. Полный визуальный паритет и опциональный скриншотный gate.

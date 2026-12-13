@@ -2709,3 +2709,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   появления prompt'а в официальном chat flow — **125/125**.
 - Границы: только текст; вложения/file upload, live-стриминг и
   images/system-события остаются.
+
+## Раунд 427 — official shell: вложения из composer
+
+- `fileUpload.upload`/`uploadImage` читают выбранный файл в base64 и
+  возвращают receipt; `conversation.sendSession` сериализует его как
+  `{type:"file",receiptId}`, а `session.prompt` разворачивает receipt в
+  `AttachmentRequest` (`name`/`media_type`/`data`) для
+  `POST /v1/sessions/{id}/turns`.
+- `plugin-smoke` ставит файл через `DOM.setFileInputFiles`, ждёт `ready`,
+  отправляет turn и проверяет, что dshr сохранил `Attached file: …` с
+  содержимым — **126/126**.
+- Границы: без drag-and-drop `fileDrag.actions`, без upload-прогресса в UI
+  и без images/system events.

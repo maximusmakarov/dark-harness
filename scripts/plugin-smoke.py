@@ -3692,6 +3692,105 @@ def run(args: argparse.Namespace) -> int:
                 ),
             },
         )
+        attachment_text = "attachment smoke content"
+        attachment_path = workspace / "attachment-smoke.txt"
+        attachment_path.write_text(attachment_text, encoding="utf-8")
+        document = shell.call("DOM.getDocument", {"depth": -1})
+        file_node = shell.call(
+            "DOM.querySelector",
+            {
+                "nodeId": document["root"]["nodeId"],
+                "selector": (
+                    '#next-official-shell [data-slot="conversation.composer.bar"] input[type=file]'
+                ),
+            },
+        )
+        uploaded = False
+        if file_node.get("nodeId"):
+            shell.call(
+                "DOM.setFileInputFiles",
+                {"nodeId": file_node["nodeId"], "files": [str(attachment_path)]},
+            )
+            try:
+                wait_until(
+                    lambda: "ready"
+                    in str(
+                        shell.eval(
+                            "(() => { const c = window.__nextShellContext;"
+                            " const conv = c.get('conversation');"
+                            " return Object.values(conv.fileUploads.getSnapshot())"
+                            "   .map(upload => upload.status).join(','); })()"
+                        )
+                    ),
+                    timeout=15,
+                    label="attachment upload",
+                )
+                uploaded = True
+            except TimeoutError:
+                uploaded = False
+        attachment_prompt = "turn with attachment"
+        if uploaded:
+            shell.eval(
+                "(() => { const ed = document.querySelector("
+                "'#next-official-shell [data-slot=\"conversation.composer.bar\"] [contenteditable=\"true\"]');"
+                " if (!ed) return false; ed.focus(); return true; })()"
+            )
+            shell.call("Input.insertText", {"text": attachment_prompt})
+            try:
+                wait_until(
+                    lambda: attachment_prompt
+                    == str(
+                        shell.eval(
+                            "(() => { const c = window.__nextShellContext;"
+                            " const u = c.get('uiSession'); const id = u.current.value.key;"
+                            " if (!id) return ''; const src = u.bindingSource({sessionId: id,"
+                            " binding: c.get('sessions').binding(id)});"
+                            " return src.value.hooks.input.getSnapshot().draft; })()"
+                        )
+                    ),
+                    timeout=5,
+                    label="attachment draft",
+                )
+            except TimeoutError:
+                pass
+            shell.eval(
+                "(() => { const root = document.getElementById('next-official-shell');"
+                " const button = [...root.querySelectorAll("
+                "'[data-slot=\"conversation.composer.bar\"] button')]"
+                ".find(b => (b.getAttribute('aria-label') || '').toLowerCase().includes('send'));"
+                " if (!button) return false; button.click(); return true; })()"
+            )
+        attachment_sent = False
+        attachment_detail: dict = {}
+        attachment_session = str(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const u = c.get('uiSession');"
+                " return u.current.value.key || ''; })()"
+            )
+        )
+        if uploaded and attachment_session:
+            for _ in range(40):
+                try:
+                    attachment_detail = api(
+                        port, "GET", f"/v1/sessions/{attachment_session}"
+                    )
+                except Exception:  # noqa: BLE001 - the turn may still be starting
+                    attachment_detail = {}
+                if attachment_text in json.dumps(attachment_detail, ensure_ascii=False):
+                    attachment_sent = True
+                    break
+                time.sleep(0.5)
+        check(
+            "official shell uploads a composer attachment",
+            attachment_sent,
+            {
+                "uploaded": uploaded,
+                "session": attachment_session,
+                "detail": json.dumps(attachment_detail, ensure_ascii=False)[:600]
+                if attachment_session
+                else "",
+            },
+        )
         check(
             "official shell has the workspace and sidebar services",
             bool(shell_diag.get("uiWorkspace")),

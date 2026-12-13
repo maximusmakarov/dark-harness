@@ -368,6 +368,7 @@
 
     var locale = createLocaleFace();
     var environment = createSessionEnvironment();
+    window.__nextShellEnvironment = environment;
     var ctx = new cordis.Context();
     ctx.provide("sessions", environment.sessions);
     environment.attach(ctx);
@@ -481,7 +482,14 @@
     });
     ctx.provide("remote.directoryPicker", {});
     ctx.provide("remote.session", {});
-    ctx.provide("fileUpload", {});
+    ctx.provide("fileUpload", {
+      upload: function (sessionId, file, name, signal, onProgress) {
+        return readUpload(file, file.type, name, onProgress);
+      },
+      uploadImage: function (sessionId, file, mediaType, name, signal, onProgress) {
+        return readUpload(file, mediaType, name, onProgress);
+      },
+    });
     ctx.provide("connection", {
       profiles: [],
       state: nextObservable({ status: "ready" }),
@@ -660,6 +668,35 @@
     return { face: face, translate: translate };
   }
 
+  /// Composer uploads travel as base64 receipts until the turn is submitted.
+  var nextUploadReceipts = {};
+
+  function readUpload(file, mediaType, name, onProgress) {
+    return new Promise(function (resolve) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || "");
+        var comma = result.indexOf(",");
+        var data = comma >= 0 ? result.slice(comma + 1) : "";
+        var receiptId = "upload-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+        nextUploadReceipts[receiptId] = {
+          name: name || file.name || "attachment",
+          media_type: mediaType || file.type || "application/octet-stream",
+          data: data,
+        };
+        if (onProgress) onProgress({ loaded: file.size, total: file.size });
+        resolve({ ok: true, value: { receiptId: receiptId, file: file } });
+      };
+      reader.onerror = function () {
+        resolve({
+          ok: false,
+          error: { code: "UPLOAD_FAILED", message: String(reader.error || "read failed") },
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   /// One in-memory DSH-shaped session: the snapshot, projections, live feed and
   /// the binding table the official conversation/chat packages render.
   function createSessionEnvironment(options) {
@@ -786,18 +823,48 @@
         consumeOlder: function () { return Promise.resolve(); },
         loadThrough: function () { return Promise.resolve(); },
         prompt: function (content) {
-          var text = (Array.isArray(content) ? content : [])
-            .filter(function (block) { return block && block.type === "text"; })
-            .map(function (block) { return String(block.text || ""); })
-            .join("\n");
-          if (text.trim() === "") return Promise.resolve({ ok: true });
+          var texts = [];
+          var attachments = [];
+          (Array.isArray(content) ? content : []).forEach(function (block) {
+            if (!block) return;
+            if (block.type === "text") {
+              texts.push(String(block.text || ""));
+              return;
+            }
+            if (block.type === "file" && block.receiptId) {
+              var receipt = nextUploadReceipts[block.receiptId];
+              if (receipt) {
+                attachments.push({
+                  name: receipt.name,
+                  media_type: receipt.media_type,
+                  data: receipt.data,
+                });
+              }
+              return;
+            }
+            if (block.type === "image") {
+              var mediaType = block.mediaType || block.media_type;
+              var data = block.data || (block.value && block.value.data);
+              if (mediaType && data) {
+                attachments.push({
+                  name: (block.value && block.value.name) || "image",
+                  media_type: mediaType,
+                  data: data,
+                });
+              }
+            }
+          });
+          var text = texts.join("\n");
+          if (text.trim() === "" && attachments.length === 0) {
+            return Promise.resolve({ ok: true });
+          }
           return fetch("/v1/sessions/" + encodeURIComponent(id) + "/turns", {
             method: "POST",
             headers: {
               Authorization: "Bearer " + token,
               "Content-Type": "application/json",
             },
-            body: JSON.stringify({ prompt: text, attachments: [] }),
+            body: JSON.stringify({ prompt: text, attachments: attachments }),
           })
             .then(function (response) {
               if (!response.ok) throw new Error("HTTP " + response.status);

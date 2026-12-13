@@ -3587,6 +3587,20 @@ def run(args: argparse.Namespace) -> int:
             "replayed answer for the smoke test" in str(shell_diag.get("chatText", "")),
             {"chat": shell_diag.get("chatText")},
         )
+        request_context = bool(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext;"
+                " const u = c.get('uiSession'); const id = u.current.value.key;"
+                " if (!id) return false;"
+                " const binding = c.get('sessions').binding(id);"
+                " return !!binding && JSON.stringify(binding.eventSource.getSnapshot())"
+                ".includes('request/context'); })()"
+            )
+        )
+        check(
+            "official shell projects request/context events",
+            request_context,
+        )
         session_list = api(port, "GET", "/v1/sessions")["sessions"]
         switch_target = next(
             (

@@ -1,8 +1,8 @@
 # Приёмка C-full
 
 Статус: **частично; официальный chat view ui-chat/ui-conversation рендерится
-в official shell с реальными сессиями, транскриптом и live-стримингом, но
-system-события ещё не подключены; все четыре поля SessionStatus
+в official shell с реальными сессиями, транскриптом и live-стримингом.
+`request/context` проецируется, `system/message` нет; все четыре поля SessionStatus
 (running/pendingInteraction/completionUnread/completionFailed) живые.** Этот файл фиксирует доказательства и точные оставшиеся пробелы;
 он не объявляет работу завершённой.
 
@@ -45,7 +45,7 @@ system-события ещё не подключены; все четыре по
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (все четыре поля SessionStatus: `running`/`pendingInteraction`/`completionUnread`/`completionFailed`), `remote.$host` берётся из `/v1/health`, `sidebarRight` открывает файл workspace в rightbar-viewer'е, `fileDrag` — prepare/start с File для drag-out, `connection.state` живой, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт, live text/tool-дельты и approval/question-карточку из SSE с резолюцией через API, переключается между сессиями, отправляет/отменяет turn'ы и вложения через composer (`POST /v1/sessions/{id}/turns`) (text/reasoning/tool-call/tool-result + user images; system — нет), `workspaces.list` содержит реальный workspace (cwd сессий), группировка работает |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` обновляет `running` из `/v1/sessions` polling'ом (все четыре поля SessionStatus: `running`/`pendingInteraction`/`completionUnread`/`completionFailed`), `remote.$host` берётся из `/v1/health`, `sidebarRight` открывает файл workspace в rightbar-viewer'е, `fileDrag` — prepare/start с File для drag-out, `connection.state` живой, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, официальный chat view рендерит реальный транскрипт, live text/tool-дельты и approval/question-карточку из SSE с резолюцией через API, переключается между сессиями, отправляет/отменяет turn'ы и вложения через composer (`POST /v1/sessions/{id}/turns`) (text/reasoning/tool-call/tool-result + user images; `request/context` проецируется, `system/message` — нет), `workspaces.list` содержит реальный workspace (cwd сессий), группировка работает |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, chat view — реальный транскрипт, live-стриминг (text + tools) и approval/question-карточка с Allow/Deny/option-резолюцией, переключение, отправка turn'ов и вложений, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
 | Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, polling 5 с; `completionUnread` из turns; `pendingInteraction` из `pending`), `remote.$host` — home/workspace из `/v1/health`; `connection.state` (`connected`/`disconnected`), `sidebarRight` и `fileDrag` живые |
@@ -53,7 +53,7 @@ system-события ещё не подключены; все четыре по
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
 | Q10 | бюджеты | guardrail зафиксирован; разделение runtime реализовано |
-| Q11 | приёмка | plugin-smoke 142/142 + conformance; визуальный smoke не блокирующий |
+| Q11 | приёмка | plugin-smoke 143/143 + conformance; визуальный smoke не блокирующий |
 | Q12 | лицензии | `THIRD_PARTY_NOTICES.md`; MIT-лицензии вендорены |
 | Q13 | i18n/темы | light/dark токены готовы; английская локаль |
 | Q14 | порядок | A/B готовы; C частично (official chat view, сессии, транскрипт и live-стриминг реальные; нет части host-сервисов); E в ожидании |
@@ -63,8 +63,8 @@ system-события ещё не подключены; все четыре по
 1. **Transcript edge cases.** Durable-транскрипт уже проецируется
    (`turn/start`/`step/start`/`user/message`/`assistant/message`/`tool/call`/
    `tool/result`/`turn/end`; text/reasoning/tool-карточки), live-дельты идут
-   из SSE `/v1/sessions/{id}/events` как `assistant/live-chunk`. Нет
-   system/request-событий; пагинация не нужна, потому что история грузится
+   из SSE `/v1/sessions/{id}/events` как `assistant/live-chunk`.
+   `system/message` нет; пагинация не нужна, потому что история грузится
    целиком. Переключение, отправка turn'ов, вложения и стриминг работают
    (раунды 424/426/427/429).
 2. **`ui-session-status` и host-сервисы.** закрыто: все поля SessionStatus,
@@ -122,7 +122,7 @@ repo-hygiene.py                 clean
 
 ## Итог сессии (финальный раунд 64)
 
-Проверено: **142/142** (на момент раунда 64 было 116/116), bridge test,
+Проверено: **143/143** (на момент раунда 64 было 116/116), bridge test,
 vendor-ui-smoke 349, web-fetch gate, assets,
 audit production=0, hygiene clean.
 
@@ -146,7 +146,7 @@ official shell (probe runtime):
   slots crashes: none; chat fiber state=2
   real sessions in sidebar: 2; header title from session displayTitle
   transcript: user/assistant/tool events projected; no live streaming
-plugin-smoke                    142/142
+plugin-smoke                    143/143
 cargo test -p dshr-cordis --test bridge   ok
 check-runtime-assets.sh         OK
 audit-unwraps.py                production=0

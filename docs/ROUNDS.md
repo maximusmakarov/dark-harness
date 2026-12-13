@@ -2938,3 +2938,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   records — свойство общего Host'а, не одиночного CLI.
 - C-FULL-ACCEPTANCE/TECH-DEBT обновлены: в остатке только system/request
   события, нативный picker, config parity и визуальный gate.
+
+## Раунд 446 — request/context в event log
+
+- `buildTranscriptWindow` добавляет `request/context` (`provider`/`model`
+  из заголовка сессии) после каждого `step/start`; поле log-only, UI его
+  не рисует, но фикстуры/инспектор читают модель как в DSH.
+- `system/message` не проецируется: собранный system prompt не попадает
+  в журнал dshr, поэтому фабриковать его нельзя.
+- `plugin-smoke` проверяет наличие `request/context` в eventSource —
+  **143/143**.

@@ -2136,6 +2136,13 @@
       if (surfaceOp) event.surfaceOp = surfaceOp;
       events.push({ event: event });
     }
+    function pushRequestContext() {
+      if (!session.provider && !session.model) return;
+      push("request/context", {
+        provider: session.provider || "",
+        model: session.model || "",
+      });
+    }
     function closeStep() {
       if (!openStep) return;
       push("step/end", { turn: turn, step: step });
@@ -2163,6 +2170,7 @@
         stepHasToolResults = false;
         push("turn/start", { turn: turn });
         push("step/start", { turn: turn, step: step });
+        pushRequestContext();
         var content = blocks.map(dshContentBlock).filter(Boolean);
         if (content.length === 0) content = [{ type: "text", text: "" }];
         push(
@@ -2207,10 +2215,12 @@
         openStep = true;
         stepHasToolResults = false;
         push("step/start", { turn: turn, step: step });
+        pushRequestContext();
       } else if (!openStep) {
         step += 1;
         openStep = true;
         push("step/start", { turn: turn, step: step });
+        pushRequestContext();
       }
       stepHasAssistant = true;
       var assistantContent = [];

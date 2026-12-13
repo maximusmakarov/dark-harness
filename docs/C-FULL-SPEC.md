@@ -624,8 +624,8 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
    active не меняется); нужно разобрать маршрут action → `open_session`.
 3. **Полные host-сервисы DSH Desktop:** `attachments`, `inputTriggers`,
    `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
-   `connection`, реальные context menus; `ui-session-status` пока отдаёт
-   статический idle-Map, `remote.$host` уже отдаёт home/workspace из `/v1/health`,
+   `connection`, реальные context menus; `ui-session-status` уже отдаёт `running`
+   из `/v1/sessions` на загрузке, read/completion — статические, `remote.$host` уже отдаёт home/workspace из `/v1/health`,
    `connection`/`sidebarRight`/`fileDrag` — заглушки.
 4. **Config engine / thread model parity.**
 5. **Все feature `ui-*` и визуальный паритет** с DSH Desktop.

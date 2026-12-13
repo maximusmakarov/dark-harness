@@ -287,6 +287,16 @@ impl AppState {
         });
     }
 
+    /// Sessions with a turn currently running, for the shell's status table.
+    pub(crate) async fn busy_session_ids(&self) -> Vec<String> {
+        let runtimes = self.runtimes.lock().await;
+        runtimes
+            .iter()
+            .filter(|(_, runtime)| runtime.busy.load(std::sync::atomic::Ordering::SeqCst))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     /// Session summaries from the warm cache, or one metadata-only scan.
     async fn session_summaries(&self) -> dshr_core::Result<Vec<dshr_session::SessionSummary>> {
         {

@@ -2638,6 +2638,21 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `plugin-smoke` расширен шестью проверками chat view/composer/workspace/
   host-facts/real-sessions/no-crashes — **122/122**. Скриншот:
   `docs/screenshots/ui/official-shell-1280-dark.png`.
-- Границы: данные — demo-сессия в памяти; реальные `/v1/sessions`/
-  транскрипт, running-статус, `sidebarRight`/`fileDrag`/`connection` и
-  config/thread parity остаются следующими пунктами.
+- Границы: список сессий/заголовки/время — реальные, но `eventSource`
+  пуст (транскрипт не проецируется); `sidebarRight`/`fileDrag`/
+  `connection`, config/thread parity остаются следующими пунктами.
+
+## Раунд 422 — статус сессий: running из `/v1/sessions`
+
+- `AppState::busy_session_ids()` отдаёт id сессий с активным
+  `Runtime.busy`; `GET /v1/sessions` добавляет к каждому summary поле
+  `running` (сериализация `SessionSummary` + вставка флага).
+- Official shell (`setSessions`) строит `statusMap`/снимок сессии из этого
+  поля, поэтому `ui-session-status`/`useSessionStatus` показывают реальный
+  running на момент загрузки списка.
+- Проверки: `cargo test -p dshr-server --test http
+  creates_session_runs_turn_and_lists_it` (idle → `running=false`),
+  clippy/fmt, `plugin-smoke` **122/122**.
+- Границы: снимок один на загрузку (без polling/SSE), `read`/
+  `completionUnread`/`pendingInteraction` остаются статическими — это
+  остаток `ui-session-status`.

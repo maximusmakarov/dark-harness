@@ -38,10 +38,10 @@ running-статус и остальные host-сервисы ещё не по�
 
 | Q | Ответ | Статус |
 |---|---|---|
-| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` отдаёт статическую idle-таблицу, `remote.$host` берётся из `/v1/health`, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, но транскрипт не проецируется (event log пуст), `workspaces.list` пуст |
+| Q1 | все `ui-*` | **частично**: design-system/ui-пакеты вендорены и применены; `ui-conversation`+`ui-chat` активны, официальный chat view (`main` → `conversation.view` → `chat.flow` → composer) **рендерится**; `ui-session-status` берёт `running` из `/v1/sessions` на загрузке (read/completion — статические), `remote.$host` берётся из `/v1/health`, `sidebarRight`/`fileDrag`/`connection` — заглушки, `ui-sidebar`/`ui-workspace` смонтированы, sidebar показывает реальные сессии, но транскрипт не проецируется (event log пуст), `workspaces.list` пуст |
 | Q2 | визуальный паритет | **частично**: официальные layout/sidebar/theme/conversation/composer на `/conversation-probe?demo=shell`, скриншот в `docs/screenshots/ui/`; sidebar/header — реальные сессии, транскрипт пуст, скриншотного regression-gate нет |
 | Q5 | React 19 | **готово** (официальный `ui-react`) |
-| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (таблица-заглушка), `remote.$host` — home/workspace из `/v1/health`; `connection`/`sidebarRight`/`fileDrag` — заглушки |
+| Q6 | host-сервисы как в DSH | **частично**: sessions/theme/locale/shortcuts/contextMenus/responsive/workspace/conversation/sessionStatus (`running` из `/v1/sessions`, read/completion статические), `remote.$host` — home/workspace из `/v1/health`; `connection`/`sidebarRight`/`fileDrag` — заглушки |
 | Q7 | config/thread parity | **не сделано** |
 | Q8 | платформы Tauri 2 | зафиксировано; загрузчик не использует Chromium-only API |
 | Q9 | безопасность | готово: XFO/frame-ancestors, opt-in unsafe-eval, same-origin, санитизация |
@@ -58,8 +58,7 @@ running-статус и остальные host-сервисы ещё не по�
    Нужно проецировать `/v1/sessions/{id}` (сообщения/tool-события) в
    DSH-shaped `eventSource` (`turn/start`, `assistant/message`, `tool/*`,
    `turn/end`), чтобы официальный chat view показывал реальный транскрипт.
-2. **`ui-session-status`** (нужен running/read-контракт; сейчас таблица
-   статическая) и остальные host-сервисы (`connection`, `remote.$host`,
+2. ***`ui-session-status`** (running уже из `/v1/sessions`; нужны live-обновления, read/completionUnread/pendingInteraction) и остальные host-сервисы (`connection`, `remote.$host`,
    `sidebarRight`, `fileDrag`).
 3. **Sidebar/workspace данные.** `ui-sidebar` уже листает реальные сессии;
    `workspaces.list` пуст (home/workspace уже из `/v1/health`); связать
@@ -102,8 +101,9 @@ repo-hygiene.py                 clean
 
 Исходное ядро C-full проверено. Расширенный owner-scope parity
 (Q1/Q2/Q6/Q7) остаётся отдельным треком: официальный chat view рендерится,
-но на demo-данных; `ui-session-status` — статическая таблица; sidebar/
-workspace смонтированы без реальных данных; config/thread parity не начат.
+список сессий и host-факты реальные, транскрипт пуст;
+`ui-session-status` даёт running на загрузке; sidebar показывает реальные
+сессии, workspaces пусты; config/thread parity не начат.
 
 По Q14 ревьювера: резать parity нельзя за счёт загрузчика или SlotMap —
 они остаются проверенным фундаментом выше.

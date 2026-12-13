@@ -219,7 +219,18 @@ pub(crate) async fn list_sessions(
         .session_summaries()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(json!({"sessions": sessions})))
+    let busy = state.busy_session_ids().await;
+    let mut values = Vec::with_capacity(sessions.len());
+    for summary in sessions {
+        let running = busy.iter().any(|id| id == summary.id.as_str());
+        let mut value =
+            serde_json::to_value(&summary).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if let Some(object) = value.as_object_mut() {
+            object.insert("running".to_owned(), json!(running));
+        }
+        values.push(value);
+    }
+    Ok(Json(json!({"sessions": values})))
 }
 
 pub(crate) async fn get_session(

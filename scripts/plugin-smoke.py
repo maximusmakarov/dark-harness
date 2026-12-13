@@ -4055,6 +4055,24 @@ def run(args: argparse.Namespace) -> int:
                 "server_paths": server_workspace_paths[:5],
             },
         )
+        browse_names = json.loads(
+            str(
+                shell.eval(
+                    "(() => { const c = window.__nextShellContext;"
+                    " const picker = c.get('remote.directoryPicker');"
+                    " if (!picker || typeof picker.list !== 'function') return '[]';"
+                    " return picker.list(%s).then(result => JSON.stringify("
+                    " result.ok ? result.value.entries.map(e => e.name) : [])); })()"
+                    % json.dumps(str(plugins)),
+                    await_promise=True,
+                )
+            )
+        )
+        check(
+            "official shell browses subdirectories for the workspace picker",
+            "extra-workspace" in browse_names,
+            {"entries": browse_names[:10]},
+        )
         check(
             "official shell receives host facts from /v1/health",
             bool(shell_diag.get("hostHome"))

@@ -622,6 +622,10 @@ pub fn router(state: AppState) -> Router {
             "/v1/workspaces",
             get(workspaces_api::get_workspaces).put(workspaces_api::put_workspaces),
         )
+        .route(
+            "/v1/workspaces/browse",
+            get(workspaces_api::browse_workspace),
+        )
         .route("/v1/rpc", post(turn_api::rpc))
         .layer(shell_cors())
         .layer(TraceLayer::new_for_http())

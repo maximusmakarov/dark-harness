@@ -153,3 +153,87 @@ pub(crate) async fn put_workspaces(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(normalized))
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DirectoryEntry {
+    name: String,
+    path: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DirectoryListing {
+    path: String,
+    parent: Option<String>,
+    entries: Vec<DirectoryEntry>,
+}
+
+/// List immediate subdirectories for the workspace picker. Only directories
+/// are returned; files are never exposed through this route.
+pub(crate) async fn browse_workspace(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<DirectoryListing>, StatusCode> {
+    authorize(&state, &headers, None)?;
+    let requested = query
+        .get("path")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .map_or_else(|| state.config.workspace.clone(), std::path::PathBuf::from);
+    if !requested.is_absolute() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let current = tokio::fs::canonicalize(&requested)
+        .await
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let metadata = tokio::fs::metadata(&current)
+        .await
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !metadata.is_dir() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut entries = Vec::new();
+    let mut directory = tokio::fs::read_dir(&current)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    while let Some(entry) = directory
+        .next_entry()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    {
+        if entries.len() >= 500 {
+            break;
+        }
+        let Ok(file_type) = entry.file_type().await else {
+            continue;
+        };
+        let is_dir = if file_type.is_symlink() {
+            tokio::fs::metadata(entry.path())
+                .await
+                .map(|meta| meta.is_dir())
+                .unwrap_or(false)
+        } else {
+            file_type.is_dir()
+        };
+        if !is_dir {
+            continue;
+        }
+        entries.push(DirectoryEntry {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            path: entry.path().to_string_lossy().into_owned(),
+        });
+    }
+    entries.sort_by(|left, right| left.name.cmp(&right.name));
+    let parent = current
+        .parent()
+        .filter(|parent| *parent != current)
+        .map(|parent| parent.to_string_lossy().into_owned());
+    Ok(Json(DirectoryListing {
+        path: current.to_string_lossy().into_owned(),
+        parent,
+        entries,
+    }))
+}

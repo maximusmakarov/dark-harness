@@ -2976,3 +2976,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   валит gate.
 - Проверок стало **147/147**; полноценный пиксельный паритет остаётся
   отдельной задачей.
+
+## Раунд 450 — directory browser для workspace
+
+- `GET /v1/workspaces/browse?path=` отдаёт канонический путь, parent и
+  только подкаталоги (файлы не утекают); http-тест
+  `browse_workspace_lists_only_directories`.
+- `remote.directoryPicker` получил `list` (через browse) и `pick`
+  (prompt); `DirectoryFlowCard` рисует список подкаталогов, Go/Up/Add.
+- `plugin-smoke` проверяет `directoryPicker.list` на extra-workspace —
+  **148/148**. Нативный OS-диалог не используется (boundary).

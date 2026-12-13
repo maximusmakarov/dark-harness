@@ -224,6 +224,46 @@ async fn creates_session_runs_turn_and_lists_it() {
 }
 
 #[tokio::test]
+async fn browse_workspace_lists_only_directories() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join("sub-b")).expect("sub-b");
+    std::fs::create_dir(dir.path().join("sub-a")).expect("sub-a");
+    std::fs::write(dir.path().join("file.txt"), "x").expect("file");
+    let app = router(state(dir.path()));
+    let canonical = std::fs::canonicalize(dir.path())
+        .expect("canonical")
+        .display()
+        .to_string();
+    let (status, listing) = call(
+        &app,
+        "GET",
+        &format!("/v1/workspaces/browse?path={}", dir.path().display()),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listing}");
+    assert_eq!(listing["path"], json!(canonical));
+    let names: Vec<&str> = listing["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter_map(|entry| entry["name"].as_str())
+        .collect();
+    assert_eq!(names, ["sub-a", "sub-b"], "{listing}");
+
+    let (status, _) = call(
+        &app,
+        "GET",
+        "/v1/workspaces/browse?path=relative",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn workspaces_round_trip_and_validate() {
     let dir = tempfile::tempdir().expect("tempdir");
     let app = router(state(dir.path()));

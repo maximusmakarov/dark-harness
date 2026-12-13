@@ -695,12 +695,55 @@
         })
         .catch(function () { connectionState.set("disconnected"); });
     }, 5000);
+    var directoryPicker = {
+      pick: function () {
+        var path = window.prompt("Workspace folder");
+        if (path === null || path.trim() === "") {
+          return Promise.resolve({
+            ok: false,
+            error: { code: "CANCELLED", message: "directory pick cancelled" },
+          });
+        }
+        return Promise.resolve({ ok: true, value: { path: path.trim() } });
+      },
+      list: function (path, signal) {
+        return browseDirectory(path)
+          .then(function (data) {
+            return {
+              ok: true,
+              value: {
+                path: data.path,
+                parent: data.parent,
+                entries: (data.entries || []).map(function (entry) {
+                  return {
+                    name: entry.name,
+                    path: entry.path,
+                    isDirectory: true,
+                  };
+                }),
+              },
+            };
+          })
+          .catch(function (reason) {
+            return {
+              ok: false,
+              error: { code: "BROWSE_FAILED", message: String(reason) },
+            };
+          });
+      },
+      createDirectory: function () {
+        return Promise.resolve({
+          ok: false,
+          error: { code: "UNSUPPORTED", message: "createDirectory is not supported" },
+        });
+      },
+    };
     ctx.provide("remote", {
       $host: hostFacts,
-      directoryPicker: {},
+      directoryPicker: directoryPicker,
       session: {},
     });
-    ctx.provide("remote.directoryPicker", {});
+    ctx.provide("remote.directoryPicker", directoryPicker);
     ctx.provide("remote.session", {});
     ctx.provide("fileUpload", {
       upload: function (sessionId, file, name, signal, onProgress) {
@@ -944,11 +987,43 @@
                   }, "Answer empty"))),
       );
     }
+    function browseDirectory(path) {
+      return fetch(
+        "/v1/workspaces/browse?path=" + encodeURIComponent(path || ""),
+        { headers: { Authorization: "Bearer " + token } },
+      ).then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      });
+    }
+    window.__nextBrowseDirectory = browseDirectory;
     function DirectoryFlowCard(props) {
-      var value = React.useState("");
-      var path = value[0];
-      var setPath = value[1];
+      var pathState = React.useState("");
+      var listingState = React.useState(null);
+      var errorState = React.useState("");
+      var path = pathState[0];
+      var setPath = pathState[1];
+      var listing = listingState[0];
+      var setListing = listingState[1];
+      var error = errorState[0];
+      var setError = errorState[1];
+      function load(target) {
+        setError("");
+        browseDirectory(target)
+          .then(function (data) {
+            setPath(data.path || "");
+            setListing(data);
+          })
+          .catch(function (reason) {
+            setError(String((reason && reason.message) || reason));
+          });
+      }
+      React.useEffect(function () {
+        if (props.open) load(path === "" ? hostFacts.workspace : path);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [props.open]);
       if (!props.open) return null;
+      var entries = listing && Array.isArray(listing.entries) ? listing.entries : [];
       return h(
         "div",
         {
@@ -971,21 +1046,63 @@
         },
         h("div", { style: { fontWeight: 600, marginBottom: "10px" } },
           "Add workspace"),
-        h("input", {
-          value: path,
-          onChange: function (event) { setPath(event.target.value); },
-          placeholder: "/absolute/path/to/folder",
+        h("div", { style: { display: "flex", gap: "8px", marginBottom: "8px" } },
+          h("input", {
+            value: path,
+            onChange: function (event) { setPath(event.target.value); },
+            placeholder: "/absolute/path/to/folder",
+            style: {
+              flex: 1,
+              boxSizing: "border-box",
+              padding: "8px 10px",
+              borderRadius: "8px",
+              border: "0.5px solid var(--dsw-alias-border-l2, #444)",
+              background: "transparent",
+              color: "inherit",
+            },
+          }),
+          h("button", {
+            type: "button",
+            onClick: function () { load(path); },
+          }, "Go"),
+          h("button", {
+            type: "button",
+            disabled: !listing || !listing.parent,
+            onClick: function () { if (listing && listing.parent) load(listing.parent); },
+          }, "Up"),
+        ),
+        error
+          ? h("div", { style: { color: "var(--dsw-alias-state-error-primary, #ef4444)", marginBottom: "8px" } }, error)
+          : null,
+        h("div", {
           style: {
-            width: "100%",
-            boxSizing: "border-box",
-            padding: "8px 10px",
+            maxHeight: "240px",
+            overflow: "auto",
+            border: "0.5px solid var(--dsw-alias-border-l2, #333)",
             borderRadius: "8px",
-            border: "0.5px solid var(--dsw-alias-border-l2, #444)",
-            background: "transparent",
-            color: "inherit",
+            marginBottom: "10px",
           },
-        }),
-        h("div", { style: { display: "flex", gap: "8px", marginTop: "10px" } },
+        },
+          entries.length === 0
+            ? h("div", { style: { padding: "8px 10px", opacity: 0.6 } }, "No subdirectories")
+            : entries.map(function (entry, index) {
+                return h("button", {
+                  key: index,
+                  type: "button",
+                  onClick: function () { load(entry.path); },
+                  style: {
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "6px 10px",
+                    background: "transparent",
+                    border: "none",
+                    color: "inherit",
+                    cursor: "pointer",
+                  },
+                }, entry.name);
+              })),
+        h("div", { style: { display: "flex", gap: "8px" } },
           h("button", {
             type: "button",
             disabled: props.busy || path.trim() === "",

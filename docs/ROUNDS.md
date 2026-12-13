@@ -2733,3 +2733,18 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `sessionIds` — **127/127**.
 - Границы: add/rename/delete/pin workspace'ов и server-side состояние
   остаются; drag-and-drop сессий между workspace'ами не подключён.
+
+## Раунд 429 — official shell: live-стриминг
+
+- `session.prompt` открывает SSE `/v1/sessions/{id}/events?token=…` до POST:
+  `ServerEvent::Text` превращается в `assistant/live-chunk`
+  (`block-start` + `text-delta`) поверх оптимистичного `turn/start`/
+  `step/start`/`user/message`; окно публикуется `replace`-ревизией (append
+  оказался хрупким при рассинхроне revision с `BoundConversation`).
+- `done`/`cancelled`/`error`/`resync` закрывают поток и перечитывают
+  durable-транскрипт; ошибка POST снимает live-окно.
+- `plugin-smoke` детерминированно проверяет рендер live-чанка
+  (`beginLive`+`liveText` → chat snapshot) — **128/128**; SSE-путь
+  подтверждён счётчиком `liveText` на реальном turn'е.
+- Границы: images/system/request-события и пагинация истории; live-окно
+  пока пересобирается на каждую дельту (для alpha-трафика приемлемо).

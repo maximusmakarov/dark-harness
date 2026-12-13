@@ -496,6 +496,54 @@
         .catch(function () {});
     }
     environment.onSelect(loadTranscript);
+    var liveSources = {};
+    function stopLiveStream(sessionId) {
+      var source = liveSources[sessionId];
+      if (source) {
+        try {
+          source.close();
+        } catch (ignored) {}
+        delete liveSources[sessionId];
+      }
+      environment.endLive(sessionId);
+    }
+    function startLiveStream(sessionId, text) {
+      stopLiveStream(sessionId);
+      environment.beginLive(sessionId, text);
+      var source = new EventSource(
+        "/v1/sessions/" + encodeURIComponent(sessionId) +
+          "/events?token=" + encodeURIComponent(token),
+      );
+      liveSources[sessionId] = source;
+      function finish() {
+        stopLiveStream(sessionId);
+        loadTranscript(sessionId);
+        setTimeout(function () { loadTranscript(sessionId); }, 500);
+      }
+      source.onmessage = function (event) {
+        var data;
+        try {
+          data = JSON.parse(event.data);
+        } catch (ignored) {
+          return;
+        }
+        if (!data || !data.type) return;
+        if (data.type === "text") {
+          environment.liveText(sessionId, data.text);
+          return;
+        }
+        if (
+          data.type === "done" ||
+          data.type === "cancelled" ||
+          data.type === "error" ||
+          data.type === "resync"
+        ) {
+          finish();
+        }
+      };
+      return function () { stopLiveStream(sessionId); };
+    }
+    environment.setStreamStarter(startLiveStream);
     setInterval(function () {
       fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
         .then(function (response) {
@@ -741,6 +789,7 @@
     var retainCache = {};
     var mainId = null;
     var onSelect = null;
+    var streamStarter = null;
     var statusMap = new Map();
     var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession };
     var conversation = null;
@@ -884,6 +933,7 @@
           if (text.trim() === "" && attachments.length === 0) {
             return Promise.resolve({ ok: true });
           }
+          var stopStream = streamStarter === null ? null : streamStarter(id, text);
           return fetch("/v1/sessions/" + encodeURIComponent(id) + "/turns", {
             method: "POST",
             headers: {
@@ -908,6 +958,7 @@
               return { ok: true };
             })
             .catch(function (error) {
+              if (stopStream !== null) stopStream();
               return {
                 ok: false,
                 error: {
@@ -975,6 +1026,92 @@
       };
       transcripts[id] = next;
       if (eventSources[id]) eventSources[id].set(next);
+    }
+    function publishWindow(id, entries, change) {
+      var revision = (transcriptRevisions[id] || 0) + 1;
+      transcriptRevisions[id] = revision;
+      var next = {
+        entries: entries.slice(),
+        hasMore: false,
+        revision: revision,
+        change: change,
+      };
+      transcripts[id] = next;
+      if (eventSources[id]) eventSources[id].set(next);
+    }
+    var liveTurns = {};
+    function liveEntry(state, type, data, surfaceOp) {
+      var event = { type: type, seq: state.seq, time: Date.now(), data: data };
+      state.seq += 1;
+      if (surfaceOp) event.surfaceOp = surfaceOp;
+      var entry = { event: event };
+      state.entries.push(entry);
+      return entry;
+    }
+    function beginLive(id, text) {
+      if (!eventSources[id]) return;
+      var base = (eventSources[id].getSnapshot().entries || []).slice();
+      var seq = 0;
+      var turn = 0;
+      base.forEach(function (entry) {
+        if (!entry || !entry.event) return;
+        if (typeof entry.event.seq === "number" && entry.event.seq > seq) {
+          seq = entry.event.seq;
+        }
+        if (entry.event.type === "turn/start" && entry.event.data) {
+          turn = Math.max(turn, entry.event.data.turn || 0);
+        }
+      });
+      var state = {
+        entries: base,
+        seq: seq + 1,
+        turn: turn + 1,
+        step: 1,
+        assistantStarted: false,
+      };
+      liveEntry(state, "turn/start", { turn: state.turn });
+      liveEntry(state, "step/start", { turn: state.turn, step: state.step });
+      liveEntry(
+        state,
+        "user/message",
+        {
+          id: "live-user-" + Date.now(),
+          role: "user",
+          turn: state.turn,
+          step: state.step,
+          content: [{ type: "text", text: String(text || "") }],
+          source: { kind: "user" },
+        },
+        "append",
+      );
+      liveTurns[id] = state;
+      publishWindow(id, state.entries, { kind: "replace" });
+    }
+    function liveText(id, delta) {
+      var state = liveTurns[id];
+      if (!state || typeof delta !== "string" || delta === "") return;
+      var added = [];
+      if (!state.assistantStarted) {
+        added.push(
+          liveEntry(state, "assistant/live-chunk", {
+            turn: state.turn,
+            step: state.step,
+            chunk: { type: "block-start", index: 0, blockType: "text" },
+          }),
+        );
+        state.assistantStarted = true;
+      }
+      added.push(
+        liveEntry(state, "assistant/live-chunk", {
+          turn: state.turn,
+          step: state.step,
+          chunk: { type: "text-delta", index: 0, text: delta },
+        }),
+      );
+      publishWindow(id, state.entries, { kind: "replace" });
+    }
+    function endLive(id) {
+      delete liveTurns[id];
     }
     function setSessions(list) {
       var nextById = {};
@@ -1073,8 +1210,14 @@
       setSessions: setSessions,
       setStatuses: setStatuses,
       setTranscript: setTranscript,
+      beginLive: beginLive,
+      liveText: liveText,
+      endLive: endLive,
       onSelect: function (callback) {
         onSelect = typeof callback === "function" ? callback : null;
+      },
+      setStreamStarter: function (callback) {
+        streamStarter = typeof callback === "function" ? callback : null;
       },
       attach: function (value) {
         ctx = value;
@@ -1126,6 +1269,8 @@
     var step = 0;
     var openTurn = false;
     var openStep = false;
+    var stepHasAssistant = false;
+    var stepHasToolResults = false;
     function push(type, data, surfaceOp) {
       seq += 1;
       time += 1;
@@ -1156,6 +1301,8 @@
         step = 1;
         openTurn = true;
         openStep = true;
+        stepHasAssistant = false;
+        stepHasToolResults = false;
         push("turn/start", { turn: turn });
         push("step/start", { turn: turn, step: step });
         var content = blocks.map(dshContentBlock).filter(Boolean);
@@ -1192,13 +1339,22 @@
             "append",
           );
         });
+        stepHasToolResults = true;
         return;
       }
       if (!message || message.role !== "assistant") return;
-      closeStep();
-      step += 1;
-      openStep = true;
-      push("step/start", { turn: turn, step: step });
+      if (stepHasAssistant && stepHasToolResults) {
+        closeStep();
+        step += 1;
+        openStep = true;
+        stepHasToolResults = false;
+        push("step/start", { turn: turn, step: step });
+      } else if (!openStep) {
+        step += 1;
+        openStep = true;
+        push("step/start", { turn: turn, step: step });
+      }
+      stepHasAssistant = true;
       var assistantContent = [];
       var calls = [];
       blocks.forEach(function (block) {

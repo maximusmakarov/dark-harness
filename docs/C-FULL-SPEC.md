@@ -610,7 +610,7 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
 - **Безопасность:** `X-Frame-Options: DENY` для Host, `frame-ancestors` для
   plugin-iframe, `unsafe-eval` только по флагу, same-origin ассеты,
   санитизация официального MarkdownText.
-- **Приёмка:** `plugin-smoke` **127/127**; conformance n=11; chain/inputActions/
+- **Приёмка:** `plugin-smoke` **128/128**; conformance n=11; chain/inputActions/
   Shiki/KaTeX/security и official chat view без регрессий; audit
   `production=0`, hygiene clean.
 
@@ -620,7 +620,8 @@ ownerProps/hooks, (г) конфиг/thread parity? Есть ли дедлайн?
    события; нужны live-стриминг (`assistant/live-chunk`), images/system/
    request-события, пагинация истории; переключение сессий уже работает.
    Отправка turn'ов и файловых вложений через composer уже работает;
-  остаются live-стриминг, images/system-события и пагинация истории.
+  остаются images/system-события и пагинация истории; live-стриминг
+  подключён через SSE.
 2. **Frame-level e2e `uiWorkspace.openSession`:** unit-тест проходит, но
    shell action не переключает активную сессию в browser-пробе (sidebar
    active не меняется); нужно разобрать маршрут action → `open_session`.

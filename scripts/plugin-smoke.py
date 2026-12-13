@@ -3826,6 +3826,46 @@ def run(args: argparse.Namespace) -> int:
             "crashed" not in str(shell_diag.get("errors", "")),
             shell_diag.get("errors"),
         )
+        live_applied = False
+        live_started = False
+        try:
+            live_started = bool(
+                shell.eval(
+                    "(() => { const c = window.__nextShellContext;"
+                    " const env = window.__nextShellEnvironment;"
+                    " const u = c.get('uiSession'); const id = u.current.value.key;"
+                    " if (!env || !id) return false;"
+                    " env.beginLive(id, 'live smoke prompt');"
+                    " env.liveText(id, 'live smoke answer'); return true; })()"
+                )
+            )
+            wait_until(
+                lambda: "live smoke answer"
+                in str(
+                    shell.eval(
+                        "(() => { const c = window.__nextShellContext;"
+                        " const u = c.get('uiSession'); const id = u.current.value.key;"
+                        " const conv = c.get('uiConversation');"
+                        " if (!id || !conv) return '';"
+                        " const snap = conv.binding(id).target('chat').getSnapshot();"
+                        " return JSON.stringify(snap); })()"
+                    )
+                ),
+                timeout=10,
+                label="live assistant chunk",
+            )
+            live_applied = True
+        except TimeoutError:
+            live_applied = False
+        check(
+            "official shell renders live assistant chunks",
+            live_applied,
+            {
+                "started": live_started,
+                "env": shell.eval("!!window.__nextShellEnvironment"),
+                "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
+            },
+        )
         print("shell diag:", json.dumps(shell_diag))
 
         # React 19 prototype shell (`/next`) --------------------------------

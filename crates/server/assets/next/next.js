@@ -262,7 +262,16 @@
       openResource: function () {},
       openTab: function () {},
     });
-    ctx.provide("fileDrag", { actions: {} });
+    ctx.provide("fileDrag", {
+      actions: {
+        prepare: function () {
+          return Promise.resolve({
+            release: function () {},
+            start: function () { return false; },
+          });
+        },
+      },
+    });
     ctx.provide("uiWorkspace", {
       openSession: function () { return true; },
       openWorkspace: function () { return true; },
@@ -724,7 +733,16 @@
       openResource: openFileResource,
       openTab: function () {},
     });
-    ctx.provide("fileDrag", { actions: {} });
+    ctx.provide("fileDrag", {
+      actions: {
+        prepare: function () {
+          return Promise.resolve({
+            release: function () {},
+            start: function () { return false; },
+          });
+        },
+      },
+    });
     function updateWorkspaces(mutate) {
       var current = workspacesState.getSnapshot();
       var next = {
@@ -1427,7 +1445,7 @@
         nextProjections[id] = { values: raw.projectionValues || {} };
         nextStatus.set(id, {
           running: !!raw.running,
-          pendingInteraction: undefined,
+          pendingInteraction: raw.pending ? { kind: String(raw.pending) } : undefined,
           completionUnread: false,
           completionFailed: false,
           failed: raw.failed === true,
@@ -1476,7 +1494,7 @@
           raw.id !== mainId;
         next.set(raw.id, {
           running: !!raw.running,
-          pendingInteraction: undefined,
+          pendingInteraction: raw.pending ? { kind: String(raw.pending) } : undefined,
           completionUnread:
             raw.id === mainId
               ? false

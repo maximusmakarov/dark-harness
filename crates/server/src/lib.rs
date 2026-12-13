@@ -297,6 +297,20 @@ impl AppState {
             .collect()
     }
 
+    /// Sessions waiting for a human approval or question, keyed by session id.
+    pub(crate) async fn pending_session_kinds(&self) -> HashMap<String, String> {
+        let runtimes = self.runtimes.lock().await;
+        let mut pending = HashMap::new();
+        for (id, runtime) in runtimes.iter() {
+            if !runtime.questions.lock().await.is_empty() {
+                pending.insert(id.clone(), "question".to_owned());
+            } else if !runtime.approvals.lock().await.is_empty() {
+                pending.insert(id.clone(), "approval".to_owned());
+            }
+        }
+        pending
+    }
+
     /// Session summaries from the warm cache, or one metadata-only scan.
     async fn session_summaries(&self) -> dshr_core::Result<Vec<dshr_session::SessionSummary>> {
         {

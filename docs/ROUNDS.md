@@ -2806,3 +2806,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   проверяет `[data-user-image]` — **134/134**.
 - Границы: system/request-события, assistant-images и пагинация истории
   остаются.
+
+## Раунд 435 — pendingInteraction и безопасный fileDrag
+
+- `AppState::pending_session_kinds` смотрит очереди approvals/questions
+  runtime'а; `GET /v1/sessions` добавляет `pending` (`approval`/`question`/
+  null), shell кладёт это в `SessionStatus.pendingInteraction`.
+- `fileDrag.actions.prepare` отдаёт безопасный no-op (`release` + `start`
+  → false), чтобы drag изображения не падал на отсутствующем методе.
+- Проверки: http `pending=null`, `plugin-smoke` **136/136** (pending→
+  `question`, fileDrag actions).
+- Границы: `read` остаётся; полноценный drag-out изображений не реализован.

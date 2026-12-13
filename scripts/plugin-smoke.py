@@ -4047,6 +4047,31 @@ def run(args: argparse.Namespace) -> int:
                 "errors": shell.eval("(window.__nextErrors || []).slice(-3).join(' | ')"),
             },
         )
+        file_drag_ready = bool(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const drag = c.get('fileDrag');"
+                " return !!(drag && drag.actions && typeof drag.actions.prepare === 'function'); })()"
+            )
+        )
+        check(
+            "official shell provides safe fileDrag actions",
+            file_drag_ready,
+        )
+        pending_kind = str(
+            shell.eval(
+                "(() => { const c = window.__nextShellContext; const env = window.__nextShellEnvironment;"
+                " const u = c.get('uiSession'); const id = u.current.value.key;"
+                " if (!env || !id) return '';"
+                " env.setStatuses([{ id, turns: 0, running: false, pending: 'question' }]);"
+                " const entry = c.get('uiSession.sessionStatus').getSnapshot().get(id);"
+                " return entry && entry.pendingInteraction ? entry.pendingInteraction.kind : ''; })()"
+            )
+        )
+        check(
+            "official shell maps a pending interaction into session status",
+            pending_kind == "question",
+            {"pending": pending_kind},
+        )
         print("shell diag:", json.dumps(shell_diag))
 
         # React 19 prototype shell (`/next`) --------------------------------

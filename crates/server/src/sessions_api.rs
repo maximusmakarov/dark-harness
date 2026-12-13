@@ -220,6 +220,7 @@ pub(crate) async fn list_sessions(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let busy = state.busy_session_ids().await;
+    let pending = state.pending_session_kinds().await;
     let mut values = Vec::with_capacity(sessions.len());
     for summary in sessions {
         let running = busy.iter().any(|id| id == summary.id.as_str());
@@ -227,6 +228,10 @@ pub(crate) async fn list_sessions(
             serde_json::to_value(&summary).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         if let Some(object) = value.as_object_mut() {
             object.insert("running".to_owned(), json!(running));
+            object.insert(
+                "pending".to_owned(),
+                json!(pending.get(summary.id.as_str())),
+            );
         }
         values.push(value);
     }

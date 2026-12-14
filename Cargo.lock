@@ -1662,6 +1662,7 @@ dependencies = [
  "dshr-config",
  "dshr-cordis",
  "dshr-core",
+ "dshr-jobs",
  "dshr-llm",
  "dshr-llm-mock",
  "dshr-npm",

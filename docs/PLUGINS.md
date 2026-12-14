@@ -319,7 +319,7 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `sessionQuery` | read-only | `list`/`search` по id/title из того же snapshot; обновление ≤ 5 с |
 | `agentPresets` | работает | `key`/`label`/`role`/`description` из host-info |
 | `pluginPackages` | работает | `name`/`enabled` Cordis-плагинов из host-конфига |
-| `jobs` | честная заглушка | пустой список; реализация — отдельный срез |
+| `jobs` | работает | list/get/output/kill через `/v1/internal/jobs`; процессы принадлежат host-`JobManager` |
 | `credentials` | честная заглушка | пусто: в sidecar нет keyring (секреты живут в хосте) |
 | `approval` | честная заглушка | fail-closed `deny`: в sidecar некому спрашивать |
 | `agentDefaultModel` | работает | `provider`/`model` активного маршрута из host-info |
@@ -328,8 +328,9 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 `agentPresets`, `agentDefaultModel`, `workspaceRegistry` и `pluginPackages`
 читают `GET /v1/internal/host-info` (internal token): пресеты, default
 preset, активный provider/model, workspace’ы и список Cordis-пакетов.
-`sessionPersistence`/`sessionQuery` читают `/v1/internal/session-snapshot`;
-оба снимка обновляются в sidecar'е не реже раза в 5 секунд.
+`sessionPersistence`/`sessionQuery` читают `/v1/internal/session-snapshot`,
+`jobs` — `/v1/internal/jobs` (list/output/kill). Все снимки обновляются в
+sidecar'е не реже раза в 5 секунд.
 | `exec`, `net` | отказ | capability-шина бросает ошибку |
 | `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{invalidate}`; тела грузятся через `__dshr_skills` (ADR-050) |
 | `llm`, `conversation`, `attachments`, `inputTriggers`, `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`, `connection` | нет | `undefined`; плагины деградируют по своим проверкам |

@@ -13,6 +13,7 @@ mod auth;
 mod config_forms;
 mod fs_api;
 mod host_info;
+mod host_jobs;
 mod models_api;
 mod next_shell;
 mod plugin_control;
@@ -155,6 +156,8 @@ pub struct AppState {
     /// Live agents of this server process, bridged to Cordis sidecars through
     /// `/v1/internal/agents` (round 121).
     agents: Arc<dshr_core::AgentRegistry>,
+    /// Host background jobs, exposed read-only/kill through the internal API.
+    jobs: Arc<std::sync::OnceLock<Arc<dshr_jobs::JobManager>>>,
 }
 
 impl AppState {
@@ -204,6 +207,7 @@ impl AppState {
             assets: Arc::new(std::sync::Mutex::new(HashMap::new())),
             host_caps: Arc::new(std::sync::Mutex::new(HashMap::new())),
             feed: broadcast::channel(256).0,
+            jobs: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -218,6 +222,16 @@ impl AppState {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// Attach the host job manager used by `job_*` tools so Cordis sidecars
+    /// can list/output/kill the same jobs through the internal API.
+    pub fn set_jobs(&self, jobs: Arc<dshr_jobs::JobManager>) {
+        let _ = self.jobs.set(jobs);
+    }
+
+    pub(crate) fn jobs(&self) -> Option<Arc<dshr_jobs::JobManager>> {
+        self.jobs.get().map(Arc::clone)
     }
 
     /// Installs the reloader `serve` uses for settings writes and the poller.
@@ -628,6 +642,9 @@ pub fn router(state: AppState) -> Router {
             get(workspaces_api::browse_workspace),
         )
         .route("/v1/internal/host-info", get(host_info::host_info))
+        .route("/v1/internal/jobs", get(host_jobs::list_jobs))
+        .route("/v1/internal/jobs/output", get(host_jobs::job_output))
+        .route("/v1/internal/jobs/kill", post(host_jobs::kill_job))
         .route("/v1/rpc", post(turn_api::rpc))
         .layer(shell_cors())
         .layer(TraceLayer::new_for_http())
@@ -644,7 +661,7 @@ pub async fn serve(
     tools: Arc<ToolRegistry>,
     store: Arc<SessionStore>,
 ) -> Result<(), String> {
-    serve_with_reloader(config, provider, None, tools, store).await
+    serve_with_reloader(config, provider, None, tools, store, None).await
 }
 
 /// [`serve`] with live settings application.
@@ -659,6 +676,7 @@ pub async fn serve_with_reloader(
     reloader: Option<Reloader>,
     tools: Arc<ToolRegistry>,
     store: Arc<SessionStore>,
+    jobs: Option<Arc<dshr_jobs::JobManager>>,
 ) -> Result<(), String> {
     let bind = config.bind;
     let token = config.token.clone();
@@ -667,6 +685,9 @@ pub async fn serve_with_reloader(
     }
     let internal_token = config.internal_token.clone().unwrap_or_default();
     let mut state = AppState::new(config, provider, tools, store);
+    if let Some(jobs) = jobs {
+        state.set_jobs(jobs);
+    }
     if let Some(reloader) = reloader {
         state.set_reloader(reloader);
         let interval = settings_poll_interval();

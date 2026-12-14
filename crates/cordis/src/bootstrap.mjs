@@ -1208,10 +1208,52 @@ const credentialsServiceStub = {
   has: async () => false,
 };
 
+let hostJobs = [];
+
+async function refreshHostJobs() {
+  const bridge = await readHostBridge();
+  if (!bridge) return;
+  try {
+    const response = await fetch(bridge.url + "/v1/internal/jobs", {
+      headers: { "x-dshr-internal-token": bridge.token },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return;
+    const payload = await response.json();
+    hostJobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+  } catch {
+    // The server may not be listening yet; the timer retries.
+  }
+}
+
+async function hostJobsRequest(path, init) {
+  const bridge = await readHostBridge();
+  if (!bridge) throw new Error("host bridge is unavailable");
+  const response = await fetch(bridge.url + path, {
+    ...init,
+    headers: {
+      "x-dshr-internal-token": bridge.token,
+      ...(init?.headers ?? {}),
+    },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`host jobs HTTP ${response.status}`);
+  return response.json();
+}
+
 const jobsService = {
-  list: () => [],
-  get: () => undefined,
-  output: async () => undefined,
+  list: () => hostJobs,
+  get: (id) => hostJobs.find((job) => job.id === String(id)),
+  output: async (id) =>
+    (await hostJobsRequest(`/v1/internal/jobs/output?id=${encodeURIComponent(String(id))}`)).output,
+  kill: async (id) => {
+    await hostJobsRequest("/v1/internal/jobs/kill", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: String(id) }),
+    });
+    return true;
+  },
 };
 
 const sessionQueryService = {
@@ -1938,7 +1980,9 @@ const input = readline.createInterface({ input: process.stdin });
 if (hostBridgeFile) {
   refreshHostSessions();
   refreshHostInfo();
+  refreshHostJobs();
   setInterval(refreshHostInfo, 5000).unref?.();
+  setInterval(refreshHostJobs, 5000).unref?.();
   runHostFeed();
   runAgentFeed();
 }

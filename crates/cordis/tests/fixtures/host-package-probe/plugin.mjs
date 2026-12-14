@@ -27,6 +27,7 @@ export default {
           defaultModel: ctx.agentDefaultModel.get().model,
           workspaces: ctx.workspaceRegistry.list().length,
           packages: ctx.pluginPackages.list().length,
+          jobs: ctx.jobs.list().length,
         }
       },
     }))

@@ -3103,3 +3103,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `workspaces=1`, `packages=1`. Server-тест
   `internal_host_info_lists_presets_defaults_and_workspaces` проверяет
   endpoint.
+
+## Раунд 462 — jobs host-сервис
+
+- `AppState` получил `JobManager` (через `set_jobs` из `serve`), а сервер —
+  internal-маршруты `/v1/internal/jobs` (list), `/output`, `/kill`.
+- Sidecar `ctx.jobs` больше не заглушка: list/get из 5-секундного снимка,
+  output/kill — через host bridge.
+- Fixture `host-package-probe` проверяет `ctx.jobs.list().length`;
+  stub отдаёт одну job. Остальные host-сервисы (presets/default/workspaces/
+  packages/sessions) не менялись.

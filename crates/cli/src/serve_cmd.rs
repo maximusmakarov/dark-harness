@@ -135,7 +135,7 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
         Some(sandbox),
         loader.home().join("jobs"),
     ));
-    dshr_jobs::register_tools(&mut tools, jobs);
+    dshr_jobs::register_tools(&mut tools, Arc::clone(&jobs));
 
     // Plugin tools are registered after the serving registry is filtered, so
     // the supervisor must apply the same allow/deny lists itself.
@@ -241,6 +241,7 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
         reloader,
         serving,
         store,
+        Some(jobs),
     )
     .await
     .map_err(DshrError::config)?;

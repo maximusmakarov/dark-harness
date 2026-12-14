@@ -482,6 +482,18 @@ fn stub_http_server() -> (String, std::thread::JoinHandle<()>) {
                     "application/json",
                     r#"{"ok":true,"output":"toggled"}"#.to_owned(),
                 )
+            } else if path.starts_with("/v1/internal/jobs/output") {
+                (
+                    "application/json",
+                    r#"{"id":"job_1","output":"hello"}"#.to_owned(),
+                )
+            } else if path.starts_with("/v1/internal/jobs/kill") {
+                ("application/json", r#"{"killed":"job_1"}"#.to_owned())
+            } else if path.starts_with("/v1/internal/jobs") {
+                (
+                    "application/json",
+                    r#"{"jobs":[{"id":"job_1","command":"sleep 1","status":"running","output_bytes":5}]}"#.to_owned(),
+                )
             } else if path.starts_with("/v1/internal/host-info") {
                 (
                     "application/json",

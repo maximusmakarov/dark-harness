@@ -29,8 +29,7 @@ pub(crate) async fn plugin_status(
         .map(|manager| manager.statuses())
         .unwrap_or_default();
     let wasm: Vec<Value> = state
-        .config
-        .wasm
+        .wasm()
         .as_ref()
         .map(|manager| {
             manager

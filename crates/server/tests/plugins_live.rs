@@ -1785,6 +1785,46 @@ async fn internal_llm_stream_returns_ndjson_chunks() {
 }
 
 #[tokio::test]
+async fn plugin_status_reports_discovered_wasm_plugins() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let plugins = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugins).expect("plugins");
+    std::fs::write(
+        plugins.join("demo.wasm"),
+        include_bytes!("../../wasm/tests/fixtures/wit_plugin.wasm"),
+    )
+    .expect("wasm");
+    std::fs::write(
+        plugins.join("demo.yaml"),
+        "name: demo\ndescription: demo\nwasm: demo.wasm\n",
+    )
+    .expect("manifest");
+    let (app_state, registry, _manager) = state_with_internal(
+        dir.path(),
+        "127.0.0.1:0",
+        false,
+        Some("test-internal"),
+        false,
+    )
+    .await;
+    let wasm = dshr_wasm::WasmManager::new(
+        (*registry).clone(),
+        vec![plugins],
+        dshr_wasm::SignaturePolicy::default(),
+    );
+    wasm.sync().await;
+    app_state.set_wasm(Arc::clone(&wasm));
+    let app = router(app_state);
+    let (status, body) = call(&app, "GET", "/v1/plugins/status", Some(TOKEN), Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let entries = body["wasm"].as_array().expect("wasm");
+    assert!(
+        entries.iter().any(|entry| entry["name"] == "demo"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
 async fn rejects_an_oversized_plugin_runtime() {
     if !node_available() {
         eprintln!("node is not installed; skipping server plugin test");

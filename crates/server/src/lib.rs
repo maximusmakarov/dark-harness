@@ -159,6 +159,8 @@ pub struct AppState {
     agents: Arc<dshr_core::AgentRegistry>,
     /// Host background jobs, exposed read-only/kill through the internal API.
     jobs: Arc<std::sync::OnceLock<Arc<dshr_jobs::JobManager>>>,
+    /// WASM manager attached after construction (serve embeds it in config).
+    wasm: Arc<std::sync::OnceLock<Arc<dshr_wasm::WasmManager>>>,
 }
 
 impl AppState {
@@ -209,6 +211,7 @@ impl AppState {
             host_caps: Arc::new(std::sync::Mutex::new(HashMap::new())),
             feed: broadcast::channel(256).0,
             jobs: Arc::new(std::sync::OnceLock::new()),
+            wasm: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -233,6 +236,18 @@ impl AppState {
 
     pub(crate) fn jobs(&self) -> Option<Arc<dshr_jobs::JobManager>> {
         self.jobs.get().map(Arc::clone)
+    }
+
+    /// Attach a WASM manager (tests and embeddings without a ServerConfig one).
+    pub fn set_wasm(&self, wasm: Arc<dshr_wasm::WasmManager>) {
+        let _ = self.wasm.set(wasm);
+    }
+
+    pub(crate) fn wasm(&self) -> Option<Arc<dshr_wasm::WasmManager>> {
+        self.config
+            .wasm
+            .clone()
+            .or_else(|| self.wasm.get().map(Arc::clone))
     }
 
     /// Installs the reloader `serve` uses for settings writes and the poller.

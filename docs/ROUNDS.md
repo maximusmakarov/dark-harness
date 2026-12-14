@@ -3233,3 +3233,10 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - WASM-инвентарь и кэш `WasmManager` теперь покрыты реальным manifest
   (не только empty-состоянием); fixture-проверки `jobs`/`llm`/`conversation`
   добавлены.
+
+## Раунд 473 — populated WASM status test
+
+- `AppState` получил `set_wasm`/`wasm()` (config.wasm или прикреплённый
+  менеджер), `GET /v1/plugins/status` читает его; тест
+  `plugin_status_reports_discovered_wasm_plugins` поднимает реальный
+  `WasmManager` с `wit_plugin.wasm` и проверяет `wasm: [demo]`.

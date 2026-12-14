@@ -15,6 +15,12 @@ export default {
         if (typeof args.text !== 'string' || args.text.length === 0) {
           throw new ToolArgsError(['text is required'])
         }
+        let llm = '';
+        for await (const chunk of ctx.llm.stream({
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+        })) {
+          if (chunk.type === 'text-delta') llm += chunk.text;
+        }
         const persisted = await ctx.sessionPersistence.list();
         const stat = await ctx.sessionPersistence.stat('ses_demo');
         return {
@@ -28,6 +34,9 @@ export default {
           workspaces: ctx.workspaceRegistry.list().length,
           packages: ctx.pluginPackages.list().length,
           jobs: ctx.jobs.list().length,
+          llm,
+          conversations: ctx.conversation.list().length,
+          conversation: ctx.conversation.get('ses_demo') !== undefined,
         }
       },
     }))

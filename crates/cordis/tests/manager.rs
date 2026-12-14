@@ -494,6 +494,11 @@ fn stub_http_server() -> (String, std::thread::JoinHandle<()>) {
                     "application/json",
                     r#"{"jobs":[{"id":"job_1","command":"sleep 1","status":"running","output_bytes":5}]}"#.to_owned(),
                 )
+            } else if path.starts_with("/v1/internal/llm/stream") {
+                (
+                    "application/x-ndjson",
+                    "{\"type\":\"start\",\"model\":\"test-model\"}\n{\"type\":\"text-delta\",\"index\":0,\"text\":\"hello llm\"}\n{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}\n".to_owned(),
+                )
             } else if path.starts_with("/v1/internal/host-info") {
                 (
                     "application/json",

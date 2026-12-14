@@ -323,14 +323,17 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `credentials` | честная заглушка | пусто: в sidecar нет keyring (секреты живут в хосте) |
 | `approval` | честная заглушка | fail-closed `deny`: в sidecar некому спрашивать |
 | `agentDefaultModel` | работает | `provider`/`model` активного маршрута из host-info |
+| `llm` | работает (text input) | `stream(options)` идёт через `/v1/internal/llm/stream` (NDJSON), `registerAdapter` — локальный; image/tool-блоки во входе → явная ошибка |
+| `conversation` | read-only | `list`/`get`/`messages` из host snapshot; записи/управления нет |
 | `fs` | работает (гранты) | чтение/запись/`readdir` в пределах workspace + grants |
 
 `agentPresets`, `agentDefaultModel`, `workspaceRegistry` и `pluginPackages`
 читают `GET /v1/internal/host-info` (internal token): пресеты, default
 preset, активный provider/model, workspace’ы и список Cordis-пакетов.
 `sessionPersistence`/`sessionQuery` читают `/v1/internal/session-snapshot`,
-`jobs` — `/v1/internal/jobs` (list/output/kill). Все снимки обновляются в
-sidecar'е не реже раза в 5 секунд.
+`jobs` — `/v1/internal/jobs` (list/output/kill), `llm.stream` —
+`/v1/internal/llm/stream` (NDJSON, только текстовый вход). Все снимки
+обновляются в sidecar'е не реже раза в 5 секунд.
 | `exec`, `net` | отказ | capability-шина бросает ошибку |
 | `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{invalidate}`; тела грузятся через `__dshr_skills` (ADR-050) |
 | `llm`, `conversation`, `attachments`, `inputTriggers`, `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`, `connection` | нет | `undefined`; плагины деградируют по своим проверкам |

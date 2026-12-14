@@ -3125,3 +3125,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `sandboxPolicy`/`directoryPicker`/`configEditor`/`connection`;
   `credentials`/`approval` — fail-closed by design.
 - После jobs: `plugin-smoke` 148/148, `web-e2e` 107/107.
+
+## Раунд 464 — llm + conversation
+
+- `GET /v1/internal/llm/stream` (internal token) принимает DSH-shaped
+  messages, конвертирует text/thinking-блоки в dshr Request и отдаёт
+  NDJSON (`start`/`text-delta`/`thinking-delta`/`tool-call-delta`/`usage`/
+  `finish`); image/tool-блоки во входе → 400.
+- Sidecar `ctx.llm.stream` проксирует этот поток, `registerAdapter` —
+  локальный; fixture получает `hello llm`.
+- `ctx.conversation` — read-only `list`/`get`/`messages` из host snapshot
+  (без управления сессиями).
+- Server-тест `internal_llm_stream_returns_ndjson_chunks` и fixture-тест
+  менеджера покрывают поток; docs обновлены.

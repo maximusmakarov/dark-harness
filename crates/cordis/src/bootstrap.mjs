@@ -1241,6 +1241,66 @@ async function hostJobsRequest(path, init) {
   return response.json();
 }
 
+async function* hostLlmStream(options) {
+  const bridge = await readHostBridge();
+  if (!bridge) throw new Error("host bridge is unavailable");
+  const response = await fetch(bridge.url + "/v1/internal/llm/stream", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-dshr-internal-token": bridge.token,
+    },
+    body: JSON.stringify(options ?? {}),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok) throw new Error(`host llm HTTP ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+    let newline = buffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line !== "") yield JSON.parse(line);
+      newline = buffer.indexOf("\n");
+    }
+    if (done) break;
+  }
+  const tail = buffer.trim();
+  if (tail !== "") yield JSON.parse(tail);
+}
+
+const llmAdapters = new Map();
+const llmService = {
+  registerAdapter(providers, adapter) {
+    const names = Array.isArray(providers) ? providers : [providers];
+    for (const provider of names) llmAdapters.set(String(provider), adapter);
+    return () => {
+      for (const provider of names) {
+        if (llmAdapters.get(String(provider)) === adapter) llmAdapters.delete(String(provider));
+      }
+    };
+  },
+  async *stream(options) {
+    const adapter = llmAdapters.get(String(options?.provider ?? ""));
+    if (adapter && typeof adapter.stream === "function") {
+      yield* adapter.stream(options);
+      return;
+    }
+    yield* hostLlmStream(options);
+  },
+};
+
+const conversationService = {
+  list: () => hostSessions.map(sessionSummary),
+  get: (id) => hostSessions.find((session) => session.id === String(id)),
+  messages: async (id) =>
+    hostSessions.find((session) => session.id === String(id))?.log ?? [],
+};
+
 const jobsService = {
   list: () => hostJobs,
   get: (id) => hostJobs.find((job) => job.id === String(id)),
@@ -1472,6 +1532,8 @@ const serviceMap = {
   approval: approvalService,
   agentDefaultModel: agentDefaultModelService,
   skills: skillsService,
+  llm: llmService,
+  conversation: conversationService,
 };
 
 const ctx = {
@@ -1500,6 +1562,8 @@ const ctx = {
   webServer,
   configForms: configFormsService,
   skills: skillsService,
+  llm: llmService,
+  conversation: conversationService,
   // Reference fiber helper: run the callback only when every dependency exists.
   inject: (dependencies, callback) => {
     if (typeof callback !== "function") return () => {};

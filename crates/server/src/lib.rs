@@ -14,6 +14,7 @@ mod config_forms;
 mod fs_api;
 mod host_info;
 mod host_jobs;
+mod host_llm;
 mod models_api;
 mod next_shell;
 mod plugin_control;
@@ -645,6 +646,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/internal/jobs", get(host_jobs::list_jobs))
         .route("/v1/internal/jobs/output", get(host_jobs::job_output))
         .route("/v1/internal/jobs/kill", post(host_jobs::kill_job))
+        .route("/v1/internal/llm/stream", post(host_llm::stream))
         .route("/v1/rpc", post(turn_api::rpc))
         .layer(shell_cors())
         .layer(TraceLayer::new_for_http())

@@ -1739,6 +1739,41 @@ async fn internal_jobs_endpoint_lists_and_rejects_unknown_ids() {
 }
 
 #[tokio::test]
+async fn internal_llm_stream_returns_ndjson_chunks() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app_state, _registry, _manager) = state_with_internal(
+        dir.path(),
+        "127.0.0.1:0",
+        false,
+        Some("test-internal"),
+        false,
+    )
+    .await;
+    let app = router(app_state);
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/internal/llm/stream")
+        .header("x-dshr-internal-token", "test-internal")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]
+            })
+            .to_string(),
+        ))
+        .expect("request");
+    let response = app.oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("body");
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains("text-delta"), "{text}");
+    assert!(text.contains("pong"), "{text}");
+    assert!(text.contains("finish"), "{text}");
+}
+
+#[tokio::test]
 async fn rejects_an_oversized_plugin_runtime() {
     if !node_available() {
         eprintln!("node is not installed; skipping server plugin test");

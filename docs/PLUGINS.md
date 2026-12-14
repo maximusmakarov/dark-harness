@@ -323,7 +323,7 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `credentials` | честная заглушка | пусто: в sidecar нет keyring (секреты живут в хосте) |
 | `approval` | честная заглушка | fail-closed `deny`: в sidecar некому спрашивать |
 | `agentDefaultModel` | работает | `provider`/`model` активного маршрута из host-info |
-| `llm` | работает | `stream(options)` идёт через `/v1/internal/llm/stream` (NDJSON), `registerAdapter` — локальный; вход — text/thinking/image/tool-call/tool-result |
+| `llm` | работает | `stream(options)` идёт через `/v1/internal/llm/stream` (NDJSON), `registerAdapter` — локальный; вход — text/thinking/image/tool-call/tool-result, `tools` конвертируются в ToolDef |
 | `conversation` | read-only | `list`/`get`/`messages` из host snapshot; `messages` — синтетический лог (usage/title/request-context), без текста сообщений |
 | `fs` | работает (гранты) | чтение/запись/`readdir` в пределах workspace + grants |
 | `exec`, `net` | отказ | capability-шина бросает ошибку |

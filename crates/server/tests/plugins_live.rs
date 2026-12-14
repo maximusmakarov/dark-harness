@@ -1764,6 +1764,11 @@ async fn internal_llm_stream_returns_ndjson_chunks() {
         .header("content-type", "application/json")
         .body(Body::from(
             json!({
+                "tools": [{
+                    "name": "read",
+                    "description": "Read a file",
+                    "parameters": {"path": {"type": "string", "required": true}}
+                }],
                 "messages": [
                     {"role": "user", "content": [{"type": "text", "text": "hi"}]},
                     {"role": "assistant", "content": [{"type": "tool-call", "id": "call_1", "name": "read", "arguments": "{\"path\":\"a\"}"}]},

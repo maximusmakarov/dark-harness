@@ -3240,3 +3240,13 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   менеджер), `GET /v1/plugins/status` читает его; тест
   `plugin_status_reports_discovered_wasm_plugins` поднимает реальный
   `WasmManager` с `wit_plugin.wasm` и проверяет `wasm: [demo]`.
+
+## Раунд 474 — tool definitions в internal llm
+
+- `/v1/internal/llm/stream` больше не отклоняет `tools`: DSH
+  `{name, description, parameters}` конвертируется в dshr `ToolDef`
+  (`parameters`-map → JSON Schema), `inputSchema` принимается как есть.
+- Server-тест передаёт `read`-tool вместе с сообщениями и tool-history;
+  ответ по-прежнему `text-delta`/`finish`.
+- Граница: это только определения для провайдера, не выполнение tool-call
+  на стороне sidecar.

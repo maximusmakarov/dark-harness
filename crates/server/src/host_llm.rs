@@ -1,10 +1,11 @@
-//! Internal text-only LLM bridge for Cordis sidecars (`ctx.llm.stream`).
+//! Internal LLM bridge for Cordis sidecars (`ctx.llm.stream`).
 //!
 //! The host owns the provider and its credentials. This endpoint accepts a
 //! DSH-shaped message list, converts text/thinking/image/tool-history blocks
-//! to the dshr request and streams NDJSON chunks. Unknown blocks, tool
-//! definitions and unsupported roles are rejected with 400: a silent lossy
-//! conversion would be worse for a plugin than a clear error.
+//! to the dshr request and streams NDJSON chunks. Tool definitions are
+//! converted to dshr `ToolDef`; unknown blocks and unsupported roles are
+//! rejected with 400: a silent lossy conversion would be worse for a plugin
+//! than a clear error.
 
 use std::collections::HashMap;
 
@@ -14,7 +15,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
-use dshr_llm::{ContentBlock, Message, Request, Role, StopReason, StreamChunk};
+use dshr_llm::{ContentBlock, Message, Request, Role, StopReason, StreamChunk, ToolDef};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -50,13 +51,14 @@ pub(crate) async fn stream(
 }
 
 fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCode> {
-    if body
-        .get("tools")
-        .and_then(Value::as_array)
-        .is_some_and(|tools| !tools.is_empty())
-    {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+    let tools = match body.get("tools") {
+        Some(Value::Array(tools)) => tools
+            .iter()
+            .map(tool_from_value)
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(Value::Null) | None => Vec::new(),
+        _ => return Err(StatusCode::BAD_REQUEST),
+    };
     let messages = body
         .get("messages")
         .and_then(Value::as_array)
@@ -176,9 +178,68 @@ fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCo
             .get("temperature")
             .and_then(Value::as_f64)
             .map(|value| value as f32),
-        tools: Vec::new(),
+        tools,
         stop_sequences: Vec::new(),
     })
+}
+
+fn tool_from_value(value: &Value) -> Result<ToolDef, StatusCode> {
+    let name = value
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    let description = value
+        .get("description")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let input_schema = if let Some(schema) = value.get("inputSchema") {
+        schema.clone()
+    } else if let Some(parameters) = value.get("parameters") {
+        parameters_to_schema(parameters)
+    } else {
+        json!({"type": "object"})
+    };
+    if !input_schema.is_object() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(ToolDef {
+        name: name.to_owned(),
+        description,
+        input_schema,
+    })
+}
+
+/// DSH tools describe arguments as a map of field -> spec; dshr adapters need
+/// a JSON Schema object.
+fn parameters_to_schema(parameters: &Value) -> Value {
+    let Some(map) = parameters.as_object() else {
+        return json!({"type": "object"});
+    };
+    if map.get("type").and_then(Value::as_str) == Some("object") && map.contains_key("properties") {
+        return parameters.clone();
+    }
+    let mut properties = serde_json::Map::new();
+    let mut required = Vec::new();
+    for (name, spec) in map {
+        let Some(spec) = spec.as_object() else {
+            continue;
+        };
+        let mut field = spec.clone();
+        if field.get("required").and_then(Value::as_bool) == Some(true) {
+            required.push(name.clone());
+        }
+        field.remove("required");
+        properties.insert(name.clone(), Value::Object(field));
+    }
+    let mut schema = serde_json::Map::new();
+    schema.insert("type".to_owned(), json!("object"));
+    schema.insert("properties".to_owned(), Value::Object(properties));
+    if !required.is_empty() {
+        schema.insert("required".to_owned(), json!(required));
+    }
+    Value::Object(schema)
 }
 
 fn map_chunk(chunk: StreamChunk, ids: &mut HashMap<u32, String>) -> Value {

@@ -1523,6 +1523,7 @@ def run(args: argparse.Namespace) -> int:
             timeout=STEP_TIMEOUT,
             label="settings closed for enter test",
         )
+        dt.call("Page.bringToFront")
         evaluate(
             smoke,
             dt,
@@ -1536,6 +1537,12 @@ def run(args: argparse.Namespace) -> int:
                 return document.activeElement === ta;
             })()""",
         )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.activeElement === document.querySelector('textarea')"),
+            timeout=STEP_TIMEOUT,
+            label="composer focused for enter test",
+        )
+        time.sleep(0.2)
         dt.call("Input.dispatchKeyEvent", {
             "type": "keyDown",
             "key": "Enter",

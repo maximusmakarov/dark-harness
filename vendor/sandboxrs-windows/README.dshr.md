@@ -22,6 +22,11 @@ Changes:
    throwaway AppContainer for every command and dominated startup. AppContainer
    setup still fails closed if the profile/ACL cannot be created.
 
+4. **Plain arguments are not quoted.** `quote_arg` now follows
+   `std::process::Command`: only empty arguments or arguments with whitespace or
+   quotes are quoted. Unconditionally quoting every argument made
+   `cmd.exe /C echo ok>inside.txt` fail to parse its `/C` switch on Windows.
+
 Upstream: https://github.com/TarunKurella/sandboxrs-windows (MIT).
 
 Measured on the dshr Windows 11 VM (QEMU TCG, so absolute numbers are slow; the

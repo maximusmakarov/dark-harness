@@ -373,6 +373,11 @@ fn build_command_line(program: &OsStr, args: &[OsString]) -> Result<Vec<u16>, Sa
 
 fn quote_arg(arg: &OsStr) -> Result<String, SandboxError> {
     let value = arg.to_string_lossy();
+    // Match std::process::Command: a plain argument needs no quotes. Always
+    // quoting every argument broke `cmd.exe /C <command>` switch parsing.
+    if !value.is_empty() && !value.chars().any(|ch| ch.is_whitespace() || ch == '"') {
+        return Ok(value.into_owned());
+    }
     let mut quoted = String::with_capacity(value.len() + 2);
     quoted.push('"');
     let mut backslashes = 0usize;

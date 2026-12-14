@@ -36,7 +36,7 @@ fn appcontainer_allows_workspace_write_and_denies_outside() {
     let output = run(
         "workspace-write",
         &workspace,
-        &format!("echo ok>\"{}\"", inside.display()),
+        &format!("echo ok>{}", inside.display()),
     );
     assert!(
         output.status.success(),
@@ -52,7 +52,7 @@ fn appcontainer_allows_workspace_write_and_denies_outside() {
     let _ = run(
         "workspace-write",
         &workspace,
-        &format!("echo no>\"{}\"", outside.display()),
+        &format!("echo no>{}", outside.display()),
     );
     assert!(!outside.exists(), "outside write was not denied");
 }

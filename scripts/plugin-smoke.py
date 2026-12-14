@@ -4435,13 +4435,20 @@ def run(args: argparse.Namespace) -> int:
         approval_fetches = json.loads(
             str(shell.eval("JSON.stringify(window.__approvalFetches || [])"))
         )
+        approval_post = next(
+            (
+                fetch
+                for fetch in reversed(approval_fetches)
+                if "/approvals/fake-approval" in str(fetch.get("url"))
+            ),
+            None,
+        )
         check(
             "official shell resolves a pending approval through the API",
             approval_resolved
-            and bool(approval_fetches)
-            and "/approvals/fake-approval" in approval_fetches[-1]["url"]
-            and json.loads(approval_fetches[-1]["body"]) == {"approved": True},
-            {"resolved": approval_resolved, "fetches": approval_fetches[-1:]},
+            and approval_post is not None
+            and json.loads(approval_post["body"]) == {"approved": True},
+            {"resolved": approval_resolved, "fetches": approval_post and [approval_post]},
         )
         question_resolved = False
         try:
@@ -4484,13 +4491,20 @@ def run(args: argparse.Namespace) -> int:
             str(shell.eval("JSON.stringify(window.__approvalFetches || [])"))
         )
         shell.eval("window.fetch = window.__originalFetch; true")
+        question_post = next(
+            (
+                fetch
+                for fetch in reversed(question_fetches)
+                if "/questions/fake-question" in str(fetch.get("url"))
+            ),
+            None,
+        )
         check(
             "official shell answers a pending question through the API",
             question_resolved
-            and bool(question_fetches)
-            and "/questions/fake-question" in question_fetches[-1]["url"]
-            and json.loads(question_fetches[-1]["body"]) == {"answer": "Option A"},
-            {"resolved": question_resolved, "fetches": question_fetches[-1:]},
+            and question_post is not None
+            and json.loads(question_post["body"]) == {"answer": "Option A"},
+            {"resolved": question_resolved, "fetches": question_post and [question_post]},
         )
         time.sleep(0.8)
         shell.call("Page.reload")

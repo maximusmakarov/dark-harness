@@ -3113,3 +3113,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Fixture `host-package-probe` проверяет `ctx.jobs.list().length`;
   stub отдаёт одну job. Остальные host-сервисы (presets/default/workspaces/
   packages/sessions) не менялись.
+
+## Раунд 463 — синхронизация статусов host-сервисов
+
+- PLUGINS/ROADMAP/TECH-DEBT обновлены по факту: `sessionPersistence`,
+  `sessionQuery`, `jobs`, `agentPresets`, `agentDefaultModel`,
+  `pluginPackages`, `workspaceRegistry` реальные; host-пакеты
+  `dsh-tools`/`dsh-llm`/`dsh-error`/`dsh-brand` шимятся.
+- Остаток — `llm`/`conversation`/`attachments`/`inputTriggers`/`spillStore`/
+  `sandboxPolicy`/`directoryPicker`/`configEditor`/`connection`;
+  `credentials`/`approval` — fail-closed by design.
+- После jobs: `plugin-smoke` 148/148, `web-e2e` 107/107.

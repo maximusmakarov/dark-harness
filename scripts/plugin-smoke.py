@@ -1863,6 +1863,22 @@ def run(args: argparse.Namespace) -> int:
             set(region for _, region in STARTUP_REGIONS) <= static_anchors,
             sorted(static_anchors),
         )
+        # Heights are reported asynchronously by the frame's resize message.
+        # Wait for every startup frame to report one before snapshotting all of
+        # them, otherwise a slower message (e.g. shell.bottom) races the check.
+        for slot, _region in STARTUP_REGIONS:
+            wait_until(
+                lambda slot=slot: bool(
+                    shell.eval(
+                        "(() => { const f = [...document.querySelectorAll('iframe.slot-frame')]"
+                        ".find(f => f.dataset.plugin === 'regions' && f.dataset.slot === "
+                        + json.dumps(slot)
+                        + "); return !!(f && f.style.height); })()"
+                    )
+                ),
+                timeout=20,
+                label=f"{slot} frame reports height",
+            )
         mounted = json.loads(
             str(
                 shell.eval(

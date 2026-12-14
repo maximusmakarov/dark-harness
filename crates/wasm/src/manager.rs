@@ -176,6 +176,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_caches_discovered_wasm_plugins() {
+        let registry = ToolRegistry::new();
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("demo.wasm"),
+            include_bytes!("../tests/fixtures/wit_plugin.wasm"),
+        )
+        .expect("wasm");
+        std::fs::write(
+            dir.path().join("demo.yaml"),
+            "name: demo\ndescription: demo\nwasm: demo.wasm\n",
+        )
+        .expect("manifest");
+        let manager = WasmManager::new(
+            registry,
+            vec![dir.path().to_path_buf()],
+            SignaturePolicy::default(),
+        );
+        manager.sync().await;
+        let plugins = manager.plugins();
+        assert_eq!(plugins.len(), 1);
+        assert_eq!(plugins[0].0, "demo");
+    }
+
+    #[tokio::test]
     async fn sync_removes_stale_wasm_tools() {
         let registry = ToolRegistry::new();
         registry.register(Mock("wasm__old__echo"));

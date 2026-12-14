@@ -43,7 +43,7 @@ GenAI semantic conventions (OpenTelemetry):
 | Метрика | Тип | Атрибуты |
 |---|---|---|
 | `gen_ai.client.token.usage` | histogram, `{token}` | `gen_ai.operation.name=chat`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.token.type=input\|output` |
-| `gen_ai.client.operation.duration` | histogram, s | `gen_ai.operation.name=chat`, `gen_ai.provider.name`, `gen_ai.request.model`, `outcome` |
+| `gen_ai.client.operation.duration` | histogram, s | `gen_ai.operation.name=chat`, `gen_ai.provider.name`, `gen_ai.request.model` |
 
 Метрики не заменяют журнал сессии: `dshr.turns`/`dshr.tool.calls` — это
 операционные счётчики, а не model-visible история.

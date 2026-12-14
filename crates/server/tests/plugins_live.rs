@@ -1767,7 +1767,7 @@ async fn internal_llm_stream_returns_ndjson_chunks() {
                 "messages": [
                     {"role": "user", "content": [{"type": "text", "text": "hi"}]},
                     {"role": "assistant", "content": [{"type": "tool-call", "id": "call_1", "name": "read", "arguments": "{\"path\":\"a\"}"}]},
-                    {"role": "user", "content": [{"type": "tool-result", "callId": "call_1", "content": [{"type": "text", "text": "ok"}], "isError": false}]}
+                    {"role": "tool", "content": [{"type": "tool-result", "callId": "call_1", "content": [{"type": "text", "text": "ok"}], "isError": false}]}
                 ]
             })
             .to_string(),

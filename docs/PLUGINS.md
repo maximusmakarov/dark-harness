@@ -315,7 +315,7 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `loader` | честная заглушка | `loaded: true`, `await()` — no-op |
 | `profileContext` | честная заглушка | профиль, `cwd`, home |
 | `workspaceRegistry` | работает | пути из `/v1/internal/host-info` + текущий root |
-| `sessionPersistence` | read-only | `stat`/`list`/`open(read)` из host snapshot; `create`/`write`/`append`/`flush` отклоняются — журналом владеет host |
+| `sessionPersistence` | read-only | `stat`/`list`/`open(read)` из host snapshot; `create`/`write`/`append` отклоняются, `flush`/`close` — no-op — журналом владеет host |
 | `sessionQuery` | read-only | `list`/`search` по id/title из того же snapshot; обновление ≤ 5 с |
 | `agentPresets` | работает | `key`/`label`/`role`/`description` из host-info |
 | `pluginPackages` | работает | `name`/`enabled` Cordis-плагинов из host-конфига |
@@ -324,8 +324,10 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `approval` | честная заглушка | fail-closed `deny`: в sidecar некому спрашивать |
 | `agentDefaultModel` | работает | `provider`/`model` активного маршрута из host-info |
 | `llm` | работает | `stream(options)` идёт через `/v1/internal/llm/stream` (NDJSON), `registerAdapter` — локальный; вход — text/thinking/image/tool-call/tool-result |
-| `conversation` | read-only | `list`/`get`/`messages` из host snapshot; записи/управления нет |
+| `conversation` | read-only | `list`/`get`/`messages` из host snapshot; `messages` — синтетический лог (usage/title/request-context), без текста сообщений |
 | `fs` | работает (гранты) | чтение/запись/`readdir` в пределах workspace + grants |
+| `exec`, `net` | отказ | capability-шина бросает ошибку |
+| `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{invalidate}`; тела грузятся через `__dshr_skills` (ADR-050) |
 
 `agentPresets`, `agentDefaultModel`, `workspaceRegistry` и `pluginPackages`
 читают `GET /v1/internal/host-info` (internal token): пресеты, default
@@ -334,9 +336,6 @@ preset, активный provider/model, workspace’ы и список Cordis-�
 `jobs` — `/v1/internal/jobs` (list/output/kill), `llm.stream` —
 `/v1/internal/llm/stream` (NDJSON; text/thinking/image/tool input). Все
 снимки обновляются в sidecar'е не реже раза в 5 секунд.
-| `exec`, `net` | отказ | capability-шина бросает ошибку |
-| `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{invalidate}`; тела грузятся через `__dshr_skills` (ADR-050) |
-| `llm`, `conversation`, `attachments`, `inputTriggers`, `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`, `connection` | нет | `undefined`; плагины деградируют по своим проверкам |
 
 Провайдеры навыков (раунд 223, [ADR-050](adr/050-plugin-skill-providers.md)): `ctx.skills.registerProvider(factory)`
 вызывается лениво, `factory(control)` возвращает `{name, list, get}`; хост забирает кандидатов control-инструментом

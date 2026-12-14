@@ -605,6 +605,26 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
         "{}",
         outcome.content
     );
+    assert!(
+        outcome.content.contains("\"jobs\":1"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"llm\":\"hello llm\""),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"conversations\":1"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"conversation\":true"),
+        "{}",
+        outcome.content
+    );
     manager.stop("hostpkg").await;
 }
 

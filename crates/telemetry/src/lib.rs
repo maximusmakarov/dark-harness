@@ -74,12 +74,11 @@ pub fn record_tool(name: &str, duration: Duration, is_error: bool) {
 }
 
 /// Record one model call with OpenTelemetry GenAI conventions.
-pub fn record_model_call(duration: Duration, provider: &str, model: &str, outcome: &str) {
+pub fn record_model_call(duration: Duration, provider: &str, model: &str) {
     let attributes = [
         KeyValue::new("gen_ai.operation.name", "chat"),
         KeyValue::new("gen_ai.provider.name", provider.to_owned()),
         KeyValue::new("gen_ai.request.model", model.to_owned()),
-        KeyValue::new("outcome", outcome.to_owned()),
     ];
     instruments()
         .operation_duration
@@ -114,7 +113,7 @@ mod tests {
         record_turn(Duration::from_millis(12), "completed", "test");
         record_tool("read", Duration::from_millis(3), false);
         record_tokens(10, 2, "test", "test-model");
-        record_model_call(Duration::from_millis(5), "test", "test-model", "stop");
+        record_model_call(Duration::from_millis(5), "test", "test-model");
         provider.force_flush().expect("flush");
 
         let metrics = exporter.get_finished_metrics().expect("metrics");

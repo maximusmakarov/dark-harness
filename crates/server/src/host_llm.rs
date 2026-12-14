@@ -1,8 +1,9 @@
 //! Internal text-only LLM bridge for Cordis sidecars (`ctx.llm.stream`).
 //!
 //! The host owns the provider and its credentials. This endpoint accepts a
-//! DSH-shaped message list, converts text blocks to the dshr request, streams
-//! NDJSON chunks and refuses tool/image blocks with 400: a silent lossy
+//! DSH-shaped message list, converts text/thinking/image/tool-history blocks
+//! to the dshr request and streams NDJSON chunks. Unknown blocks, tool
+//! definitions and unsupported roles are rejected with 400: a silent lossy
 //! conversion would be worse for a plugin than a clear error.
 
 use std::collections::HashMap;
@@ -49,6 +50,13 @@ pub(crate) async fn stream(
 }
 
 fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCode> {
+    if body
+        .get("tools")
+        .and_then(Value::as_array)
+        .is_some_and(|tools| !tools.is_empty())
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let messages = body
         .get("messages")
         .and_then(Value::as_array)
@@ -58,6 +66,8 @@ fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCo
         let role = match message.get("role").and_then(Value::as_str) {
             Some("assistant") => Role::Assistant,
             Some("user") => Role::User,
+            Some("system" | "developer") => Role::System,
+            Some("tool") => Role::Tool,
             _ => return Err(StatusCode::BAD_REQUEST),
         };
         let blocks = message

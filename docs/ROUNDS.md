@@ -3207,3 +3207,18 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   model p95 >30s, input tokens >5M/hour, missing metrics.
 - Имена стабилизированы `add_metric_suffixes: false`, чтобы
   `gen_ai_client_operation_duration_bucket`/`dshr_turns` не дрейфовали.
+
+## Раунд 471 — ревью и исправления
+
+- PLUGINS: убрана противоречивая строка `llm/conversation = нет`, таблица
+  восстановлена (paragraph после `skills`, без разрыва), `sessionPersistence`
+  уточнён (`flush`/`close` — no-op), `conversation.messages` описан как
+  синтетический лог без текста.
+- ROADMAP: второй `Статус` M5b переименован в исторический срез; версия
+  React в нём выровнена с `HOST_RUNTIME_VERSION`.
+- `host_llm`: комментарий соответствует поведению; принимаются роли
+  `system`/`developer`/`tool`; непустые `tools` во входе дают 400 вместо
+  тихого отбрасывания.
+- `record_model_call` больше не имеет неиспользуемого `outcome`.
+- Добавлены тесты: WASM-инвентарь с реальным manifest, кэш `WasmManager`
+  с плагином, fixture-проверки `jobs`/`llm`/`conversation`.

@@ -966,6 +966,33 @@ mod inventory_tests {
     use dshr_config::{Config, CordisPluginConfig, McpServerConfig};
 
     #[test]
+    fn inventory_discovers_a_wasm_manifest() {
+        let home = tempfile::tempdir().expect("home");
+        std::fs::create_dir_all(home.path().join("plugins")).expect("plugins");
+        std::fs::write(
+            home.path().join("plugins/demo.wasm"),
+            include_bytes!("../../wasm/tests/fixtures/wit_plugin.wasm"),
+        )
+        .expect("wasm");
+        std::fs::write(
+            home.path().join("plugins/demo.yaml"),
+            "name: demo\ndescription: demo\nwasm: demo.wasm\n",
+        )
+        .expect("manifest");
+        let rows = inventory_rows(
+            &Config::default(),
+            home.path(),
+            std::path::Path::new("/nonexistent-cwd"),
+        );
+        let wasm = rows
+            .iter()
+            .find(|row| row.kind == "wasm")
+            .expect("wasm row");
+        assert_eq!(wasm.name, "demo");
+        assert!(wasm.enabled);
+    }
+
+    #[test]
     fn inventory_merges_mcp_and_cordis_rows() {
         let mut config = Config::default();
         config.mcp.servers.push(McpServerConfig {

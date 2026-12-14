@@ -561,7 +561,6 @@ impl Agent {
                 std::time::Duration::from_millis(latency_ms),
                 self.provider.name(),
                 self.provider.model(),
-                "stop",
             );
 
             let calls = tool_calls_of(&output.content);
@@ -657,7 +656,6 @@ impl Agent {
                             std::time::Duration::from_millis(latency_ms),
                             self.provider.name(),
                             self.provider.model(),
-                            "stop",
                         );
                         let final_assistant = SessionEvent::AssistantMessage {
                             seq: self.session.next_seq(),

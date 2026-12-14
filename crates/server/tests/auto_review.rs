@@ -140,10 +140,10 @@ async fn the_reviewer_decides_and_the_decision_is_audited() {
 
     let deadline = Instant::now() + Duration::from_secs(10);
     let audit = loop {
-        if let Ok(text) = std::fs::read_to_string(dir.path().join("review-audit.jsonl")) {
-            if !text.trim().is_empty() {
-                break text;
-            }
+        if let Ok(text) = std::fs::read_to_string(dir.path().join("review-audit.jsonl"))
+            && !text.trim().is_empty()
+        {
+            break text;
         }
         assert!(
             Instant::now() < deadline,

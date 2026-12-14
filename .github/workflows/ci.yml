@@ -293,6 +293,14 @@ jobs:
           cargo test -p dshr-perf --release -- --nocapture 2>&1 | tee perf.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
+            # Wall-clock budgets can exceed on a loaded shared runner; retry once
+            # (the local check.sh does the same after waiting for load).
+            echo "perf budgets failed; retrying once after a short settle"
+            sleep 10
+            cargo test -p dshr-perf --release -- --nocapture 2>&1 | tee perf.log
+            status=${PIPESTATUS[0]}
+          fi
+          if [ "$status" -ne 0 ]; then
             {
               echo "## Performance budget regressions"
               echo '```'

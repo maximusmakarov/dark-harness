@@ -52,10 +52,11 @@
 | [044](044-live-provider-reload.md) | Live-применение провайдера без рестарта | Accepted |
 | [045](045-journal-group-commit.md) | Group commit журнала сессий | Accepted |
 | [046](046-auto-review.md) | Auto review: ревьюер вместо человека на уровне `auto_review` | Accepted |
-| [047](047-plugin-route-auth.md) | Host-маршруты плагинов: граница loopback+origin вместо per-request auth | Accepted |
+| [047](047-plugin-route-auth.md) | Host-маршруты плагинов: граница loopback+origin вместо per-request auth | Superseded by 052 |
 | [048](048-server-executed-queue.md) | Persisted очередь follow-up'ов исполняет сервер через self-POST | Accepted |
 | [049](049-slot-store-persistence.md) | `persist` slot-store хранится в page-storage шелла, а не в кадре | Accepted |
 | [050](050-plugin-skill-providers.md) | Плагинные skill-провайдеры через control tool sidecar | Accepted |
 | [051](051-formal-verification.md) | Формальная верификация: TLA+ для протоколов, Anneal для чистого ядра approvals | Accepted |
+| [052](052-plugin-route-auth.md) | Аутентификация plugin-маршрутов как в reference: auth-политика и per-frame capability | Accepted |
 
 Шаблон: [000-template.md](000-template.md).

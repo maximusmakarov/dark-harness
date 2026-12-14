@@ -99,8 +99,9 @@ fn create_copies_a_plain_directory_without_heavy_entries() {
         .output()
         .expect("path");
     assert_eq!(
-        String::from_utf8_lossy(&path.stdout).trim(),
-        dest.display().to_string()
+        std::fs::canonicalize(PathBuf::from(String::from_utf8_lossy(&path.stdout).trim()))
+            .expect("sandbox path exists"),
+        std::fs::canonicalize(&dest).expect("dest exists")
     );
 
     dshr(home.path())

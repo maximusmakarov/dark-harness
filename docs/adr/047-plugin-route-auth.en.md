@@ -2,7 +2,7 @@
 
 # 047. Authenticating plugin host routes: the loopback+origin boundary
 
-- **Status:** Accepted
+- **Status:** Superseded by [052](052-plugin-route-auth.en.md)
 - **Date:** 2026-12-08
 - **Affects:** ARCHITECTURE (C1), PLUGINS, TECH-DEBT, ADR-040 §C1
 

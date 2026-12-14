@@ -614,6 +614,44 @@ pub(crate) fn host_capability_granted(state: &AppState, plugin: &str, capability
         .is_some_and(|grant| grant.plugin == plugin)
 }
 
+const ROUTE_CAP_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// Mints the capability a sandboxed frame uses to call its plugin's host
+/// routes. It is scoped to one plugin and dies with the server process.
+pub(crate) fn grant_route(state: &AppState, plugin: &str) -> String {
+    let capability = uuid::Uuid::new_v4().simple().to_string();
+    let mut grants = state
+        .route_caps
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let now = Instant::now();
+    grants.retain(|_, grant| grant.expires > now);
+    grants.insert(
+        capability.clone(),
+        HostGrant {
+            plugin: plugin.to_owned(),
+            expires: now + ROUTE_CAP_TTL,
+        },
+    );
+    capability
+}
+
+/// True when `capability` admits the plugin's host routes and has not expired.
+pub(crate) fn route_capability_granted(state: &AppState, plugin: &str, capability: &str) -> bool {
+    if capability.len() != 32 || !capability.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        return false;
+    }
+    let mut grants = state
+        .route_caps
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let now = Instant::now();
+    grants.retain(|_, grant| grant.expires > now);
+    grants
+        .get(capability)
+        .is_some_and(|grant| grant.plugin == plugin)
+}
+
 /// Serves the sandboxed host page that runs one client half.
 ///
 /// Single-file bundles are inlined base64 into a network-free page. Bundles
@@ -671,6 +709,7 @@ pub(crate) async fn plugin_client_host(
             Json(json!({ "error": format!("plugin '{name}' has no client half") })),
         )
     })?;
+    let route_token = grant_route(&state, &half.name);
     // Optional plugin-provided runtime script (`dsh.client.runtime`): raw JS that
     // runs before the bundle and may publish `window.__DSHR_MODULES__`. The host
     // page injects it as a classic script, so a `</script>` in it would escape the
@@ -733,6 +772,7 @@ pub(crate) async fn plugin_client_host(
                         shared: shared_runtime.as_deref(),
                         plugin: runtime.as_deref(),
                         tokens: Some(UI_THEME_CSS),
+                        route_token: Some(&route_token),
                     },
                 ),
                 client_host_csp(
@@ -759,6 +799,7 @@ pub(crate) async fn plugin_client_host(
                         shared: shared_runtime.as_deref(),
                         plugin: runtime.as_deref(),
                         tokens: Some(UI_THEME_CSS),
+                        route_token: Some(&route_token),
                     },
                 ),
                 asset_host_csp(&origin, state.config.allow_unsafe_eval),

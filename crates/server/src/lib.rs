@@ -151,6 +151,9 @@ pub struct AppState {
     /// Short-lived capabilities that let a host frame be fetched without the
     /// bearer token in its URL (the shell's `nav=1` hand-off).
     host_caps: Arc<std::sync::Mutex<HashMap<String, HostGrant>>>,
+    /// Long-lived per-frame capabilities for calling the owning plugin's host
+    /// routes (reference WebServer `auth: 'required'` default).
+    route_caps: Arc<std::sync::Mutex<HashMap<String, HostGrant>>>,
     /// C5.3 live session feed: every session summary update is broadcast here,
     /// so plugin host halves keep `sessions` current without polling.
     feed: broadcast::Sender<Value>,
@@ -209,6 +212,7 @@ impl AppState {
             rate_limit: Arc::new(RateLimit::new(rate_limit_per_min)),
             assets: Arc::new(std::sync::Mutex::new(HashMap::new())),
             host_caps: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            route_caps: Arc::new(std::sync::Mutex::new(HashMap::new())),
             feed: broadcast::channel(256).0,
             jobs: Arc::new(std::sync::OnceLock::new()),
             wasm: Arc::new(std::sync::OnceLock::new()),

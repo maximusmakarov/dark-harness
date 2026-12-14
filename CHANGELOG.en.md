@@ -14,6 +14,16 @@ not notarized, Windows binaries are not Authenticode-signed, the Windows NSIS
 installer is not part of the release pipeline, and the plugin/sandbox
 limitations in `docs/LIMITATIONS.md` and `docs/TECH-DEBT.md` apply.
 
+- Plugin host routes now follow the reference WebServer auth policy
+  ([ADR-052](docs/adr/052-plugin-route-auth.en.md)): routes carry `auth`
+  (`required` by default, `anonymous` or `deny`); shell calls use bearer/cookie
+  and sandboxed frames authenticate with a per-frame capability that the bridge
+  adds to same-origin `fetch` and `WebSocket` calls. `Origin: null` without a
+  capability is 401; a foreign origin is still 403.
+- Windows CI and `dshr sandbox create`: git clones pass an explicit `file://`
+  URL instead of a drive-letter path, and the path assertion compares canonical
+  paths, so the sandbox tests pass on Windows.
+
 - Formal verification is now part of the repository. `dshr-kernels` is a
   dependency-free, `no_std` crate holding the approval-decision core
   (`decide_code`) and the scalar `read_only_allowed_code` guard, and

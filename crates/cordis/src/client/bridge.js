@@ -41,6 +41,57 @@
   const plugin =
     (typeof window.__DSHR_PLUGIN__ === "string" && window.__DSHR_PLUGIN__) || setting("plugin");
   const frame = setting("frame");
+  const routeToken = setting("routeToken");
+
+  // Reference WebServer routes default to `auth: 'required'`. The sandboxed
+  // frame has an opaque origin, so the shell gives it a per-frame capability
+  // (never the shell token) that is added to same-origin plugin route calls.
+  if (routeToken && typeof window.fetch === "function" && typeof Headers === "function") {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      try {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input && typeof input.url === "string"
+              ? input.url
+              : String(input);
+        const url = new URL(raw, window.location.href);
+        if (url.origin === window.location.origin) {
+          const next = Object.assign({}, init || {});
+          const headers = new Headers(
+            next.headers ||
+              (typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined),
+          );
+          headers.set("x-dshr-frame-token", routeToken);
+          next.headers = headers;
+          return nativeFetch(input, next);
+        }
+      } catch (error) {
+        void error;
+      }
+      return nativeFetch(input, init);
+    };
+  }
+  if (routeToken && typeof window.WebSocket === "function") {
+    const NativeWebSocket = window.WebSocket;
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(url, protocols) {
+        let target = String(url);
+        try {
+          const parsed = new URL(target, window.location.href);
+          if (parsed.origin === window.location.origin) {
+            parsed.searchParams.set("__dshr_frame_token", routeToken);
+            target = parsed.toString();
+          }
+        } catch (error) {
+          void error;
+        }
+        if (protocols === undefined) super(target);
+        else super(target, protocols);
+      }
+    };
+  }
 
   // ---------------------------------------------------------------------------
   // DSH client slot catalog (generated from the reference repository:

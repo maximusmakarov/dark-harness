@@ -788,7 +788,9 @@ async fn serves_the_plugin_runtime_before_the_bundle() {
         "{page}"
     );
     let runtime_at = page.find("dshr plugin runtime").expect("runtime marker");
-    let bundle_at = page.find("const url = ").expect("bundle loader");
+    let bundle_at = page
+        .find("<script type=\"module\">")
+        .expect("bundle loader");
     assert!(runtime_at < bundle_at, "runtime must run before the bundle");
 }
 
@@ -1046,6 +1048,23 @@ export default {
           res.end(JSON.stringify({ ok: true, url: req.url }));
         },
       });
+      scope.webServer.register({
+        name: "probe-anon",
+        kind: "exact",
+        path: "/probe-anon",
+        auth: "anonymous",
+        handler: async (_req, res) => {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ anonymous: true }));
+        },
+      });
+      scope.webServer.register({
+        name: "probe-deny",
+        kind: "exact",
+        path: "/probe-deny",
+        auth: "deny",
+        handler: async (_req, res) => res.end("should not run"),
+      });
       try {
         // Reserved paths must be refused by the sidecar, never proxied.
         scope.webServer.register({
@@ -1105,7 +1124,8 @@ async fn proxies_plugin_host_routes() {
     let app = router(state);
 
     // A foreign website's page cannot drive plugin routes; a sandboxed frame
-    // (Origin: null) and a loopback page can.
+    // (Origin: null) and a loopback page still need route auth (reference
+    // WebServer default `auth: 'required'`).
     let request = Request::builder()
         .method("GET")
         .uri("/probe-route")
@@ -1122,6 +1142,15 @@ async fn proxies_plugin_host_routes() {
             .body(Body::empty())
             .expect("request");
         let response = app.clone().oneshot(request).await.expect("response");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{origin}");
+        let request = Request::builder()
+            .method("GET")
+            .uri("/probe-route")
+            .header("origin", origin)
+            .header("authorization", format!("Bearer {TOKEN}"))
+            .body(Body::empty())
+            .expect("request");
+        let response = app.clone().oneshot(request).await.expect("response");
         assert_eq!(response.status(), StatusCode::OK, "{origin}");
     }
 
@@ -1129,6 +1158,7 @@ async fn proxies_plugin_host_routes() {
     let request = Request::builder()
         .method("GET")
         .uri("/probe-route?x=1")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .body(Body::empty())
         .expect("request");
     let response = app.clone().oneshot(request).await.expect("response");
@@ -1152,6 +1182,7 @@ async fn proxies_plugin_host_routes() {
     let request = Request::builder()
         .method("POST")
         .uri("/probe-route")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .header("content-type", "text/plain")
         .body(Body::from("hello"))
         .expect("request");
@@ -1203,6 +1234,7 @@ async fn proxies_plugin_host_routes() {
         let request = Request::builder()
             .method("GET")
             .uri(uri)
+            .header("authorization", format!("Bearer {TOKEN}"))
             .body(Body::empty())
             .expect("request");
         let response = app.clone().oneshot(request).await.expect("response");
@@ -1213,6 +1245,7 @@ async fn proxies_plugin_host_routes() {
     let request = Request::builder()
         .method("GET")
         .uri("/probe-rules")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .body(Body::empty())
         .expect("request");
     let response = app.clone().oneshot(request).await.expect("response");
@@ -1279,6 +1312,80 @@ async fn proxies_plugin_host_routes() {
 }
 
 #[tokio::test]
+async fn plugin_routes_require_auth_and_accept_the_frame_capability() {
+    if !node_available() {
+        eprintln!("node is not installed; skipping server plugin test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("plugin.mjs"), WEB_ROUTE_PLUGIN).expect("plugin");
+    write_client_half(dir.path());
+    let (state, _registry, _manager) = state(dir.path()).await;
+    let app = router(state);
+
+    // Default policy is required: no credential is refused.
+    let request = Request::builder()
+        .method("GET")
+        .uri("/probe-route")
+        .header("origin", "null")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // The frame capability is minted into the host page and scoped to auth.
+    let (status, _, bytes) = raw(
+        &app,
+        "/v1/plugins/demo/host?token=test-token&theme=dark",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let page = String::from_utf8(bytes).expect("utf8");
+    let token_start =
+        page.find("\"routeToken\":\"").expect("route token") + "\"routeToken\":\"".len();
+    let rest = &page[token_start..];
+    let route_token = &rest[..rest.find('"').expect("token end")];
+    assert_eq!(route_token.len(), 32, "{route_token}");
+    let request = Request::builder()
+        .method("GET")
+        .uri("/probe-route")
+        .header("origin", "null")
+        .header("x-dshr-frame-token", route_token)
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let request = Request::builder()
+        .method("GET")
+        .uri("/probe-route")
+        .header("origin", "null")
+        .header("x-dshr-frame-token", "0".repeat(32))
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // Explicit reference policies: anonymous passes, deny refuses even a shell token.
+    let request = Request::builder()
+        .method("GET")
+        .uri("/probe-anon")
+        .header("origin", "null")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let request = Request::builder()
+        .method("GET")
+        .uri("/probe-deny")
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn proxies_plugin_websocket_upgrade() {
     if !node_available() {
         eprintln!("node is not installed; skipping server plugin test");
@@ -1304,6 +1411,7 @@ async fn proxies_plugin_websocket_upgrade() {
         .await
         .expect("connect");
     let request = "GET /probe-ws HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+        Authorization: Bearer test-token\r\n\
         Upgrade: websocket\r\nConnection: Upgrade\r\n\
         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
     stream.write_all(request.as_bytes()).await.expect("write");
@@ -1365,6 +1473,7 @@ async fn proxies_plugin_websocket_upgrade() {
     let request = Request::builder()
         .method("GET")
         .uri("/upgrade-rules")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .body(Body::empty())
         .expect("request");
     let response = app.clone().oneshot(request).await.expect("response");
@@ -1529,6 +1638,7 @@ async fn proxies_the_plugin_fallback_seat() {
     let request = Request::builder()
         .method("GET")
         .uri("/plugin-fallback-probe?x=1")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .body(Body::empty())
         .expect("request");
     let response = app.clone().oneshot(request).await.expect("response");
@@ -1662,6 +1772,7 @@ async fn plugin_routes_are_loopback_only_unless_opted_in() {
     let request = Request::builder()
         .method("GET")
         .uri("/probe-route")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .body(Body::empty())
         .expect("request");
     let response = app.oneshot(request).await.expect("response");
@@ -1988,6 +2099,7 @@ async fn streams_server_sent_events_from_plugin_routes() {
     let request = Request::builder()
         .method("GET")
         .uri("/probe-sse")
+        .header("authorization", format!("Bearer {TOKEN}"))
         .header("accept", "text/event-stream")
         .body(Body::empty())
         .expect("request");

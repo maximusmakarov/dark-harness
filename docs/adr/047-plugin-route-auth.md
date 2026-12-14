@@ -2,7 +2,7 @@
 
 # 047. Аутентификация host-маршрутов плагинов: граница loopback+origin
 
-- **Статус:** Accepted
+- **Статус:** Superseded by [052](052-plugin-route-auth.md)
 - **Дата:** 2026-12-08
 - **Влияет на:** ARCHITECTURE (C1), PLUGINS, TECH-DEBT, ADR-040 §C1
 

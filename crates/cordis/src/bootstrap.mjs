@@ -96,6 +96,7 @@ const upgradeRoutes = new Map();
 // Reference webServer owns exactly one fallback seat (the shipped composition
 // puts the SPA dist server there). A second registration throws.
 let fallbackHandler = null;
+let fallbackAuth = "required";
 const httpToken = randomBytes(16).toString("hex");
 // Paths that collide with the dshr HTTP API/embedded UI must never be proxied.
 const reservedPrefixes = [
@@ -118,6 +119,15 @@ function validRoutePath(candidate) {
   return !reservedPrefixes.some(
     (prefix) => candidate === prefix || candidate.startsWith(prefix + "/"),
   );
+}
+
+// Reference webServer route auth: `anonymous`, `required` (default) or `deny`.
+// A request-time selector cannot cross the sidecar boundary, so it falls back to
+// the safe default (`required`) rather than silently opening the route.
+function authPolicy(route) {
+  const auth = route && typeof route === "object" ? route.auth : undefined;
+  if (auth === "anonymous" || auth === "required" || auth === "deny") return auth;
+  return "required";
 }
 
 function ensureHttpServer() {
@@ -251,7 +261,7 @@ const webServer = {
     if (table.has(route.path)) {
       throw new Error(`webserver: duplicate ${kind} route "${route.path}"`);
     }
-    table.set(route.path, { ...route, kind, name: route.name || route.path });
+    table.set(route.path, { ...route, kind, name: route.name || route.path, auth: authPolicy(route) });
     ensureHttpServer();
     return function unregister() {
       table.delete(route.path);
@@ -297,9 +307,13 @@ const webServer = {
           : null;
     if (handler === null) throw new Error("webServer.registerFallback: handler is required");
     fallbackHandler = handler;
+    fallbackAuth = authPolicy(fallback);
     ensureHttpServer();
     return function unregister() {
-      if (fallbackHandler === handler) fallbackHandler = null;
+      if (fallbackHandler === handler) {
+        fallbackHandler = null;
+        fallbackAuth = "required";
+      }
     };
   },
   // Reference `registerUpgrade`: an exact-path socket protocol owner (the route
@@ -314,7 +328,7 @@ const webServer = {
     if (upgradeRoutes.has(route.path)) {
       throw new Error(`webserver: duplicate upgrade route "${route.path}"`);
     }
-    upgradeRoutes.set(route.path, { ...route, name: route.name || route.path });
+    upgradeRoutes.set(route.path, { ...route, name: route.name || route.path, auth: authPolicy(route) });
     ensureHttpServer();
     return function unregister() {
       upgradeRoutes.delete(route.path);
@@ -1663,10 +1677,19 @@ addTool({
       port: httpPort,
       token: httpToken,
       fallback: fallbackHandler !== null,
-      upgrades: [...upgradeRoutes.keys()],
+      fallbackAuth,
+      upgrades: [...upgradeRoutes.values()].map((route) => ({ path: route.path, auth: route.auth })),
       routes: [
-        ...[...webRoutes.exact.values()].map((route) => ({ path: route.path, kind: "exact" })),
-        ...[...webRoutes.prefix.values()].map((route) => ({ path: route.path, kind: "prefix" })),
+        ...[...webRoutes.exact.values()].map((route) => ({
+          path: route.path,
+          kind: "exact",
+          auth: route.auth,
+        })),
+        ...[...webRoutes.prefix.values()].map((route) => ({
+          path: route.path,
+          kind: "prefix",
+          auth: route.auth,
+        })),
       ],
     };
   },

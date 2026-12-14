@@ -72,6 +72,8 @@ struct FrameConfig<'a> {
     #[serde(rename = "ownerProps")]
     owner_props: &'a str,
     theme: &'a str,
+    #[serde(rename = "routeToken")]
+    route_token: &'a str,
 }
 
 fn page(
@@ -106,6 +108,7 @@ fn page(
             context: &spec.context,
             owner_props: &spec.owner_props,
             theme: theme_value,
+            route_token: runtime.route_token.unwrap_or(""),
         })
         .unwrap_or_default(),
     );

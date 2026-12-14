@@ -13,7 +13,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-use crate::AppState;
+use crate::plugin_web::route_capability_granted;
+use crate::{AppState, authorize};
 
 fn reserved_plugin_path(path: &str) -> bool {
     const RESERVED: [&str; 8] = [
@@ -50,6 +51,65 @@ fn plugin_route_origin_allowed(headers: &HeaderMap) -> bool {
         .any(|prefix| origin == *prefix || origin.starts_with(&format!("{prefix}:")))
 }
 
+const FRAME_TOKEN_HEADER: &str = "x-dshr-frame-token";
+
+/// Enforces the reference WebServer route auth policy: default `required`
+/// accepts either the shell's credential (bearer/cookie) or the per-frame
+/// capability minted when its host page was served; `anonymous` needs neither;
+/// `deny` refuses every caller.
+fn authorize_plugin_route(
+    state: &AppState,
+    headers: &HeaderMap,
+    target: &dshr_cordis::manager::HttpTarget,
+    query_frame_token: Option<&str>,
+) -> Result<(), StatusCode> {
+    match target.auth.as_str() {
+        "anonymous" => Ok(()),
+        "deny" => Err(StatusCode::FORBIDDEN),
+        _ => {
+            let frame_token = headers
+                .get(FRAME_TOKEN_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .or(query_frame_token);
+            if frame_token
+                .is_some_and(|token| route_capability_granted(state, &target.plugin, token))
+                || authorize(state, headers, None).is_ok()
+            {
+                Ok(())
+            } else {
+                Err(StatusCode::UNAUTHORIZED)
+            }
+        }
+    }
+}
+
+fn plugin_auth_error(status: StatusCode) -> Response {
+    let message = if status == StatusCode::FORBIDDEN {
+        "plugin route denies access"
+    } else {
+        "plugin route unauthorized"
+    };
+    plugin_proxy_error(status, message)
+}
+
+fn strip_query_frame_token(query: &str) -> (Option<String>, Option<String>) {
+    let mut token = None;
+    let mut rest = Vec::new();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        if let Some(value) = pair.strip_prefix("__dshr_frame_token=") {
+            token = Some(value.to_owned());
+        } else {
+            rest.push(pair);
+        }
+    }
+    let forwarded = if rest.is_empty() {
+        None
+    } else {
+        Some(rest.join("&"))
+    };
+    (token, forwarded)
+}
+
 fn plugin_proxy_error(status: StatusCode, message: &str) -> Response {
     let body = Json(json!({ "ok": false, "error": message })).into_response();
     let mut response = body;
@@ -72,9 +132,9 @@ async fn plugin_upgrade_proxy(state: AppState, mut request: Request) -> Response
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let path = request.uri().path().to_owned();
-    let query = request
-        .uri()
-        .query()
+    let raw_query = request.uri().query().unwrap_or_default().to_owned();
+    let (frame_token, forwarded_query) = strip_query_frame_token(&raw_query);
+    let query = forwarded_query
         .map(|query| format!("?{query}"))
         .unwrap_or_default();
     if reserved_plugin_path(&path) {
@@ -82,7 +142,7 @@ async fn plugin_upgrade_proxy(state: AppState, mut request: Request) -> Response
     }
     // Same browser-origin boundary as the HTTP proxy: without it any website
     // could open a WebSocket to a loopback plugin route (cross-site WebSocket
-    // hijacking). Non-browser clients send no Origin and stay allowed.
+    // hijacking). The route auth policy is checked after the target resolves.
     if !plugin_route_origin_allowed(request.headers()) {
         return plugin_proxy_error(StatusCode::FORBIDDEN, "cross-origin plugin request");
     }
@@ -98,6 +158,11 @@ async fn plugin_upgrade_proxy(state: AppState, mut request: Request) -> Response
     let Some(target) = manager.http_upgrade(&path) else {
         return plugin_proxy_error(StatusCode::NOT_FOUND, "not found");
     };
+    if let Err(status) =
+        authorize_plugin_route(&state, request.headers(), &target, frame_token.as_deref())
+    {
+        return plugin_auth_error(status);
+    }
     let Ok(mut upstream) = tokio::net::TcpStream::connect(("127.0.0.1", target.port)).await else {
         return plugin_proxy_error(StatusCode::BAD_GATEWAY, "sidecar unavailable");
     };
@@ -231,15 +296,14 @@ pub(crate) async fn plugin_http_proxy(State(state): State<AppState>, request: Re
     if reserved_plugin_path(&path) {
         return plugin_proxy_error(StatusCode::NOT_FOUND, "not found");
     }
-    // Plugin frames are sandboxed without `allow-same-origin`, so they cannot
-    // carry the bearer token or a cookie; the boundary is the browser origin:
-    // only an opaque origin (`Origin: null`, a sandboxed frame) or a loopback
-    // page may drive plugin routes. Another website's page is rejected.
+    // A foreign website's page is rejected by the source check. Sandboxed
+    // frames (`Origin: null`) still need their per-frame route capability,
+    // matching the reference WebServer default `auth: 'required'`.
     if !plugin_route_origin_allowed(request.headers()) {
         return plugin_proxy_error(StatusCode::FORBIDDEN, "cross-origin plugin request");
     }
-    // A non-loopback bind still needs the explicit opt-in: the cookie is sent by
-    // the frame, but the route reaches the plugin's HTTP surface.
+    // A non-loopback bind still needs the explicit opt-in: the route reaches
+    // the plugin's HTTP surface.
     if !state.config.bind.ip().is_loopback() && !state.config.allow_plugin_routes_lan {
         return plugin_proxy_error(
             StatusCode::FORBIDDEN,
@@ -270,13 +334,18 @@ pub(crate) async fn plugin_http_proxy(State(state): State<AppState>, request: Re
         );
         headers.insert(
             header::ACCESS_CONTROL_ALLOW_HEADERS,
-            header::HeaderValue::from_static("content-type, accept"),
+            header::HeaderValue::from_static(
+                "content-type, accept, authorization, x-dshr-frame-token",
+            ),
         );
         headers.insert(
             header::ACCESS_CONTROL_MAX_AGE,
             header::HeaderValue::from_static("600"),
         );
         return response;
+    }
+    if let Err(status) = authorize_plugin_route(&state, request.headers(), &target, None) {
+        return plugin_auth_error(status);
     }
     let query = request
         .uri()

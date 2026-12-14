@@ -27,7 +27,7 @@ plugin details in [docs/PLUGINS.md](PLUGINS.en.md).
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
 | WASM plugins | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 when signature policy | ✅ |
 | npm/Cordis plugins | sidecar (system Node or runtime pack), host half, client half in sandboxed iframe; official design-system and React 19.3.1 vendored; conformance n=11 | ⚠️ partial |
-| Host HTTP plugin routes | exact/prefix/fallback/upgrade, loopback+origin (`Origin: null` allowed); no per-request auth (ADR-047) | ⚠️ partial |
+| Host HTTP plugin routes | exact/prefix/fallback/upgrade; reference auth policy (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
 | OTel | OTLP/HTTP traces and metrics, GenAI semconv | ✅ |
 | Sandbox | macOS Seatbelt; Linux Landlock ABI v3 + seccomp, fail-closed without ABI v3 | ✅ |
 | Windows sandbox | fail-closed by default; AppContainer opt-in (`DSHR_WINDOWS_SANDBOX`), CI step blocking | ⚠️ opt-in |

@@ -1499,7 +1499,7 @@ def run(args: argparse.Namespace) -> int:
             timeout=10,
         ).read().decode()
         runtime_at = runtime_page.find("dshr plugin runtime")
-        bundle_at = runtime_page.find("const url = ")
+        bundle_at = runtime_page.find("<script type=\"module\">")
         check(
             "host page runs the plugin runtime before the bundle",
             runtime_at >= 0 and bundle_at > runtime_at and "mini framework" in runtime_page,

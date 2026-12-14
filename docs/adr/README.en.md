@@ -52,10 +52,11 @@ Decisions that affect more than one crate or a public contract. New ADRs are add
 | [044](044-live-provider-reload.en.md) | Live provider reload without restart | Accepted |
 | [045](045-journal-group-commit.en.md) | Session journal group commit | Accepted |
 | [046](046-auto-review.en.md) | Auto review: reviewer instead of a human at the `auto_review` level | Accepted |
-| [047](047-plugin-route-auth.en.md) | Plugin host routes: loopback+origin boundary instead of per-request auth | Accepted |
+| [047](047-plugin-route-auth.en.md) | Plugin host routes: loopback+origin boundary instead of per-request auth | Superseded by 052 |
 | [048](048-server-executed-queue.en.md) | Persisted follow-up queue executed by the server via self-POST | Accepted |
 | [049](049-slot-store-persistence.en.md) | `persist` slot-store is stored in the shell's page storage, not in the frame | Accepted |
 | [050](050-plugin-skill-providers.en.md) | Plugin skill providers via the sidecar control tool | Accepted |
 | [051](051-formal-verification.en.md) | Formal verification: TLA+ for protocols, Anneal for the pure approvals kernel | Accepted |
+| [052](052-plugin-route-auth.en.md) | Plugin route authentication as in the reference: auth policy and a per-frame capability | Accepted |
 
 Template: [000-template.md](000-template.en.md).

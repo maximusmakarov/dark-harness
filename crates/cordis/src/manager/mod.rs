@@ -64,6 +64,8 @@ pub struct HttpTarget {
     pub port: u16,
     /// Shared secret of the sidecar's loopback server.
     pub token: String,
+    /// Reference auth policy (`required`, `anonymous`, `deny`).
+    pub auth: String,
 }
 
 /// Lifecycle notification published on the manager's broadcast channel.
@@ -252,7 +254,12 @@ impl CordisManager {
                         .unwrap_or_default(),
                     upgrades: live
                         .and_then(|live| live.http.as_ref())
-                        .map(|http| http.upgrades.clone())
+                        .map(|http| {
+                            http.upgrades
+                                .iter()
+                                .map(|route| route.path.clone())
+                                .collect()
+                        })
                         .unwrap_or_default(),
                     started_at: live.map(|live| live.started_at).unwrap_or(0),
                     error: errors.get(&name).cloned(),
@@ -538,22 +545,23 @@ impl CordisManager {
     #[must_use]
     pub fn http_route(&self, path: &str) -> Option<HttpTarget> {
         let running = lock(&self.running);
-        let target = |name: &str, http: &SidecarHttp| HttpTarget {
+        let target = |name: &str, http: &SidecarHttp, auth: &str| HttpTarget {
             plugin: name.to_owned(),
             port: http.port,
             token: http.token.clone(),
+            auth: auth.to_owned(),
         };
         // Exact routes win over prefix routes; among prefixes the longest one wins.
         for (name, state) in running.iter() {
             let Some(http) = state.http.as_ref() else {
                 continue;
             };
-            if http
+            if let Some(route) = http
                 .routes
                 .iter()
-                .any(|route| route.kind == "exact" && route.path == path)
+                .find(|route| route.kind == "exact" && route.path == path)
             {
-                return Some(target(name, http));
+                return Some(target(name, http, &route.auth));
             }
         }
         let mut best: Option<(usize, HttpTarget)> = None;
@@ -568,7 +576,7 @@ impl CordisManager {
                         .as_ref()
                         .is_none_or(|(length, _)| route.path.len() > *length)
                 {
-                    best = Some((route.path.len(), target(name, http)));
+                    best = Some((route.path.len(), target(name, http, &route.auth)));
                 }
             }
         }
@@ -586,11 +594,12 @@ impl CordisManager {
             let Some(http) = state.http.as_ref() else {
                 continue;
             };
-            if http.upgrades.iter().any(|route| route == path) {
+            if let Some(route) = http.upgrades.iter().find(|route| route.path == path) {
                 return Some(HttpTarget {
                     plugin: name.clone(),
                     port: http.port,
                     token: http.token.clone(),
+                    auth: route.auth.clone(),
                 });
             }
         }
@@ -611,6 +620,7 @@ impl CordisManager {
                     plugin: name.clone(),
                     port: http.port,
                     token: http.token.clone(),
+                    auth: http.fallback_auth.clone(),
                 });
             }
         }

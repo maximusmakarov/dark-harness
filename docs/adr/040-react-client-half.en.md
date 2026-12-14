@@ -337,7 +337,7 @@ set grows, exact upstream visual tokens.
 - **MCP noise:** bridge pseudo-tools (`list_resources`, `read_resource`,
   `list_prompts`, `get_prompt`) are no longer registered for Cordis plugins;
   only the plugin's real tools remain in the registry (and `__dshr_*` is still hidden).
-- **LAN policy:** plugin routes are unauthenticated (the iframe has no token),
+- **LAN policy:** plugin routes are authenticated per ADR-052 (route policy plus a per-frame capability),
   so when binding outside loopback the proxy returns 403; the explicit opt-in is
   `--allow-lan-plugin-routes` (ServerConfig.allow_plugin_routes_lan). This
   closes the TECH-DEBT item "routes public as DSH / LAN".

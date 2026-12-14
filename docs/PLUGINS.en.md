@@ -169,7 +169,17 @@ The matrix for all 11 plugins in the set is in [CONFORMANCE.md](CONFORMANCE.en.m
 
 ## Plugin route boundaries
 
-Plugin frames live in a sandbox without `allow-same-origin`, so they cannot send a bearer token or a cookie. The boundary is the browser origin: plugin routes accept `Origin: null` (sandboxed frame), a loopback origin, and requests without `Origin` (native clients); a foreign site gets **403 `cross-origin plugin request`**. A loopback-only policy also applies (`--allow-lan-plugin-routes` is opt-in). It does not distinguish a local process on the same machine — a deliberate boundary recorded in [ADR-047](adr/047-plugin-route-auth.en.md) (a per-frame token was not chosen: plugin fetch goes without a wrapper).
+Plugin routes are authenticated like the reference WebServer ([ADR-052](adr/052-plugin-route-auth.en.md)):
+`webServer.register`/`registerUpgrade`/`registerFallback` carry `auth`
+(`required` by default, `anonymous`, `deny`; a function selector cannot cross the
+sidecar boundary and is treated as `required`). The `required` policy accepts the
+shell's normal credentials (bearer/cookie) or the per-frame capability that the
+frame bridge adds to same-origin `fetch` (`x-dshr-frame-token`) and `WebSocket`
+(`__dshr_frame_token`). The capability is scoped to one plugin, lives for 30 days
+and dies with the server process; the `OPTIONS` preflight is handled before the
+check. `Origin: null` without a capability gets **401**, a foreign origin gets
+**403 `cross-origin plugin request`**. The loopback-only policy remains
+(`--allow-lan-plugin-routes` is opt-in).
 
 ## Services matrix
 
@@ -390,7 +400,7 @@ How this works in dshr:
 
 **Services `sessions`/`sessionProjections` (C1.1, live stream since C5.3–C5.4b).** The server publishes the internal URL and per-run token in `<home>/cordis/host.json`. The sidecar is hydrated with a snapshot (`GET /v1/internal/session-snapshot`, recent ≤50 sessions: id/title/model/turns/steps/usage events/`llm_ms`/`turns_detail`, without message content), and then lives on the `GET /v1/internal/session-events` stream (`event: session` — the same record as in the snapshot; `resync` on lag → rehydration, reconnect with backoff). There is no five-second polling; the snapshot is only for hydration/recovery. Services: `ctx.get('sessions')` (`list()`/`get(id)`, objects with `header.createdAt` and a DSH-shaped `log`) and `ctx.get('sessionProjections')` (`snapshot(session).values` with `sessionStats` and `tokenUsage`); `sessionStats.llmMs` is the real sum of step latencies from the journal (C5.4b), `log` carries per-turn usage. dshr has no separate DSH thread model: subagent sessions are independent sessions, so `threads` are not emulated.
 
-C1 limitations: no SSE/WebSocket/streaming and no streaming responses through the proxy; `kind: "exact"` and `kind: "prefix"` (longest-prefix) are supported, there are no other kinds. Plugin routes are unauthenticated (as in DSH), so when bound outside loopback the server answers 403 unless `--allow-lan-plugin-routes` is explicitly passed.
+C1 limitations: no SSE/WebSocket/streaming and no streaming responses through the proxy; `kind: "exact"` and `kind: "prefix"` (longest-prefix) are supported, there are no other kinds. Plugin routes require auth per ADR-052; when bound outside loopback the server answers 403 unless `--allow-lan-plugin-routes` is explicitly passed.
 
 ### webServer and configForms per the reference contract (C1.4)
 

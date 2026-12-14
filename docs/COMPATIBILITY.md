@@ -27,7 +27,7 @@
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
 | WASM-плагины | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 при политике подписи | ✅ |
 | npm/Cordis-плагины | sidecar (системный Node или runtime pack), host-половина, клиентская половина в sandboxed iframe; официальный design-system и React 19.3.1 вендорены; conformance n=11 | ⚠️ частично |
-| Host HTTP-маршруты плагинов | exact/prefix/fallback/upgrade, loopback+origin (`Origin: null` разрешён); без per-request auth (ADR-047) | ⚠️ частично |
+| Host HTTP-маршруты плагинов | exact/prefix/fallback/upgrade; auth-политика reference (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
 | OTel | OTLP/HTTP traces и metrics, GenAI semconv | ✅ |
 | Песочница | macOS Seatbelt; Linux Landlock ABI v3 + seccomp, fail-closed без ABI v3 | ✅ |
 | Windows sandbox | fail-closed по умолчанию; AppContainer — opt-in (`DSHR_WINDOWS_SANDBOX`), CI-шаг блокирующий | ⚠️ opt-in |

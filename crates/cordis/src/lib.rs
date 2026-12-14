@@ -111,6 +111,8 @@ pub struct SidecarHttpRoute {
     pub path: String,
     /// Registration kind (`exact` today).
     pub kind: String,
+    /// Reference auth policy: `required` (default), `anonymous` or `deny`.
+    pub auth: String,
 }
 
 /// Loopback HTTP endpoint of one sidecar plus the route table it serves.
@@ -125,9 +127,11 @@ pub struct SidecarHttp {
     pub routes: Vec<SidecarHttpRoute>,
     /// Exact-path protocol owners (`webServer.registerUpgrade`): dshr tunnels
     /// the upgraded connection to the sidecar, which owns negotiation.
-    pub upgrades: Vec<String>,
+    pub upgrades: Vec<SidecarHttpRoute>,
     /// The plugin claimed the reference fallback seat (serves unmatched paths).
     pub fallback: bool,
+    /// Auth policy of the fallback seat.
+    pub fallback_auth: String,
 }
 
 /// Reads the sidecar's internal route table (`__dshr_routes`).
@@ -156,16 +160,34 @@ pub async fn sidecar_http(connection: &CordisConnection) -> Option<SidecarHttp> 
         .get("fallback")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let auth_of = |route: &serde_json::Value| {
+        route
+            .get("auth")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("required")
+            .to_owned()
+    };
     let upgrades = value
         .get("upgrades")
         .and_then(serde_json::Value::as_array)
         .map(|routes| {
             routes
                 .iter()
-                .filter_map(|route| route.as_str().map(str::to_owned))
+                .filter_map(|route| {
+                    Some(SidecarHttpRoute {
+                        path: route.get("path")?.as_str()?.to_owned(),
+                        kind: "exact".to_owned(),
+                        auth: auth_of(route),
+                    })
+                })
                 .collect()
         })
         .unwrap_or_default();
+    let fallback_auth = value
+        .get("fallbackAuth")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("required")
+        .to_owned();
     let routes = value
         .get("routes")?
         .as_array()?
@@ -178,6 +200,7 @@ pub async fn sidecar_http(connection: &CordisConnection) -> Option<SidecarHttp> 
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or("exact")
                     .to_owned(),
+                auth: auth_of(route),
             })
         })
         .collect();
@@ -187,6 +210,7 @@ pub async fn sidecar_http(connection: &CordisConnection) -> Option<SidecarHttp> 
         routes,
         upgrades,
         fallback,
+        fallback_auth,
     })
 }
 

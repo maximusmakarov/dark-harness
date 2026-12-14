@@ -262,6 +262,22 @@ fn remove(root: &Path, name: &str, force: bool) -> Result<u8> {
     Ok(0)
 }
 
+/// Git parses a bare `C:\...` path as an scp-like URL with host `C` on
+/// Windows; a file URL is unambiguous on both Windows and Unix.
+fn local_git_url(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let text = text
+        .replace('%', "%25")
+        .replace(' ', "%20")
+        .replace('#', "%23")
+        .replace('?', "%3F");
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
+    }
+}
+
 fn clone_repository(source: &Path, dest: &Path) -> Result<()> {
     let output = Command::new("git")
         .arg("-c")
@@ -271,7 +287,7 @@ fn clone_repository(source: &Path, dest: &Path) -> Result<()> {
         .arg("--quiet")
         .arg("--template=")
         .arg("--")
-        .arg(source)
+        .arg(local_git_url(source))
         .arg(dest)
         .output()
         .map_err(|error| DshrError::config(format!("run git: {error}")))?;

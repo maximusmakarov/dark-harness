@@ -287,15 +287,17 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 
 ## Границы plugin-маршрутов
 
-Кадры плагинов живут в песочнице без `allow-same-origin`, поэтому не могут
-прислать ни bearer-токен, ни cookie. Граница — браузерный origin: маршруты
-плагинов принимают `Origin: null` (sandboxed-кадр), loopback-origin и запросы
-без `Origin` (нативные клиенты); чужой сайт получает **403
-`cross-origin plugin request`**. Плюс действует loopback-only политика
-(`--allow-lan-plugin-routes` — opt-in). Локальный процесс на той же машине это
-не различает — осознанная граница, зафиксированная в
-[ADR-047](adr/047-plugin-route-auth.md) (per-frame token не выбран: fetch
-плагинов идёт без обёртки).
+Маршруты плагинов аутентифицируются как в reference WebServer ([ADR-052](adr/052-plugin-route-auth.md)):
+`webServer.register`/`registerUpgrade`/`registerFallback` несут `auth`
+(`required` по умолчанию, `anonymous`, `deny`; function-selector через границу
+sidecar трактуется как `required`). Политика `required` принимает обычные
+учётные данные оболочки (bearer/cookie) или per-frame capability, который мост
+кадра добавляет к same-origin `fetch` (`x-dshr-frame-token`) и `WebSocket`
+(`__dshr_frame_token`). Capability привязан к одному плагину, живёт 30 дней и
+умирает при рестарте сервера; preflight `OPTIONS` обрабатывается до проверки.
+`Origin: null` без capability получает **401**, чужой origin — **403
+`cross-origin plugin request`**. Loopback-only политика сохраняется
+(`--allow-lan-plugin-routes` — opt-in).
 
 ## Матрица сервисов
 
@@ -625,9 +627,8 @@ Sidecar гидратируется снимком (`GET /v1/internal/session-sna
 
 Ограничения C1: нет SSE/WebSocket/стриминга и потоковых ответов через прокси;
 поддерживаются `kind: "exact"` и `kind: "prefix"` (longest-prefix), других kind
-нет. Plugin-маршруты не аутентифицированы (как в DSH), поэтому при bind вне
-loopback сервер отвечает 403, пока явно не передан
-`--allow-lan-plugin-routes`.
+нет. Plugin-маршруты требуют auth по ADR-052; при bind вне loopback сервер
+отвечает 403, пока явно не передан `--allow-lan-plugin-routes`.
 
 ### webServer и configForms по reference-контракту (C1.4)
 

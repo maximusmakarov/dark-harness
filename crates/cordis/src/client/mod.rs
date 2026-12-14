@@ -101,6 +101,9 @@ pub struct PageRuntime<'a> {
     /// design-system components resolve their palette instead of rendering
     /// with undefined custom properties.
     pub tokens: Option<&'a str>,
+    /// Per-frame capability the bridge adds to same-origin plugin route
+    /// requests (reference WebServer routes default to `auth: 'required'`).
+    pub route_token: Option<&'a str>,
 }
 
 mod discovery;
@@ -368,7 +371,9 @@ mod host_page_tests {
         );
         assert!(page.contains("dshr plugin runtime"), "{page}");
         let runtime_at = page.find("dshr plugin runtime").expect("runtime marker");
-        let bundle_at = page.find("const url = ").expect("bundle loader");
+        let bundle_at = page
+            .find("<script type=\"module\">")
+            .expect("bundle loader");
         assert!(runtime_at < bundle_at, "runtime must run before the bundle");
         assert!(
             page.contains("Object.prototype.hasOwnProperty.call(modules, specifier)"),
@@ -401,6 +406,7 @@ mod host_page_tests {
                 shared: Some("/v1/runtime/react-19.3.1.js"),
                 plugin: Some(b"window.__DSHR_MODULES__ = { custom: {} };"),
                 tokens: None,
+                route_token: None,
             },
         );
         assert!(
@@ -411,7 +417,9 @@ mod host_page_tests {
             .find("data-dshr-shared-runtime")
             .expect("shared runtime");
         let plugin_at = page.find("dshr plugin runtime").expect("plugin runtime");
-        let bundle_at = page.find("const url = ").expect("bundle loader");
+        let bundle_at = page
+            .find("<script type=\"module\">")
+            .expect("bundle loader");
         assert!(
             shared_at < plugin_at,
             "shared runtime runs before the plugin runtime"

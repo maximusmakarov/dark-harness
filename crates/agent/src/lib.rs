@@ -424,6 +424,38 @@ impl Agent {
         cancel: CancellationToken,
         observer: &dyn AgentObserver,
     ) -> Result<TurnReport, AgentError> {
+        let started = Instant::now();
+        let provider = self.provider.name().to_owned();
+        let model = self.provider.model().to_owned();
+        let result = self.run_turn_impl(content, cancel, observer).await;
+        let outcome = match &result {
+            Ok(report) => match report.reason {
+                TurnEndReason::Completed => "completed",
+                TurnEndReason::Cancelled => "cancelled",
+                TurnEndReason::Error => "error",
+                TurnEndReason::MaxSteps => "max-steps",
+            },
+            Err(AgentError::Cancelled) => "cancelled",
+            Err(_) => "error",
+        };
+        dshr_telemetry::record_turn(started.elapsed(), outcome, &provider);
+        if let Ok(report) = &result {
+            dshr_telemetry::record_tokens(
+                report.usage.input_tokens,
+                report.usage.output_tokens,
+                &provider,
+                &model,
+            );
+        }
+        result
+    }
+
+    async fn run_turn_impl(
+        &mut self,
+        content: Vec<ContentBlock>,
+        cancel: CancellationToken,
+        observer: &dyn AgentObserver,
+    ) -> Result<TurnReport, AgentError> {
         let turn = TurnId::new();
         let start_seq = self.session.next_seq();
         self.append_batch(vec![
@@ -525,6 +557,12 @@ impl Agent {
             };
             usage.merge(output.usage);
             let latency_ms = u64::try_from(model_started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            dshr_telemetry::record_model_call(
+                std::time::Duration::from_millis(latency_ms),
+                self.provider.name(),
+                self.provider.model(),
+                "stop",
+            );
 
             let calls = tool_calls_of(&output.content);
             let assistant = SessionEvent::AssistantMessage {
@@ -615,6 +653,12 @@ impl Agent {
                     if !final_text.trim().is_empty() {
                         let latency_ms =
                             u64::try_from(final_started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                        dshr_telemetry::record_model_call(
+                            std::time::Duration::from_millis(latency_ms),
+                            self.provider.name(),
+                            self.provider.model(),
+                            "stop",
+                        );
                         let final_assistant = SessionEvent::AssistantMessage {
                             seq: self.session.next_seq(),
                             at: now_rfc3339(),

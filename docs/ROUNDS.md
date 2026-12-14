@@ -3178,3 +3178,21 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `bash scripts/check.sh` — **all gates passed** (fmt/clippy/тесты/perf/
   web-e2e/plugin-smoke 148/148/approval-e2e/shell-approval-e2e).
 - README обновлён: llm/conversation/session/jobs-сервисы реальные.
+
+## Раунд 469 — OTel metrics (GenAI semconv)
+
+- Новый крейт `dshr-telemetry`: `dshr.turns`/`dshr.turn.duration`,
+  `dshr.tool.calls`/`dshr.tool.duration` и GenAI-метрики
+  `gen_ai.client.token.usage` (`{token}`, input/output) и
+  `gen_ai.client.operation.duration` (s).
+- `Agent::run_turn_with_content` записывает длительность turn'а, токены и
+  длительность model-call; `ToolRegistry::execute` — tool-call/длительность
+  и ошибку.
+- CLI `telemetry::init` поднимает `SdkMeterProvider` с OTLP/HTTP
+  `PeriodicReader` при `OTEL_EXPORTER_OTLP_ENDPOINT`/
+  `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`; shutdown флашит оба провайдера.
+- Исследование DSH: продуктовый слой — session telemetry **logs**
+  (FEEDBACK_ONLY/FULL, redaction waterfall), не метрики; dshr оставляет
+  только content-free traces/metrics и не отправляет содержимое сессий.
+- Тест `dshr-telemetry` с `InMemoryMetricExporter` проверяет имена
+  semconv-метрик; docs TELEMETRY обновлены.

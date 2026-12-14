@@ -1,11 +1,13 @@
 use opentelemetry::trace::TracerProvider as _;
-use opentelemetry_otlp::SpanExporter;
+use opentelemetry_otlp::{MetricExporter, SpanExporter};
 use opentelemetry_sdk::Resource;
+use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::trace::SdkTracerProvider;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 static PROVIDER: std::sync::OnceLock<SdkTracerProvider> = std::sync::OnceLock::new();
+static METER_PROVIDER: std::sync::OnceLock<SdkMeterProvider> = std::sync::OnceLock::new();
 
 /// Initializes JSON logging and, when OTLP is configured, a tracing layer.
 pub fn init(level: Option<&str>) {
@@ -20,6 +22,24 @@ pub fn init(level: Option<&str>) {
         .json()
         .with_writer(std::io::stderr);
 
+    if metrics_enabled() {
+        match meter_exporter() {
+            Ok(exporter) => {
+                let reader = PeriodicReader::builder(exporter).build();
+                let provider = SdkMeterProvider::builder()
+                    .with_reader(reader)
+                    .with_resource(
+                        Resource::builder()
+                            .with_service_name(service_name())
+                            .build(),
+                    )
+                    .build();
+                opentelemetry::global::set_meter_provider(provider.clone());
+                let _ = METER_PROVIDER.set(provider);
+            }
+            Err(error) => eprintln!("otel metrics disabled: {error}"),
+        }
+    }
     if otlp_enabled() {
         match exporter() {
             Ok(exporter) => {
@@ -62,11 +82,26 @@ pub fn shutdown() {
     if let Some(provider) = PROVIDER.get() {
         let _ = provider.shutdown();
     }
+    if let Some(provider) = METER_PROVIDER.get() {
+        let _ = provider.shutdown();
+    }
 }
 
 fn otlp_enabled() -> bool {
     std::env::var_os("OTEL_EXPORTER_OTLP_ENDPOINT").is_some()
         || std::env::var_os("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT").is_some()
+}
+
+fn metrics_enabled() -> bool {
+    std::env::var_os("OTEL_EXPORTER_OTLP_ENDPOINT").is_some()
+        || std::env::var_os("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT").is_some()
+}
+
+fn meter_exporter() -> Result<MetricExporter, String> {
+    MetricExporter::builder()
+        .with_http()
+        .build()
+        .map_err(|error| error.to_string())
 }
 
 fn exporter() -> Result<SpanExporter, String> {

@@ -4,6 +4,7 @@ exclude = ["vendor/sandboxrs-windows", "crates/web"]
 members = [
     "crates/attachment",
     "crates/core",
+    "crates/telemetry",
     "crates/config",
     "crates/llm",
     "crates/llm-deepseek",
@@ -47,6 +48,7 @@ rust-version = "1.97"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
+dshr-telemetry = { path = "crates/telemetry" }
 dshr-core = { path = "crates/core" }
 dshr-config = { path = "crates/config" }
 dshr-llm = { path = "crates/llm" }

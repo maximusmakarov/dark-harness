@@ -315,13 +315,22 @@ impl ToolRegistry {
         args: Value,
         ctx: &ToolCtx,
     ) -> Result<ToolOutcome, ToolError> {
-        let tool = self
-            .get(name)
-            .ok_or_else(|| ToolError::InvalidArgs(format!("unknown tool '{name}'")))?;
-
-        validate(&tool.schema(), &args).map_err(ToolError::InvalidArgs)?;
-        let outcome = tool.execute(ctx, args).await?;
-        self.apply_output_limit(outcome, name, ctx).await
+        let started = std::time::Instant::now();
+        let result = async {
+            let tool = self
+                .get(name)
+                .ok_or_else(|| ToolError::InvalidArgs(format!("unknown tool '{name}'")))?;
+            validate(&tool.schema(), &args).map_err(ToolError::InvalidArgs)?;
+            let outcome = tool.execute(ctx, args).await?;
+            self.apply_output_limit(outcome, name, ctx).await
+        }
+        .await;
+        let is_error = match &result {
+            Ok(outcome) => outcome.is_error,
+            Err(_) => true,
+        };
+        dshr_telemetry::record_tool(name, started.elapsed(), is_error);
+        result
     }
 
     async fn apply_output_limit(

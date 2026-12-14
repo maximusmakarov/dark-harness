@@ -1243,6 +1243,7 @@ dependencies = [
  "dshr-llm-mock",
  "dshr-session",
  "dshr-session-jsonl",
+ "dshr-telemetry",
  "dshr-tools",
  "futures-util",
  "serde_json",
@@ -1755,6 +1756,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dshr-telemetry"
+version = "0.1.0"
+dependencies = [
+ "opentelemetry",
+ "opentelemetry_sdk",
+]
+
+[[package]]
 name = "dshr-tools"
 version = "0.1.0"
 dependencies = [
@@ -1764,6 +1773,7 @@ dependencies = [
  "dshr-llm",
  "dshr-llm-mock",
  "dshr-sandbox",
+ "dshr-telemetry",
  "globset",
  "html2text",
  "ignore",
@@ -3300,6 +3310,7 @@ dependencies = [
  "portable-atomic",
  "rand 0.9.5",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

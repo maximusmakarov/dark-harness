@@ -1105,8 +1105,58 @@ const workspaceRegistryService = {
   roots: () => [root],
 };
 
-// No presets, credentials, jobs or persistence are reachable from the sidecar:
-// empty results keep plugins loadable without pretending to have data.
+// Read-only projection of the host's session snapshot. Writes stay with the
+// host: the sidecar must not append to or create session journals.
+function persistenceSnapshot(session) {
+  return {
+    header: {
+      version: 4,
+      id: session.id,
+      createdAt: session.header?.createdAt ?? 0,
+      cwd: session.header?.cwd ?? root,
+      isSeeded: false,
+    },
+    revision: `${session.log?.length ?? 0}:${session.header?.createdAt ?? 0}`,
+    eventCount: session.log?.length ?? 0,
+  };
+}
+
+function sessionSummary(session) {
+  return {
+    id: session.id,
+    title: session.header?.title ?? "",
+    createdAt: session.header?.createdAt ?? 0,
+    turns: session.projections?.values?.sessionStats?.turns ?? 0,
+  };
+}
+
+const sessionPersistenceService = {
+  identity: Symbol("sessionPersistence"),
+  stat: async (id) => {
+    const session = hostSessions.find((entry) => entry.id === String(id));
+    return session === undefined ? undefined : persistenceSnapshot(session);
+  },
+  list: async () => hostSessions.map(persistenceSnapshot),
+  open: async (id, access) => {
+    if (access === "write") throw new Error("sessionPersistence is read-only in the dshr sidecar");
+    const session = hostSessions.find((entry) => entry.id === String(id));
+    if (session === undefined) throw new Error(`session not found: ${id}`);
+    return {
+      id: session.id,
+      header: persistenceSnapshot(session).header,
+      async read(options = {}) {
+        const from = Number(options.fromSeq ?? 0);
+        return { events: session.log.slice(from), nextSeq: session.log.length };
+      },
+      async append() { throw new Error("sessionPersistence is read-only in the dshr sidecar"); },
+      async flush() {},
+      async close() {},
+    };
+  },
+  async create() { throw new Error("sessionPersistence is read-only in the dshr sidecar"); },
+  async flush() {},
+};
+
 const agentPresetsService = {
   list: () => [],
   get: () => undefined,
@@ -1124,15 +1174,18 @@ const jobsService = {
   output: async () => undefined,
 };
 
-const sessionPersistenceService = {
-  list: async () => [],
-  read: async () => undefined,
-  save: async () => undefined,
-};
-
 const sessionQueryService = {
-  search: async () => [],
-  list: () => [],
+  list: () => hostSessions.map(sessionSummary),
+  search: async (query) => {
+    const needle = String(query ?? "").trim().toLowerCase();
+    if (needle === "") return hostSessions.map(sessionSummary);
+    return hostSessions
+      .filter((session) => {
+        const haystack = `${session.id} ${session.header?.title ?? ""}`.toLowerCase();
+        return haystack.includes(needle);
+      })
+      .map(sessionSummary);
+  },
 };
 
 const pluginPackagesService = {

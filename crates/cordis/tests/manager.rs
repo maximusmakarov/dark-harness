@@ -483,7 +483,10 @@ fn stub_http_server() -> (String, std::thread::JoinHandle<()>) {
                     r#"{"ok":true,"output":"toggled"}"#.to_owned(),
                 )
             } else if path.starts_with("/v1/internal/session-snapshot") {
-                ("application/json", r#"{"sessions":[]}"#.to_owned())
+                (
+                    "application/json",
+                    r#"{"sessions":[{"id":"ses_demo","created_at":"2026-01-01T00:00:00Z","provider":"test","model":"test","title":"Demo","cwd":"/tmp","turns":1,"events":1,"failed":false,"usage_events":[]}]}"#.to_owned(),
+                )
             } else if path.starts_with("/v1/internal/session-events") {
                 ("text/event-stream", String::new())
             } else {
@@ -506,6 +509,13 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
         return;
     }
     let dir = tempfile::tempdir().expect("tempdir");
+    let (url, _server) = stub_http_server();
+    std::fs::create_dir_all(dir.path().join("cordis")).expect("cordis dir");
+    std::fs::write(
+        dir.path().join("cordis").join("host.json"),
+        json!({"url": url, "token": "internal-test"}).to_string(),
+    )
+    .expect("host bridge");
     let registry = Arc::new(ToolRegistry::new());
     let manager = CordisManager::new(
         Arc::clone(&registry),
@@ -525,6 +535,7 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
         .start(probe)
         .await
         .expect("host package plugin starts");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let name = format!("{TOOL_PREFIX}hostpkg__host_package_echo");
     let tool = registry.get(&name).expect("tool registered");
     assert_eq!(tool.schema()["properties"]["text"]["type"], "string");
@@ -534,6 +545,21 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
         .expect("tool call");
     assert!(
         outcome.content.contains("hello from dsh-tools"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"sessions\":1"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"stat\":true"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"query\":1"),
         "{}",
         outcome.content
     );

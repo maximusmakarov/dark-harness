@@ -15,9 +15,14 @@ export default {
         if (typeof args.text !== 'string' || args.text.length === 0) {
           throw new ToolArgsError(['text is required'])
         }
+        const persisted = await ctx.sessionPersistence.list();
+        const stat = await ctx.sessionPersistence.stat('ses_demo');
         return {
           text: args.text,
           role: createAssistantMessage({ content: [], source: { provider: 'test', model: 'test' } }).role,
+          sessions: persisted.length,
+          stat: stat !== undefined,
+          query: ctx.sessionQuery.list().length,
         }
       },
     }))

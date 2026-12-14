@@ -315,7 +315,9 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `loader` | честная заглушка | `loaded: true`, `await()` — no-op |
 | `profileContext` | честная заглушка | профиль, `cwd`, home |
 | `workspaceRegistry` | честная заглушка | один workspace — cwd сессии |
-| `agentPresets`, `pluginPackages`, `jobs`, `sessionPersistence`, `sessionQuery` | честная заглушка | пустые списки/поиск |
+| `sessionPersistence` | read-only | `stat`/`list`/`open(read)` из host snapshot; `create`/`write`/`append`/`flush` отклоняются — журналом владеет host |
+| `sessionQuery` | read-only | `list`/`search` по id/title из того же snapshot; обновление ≤ 5 с |
+| `agentPresets`, `pluginPackages`, `jobs` | честная заглушка | пустые списки; реализация — следующий срез |
 | `credentials` | честная заглушка | пусто: в sidecar нет keyring (секреты живут в хосте) |
 | `approval` | честная заглушка | fail-closed `deny`: в sidecar некому спрашивать |
 | `agentDefaultModel` | честная заглушка | `null` — модель выбирает хост |

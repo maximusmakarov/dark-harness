@@ -3079,3 +3079,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Fixture теперь импортирует и `defineTool` (dsh-tools), и
   `createAssistantMessage` (dsh-llm); тест проверяет роль в результате.
 - Граница та же: неизвестные `@deepseek-ai/dsh-*` дают явную ошибку.
+
+## Раунд 460 — sessionPersistence/sessionQuery read-only
+
+- `sessionPersistence` больше не пустая заглушка: `stat`/`list`/`open(read)`
+  строятся из `hostSessions` (snapshot `/v1/internal/session-snapshot`),
+  `create`/`write`/`append`/`flush` явно отклоняются — запись остаётся у
+  хоста.
+- `sessionQuery.list/search` читает id/title из того же snapshot.
+- Fixture `host-package-probe` вызывает оба сервиса; Rust-тест принимает
+  stub-snapshot с одной сессией и проверяет `sessions=1`, `stat=true`,
+  `query=1`.

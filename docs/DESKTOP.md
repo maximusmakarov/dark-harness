@@ -86,14 +86,14 @@ bearer-токеном, дожидается `/v1/health` и открывает U
 5. полученный grant сохраняется как `DSH_DEEPSEEK_TOKEN` в `desktop.env` (0600),
    после чего shell перезапускается.
 
-Проверено в этой сессии: `auth_init` отвечает 200 и выдаёт настоящий
-`authorize_url` при `redirect_uri` на loopback и наших заголовках;
-`auth_exchange` принимает наш формат запроса и отвечает
-`HTTP 200 {biz_code: 1, biz_msg: "INVALID_CODE"}` на заведомо неверный код
-(то есть контракт верный, нужен только код из подтверждённого входа). Полный
-round-trip против локального стаба платформы прогоняется тестом
-`full_sign_in_round_trip_against_a_stub_platform`. Реальное подтверждение в
-браузере требует живого входа в аккаунт и здесь не выполнялось.
+Проверено 14.12.2026 на живом аккаунте: `auth_init` → подтверждение в
+браузере Chrome → callback на loopback → `auth_exchange` вернул `token`.
+Полученный `DSH_DEEPSEEK_TOKEN` проверен запросом к
+`https://api.deepseek.com/anthropic/v1/messages` (HTTP 200, модель
+`deepseek-flash`) и полным прогоном `dshr run` с провайдером
+`deepseek-account` (`exit 0`, ответ модели получен). Round-trip против
+локального стаба платформы остаётся тестом
+`full_sign_in_round_trip_against_a_stub_platform`.
 
 Альтернатива — вставить account token или API key вручную (ключи берутся на
 [platform.deepseek.com](https://platform.deepseek.com/api_keys)).

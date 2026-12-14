@@ -126,3 +126,12 @@ message_stop (1)
 - Проверка выполнена на живом endpoint 12.11.2026; примеры выше воспроизводятся на совместимом доступе.
 - В репозитории нет ключей и токенов; кассеты не содержат заголовков авторизации.
 - Живой smoke-тест запускается только при наличии переменной окружения и не входит в CI.
+
+## 5. Проверка account-токена после OAuth (14.12.2026)
+
+- Живой браузерный OAuth (`auth_init` → подтверждение в Chrome → loopback
+  callback → `auth_exchange`) вернул account token.
+- `POST https://api.deepseek.com/anthropic/v1/messages` с `x-dsh-auth-token` и
+  моделью `deepseek-flash` → `HTTP 200` (блоки `thinking` и `text`).
+- `dshr run` с провайдером `deepseek-account` и этим токеном → `exit 0`, ответ
+  модели получен.

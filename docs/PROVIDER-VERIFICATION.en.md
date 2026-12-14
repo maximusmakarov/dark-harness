@@ -126,3 +126,12 @@ The OpenAI-compatible format transport is still needed for third-party gateways 
 - Verification was performed on the live endpoint on 12.11.2026; the examples above reproduce on compatible access.
 - The repository contains no keys or tokens; cassettes contain no authorization headers.
 - The live smoke test runs only when an environment variable is present and is not part of CI.
+
+## 5. Account-token check after OAuth (14.12.2026)
+
+- Live browser OAuth (`auth_init` → confirmation in Chrome → loopback callback
+  → `auth_exchange`) returned an account token.
+- `POST https://api.deepseek.com/anthropic/v1/messages` with `x-dsh-auth-token`
+  and model `deepseek-flash` → `HTTP 200` (`thinking` and `text` blocks).
+- `dshr run` with the `deepseek-account` provider and that token → `exit 0`, a
+  model reply was received.

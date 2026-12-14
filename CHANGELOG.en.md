@@ -14,6 +14,11 @@ not notarized, Windows binaries are not Authenticode-signed, the Windows NSIS
 installer is not part of the release pipeline, and the plugin/sandbox
 limitations in `docs/LIMITATIONS.md` and `docs/TECH-DEBT.md` apply.
 
+- Live DeepSeek browser OAuth was verified end to end on 14.12.2026:
+  `auth_init` → Chrome approval → loopback callback → `auth_exchange`, then the
+  returned `DSH_DEEPSEEK_TOKEN` answered a live `/anthropic/v1/messages` request
+  (HTTP 200) and a `dshr run` through the `deepseek-account` provider.
+
 - Plugin host routes now follow the reference WebServer auth policy
   ([ADR-052](docs/adr/052-plugin-route-auth.en.md)): routes carry `auth`
   (`required` by default, `anonymous` or `deny`); shell calls use bearer/cookie

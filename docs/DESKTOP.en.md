@@ -54,7 +54,7 @@ The **Sign in with DeepSeek** button starts the same browser OAuth as the offici
 4. the platform redirects to the callback with `code`, the application verifies `state` and makes `POST .../auth_exchange` (`code`, `code_verifier`, `redirect_uri`, `device_id`, `device_model`, `os_version`);
 5. the resulting grant is saved as `DSH_DEEPSEEK_TOKEN` in `desktop.env` (0600), after which the shell restarts.
 
-Verified in this session: `auth_init` responds 200 and returns a real `authorize_url` with a loopback `redirect_uri` and our headers; `auth_exchange` accepts our request format and responds `HTTP 200 {biz_code: 1, biz_msg: "INVALID_CODE"}` for a deliberately wrong code (i.e., the contract is correct, only a code from a confirmed sign-in is needed). The full round-trip against a local platform stub is exercised by the test `full_sign_in_round_trip_against_a_stub_platform`. Real browser confirmation requires a live account sign-in and was not performed here.
+Verified live on 14.12.2026 against a real account: `auth_init` → browser confirmation in Chrome → loopback callback → `auth_exchange` returned a `token`. The resulting `DSH_DEEPSEEK_TOKEN` was checked with a request to `https://api.deepseek.com/anthropic/v1/messages` (HTTP 200, model `deepseek-flash`) and a full `dshr run` with the `deepseek-account` provider (`exit 0`, a model reply was received). The local platform-stub round-trip remains the test `full_sign_in_round_trip_against_a_stub_platform`.
 
 Alternatively, insert an account token or API key manually (keys are obtained at [platform.deepseek.com](https://platform.deepseek.com/api_keys)).
 

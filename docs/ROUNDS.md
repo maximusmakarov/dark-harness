@@ -3163,3 +3163,18 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `sandboxPolicy`/`spillStore`/`configEditor` не имеют текущего host-контракта
   в reference; undefined — честное поведение до появления плагина.
 - TECH-DEBT/ROADMAP обновлены: открытого host-долга нет.
+
+## Раунд 468 — полный `scripts/check.sh` зелёный
+
+- `check-platform-branches.py` падал на двух Windows-ветках в
+  `crates/tools/src/tools/bash.rs`: Windows-логика вынесена в
+  host-compiled `windows_shell_command`/`spawn_windows_shell`, в `cfg`
+  остались тонкие вызовы (12 gated items, все ≤ 6 строк).
+- `plugins_live` ждал `react-18.3.1.js`, хотя сервер отдаёт
+  `react-19.3.1.js`; тесты переведены на `HOST_RUNTIME_VERSION`.
+- `web-e2e` получил 120-с health-дедлайн, kill зависшего процесса и три
+  попытки на новом порту — транзиентный «server did not become healthy»
+  больше не валит gate.
+- `bash scripts/check.sh` — **all gates passed** (fmt/clippy/тесты/perf/
+  web-e2e/plugin-smoke 148/148/approval-e2e/shell-approval-e2e).
+- README обновлён: llm/conversation/session/jobs-сервисы реальные.

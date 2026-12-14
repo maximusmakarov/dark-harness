@@ -866,7 +866,9 @@ async fn serves_one_immutable_host_runtime() {
     let (state, _registry, _manager) = state(dir.path()).await;
     let app = router(state);
 
-    let (status, headers, bytes) = raw(&app, "/v1/runtime/react-18.3.1.js", None).await;
+    let version = dshr_cordis::client::HOST_RUNTIME_VERSION;
+    let runtime = format!("/v1/runtime/react-{version}.js");
+    let (status, headers, bytes) = raw(&app, &runtime, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         headers[header::CONTENT_TYPE],
@@ -889,7 +891,11 @@ async fn serves_one_immutable_host_runtime() {
     assert!(body.len() > 100_000, "React + ReactDOM are concatenated");
 
     // Only the exact versioned name is served; anything else is a 404.
-    for file in ["react-19.0.0.js", "react-18.3.1.js.map", "bootstrap.js"] {
+    for file in [
+        "react-0.0.0.js".to_owned(),
+        format!("react-{version}.js.map"),
+        "bootstrap.js".to_owned(),
+    ] {
         let (status, _) = {
             let uri = format!("/v1/runtime/{file}");
             let request = Request::builder()
@@ -933,9 +939,10 @@ async fn host_page_opts_into_the_shared_runtime() {
     assert_eq!(status, StatusCode::OK);
     let page = String::from_utf8(bytes).expect("utf8");
     assert!(
-        page.contains(
-            r#"<script src="/v1/runtime/react-18.3.1.js" data-dshr-shared-runtime="1"></script>"#
-        ),
+        page.contains(&format!(
+            r#"<script src="/v1/runtime/react-{}.js" data-dshr-shared-runtime="1"></script>"#,
+            dshr_cordis::client::HOST_RUNTIME_VERSION
+        )),
         "{page}"
     );
     // The page references the artifact, it does not embed React: that is what

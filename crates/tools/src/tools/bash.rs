@@ -136,35 +136,7 @@ impl BashTool {
             )
         };
         #[cfg(windows)]
-        let (lines, marker) = {
-            let nonce = uuid::Uuid::new_v4().simple().to_string();
-            let marker = format!("{MARKER_PREFIX}{nonce}__");
-            let work_dir = shell
-                .work_dir
-                .as_ref()
-                .ok_or_else(|| ToolError::Failed("shell scratch directory missing".into()))?;
-            let script_path = work_dir.join(format!("{nonce}.cmd"));
-            let wrapper_path = work_dir.join(format!("{nonce}-run.cmd"));
-            let out_path = work_dir.join(format!("{nonce}.out"));
-            let body = command.replace("\r\n", "\n").replace('\n', "\r\n");
-            std::fs::write(&script_path, body)
-                .map_err(|error| ToolError::Failed(format!("write shell script: {error}")))?;
-            let wrapper = format!(
-                "@echo off\r\ncall \"{}\"\r\necho {marker}%ERRORLEVEL%\r\n",
-                script_path.display()
-            );
-            std::fs::write(&wrapper_path, wrapper)
-                .map_err(|error| ToolError::Failed(format!("write shell wrapper: {error}")))?;
-            // Keep the files: deleting an output file that a background child
-            // still holds prints "Access is denied." into the shell's stdout.
-            let line = format!(
-                "call \"{}\" > \"{}\" 2>&1 & type \"{}\"\r\n",
-                wrapper_path.display(),
-                out_path.display(),
-                out_path.display(),
-            );
-            (line, marker)
-        };
+        let (lines, marker) = windows_shell_command(command, shell)?;
         if shell.stdin.write_all(lines.as_bytes()).await.is_err()
             || shell.stdin.flush().await.is_err()
         {
@@ -214,32 +186,68 @@ impl BashTool {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_shell_command(command: &str, shell: &Shell) -> Result<(String, String), ToolError> {
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let marker = format!("{MARKER_PREFIX}{nonce}__");
+    let work_dir = shell
+        .work_dir
+        .as_ref()
+        .ok_or_else(|| ToolError::Failed("shell scratch directory missing".into()))?;
+    let script_path = work_dir.join(format!("{nonce}.cmd"));
+    let wrapper_path = work_dir.join(format!("{nonce}-run.cmd"));
+    let out_path = work_dir.join(format!("{nonce}.out"));
+    let body = command.replace("\r\n", "\n").replace('\n', "\r\n");
+    std::fs::write(&script_path, body)
+        .map_err(|error| ToolError::Failed(format!("write shell script: {error}")))?;
+    let wrapper = format!(
+        "@echo off\r\ncall \"{}\"\r\necho {marker}%ERRORLEVEL%\r\n",
+        script_path.display()
+    );
+    std::fs::write(&wrapper_path, wrapper)
+        .map_err(|error| ToolError::Failed(format!("write shell wrapper: {error}")))?;
+    // Keep the files: deleting an output file that a background child
+    // still holds prints "Access is denied." into the shell's stdout.
+    let line = format!(
+        "call \"{}\" > \"{}\" 2>&1 & type \"{}\"\r\n",
+        wrapper_path.display(),
+        out_path.display(),
+        out_path.display(),
+    );
+    Ok((line, marker))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn spawn_windows_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
+    let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
+    if work_dir.exists() {
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+    std::fs::create_dir_all(&work_dir)
+        .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
+    let program = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned());
+    let args = vec!["/Q".to_owned(), "/D".to_owned()];
+    let (program, args) = if let Some(sandbox) = sandbox {
+        let confined = sandbox
+            .confine(&program, &args)
+            .map_err(|error| ToolError::Denied(error.to_string()))?;
+        (confined.program, confined.args)
+    } else {
+        (program, args)
+    };
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .env("PROMPT", PROMPT_SENTINEL)
+        .env("DSHR_SANDBOX_STDIO", "inherit")
+        .env("DSHR_SANDBOX_RW_DIR", &work_dir);
+    spawn_shell_common(command, ctx, Some(work_dir))
+}
+
 fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
     #[cfg(windows)]
     {
-        let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
-        if work_dir.exists() {
-            let _ = std::fs::remove_dir_all(&work_dir);
-        }
-        std::fs::create_dir_all(&work_dir)
-            .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
-        let program = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned());
-        let args = vec!["/Q".to_owned(), "/D".to_owned()];
-        let (program, args) = if let Some(sandbox) = sandbox {
-            let confined = sandbox
-                .confine(&program, &args)
-                .map_err(|error| ToolError::Denied(error.to_string()))?;
-            (confined.program, confined.args)
-        } else {
-            (program, args)
-        };
-        let mut command = Command::new(program);
-        command
-            .args(args)
-            .env("PROMPT", PROMPT_SENTINEL)
-            .env("DSHR_SANDBOX_STDIO", "inherit")
-            .env("DSHR_SANDBOX_RW_DIR", &work_dir);
-        spawn_shell_common(command, ctx, Some(work_dir))
+        return spawn_windows_shell(ctx, sandbox);
     }
     #[cfg(not(windows))]
     {

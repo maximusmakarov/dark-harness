@@ -279,16 +279,19 @@ ad-hoc-подпись (решение владельца).
 исполняется **сервером** (переживает reload/рестарт, порядок и элементы
 редактируются), поиск/переименование/удаление сессий, экспорт транскрипта в
 Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`, черновики composer'а и
-вставка файлов из буфера. Host-сервисы (`llm`/`conversation`/`attachments`/
-`sandboxPolicy`) осознанно отложены: ни один из n=11 реальных плагинов их не
-запрашивает.
+вставка файлов из буфера. Host-сервисы `llm` (NDJSON-стрим), read-only `conversation`,
+`sessionPersistence`/`sessionQuery`, `jobs`, `agentPresets`,
+`agentDefaultModel`, `pluginPackages`, `workspaceRegistry` реализованы;
+`credentials`/`approval` остаются fail-closed, client-side сервисы
+(`attachments`/`inputTriggers`/`directoryPicker`/`connection`) sidecar не
+эмулирует.
 
 Закрыто в раунде 116: первый релиз `v0.1.0` и GHCR-tap — бутылки в GHCR, tap
 `maximusmakarov/homebrew-dshr`, `brew fetch` проверен
 ([RELEASE §Tap](docs/RELEASE.md#tap)).
 
 **Осталось (решения владельца / принятые границы, не открытый долг):**
-1. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен хостовый рантайм (`llm`/`conversation`/`attachments`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
+1. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен отдельный host-контракт (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS/подпись и дифференциальные обновления отложены владельцем, notarization для личного использования не требуется.
 3. Windows: AppContainer закрыт и проверен на реальной Windows 11 VM (раунды 342–346); прямой запуск на очень большом дереве остаётся документированной границей — поддерживаемый путь `dshr sandbox create`.
 4. `web_fetch`-дистилляция — гипотеза с гейтом в Deferred, не долг: переоткрывать только по `scripts/web-fetch-distill-gate.py` на реальном трафике.

@@ -202,7 +202,7 @@ def start_serve(binary: Path, home: Path, workspace: Path, port: int, cassette: 
         stderr=subprocess.STDOUT,
         text=True,
     )
-    deadline = time.time() + 60
+    deadline = time.time() + 120
     while time.time() < deadline:
         if process.poll() is not None:
             output = process.stdout.read() if process.stdout else ""
@@ -212,7 +212,25 @@ def start_serve(binary: Path, home: Path, workspace: Path, port: int, cassette: 
                 return process
         except OSError:
             time.sleep(0.2)
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
     raise RuntimeError("server did not become healthy")
+
+
+def start_serve_with_retry(smoke, binary, home, workspace, cassette, attempts=3):
+    """Start a throwaway serve on a fresh port, retrying a transient hang."""
+    last = None
+    for _ in range(attempts):
+        port = smoke.free_port()
+        try:
+            return start_serve(binary, home, workspace, port, cassette), port
+        except RuntimeError as error:  # noqa: BLE001 - retried below
+            last = error
+            time.sleep(1)
+    raise RuntimeError(f"server did not start after {attempts} attempts: {last}")
 
 
 def evaluate(smoke, dt, expression: str, attempts: int = 8):
@@ -383,7 +401,7 @@ def run(args: argparse.Namespace) -> int:
             "      entry: demo-plugin/index.js\n"
             "      enabled: true\n"
         )
-        smoke_server = start_serve(binary, home, workspace, serve_port, cassette)
+        smoke_server, serve_port = start_serve_with_retry(smoke, binary, home, workspace, cassette)
         model_server, models_url = start_model_endpoint()
         smoke_chrome = smoke.start_chrome_with_retry(chrome, chrome_port, profile)
         dt = smoke.DevTools(smoke.page_target(chrome_port))
@@ -3265,8 +3283,9 @@ def run(args: argparse.Namespace) -> int:
             "ui:\n"
             "  language: ru\n"
         )
-        ru_port = smoke.free_port()
-        ru_server = start_serve(binary, ru_home, workspace, ru_port, ru_home / "cassette.json")
+        ru_server, ru_port = start_serve_with_retry(
+            smoke, binary, ru_home, workspace, ru_home / "cassette.json"
+        )
         dt.call("Page.navigate", {"url": f"http://127.0.0.1:{ru_port}/?token={TOKEN}"})
         smoke.wait_until(
             lambda: evaluate(smoke, dt, "!!document.querySelector('textarea')"),

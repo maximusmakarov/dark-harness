@@ -148,7 +148,7 @@ brew test dshr
 `version`: собираются архивы, бутылки и desktop-артефакты (macOS `.app`/DMG,
 Linux tar+deb, Windows zip), но `bottles-ghcr` и `publish` пропускаются — пакет
 и GitHub Release не создаются. Это единственный способ прогнать desktop-джобы,
-не выпуская релиз. Версия нормализуется `scripts/release-version.sh`
+не выпуская релиз. Прогон 0.2.0 на `dc6b0e1` (14.12.2026) прошёл: `verify-version`, все пять binary-таргетов, desktop macOS/Linux/Windows; бутылки и публикация пропущены как задумано. Версия нормализуется `scripts/release-version.sh`
 (`v0.1.0` и `0.1.0` → `0.1.0`, мусор отвергается).
 
 ## Bottle packaging

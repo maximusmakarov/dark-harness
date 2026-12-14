@@ -148,7 +148,7 @@ brew fetches the blob.
 input: archives, bottles and desktop artifacts are built (macOS `.app`/DMG,
 Linux tar+deb, Windows zip), but `bottles-ghcr` and `publish` are skipped — no package
 and no GitHub Release are created. This is the only way to run desktop jobs
-without cutting a release. The version is normalized by `scripts/release-version.sh`
+without cutting a release. The 0.2.0 dry-run on `dc6b0e1` (14.12.2026) passed: `verify-version`, all five binary targets, and desktop macOS/Linux/Windows; bottles and publish were skipped as intended. The version is normalized by `scripts/release-version.sh`
 (`v0.1.0` and `0.1.0` → `0.1.0`, garbage is rejected).
 
 ## Bottle packaging

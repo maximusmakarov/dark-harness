@@ -265,13 +265,25 @@ fn remove(root: &Path, name: &str, force: bool) -> Result<u8> {
 /// Git parses a bare `C:\...` path as an scp-like URL with host `C` on
 /// Windows; a file URL is unambiguous on both Windows and Unix.
 fn local_git_url(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
+    let raw = path.to_string_lossy().replace('\\', "/");
+    // Windows canonicalize returns the extended-length prefix `\\?\C:\...`
+    // (as `//?/C:/...` after slash conversion); Git's file URL parser needs the
+    // ordinary drive path.
+    let text = if let Some(rest) = raw.strip_prefix("//?/UNC/") {
+        format!("//{rest}")
+    } else if let Some(rest) = raw.strip_prefix("//?/") {
+        rest.to_owned()
+    } else {
+        raw
+    };
     let text = text
         .replace('%', "%25")
         .replace(' ', "%20")
         .replace('#', "%23")
         .replace('?', "%3F");
-    if text.starts_with('/') {
+    if text.starts_with("//") {
+        format!("file:{text}")
+    } else if text.starts_with('/') {
         format!("file://{text}")
     } else {
         format!("file:///{text}")

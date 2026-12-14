@@ -1,0 +1,74 @@
+groups:
+  - name: dshr
+    rules:
+      - alert: DshrTurnErrorRate
+        expr: |
+          sum(rate(dshr_turns{outcome="error"}[5m]))
+          /
+          clamp_min(sum(rate(dshr_turns[5m])), 0.001)
+          > 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "dshr turn error rate above 10%"
+          description: "More than 10% of turns ended with outcome=error over 5m."
+
+      - alert: DshrToolErrorRate
+        expr: |
+          sum(rate(dshr_tool_calls{error="true"}[5m]))
+          /
+          clamp_min(sum(rate(dshr_tool_calls[5m])), 0.001)
+          > 0.20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "dshr tool error rate above 20%"
+          description: "Tool calls are failing more often than usual."
+
+      - alert: DshrTurnLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(dshr_turn_duration_bucket[5m]))
+          ) > 30000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "dshr p95 turn duration above 30s"
+          description: "Turn duration is measured in milliseconds."
+
+      - alert: DshrModelLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(gen_ai_client_operation_duration_bucket[5m]))
+          ) > 30
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "dshr p95 model call duration above 30s"
+          description: "gen_ai.client.operation.duration is measured in seconds."
+
+      - alert: DshrTokenBurnHigh
+        expr: |
+          sum(increase(gen_ai_client_token_usage_sum{gen_ai_token_type="input"}[1h]))
+          > 5000000
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "dshr input-token burn above 5M/hour"
+          description: "Check the active model and session workload."
+
+      - alert: DshrMetricsMissing
+        expr: absent(dshr_turns)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No dshr turn metrics received"
+          description: "The collector has no dshr_turns series; check OTEL_EXPORTER_OTLP_ENDPOINT."

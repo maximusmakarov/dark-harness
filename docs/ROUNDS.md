@@ -3196,3 +3196,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   только content-free traces/metrics и не отправляет содержимое сессий.
 - Тест `dshr-telemetry` с `InMemoryMetricExporter` проверяет имена
   semconv-метрик; docs TELEMETRY обновлены.
+
+## Раунд 470 — дашборд и алерты
+
+- `deploy/observability/`: OTel Collector (OTLP/HTTP → Prometheus),
+  Prometheus scrape/rules, Grafana dashboard + provisioning, docker-compose.
+- Дашборд: turns by outcome, turn p95, tool calls, tool error ratio, token
+  usage by type, model p95, error stats.
+- Алерты: turn error rate >10%, tool error rate >20%, turn p95 >30s,
+  model p95 >30s, input tokens >5M/hour, missing metrics.
+- Имена стабилизированы `add_metric_suffixes: false`, чтобы
+  `gen_ai_client_operation_duration_bucket`/`dshr_turns` не дрейфовали.

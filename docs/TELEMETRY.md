@@ -63,6 +63,14 @@ traces + content-free metrics. Если понадобится session-log uploa
 делать как отдельный opt-in канал с redaction waterfall и feedback-гейтом,
 а не расширять существующие счётчики.
 
+## Дашборды и алерты
+
+Готовый локальный стек — [deploy/observability](../deploy/observability/README.md):
+OTel Collector (`add_metric_suffixes: false`), Prometheus, Grafana-дашборд и
+алерты `deploy/observability/prometheus/alerts.yml`. Имена метрик в выражениях
+совпадают с инструментами (`dshr_turns`, `dshr_tool_calls`,
+`gen_ai_client_token_usage_*`), без автоматических `_total`/unit-суффиксов.
+
 ## Ограничения
 
 - только traces/metrics, без OTLP logs и без session-log upload;

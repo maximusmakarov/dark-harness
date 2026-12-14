@@ -216,3 +216,16 @@ Windows** (локально `makensis` нет): workflow запускается 
 (`workflow_dispatch`) и не входит в релизный пайплайн, чтобы непроверенный
 инсталлятор не блокировал тег. После зелёного прогона job переносится в
 `release.yml` рядом с `desktop-windows`.
+
+
+### v0.2.0 (14.12.2026)
+
+`v0.2.0` опубликован на коммите `5e98943`: 17 ассетов, GHCR-индекс
+`ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.0` со всеми четырьмя
+платформами. При штатном прогоне на теге джоба `build (aarch64-apple-darwin)`
+дважды была отменена GitHub из-за нехватки macOS-раннеров (15-минутный лимит
+очереди). Релиз собран recovery-workflow `.github/workflows/publish-release.yml`
+из артефактов тега и `dist-aarch64-apple-darwin` успешного dry-run `dc6b0e1`
+(код совпадает, отличается только документация). Tap
+`maximusmakarov/homebrew-dshr` требует ручного `scripts/sync-homebrew-tap.sh`
+после публикации формулы — у автоматики нет доступа к tap.

@@ -215,3 +215,16 @@ Windows** (there is no local `makensis`): the workflow runs only manually
 (`workflow_dispatch`) and is not part of the release pipeline so that an unverified
 installer does not block the tag. After a green run, the job moves into
 `release.yml` next to `desktop-windows`.
+
+
+### v0.2.0 (14.12.2026)
+
+`v0.2.0` was published at commit `5e98943`: 17 assets and the GHCR index
+`ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.0` with all four
+platforms. During the tag run the `build (aarch64-apple-darwin)` job was
+cancelled twice by GitHub under macOS runner capacity (15-minute queue limit).
+The release was assembled by the recovery workflow
+`.github/workflows/publish-release.yml` from the tag artifacts plus
+`dist-aarch64-apple-darwin` from the successful dry-run `dc6b0e1` (same code,
+documentation-only difference). The `maximusmakarov/homebrew-dshr` tap still
+needs a manual `scripts/sync-homebrew-tap.sh`; the automation has no tap access.

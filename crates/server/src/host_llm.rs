@@ -78,6 +78,67 @@ fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCo
                         .unwrap_or("")
                         .to_owned(),
                 }),
+                "image" => {
+                    let media_type = block
+                        .get("mediaType")
+                        .or_else(|| block.get("media_type"))
+                        .and_then(Value::as_str)
+                        .ok_or(StatusCode::BAD_REQUEST)?;
+                    let data = block
+                        .get("data")
+                        .and_then(Value::as_str)
+                        .ok_or(StatusCode::BAD_REQUEST)?;
+                    content.push(ContentBlock::Image {
+                        media_type: media_type.to_owned(),
+                        data: data.to_owned(),
+                    });
+                }
+                "tool-call" => {
+                    let id = block
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .ok_or(StatusCode::BAD_REQUEST)?;
+                    let name = block
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .ok_or(StatusCode::BAD_REQUEST)?;
+                    let input = match block.get("arguments") {
+                        Some(Value::String(raw)) => {
+                            serde_json::from_str(raw).map_err(|_| StatusCode::BAD_REQUEST)?
+                        }
+                        Some(value) if value.is_object() => value.clone(),
+                        _ => return Err(StatusCode::BAD_REQUEST),
+                    };
+                    content.push(ContentBlock::ToolUse {
+                        id: id.to_owned(),
+                        name: name.to_owned(),
+                        input,
+                    });
+                }
+                "tool-result" => {
+                    let call_id = block
+                        .get("callId")
+                        .or_else(|| block.get("tool_use_id"))
+                        .and_then(Value::as_str)
+                        .ok_or(StatusCode::BAD_REQUEST)?;
+                    let text = match block.get("content") {
+                        Some(Value::String(text)) => text.clone(),
+                        Some(Value::Array(parts)) => parts
+                            .iter()
+                            .filter_map(|part| part.get("text").and_then(Value::as_str))
+                            .collect::<Vec<_>>()
+                            .join(""),
+                        _ => String::new(),
+                    };
+                    content.push(ContentBlock::ToolResult {
+                        tool_use_id: call_id.to_owned(),
+                        content: text,
+                        is_error: block
+                            .get("isError")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    });
+                }
                 _ => return Err(StatusCode::BAD_REQUEST),
             }
         }

@@ -3147,3 +3147,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `connection`.
 - `plugin-smoke` 148/148 после изменений; targeted server/Cordis-тесты
   зелёные.
+
+## Раунд 466 — llm input: tools/images
+
+- `/v1/internal/llm/stream` теперь принимает не только text/thinking, но и
+  `image` (mediaType/data), `tool-call` (arguments string/object) и
+  `tool-result` (callId/content/isError); неизвестные блоки по-прежнему 400.
+- Server-тест `internal_llm_stream_returns_ndjson_chunks` расширен
+  tool-call/tool-result-историей; поток по-прежнему `pong` + `finish`.

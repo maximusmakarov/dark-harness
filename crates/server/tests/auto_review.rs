@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -138,9 +138,19 @@ async fn the_reviewer_decides_and_the_decision_is_audited() {
     .await;
     assert_eq!(status, StatusCode::OK, "{accepted}");
 
-    tokio::time::sleep(Duration::from_millis(500)).await;
-
-    let audit = std::fs::read_to_string(dir.path().join("review-audit.jsonl")).expect("audit file");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let audit = loop {
+        if let Ok(text) = std::fs::read_to_string(dir.path().join("review-audit.jsonl")) {
+            if !text.trim().is_empty() {
+                break text;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "review-audit.jsonl was not written in time"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     let line: Value = serde_json::from_str(audit.lines().next().expect("line")).expect("json");
     assert_eq!(line["tool"], "bash", "{line}");
     assert_eq!(line["allow"], true, "{line}");
@@ -163,8 +173,18 @@ async fn the_reviewer_decides_and_the_decision_is_audited() {
         assert_eq!(mode, 0o600, "audit file must stay private");
     }
 
-    let (_, session) = call(&app, "GET", &format!("/v1/sessions/{id}"), None).await;
-    assert!(session.to_string().contains("done"), "{session}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let (_, session) = call(&app, "GET", &format!("/v1/sessions/{id}"), None).await;
+        if session.to_string().contains("done") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "turn did not finish in time: {session}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[tokio::test]

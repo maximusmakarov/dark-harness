@@ -1,3 +1,5 @@
+Русский | [English](009-sandbox-scope.en.md)
+
 # 009. Сеть и exec в политике песочницы
 
 - **Статус:** Accepted

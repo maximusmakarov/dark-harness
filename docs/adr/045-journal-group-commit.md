@@ -1,3 +1,5 @@
+Русский | [English](045-journal-group-commit.en.md)
+
 # 045. Group commit журнала сессий: батчи на границах шага
 
 - **Статус:** Accepted

@@ -1,3 +1,5 @@
+Русский | [English](038-rust-sdk.en.md)
+
 # 038. Typed Rust HTTP/SSE SDK
 
 - **Статус:** Accepted

@@ -1,3 +1,5 @@
+Русский | [English](041-c-full-decision.en.md)
+
 # 041. C-full: решение по полной React-совместимости
 
 - **Статус:** Superseded by [042](042-c-full-phase.md) (16.11.2026): C-lite/C1/C1.1/C2 закрыты; C-full выделен в отдельную фазу C5 со своим планом

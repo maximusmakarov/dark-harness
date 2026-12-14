@@ -1,3 +1,5 @@
+Русский | [English](033-opentelemetry.en.md)
+
 # 033. OpenTelemetry: OTLP/HTTP traces
 
 - **Статус:** Accepted

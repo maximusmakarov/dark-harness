@@ -1,3 +1,5 @@
+Русский | [English](050-plugin-skill-providers.en.md)
+
 # 050. Плагинные skill-провайдеры через control tool sidecar
 
 - **Статус:** Accepted (раунд 223)

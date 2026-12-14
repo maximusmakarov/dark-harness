@@ -1,3 +1,5 @@
+Русский | [English](BROWSER.en.md)
+
 # Browser / CUA
 
 Headless Chrome через `chromiumoxide`.

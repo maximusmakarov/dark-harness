@@ -1,3 +1,5 @@
+Русский | [English](CONFIG.en.md)
+
 # Конфигурация
 
 Слои: defaults < profile < user < patch. Схема: `dshr config show --schema`.

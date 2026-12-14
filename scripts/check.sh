@@ -46,8 +46,8 @@ workspace_tests() {
 # into the server through include_bytes!, so a broken crate or a stale dist breaks
 # the shipped binary rather than a test. Gate both halves explicitly.
 web_check() {
-    CARGO_INCREMENTAL=0 cargo test --manifest-path crates/web/Cargo.toml
-    CARGO_INCREMENTAL=0 cargo check --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown
+    CARGO_INCREMENTAL=0 cargo test --manifest-path crates/web/Cargo.toml --locked
+    CARGO_INCREMENTAL=0 cargo check --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown --locked
 }
 
 # The Tauri shell is its own crate with its own lockfile and target directory, so
@@ -59,7 +59,7 @@ desktop_check() {
         echo "skip: the desktop shell is checked on macOS only"
         return 0
     fi
-    CARGO_INCREMENTAL=0 cargo test --manifest-path crates/desktop/Cargo.toml
+    CARGO_INCREMENTAL=0 cargo test --manifest-path crates/desktop/Cargo.toml --locked
     rustfmt --edition 2024 --config-path rustfmt.toml --check \
         crates/desktop/src/*.rs crates/desktop/tests/*.rs
 }
@@ -74,6 +74,7 @@ step python3 scripts/audit-unwraps.py --check
 step python3 scripts/test-web-fetch-distill-gate.py
 step node scripts/vendor-ui-smoke.mjs
 step python3 scripts/repo-hygiene.py --check
+step python3 scripts/check-doc-pairs.py
 step workspace_tests
 step cargo test --workspace --doc
 step web_check

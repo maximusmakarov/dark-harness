@@ -1,3 +1,5 @@
+Русский | [English](README.en.md)
+
 # Shared host runtime (tier B/C-lite/C1/C2/C2.1-C2.7, rounds 78-103)
 
 The Web UI serves one versioned, immutable module-table runtime to client-half
@@ -63,7 +65,7 @@ that the committed bytes match a fresh build.
 |---|---|---|---|
 | `react-18.3.1.production.min.js` | 18.3.1 | https://unpkg.com/react@18.3.1/umd/react.production.min.js | `d949f1c3687aedadcedac85261865f29b17cd273997e7f6b2bfc53b2f9d4c4dd` |
 | `react-dom-18.3.1.production.min.js` | 18.3.1 | https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js | `35f4f974f4b2bcd44da73963347f8952e341f83909e4498227d4e26b98f66f0d` |
-| `bootstrap.js` (ours) | — | this repository | `9f1f4fb7b17d636dc96ac58d340dd3782f533506fbf0081baf5a83144aa8f298` |
+| `bootstrap.js` (ours) | — | this repository | `fffcb0094ced0f7d83ffde4308634c1c0aae9a743160acf182055b31e2c2e558` |
 | `primitives.js` (ours, reference port) | — | this repository (ported from `deepseek-ai/deepseek-harness @ 39163dd`, `ui-primitives/src`) | `a4b34fcaec2ae35ac673d3d5a9c6bb8d2e85ec13ec24136d94c6cdc86509cd12` |
 | `markdown.js` (ours, generated) | primitives 0.0.1-rc.1, shiki 4.3.1, katex 0.16.47, esbuild 0.25.12 | `scripts/build-markdown-runtime.mjs` over `scripts/markdown-runtime/pins.json` | `45cf6164668295f2459c42c8bd63b7981f5b8efcfabe33f674f8b0c75da59159` |
 
@@ -73,11 +75,19 @@ reference primitives package (BSD-3-Clause) and MIT sources (micromark/mdast,
 GFM extensions, shiki, KaTeX, clsx, anser). The files are shipped as opaque
 browser assets, not linked into Rust code.
 
-Served concatenated as `GET /v1/runtime/react-18.3.1.js` with
-`Cache-Control: public, max-age=31536000, immutable`, so every frame of a page
-references the same artifact and the browser downloads it once. The
-concatenation is React UMD + ReactDOM UMD + `bootstrap.js` + `primitives.js` +
-`markdown.js`: 1 244 361 bytes of source assets (814 222 of them the markdown
-stack) before the four newline separators.
+The served artifact is built by `runtime_body` in
+`crates/server/src/plugin_web.rs` and exposed as
+`GET /v1/runtime/react-19.3.1.js` (version from
+`dshr_cordis::client::HOST_RUNTIME_VERSION`) with
+`Cache-Control: public, max-age=31536000, immutable`. It concatenates
+`bootstrap.js`, the vendored Cordis runtime, the vendored React 19.3.1 bundles
+(`@deepseek-ai/dsh-client-ui-react`, including React/ReactDOM/jsx-runtime),
+`vendor-ui-loader.js`, `ui-slots`, `ui-renderer`, `ui-primitives` and
+`vendor-ui-activate.js`; the `/next` shell adds `ui-layout`, `ui-session`,
+`ui-sidebar`, `ui-context-menu`, `ui-theme`, `ui-shortcuts`, `ui-responsive`
+and `ui-workspace` (plus conversation/chat for the probe). The legacy
+`react-18.3.1.*`, `primitives.js` and `markdown.js` files remain in
+`assets/runtime` for checksum/compatibility history only and are not
+concatenated by the current server.
 
 Verify the vendored bytes: `scripts/check-runtime-assets.sh`.

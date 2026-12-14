@@ -1,3 +1,5 @@
+Русский | [English](020-workflows-worktrees.en.md)
+
 # 020. Workflows и worktrees: первый срез M7
 
 - **Статус:** Accepted

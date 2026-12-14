@@ -1,3 +1,5 @@
+Русский | [English](007-naming-license.en.md)
+
 # 007. Имя и лицензия
 
 - **Статус:** Accepted

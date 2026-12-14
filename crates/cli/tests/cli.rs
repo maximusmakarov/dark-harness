@@ -707,9 +707,9 @@ fn sandbox_blocks_writes_outside_workspace() {
     assert!(!user_home.join(&outside).exists());
 }
 
-/// Landlock ABI v3 (TRUNCATE) landed in Linux 6.2; the crate silently degrades
-/// to the rights the running kernel supports, so the test only means something
-/// on a kernel that can enforce it.
+/// Landlock ABI v3 (TRUNCATE) landed in Linux 6.2. The sandbox fails closed on
+/// kernels that cannot enforce it, so the test only means something on a kernel
+/// with the full ABI available.
 #[cfg(target_os = "linux")]
 fn landlock_v3_available() -> bool {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
@@ -742,6 +742,12 @@ fn sandbox_denies_truncate_outside_workspace() {
     let home = tempfile::tempdir().expect("home");
     let project = home.path().join("project");
     std::fs::create_dir_all(&project).expect("project");
+    // workspace-write also allows the child's temp directory. Point TMPDIR at
+    // a dedicated directory inside home so the file below stays outside both
+    // the workspace and the temp tree; otherwise the test would only prove
+    // that /tmp is writable.
+    let sandbox_tmp = home.path().join("tmp");
+    std::fs::create_dir_all(&sandbox_tmp).expect("tmp");
     // The file lives outside the workspace and is writable by the user; only
     // the Landlock TRUNCATE right can stop truncate(2)/ftruncate(2).
     let outside = home.path().join("outside.txt");
@@ -750,7 +756,7 @@ fn sandbox_denies_truncate_outside_workspace() {
     std::fs::write(
         &script,
         format!(
-            "import os\nos.truncate({:?}, 0)\n",
+            "import os\ntry:\n    os.truncate({:?}, 0)\n    open('result.txt', 'w').write('ALLOWED')\nexcept PermissionError:\n    open('result.txt', 'w').write('DENIED')\n",
             outside.display().to_string()
         ),
     )
@@ -777,6 +783,7 @@ fn sandbox_denies_truncate_outside_workspace() {
 
     dshr()
         .current_dir(&project)
+        .env("TMPDIR", &sandbox_tmp)
         .args([
             "--home",
             home.path().to_str().expect("utf8"),
@@ -796,6 +803,14 @@ fn sandbox_denies_truncate_outside_workspace() {
         std::fs::read_to_string(&outside).expect("outside"),
         "keep",
         "truncate(2) escaped the sandbox"
+    );
+    // The script must actually have run under the sandbox: if the helper failed
+    // closed before exec (exit 125) the file would be missing and the unchanged
+    // outside file alone would not prove anything.
+    assert_eq!(
+        std::fs::read_to_string(project.join("result.txt")).expect("result"),
+        "DENIED",
+        "truncate denial was not observed by the sandboxed command"
     );
 }
 

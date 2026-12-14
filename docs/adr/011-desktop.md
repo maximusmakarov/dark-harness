@@ -1,3 +1,5 @@
+Русский | [English](011-desktop.en.md)
+
 # 011. Desktop — Tauri над `dshr serve`
 
 - **Статус:** Accepted (реализовано 13.11.2026)

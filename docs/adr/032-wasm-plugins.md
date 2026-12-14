@@ -1,3 +1,5 @@
+Русский | [English](032-wasm-plugins.en.md)
+
 # 032. WASM-плагины: wasmi и JSON ABI
 
 - **Статус:** Accepted

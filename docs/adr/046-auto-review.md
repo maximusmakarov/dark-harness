@@ -1,3 +1,5 @@
+Русский | [English](046-auto-review.en.md)
+
 # 046. Auto review: ревьюер вместо человека на уровне `auto_review`
 
 - **Статус:** Accepted

@@ -1,3 +1,5 @@
+Русский | [English](PLUGINS.en.md)
+
 # Плагины: WASM и sidecar
 
 ## WASM

@@ -1,3 +1,5 @@
+Русский | [English](ACP.en.md)
+
 # ACP (Agent Client Protocol)
 
 `dshr acp` — ACP v1 сервер поверх stdio JSON-RPC.

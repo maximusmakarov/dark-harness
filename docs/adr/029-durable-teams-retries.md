@@ -1,3 +1,5 @@
+Русский | [English](029-durable-teams-retries.en.md)
+
 # 029. Durable teams и retries workflow
 
 - **Статус:** Accepted

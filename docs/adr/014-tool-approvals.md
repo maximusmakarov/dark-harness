@@ -1,3 +1,5 @@
+Русский | [English](014-tool-approvals.en.md)
+
 # 014. Инструменты, approvals и агентный цикл
 
 - **Статус:** Accepted

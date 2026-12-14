@@ -247,7 +247,7 @@ fn spawn_windows_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<
 fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
     #[cfg(windows)]
     {
-        return spawn_windows_shell(ctx, sandbox);
+        spawn_windows_shell(ctx, sandbox)
     }
     #[cfg(not(windows))]
     {

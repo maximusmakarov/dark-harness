@@ -1,3 +1,5 @@
+Русский | [English](WORKFLOWS.en.md)
+
 # Workflows
 
 Workflow — YAML-файл с DAG шагов. Каждый шаг выполняется дочерним агентом; результат предыдущих доступен через `{{step_id.output}}`, вход — через `{{input}}`.

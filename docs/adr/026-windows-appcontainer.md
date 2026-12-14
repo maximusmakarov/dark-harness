@@ -1,3 +1,5 @@
+Русский | [English](026-windows-appcontainer.en.md)
+
 # 026. Windows sandbox: AppContainer через helper
 
 - **Статус:** Accepted

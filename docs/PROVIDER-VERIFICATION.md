@@ -1,3 +1,5 @@
+Русский | [English](PROVIDER-VERIFICATION.en.md)
+
 # Протокол DeepSeek: проверенные факты
 
 Дата проверки: 12.11.2026 · статус: **пройдено** · живой endpoint

@@ -1,3 +1,5 @@
+Русский | [English](SDK.en.md)
+
 # Rust SDK
 
 `dshr-sdk` — типизированный клиент HTTP/SSE API.

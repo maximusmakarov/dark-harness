@@ -1,3 +1,5 @@
+Русский | [English](004-storage.en.md)
+
 # 004. JSONL — истина, SQLite — индекс
 
 - **Статус:** Accepted

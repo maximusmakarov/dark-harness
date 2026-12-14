@@ -1,3 +1,5 @@
+Русский | [English](025-guardrails.en.md)
+
 # 025. Guardrails: бюджет дерева, allowlist, lock
 
 - **Статус:** Accepted

@@ -1,3 +1,5 @@
+Русский | [English](002-plugin-abi.en.md)
+
 # 002. ABI плагинов: WASM + sidecar
 
 - **Статус:** Accepted

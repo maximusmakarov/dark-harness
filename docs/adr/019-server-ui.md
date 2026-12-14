@@ -1,3 +1,5 @@
+Русский | [English](019-server-ui.en.md)
+
 # 019. Сервер, Web UI и SDK: границы M6
 
 - **Статус:** Accepted

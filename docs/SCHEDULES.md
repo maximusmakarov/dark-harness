@@ -1,3 +1,5 @@
+Русский | [English](SCHEDULES.en.md)
+
 # Schedules
 
 Расписания — durable-записи в `~/.dshr/schedules.yaml`. Cron-выражения в **UTC** и **с секундами** (6 полей, как в крейте `cron`): `0 */5 * * * *` — каждые 5 минут.

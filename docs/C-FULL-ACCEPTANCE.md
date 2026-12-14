@@ -1,3 +1,5 @@
+Русский | [English](C-FULL-ACCEPTANCE.en.md)
+
 # Приёмка C-full
 
 Статус: **C-full принят владельцем 13.12.2026 в объёме local owner-scope

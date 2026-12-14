@@ -1,3 +1,5 @@
+Русский | [English](README.en.md)
+
 # Office fixtures
 
 ## PPTX template

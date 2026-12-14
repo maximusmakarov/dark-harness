@@ -33,6 +33,9 @@ jobs:
       # any shared logic host-compiled; the checker needs no Windows runner.
       - run: python3 scripts/check-platform-branches.py
       - run: python3 scripts/repo-hygiene.py --check
+      - name: bilingual documentation pairs
+        if: runner.os == 'Linux'
+        run: python3 scripts/check-doc-pairs.py
       - run: python3 scripts/audit-unwraps.py --check
       - run: python3 scripts/test-web-fetch-distill-gate.py
       - name: vendored runtime assets
@@ -142,7 +145,7 @@ jobs:
       - run: cargo test --workspace --doc
       - name: desktop check
         if: matrix.os == 'macos-latest'
-        run: cargo test --manifest-path crates/desktop/Cargo.toml
+        run: cargo test --manifest-path crates/desktop/Cargo.toml --locked
 
   evals:
     name: evals
@@ -193,12 +196,12 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          CARGO_INCREMENTAL=0 cargo test --manifest-path crates/web/Cargo.toml 2>&1 | tee web-ui-test.log
+          CARGO_INCREMENTAL=0 cargo test --manifest-path crates/web/Cargo.toml --locked 2>&1 | tee web-ui-test.log
       - name: web ui wasm build
         shell: bash
         run: |
           set -o pipefail
-          CARGO_INCREMENTAL=0 cargo check --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown 2>&1 | tee web-ui-wasm.log
+          CARGO_INCREMENTAL=0 cargo check --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown --locked 2>&1 | tee web-ui-wasm.log
       - name: publish web ui failures
         if: failure()
         shell: bash

@@ -1,3 +1,5 @@
+Русский | [English](049-slot-store-persistence.en.md)
+
 # 049. `persist` slot-store хранится в page-storage шелла
 
 - **Статус:** Accepted

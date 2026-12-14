@@ -1,3 +1,5 @@
+Русский | [English](003-ui-stack.en.md)
+
 # 003. TUI сейчас, Web на Leptos, Tauri позже
 
 - **Статус:** Accepted

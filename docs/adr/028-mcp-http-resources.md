@@ -1,3 +1,5 @@
+Русский | [English](028-mcp-http-resources.en.md)
+
 # 028. MCP: Streamable HTTP и resources
 
 - **Статус:** Accepted

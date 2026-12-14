@@ -1,3 +1,5 @@
+Русский | [English](015-context-management.en.md)
+
 # 015. Промпт, AGENTS.md, skills и compaction
 
 - **Статус:** Accepted

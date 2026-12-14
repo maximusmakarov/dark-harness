@@ -1,3 +1,5 @@
+Русский | [English](001-session-format.en.md)
+
 # 001. Свой формат сессий
 
 - **Статус:** Accepted

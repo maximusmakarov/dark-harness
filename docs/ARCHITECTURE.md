@@ -1,3 +1,5 @@
+Русский | [English](ARCHITECTURE.en.md)
+
 # Архитектура `dshr`
 
 Целевая архитектура Rust-аналога DeepSeek Harness. Документ описывает **что строим**, а не порядок работ (см. [PLAN.md](PLAN.md)) и не декомпозицию (см. [ROADMAP.md](ROADMAP.md)).

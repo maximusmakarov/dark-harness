@@ -1,3 +1,5 @@
+Русский | [English](008-token-meter.en.md)
+
 # 008. Счётчик токенов
 
 - **Статус:** Accepted

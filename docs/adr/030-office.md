@@ -1,3 +1,5 @@
+Русский | [English](030-office.en.md)
+
 # 030. Office: docx, xlsx, pptx
 
 - **Статус:** Accepted

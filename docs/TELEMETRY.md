@@ -1,3 +1,5 @@
+Русский | [English](TELEMETRY.en.md)
+
 # Телеметрия (OpenTelemetry)
 
 Трейсы и метрики экспортируются по OTLP/HTTP, если задан endpoint. Логи

@@ -1,3 +1,5 @@
+Русский | [English](036-pwa-desktop.en.md)
+
 # 036. Desktop через PWA, Tauri отложен
 
 - **Статус:** Accepted

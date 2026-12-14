@@ -1,6 +1,8 @@
+Русский | [English](README.en.md)
+
 # Улучшенная Rust-реализация концепции DeepSeek Harness — генеральный план
 
-**Статус (10.12.2026):** M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), desktop-оболочка самодостаточна. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
+**Статус (14.12.2026):** версия 0.2.0 — релиз прод-готовности; M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), desktop-оболочка самодостаточна. Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
 **Рабочее имя проекта:** `dshr` (крейты `dshr-*`, бинарь `dshr`; имя рабочее — см. [LIMITATIONS §6](docs/LIMITATIONS.md#6-юридические-и-брендовые-ограничения))
 **Референс:** текущий аудит — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,
@@ -28,7 +30,7 @@ M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees,
 - **Песочница:** macOS Seatbelt, Linux Landlock + seccomp; Windows — fail-closed (AppContainer experimental через `DSHR_WINDOWS_SANDBOX`).
 - **Интерфейсы:** TUI, HTTP/SSE + Web UI, ACP v1 stdio.
 
-658 тестов прошло (+2 ignored) в workspace, desktop — 53, web — 65 unit, web-e2e — 107 проверок (10.12.2026); живой tool-loop DeepSeek проверен.
+Тесты: nextest-набор workspace на macOS/Ubuntu/Windows, отдельные desktop и web-тесты, web-e2e/plugin-smoke/approval-e2e и perf-бюджеты — всё в CI (14.12.2026); живой tool-loop DeepSeek проверен 12.11.2026.
 
 **Где сейчас.** Desktop повторяет модель официального приложения: встроенный
 `dshr serve` (attach — опция), браузерный **Sign in with DeepSeek** (OAuth PKCE),

@@ -1,3 +1,5 @@
+Русский | [English](client-half-parity.en.md)
+
 # Клиентская половина: паритет с DSH 0.2.2-rc.2
 
 Оценка по методике Replica (`replica-diff`): матрица `client-half-features.csv`

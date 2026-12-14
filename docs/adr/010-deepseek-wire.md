@@ -1,3 +1,5 @@
+Русский | [English](010-deepseek-wire.en.md)
+
 # 010. DeepSeek official — Anthropic Messages
 
 - **Статус:** Accepted

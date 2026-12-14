@@ -1,3 +1,5 @@
+Русский | [English](000-template.en.md)
+
 # NNN. <Название решения>
 
 - **Статус:** Proposed | Accepted | Superseded by NNN

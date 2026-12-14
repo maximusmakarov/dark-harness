@@ -1,3 +1,5 @@
+Русский | [English](THIRD_PARTY_NOTICES.en.md)
+
 # Third-party notices
 
 This product includes software from the DeepSeek Harness client design system

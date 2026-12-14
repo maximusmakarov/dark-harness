@@ -1,3 +1,5 @@
+Русский | [English](INSTALL.en.md)
+
 # Установка
 
 ## Готовый бинарь
@@ -12,6 +14,7 @@ scripts/install.sh
 `SHA256SUMS` и кладёт бинарь в `~/.local/bin` (`DSHR_INSTALL_DIR`). Версию, таргет и
 базовый URL можно задать через `DSHR_VERSION`, `DSHR_TARGET`,
 `DSHR_RELEASE_BASE_URL`. Поддерживаются macOS (arm64/x86_64) и Linux (x86_64/aarch64).
+На Linux для песочницы нужен Landlock ABI v3 (ядро 6.2+): на более старых ядрах `bash`/jobs в песочнице откажут fail-closed.
 
 Проверка вручную:
 

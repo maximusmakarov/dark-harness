@@ -1,3 +1,5 @@
+Русский | [English](027-linux-seccomp-network.en.md)
+
 # 027. Linux seccomp: сетевая изоляция
 
 - **Статус:** Accepted
@@ -10,7 +12,7 @@ Landlock ABI V1 ограничивает только файловые эффе�
 ## Решение
 
 1. **seccomp-bpf через `seccompiler`.** В Linux-helper после Landlock ставится фильтр: перечисленные сетевые syscalls возвращают `EPERM`, все остальные разрешены.
-2. **Список:** `socket`, `socketpair`, `connect`, `bind`, `listen`, `accept`, `accept4`, `sendto`, `recvfrom`, `sendmsg`, `recvmsg`, `sendmmsg`, `recvmmsg`, `getsockname`, `getpeername`, `setsockopt`, `getsockopt`, `shutdown`.
+2. **Список:** `socket`, `socketpair`, `connect`, `bind`, `listen`, `accept`, `accept4`, `sendto`, `recvfrom`, `sendmsg`, `recvmsg`, `sendmmsg`, `recvmmsg`, `getsockname`, `getpeername`, `setsockopt`, `getsockopt`, `shutdown`; также `io_uring_setup`, `io_uring_enter`, `io_uring_register` — io_uring может выполнять socket/connect через SQE в обход запрета сетевых syscalls.
 3. **Порядок:** Landlock → seccomp → `exec`. `PR_SET_NO_NEW_PRIVS` выставляет `seccompiler`.
 4. **Enforcement:** Linux теперь `Full` (FS + сеть при `deny`); Windows остаётся `Partial` (AppContainer без гарантии сети).
 5. **Границы:** блокируются и Unix-сокеты (`socketpair`); сетевые гарантии не распространяются на Windows.

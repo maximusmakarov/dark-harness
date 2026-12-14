@@ -1,3 +1,5 @@
+Русский | [English](UI-PARITY-MATRIX.en.md)
+
 # UI-паритет с DSH: матрица экранов и компонентов
 
 **Этап:** 0 плана [UI-PARITY-PLAN](UI-PARITY-PLAN.md).
@@ -53,7 +55,7 @@
 | Agent presets | `ui-agent-preset/AgentPresetSection` (rosters, default, composition) | карточки четырёх ролей + `ui.default_preset` (раунд 194) | нет пользовательских preset'ов и редактора prompt'ов | 7 |
 | Connection | `settings-general`/`settings-account` | текст статуса | нет формы server/token/status | 5 |
 | Appearance | `ui-theme` | theme переехал в General (раунд 193) | — | 7 |
-| Models | `ui-settings-models` | [models.rs](../crates/web/src/models.rs) | функционально близко, нужен новый shell | 5 |
+| Models | `ui-settings-models` | [models.rs](../crates/web/src/models/mod.rs) | функционально близко, нужен новый shell | 5 |
 | Web search | `ui-settings-web-search` | простая форма | стилизация | 5 |
 | Plugins | `ui-plugin-manager`/`ui-plugin-market` | Installed: версия из манифеста, on-demand проверка обновлений через npm info, Update через `plugin npm update` (раунд 195) | нет рыночного каталога обновлений и авто-проверки | 7 |
 | Onboarding | `ui-settings-account`/welcome | [onboarding.rs](../crates/web/src/onboarding.rs) | стилизация под shell | 5 |

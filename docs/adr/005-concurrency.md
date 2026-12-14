@@ -1,3 +1,5 @@
+Русский | [English](005-concurrency.en.md)
+
 # 005. tokio + mpsc-актор журнала
 
 - **Статус:** Accepted

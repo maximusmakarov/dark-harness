@@ -1,3 +1,5 @@
+Русский | [English](ROADMAP.en.md)
+
 # Roadmap `dshr` — задачи, оценки, Definition of Done
 
 Декомпозиция [PLAN.md](PLAN.md). Оценки — идеальные дни (ИД). Статусы: `[ ]` не начато, `[~]` в работе, `[x]` готово.

@@ -4630,10 +4630,10 @@ def run(args: argparse.Namespace) -> int:
                     """(() => {
                         const body = document.body;
                         const read = () => getComputedStyle(body).getPropertyValue('--dsw-alias-bg-base').trim();
+                        body.setAttribute('data-ds-dark-theme', '');
                         const dark = read();
                         body.removeAttribute('data-ds-dark-theme');
                         const light = read();
-                        body.setAttribute('data-ds-dark-theme', '');
                         return JSON.stringify({dark, light});
                     })()"""
                 )

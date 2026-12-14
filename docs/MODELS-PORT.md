@@ -1,3 +1,5 @@
+Русский | [English](MODELS-PORT.en.md)
+
 # Порт секции Models (`ui-settings-models`)
 
 Эталон поведения: upstream `deepseek-harness@39163dd`, пакет

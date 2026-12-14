@@ -1,3 +1,5 @@
+Русский | [English](CONFORMANCE.en.md)
+
 # Conformance: реальные плагины DSH под sidecar dshr
 
 Матрица снята 16.11.2026 прогоном [scripts/conformance.py](../scripts/conformance.py):
@@ -60,7 +62,7 @@ printf 'say ok\n' | dshr prompt                           # список инс�
 не в падении: sidecar не давал сервис `skills`, поэтому
 `ctx.skills.registerProvider(...)` бросал TypeError, `ctx.effect` логировал его
 (`[cordis] effect failed`) и продолжал — внешние skill-провайдеры не
-регистрировались. Закрыто в раунде 223 ([ADR-050](../adr/050-plugin-skill-providers.md)):
+регистрировались. Закрыто в раунде 223 ([ADR-050](adr/050-plugin-skill-providers.md)):
 провайдеры плагина теперь доезжают до tool-а `skill` (список без аргументов,
 тело — по запросу).
 

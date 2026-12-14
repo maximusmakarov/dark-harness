@@ -1,3 +1,5 @@
+Русский | [English](048-server-executed-queue.en.md)
+
 # 048. Persisted follow-up queue исполняется сервером
 
 - **Статус:** Accepted

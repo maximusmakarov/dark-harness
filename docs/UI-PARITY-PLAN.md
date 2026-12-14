@@ -1,3 +1,5 @@
+Русский | [English](UI-PARITY-PLAN.en.md)
+
 # UI-паритет с DeepSeek Harness: вариант A (Leptos, без React-переписывания)
 
 **Статус:** ✅ завершён в рамках варианта A. Phase 0–6 закрыты; usage-статистика
@@ -89,7 +91,7 @@ design tokens, shell-разметки и экранов в существующ�
   (13 КБ), не официальные токены;
 - [main.rs](../crates/web/src/main.rs) — Leptos shell: `header`, `aside`,
   `#chat`, `textarea`-composer, `dialog`-settings; без официального layout;
-- [models.rs](../crates/web/src/models.rs) — секция Models уже близка к
+- [models.rs](../crates/web/src/models/mod.rs) — секция Models уже близка к
   официальной, но живёт внутри простого dialog;
 - официальные примитивы/иконки и markdown уже есть в runtime для plugin-кадров,
   но shell их не использует;

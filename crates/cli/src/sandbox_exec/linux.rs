@@ -26,10 +26,10 @@ fn apply(mode: &str, workspace: &Path, network: &str) -> Result<(), String> {
     }
     // Ask for ABI v3 rights: REFER (v2) and TRUNCATE (v3). Without TRUNCATE the
     // sandbox leaves the truncate(2)/ftruncate(2) path unmediated — a process
-    // can zero a file outside the workspace (reproduced on a v1 ruleset). The
-    // crate intersects the requested rights with the running kernel
-    // (best-effort), so kernels older than 6.2 keep the previous behaviour and
-    // simply do not handle TRUNCATE.
+    // can zero a file outside the workspace (reproduced on a v1 ruleset).
+    // The crate intersects the requested rights with the running kernel; a
+    // partial enforcement is rejected below so a kernel older than 6.2 cannot
+    // silently downgrade the sandbox.
     let abi = ABI::V3;
     let all = AccessFs::from_all(abi);
     let read = AccessFs::from_read(abi);
@@ -69,8 +69,14 @@ fn apply(mode: &str, workspace: &Path, network: &str) -> Result<(), String> {
     let status = ruleset
         .restrict_self()
         .map_err(|error| format!("restrict_self: {error}"))?;
-    if status.ruleset == RulesetStatus::NotEnforced {
-        return Err("Landlock is not enforced by this kernel".into());
+    match status.ruleset {
+        RulesetStatus::FullyEnforced => {}
+        other => {
+            return Err(format!(
+                "Landlock sandbox needs ABI v3 (Linux 6.2+) to enforce TRUNCATE; \
+                 the running kernel enforces only {other:?}"
+            ));
+        }
     }
     if network == "deny" {
         deny_network()?;
@@ -98,6 +104,11 @@ fn deny_network() -> Result<(), String> {
         libc::SYS_setsockopt,
         libc::SYS_getsockopt,
         libc::SYS_shutdown,
+        // io_uring can issue socket/connect operations from ring entries
+        // without hitting the socket syscalls above; deny the whole interface.
+        libc::SYS_io_uring_setup,
+        libc::SYS_io_uring_enter,
+        libc::SYS_io_uring_register,
     ];
     let arch = TargetArch::try_from(std::env::consts::ARCH)
         .map_err(|error| format!("seccomp arch: {error}"))?;

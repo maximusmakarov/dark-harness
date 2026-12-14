@@ -1,3 +1,5 @@
+Русский | [English](040-react-client-half.en.md)
+
 # 040. React-совместимость клиентской половины: plugin-shipped runtime и путь B → C
 
 - **Статус:** Proposed (тиры A, B-PoC, C-lite, C1, C1.1, C2 реализованы; решение по C-full — [ADR-041](041-c-full-decision.md): отложен, точечные инкременты)

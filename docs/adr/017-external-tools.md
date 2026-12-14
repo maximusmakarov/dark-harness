@@ -1,3 +1,5 @@
+Русский | [English](017-external-tools.en.md)
+
 # 017. MCP, web, jobs и субагенты: границы M4
 
 - **Статус:** Accepted

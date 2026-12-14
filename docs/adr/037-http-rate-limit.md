@@ -1,3 +1,5 @@
+Русский | [English](037-http-rate-limit.en.md)
+
 # 037. HTTP rate limit per token
 
 - **Статус:** Accepted

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to build (e.g. 0.1.0). No GitHub release is published."
+        description: "Version to build (e.g. 0.2.0). No GitHub release is published."
         required: true
         type: string
 
@@ -24,8 +24,27 @@ env:
   DSHR_VERSION: ${{ inputs.version }}
 
 jobs:
+  verify-version:
+    name: version matches manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: tag/input matches Cargo.toml, desktop and web versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(scripts/release-version.sh)"
+          manifest="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -1)"
+          web="$(sed -n '/^\[package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' crates/web/Cargo.toml | head -1)"
+          desktop="$(python3 -c 'import json; print(json.load(open("crates/desktop/tauri.conf.json"))["version"])')"
+          printf 'release=%s workspace=%s web=%s desktop=%s\n' "$version" "$manifest" "$web" "$desktop"
+          test "$version" = "$manifest" || { echo "::error::release version $version != Cargo.toml $manifest"; exit 1; }
+          test "$version" = "$web" || { echo "::error::release version $version != crates/web/Cargo.toml $web"; exit 1; }
+          test "$version" = "$desktop" || { echo "::error::release version $version != crates/desktop/tauri.conf.json $desktop"; exit 1; }
+
   build:
     name: build (${{ matrix.target }})
+    needs: verify-version
     strategy:
       fail-fast: false
       matrix:
@@ -95,6 +114,7 @@ jobs:
 
   desktop:
     name: desktop (macos)
+    needs: verify-version
     runs-on: macos-latest
     permissions:
       contents: read
@@ -151,6 +171,7 @@ jobs:
 
   desktop-linux:
     name: desktop (linux)
+    needs: verify-version
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -189,6 +210,7 @@ jobs:
 
   desktop-windows:
     name: desktop (windows)
+    needs: verify-version
     runs-on: windows-latest
     permissions:
       contents: read

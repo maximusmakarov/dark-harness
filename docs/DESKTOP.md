@@ -1,3 +1,5 @@
+Русский | [English](DESKTOP.en.md)
+
 # Desktop
 
 ## Текущий вид (08.12.2026)

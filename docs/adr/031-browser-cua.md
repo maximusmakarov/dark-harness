@@ -1,3 +1,5 @@
+Русский | [English](031-browser-cua.en.md)
+
 # 031. Browser/CUA: headless Chrome
 
 - **Статус:** Accepted

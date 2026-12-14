@@ -1,3 +1,5 @@
+Русский | [English](SERVER.en.md)
+
 # HTTP/SSE server
 
 ```sh

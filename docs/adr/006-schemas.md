@@ -1,3 +1,5 @@
+Русский | [English](006-schemas.en.md)
+
 # 006. schemars + jsonschema
 
 - **Статус:** Accepted

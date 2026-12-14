@@ -1,3 +1,5 @@
+Русский | [English](MCP.en.md)
+
 # MCP
 
 Поддерживаются два транспорта: stdio и Streamable HTTP. Инструменты получают имена `mcp__<server>__<tool>`; для каждого сервера также регистрируются `mcp__<server>__list_resources` и `mcp__<server>__read_resource`.

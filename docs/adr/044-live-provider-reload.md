@@ -1,3 +1,5 @@
+Русский | [English](044-live-provider-reload.en.md)
+
 # 044. Live apply настроек Models: RwLock-провайдер, reloader и события
 
 - **Статус:** Accepted (реализовано в раунде 161; этап 6 [MODELS-PORT](../MODELS-PORT.md))

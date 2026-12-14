@@ -259,6 +259,23 @@ pub struct LinuxBackend {
     wrapper: PathBuf,
 }
 
+/// The Linux helper refuses to run without Landlock ABI v3 (TRUNCATE), so
+/// report the backend unavailable on older kernels instead of letting every
+/// confined command fail with exit 125.
+#[cfg(target_os = "linux")]
+fn landlock_v3_available() -> bool {
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let mut parts = release.split('.');
+    let major = parts.next().and_then(|part| part.parse::<u32>().ok());
+    let minor = parts.next().and_then(|part| part.parse::<u32>().ok());
+    let Some((major, minor)) = major.zip(minor) else {
+        return false;
+    };
+    let kernel = major > 6 || (major == 6 && minor >= 2);
+    let lsm = std::fs::read_to_string("/sys/kernel/security/lsm").unwrap_or_default();
+    kernel && lsm.split(',').any(|name| name.trim() == "landlock")
+}
+
 #[cfg(target_os = "linux")]
 impl SandboxBackend for LinuxBackend {
     fn name(&self) -> &str {
@@ -266,7 +283,7 @@ impl SandboxBackend for LinuxBackend {
     }
 
     fn available(&self) -> bool {
-        self.wrapper.is_file()
+        self.wrapper.is_file() && landlock_v3_available()
     }
 
     fn confine(

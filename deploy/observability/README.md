@@ -1,3 +1,5 @@
+Русский | [English](README.en.md)
+
 # dshr observability stack
 
 Локальный стек для метрик `dshr`: OTel Collector принимает OTLP/HTTP,

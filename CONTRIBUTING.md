@@ -1,3 +1,5 @@
+Русский | [English](CONTRIBUTING.en.md)
+
 # Contributing
 
 ## Setup
@@ -27,6 +29,7 @@ scripts/check.sh quick    # fmt, clippy, workspace tests only
 3. Update `docs/` and an ADR for architectural changes.
 4. Keep CI green on macOS, Ubuntu, and Windows; do not skip a platform test without documenting why.
 5. Do not copy DeepSeek Harness branding/UI assets; this is an independent Rust implementation.
+6. Документация двуязычная: меняя `*.md`, обновляйте соседний `*.en.md` (и наоборот); ссылки в EN ведут на `.en.md`, языковой переключатель в начале файла. Гейт — `python3 scripts/check-doc-pairs.py` (входит в `scripts/check.sh` и CI).
 
 ## ADRs
 

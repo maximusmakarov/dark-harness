@@ -1,3 +1,5 @@
+Русский | [English](README.en.md)
+
 # Anneal: верификация решающего ядра approvals
 
 Anneal — формальный верификатор Rust от Google: он компилирует выбранную

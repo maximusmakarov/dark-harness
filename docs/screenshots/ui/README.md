@@ -1,3 +1,5 @@
+Русский | [English](README.en.md)
+
 # UI screenshot baselines
 
 `dshr-shell-1440-dark.png` — baseline после Phase 1/2 (DSH-токены,

@@ -1,3 +1,5 @@
+Русский | [English](043-reasoning-effort-wire.en.md)
+
 # 043. Reasoning effort на проводе: конфиг соединения, а не запрос
 
 - **Статус:** Accepted

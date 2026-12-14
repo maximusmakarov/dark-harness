@@ -1,0 +1,217 @@
+[Русский](RELEASE.md) | English
+
+# Releases
+
+The `v<version>` tag triggers [release.yml](../.github/workflows/release.yml). The pipeline
+builds five archives, attests them, merges checksums, signs them
+(if a key is set), renders the binary Homebrew formula and creates a GitHub Release.
+
+| Artifact | Purpose |
+|---|---|
+| `dshr-<version>-<target>.tar.gz` | binary + README + licenses |
+| `SHA256SUMS` | checksums of all archives |
+| `SHA256SUMS.sig` | Ed25519 signature of `SHA256SUMS` (if a key is present) |
+| `SHA256SUMS.pub` | public signing key |
+| `dshr.rb` | binary Homebrew formula with pinned `sha256` |
+| `dshr-<version>-macos.zip` | `.app` (ad-hoc or Developer ID + notarization) |
+| `dshr-<version>.dmg` | installer DMG (`.app` + Applications) |
+| `dshr--<version>.<tag>.bottle.tar.gz` | Homebrew bottle for macOS/Linux (GitHub Releases) |
+| `dshr-<version>-linux-desktop.tar.gz` | `dshr` + `dshr-desktop` (WebKitGTK build) |
+| `dshr_<version>_amd64.deb` | Debian package CLI+desktop (WebKitGTK depends) |
+| `dshr-<version>-windows-desktop.zip` | `dshr.exe` + `dshr-desktop.exe` + `vcruntime140.dll` |
+
+Targets: `x86_64`/`aarch64-apple-darwin`, `x86_64`/`aarch64-unknown-linux-gnu`,
+`x86_64-pc-windows-msvc`. Linux `aarch64` is built via `cross`. The macOS job
+additionally builds `dshr.app` (`scripts/package-desktop.sh`) and puts it into the zip.
+
+Windows archives carry an app-local `vcruntime140.dll` from `%SystemRoot%\System32`:
+the MSVC binary links against the dynamic VC runtime, and on a clean Windows without
+VC++ 2015-2022 the loader terminates the process without a single byte of output. Packaging
+fails if the DLL is missing, and CI checks it inside the tar/zip — this was proven on a
+Windows 11 VM (the copy from the application directory is loaded, not the system one).
+
+## Verification
+
+```sh
+shasum -a 256 -c SHA256SUMS                 # или sha256sum -c
+dshr release verify SHA256SUMS \
+  --signature SHA256SUMS.sig \
+  --key "$(cat SHA256SUMS.pub)"
+gh attestation verify dshr-<version>-<target>.tar.gz \
+  --repo maximusmakarov/deepseek_harness_rust
+```
+
+Signing is optional: if `DSHR_RELEASE_KEY` is not set, only checksums and
+provenance are published. The absence of `.sig` is visible in the release and is not masked.
+
+The Windows archive is built with `Compress-Archive` (a real zip, not `tar -a`), and the
+`desktop-windows` job unpacks it before upload and checks PK magic and both
+exes — a packaging break fails in CI, not for the user.
+
+## Signing key
+
+```sh
+dshr release keygen --out release.key       # печатает публичный ключ
+gh secret set DSHR_RELEASE_KEY < release.key
+```
+
+The private key is a 32-byte hex string; the file is created with `0600` permissions. The public
+key of the first release should be duplicated in this document so it can be verified
+before downloading the artifacts.
+
+## Local archive build
+
+```sh
+cargo build --release -p dshr-cli
+scripts/package-release.sh 0.1.0 aarch64-apple-darwin
+scripts/render-formula.sh 0.1.0 SHA256SUMS dshr.rb   # нужны все 4 таргета
+```
+
+`scripts/install.sh` can install from a local directory:
+`DSHR_RELEASE_BASE_URL=file://$PWD/dist DSHR_VERSION=0.1.0 DSHR_TARGET=... scripts/install.sh`.
+
+## Dry-run (macOS)
+
+Locally verified: deterministic tar.gz + sha256, bottle layout,
+`bottle do` (ruby -c), installation via install.sh (file://) and `dshr --version`.
+
+## Bottles and GHCR
+
+The `build` jobs build Homebrew bottles (`dshr--<ver>.<tag>.bottle.tar.gz`) for
+macOS/Linux, and the `bottles-ghcr` job publishes **all platforms of one version as a single
+OCI index** `ghcr.io/<owner>/<repo>/dshr:<version>`. The index is addressed by the version
+tag and overwritten on every push, so bottles are pushed in a single
+call to `scripts/publish-bottle-ghcr.py`; a per-file push left only the last platform
+in the index, and `brew install` broke on the others. The index
+contains one child manifest per platform with annotations
+`sh.brew.bottle.digest`, `sh.brew.tab` and `org.opencontainers.image.ref.name`.
+`packages: write` and `GITHUB_TOKEN` are required.
+
+What was verified:
+
+- mock registry: `scripts/test-publish-bottle-ghcr.py` in CI — two platforms
+  (`x86_64_linux`, `aarch64_linux`) land in one index, with no losses and no duplicates;
+- real push and anonymous pull in GHCR: run `43585903547` from 14.11.2026
+  (test tag `0.0.1`, one platform `x86_64_linux`);
+- on 16.11.2026 anonymous `GET /v2/<owner>/<repo>/dshr/manifests/0.0.1` and
+  `tags/list` were re-confirmed (`{"tags":["0.0.1"]}`), i.e. the package
+  is public and readable without credentials;
+- the generated formula passes `brew audit --strict` with no findings
+  (Homebrew 7.0.13). Brew recognizes `root_url "https://ghcr.io/v2/<owner>/<repo>"`
+  as GitHub Packages (`DownloadStrategyDetector` → `CurlGitHubPackagesDownloadStrategy`)
+  and requests `…/<formula>/manifests/<version>` — exactly the path the publisher
+  writes to. That is why the formula has no `version` line: brew scans it
+  from the URL, and a redundant line is an audit finding. The `bottle do` block is sorted
+  (ARM macOS → Intel macOS → ARM Linux → Intel Linux) and aligned to the
+  longest tag, as the same audit requires.
+
+The release run on the tag was verified on `v0.1.0` (16.11.2026):
+
+- `Release` (run `43832256936`) passed in full: the release contains 17 assets,
+  including `dshr_0.1.0_amd64.deb` (which `desktop-linux` lost until the round 115 fix),
+  `dshr.rb`, `dshr-ghcr.rb` and `SHA256SUMS`;
+- the index `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.1.0` contains all
+  four platforms (`arm64_sequoia`, `sonoma`, `aarch64_linux`, `x86_64_linux`) —
+  the aggregated push was confirmed on a real release;
+- `brew fetch maximusmakarov/dshr/dshr` downloaded the index manifest and the
+  `arm64_sequoia` bottle from GHCR anonymously; the sha256 matched the formula and the release asset
+  (`1f086b6a…`);
+- `brew install maximusmakarov/dshr/dshr` on Apple Silicon poured from the bottle
+  (`poured_from_bottle: true`, the receipt points to the `maximusmakarov/dshr` tap),
+  `brew test dshr` and `dshr --version` pass — installation from GHCR is verified
+  end-to-end, not just by fetch.
+
+### Tap
+
+The tap exists: public `maximusmakarov/homebrew-dshr`, formula `0.1.0`
+added via
+`scripts/sync-homebrew-tap.sh ../homebrew-dshr --formula dist/dshr-ghcr.rb --push`
+(the script checks `root_url`, bottle `sha256` and `ruby -c`, commits
+`dshr <version>`).
+
+Homebrew 7 refuses to load a formula from a third-party tap without explicit trust,
+so installation starts with `brew trust`:
+
+```sh
+brew trust maximusmakarov/dshr
+brew install maximusmakarov/dshr/dshr
+brew test dshr
+```
+
+Without `brew trust` brew responds `Refusing to load formula … from untrusted tap`.
+The GHCR package must remain public: an anonymous pull is the only way
+brew fetches the blob.
+
+## Release dry-run without a tag
+
+`release.yml` also runs via `workflow_dispatch` with a mandatory `version`
+input: archives, bottles and desktop artifacts are built (macOS `.app`/DMG,
+Linux tar+deb, Windows zip), but `bottles-ghcr` and `publish` are skipped — no package
+and no GitHub Release are created. This is the only way to run desktop jobs
+without cutting a release. The version is normalized by `scripts/release-version.sh`
+(`v0.1.0` and `0.1.0` → `0.1.0`, garbage is rejected).
+
+## Bottle packaging
+
+`package-bottle.sh` creates the output directory before writing the archive; macOS/Linux
+bottle builds are verified in Actions.
+
+## Desktop CI
+
+Linux/Windows desktop builds and packaging are verified in Actions (tar+deb, zip);
+the Windows resource uses `crates/desktop/icons/icon.ico`, `window-vibrancy`
+is connected only for macOS.
+
+## Notarization (macOS)
+
+Secrets `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `APPLE_CERTIFICATE`,
+`APPLE_CERTIFICATE_PASSWORD`, `DSHR_CODESIGN_IDENTITY` enable certificate import,
+Developer ID signing and `notarytool submit --wait` + staple.
+Without them, `.app` is signed ad-hoc. Owner's decision (08.12.2026):
+notarization is not required for personal use; the tooling is kept in case of
+external distribution. This is a conscious 0.2.0 boundary: public distribution requires
+macOS Developer ID/notarization and Windows Authenticode, a separate decision and
+verification on clean machines.
+
+## Reproducibility
+
+A build with `SOURCE_DATE_EPOCH=0`, `CARGO_INCREMENTAL=0` and
+`RUSTFLAGS="--remap-path-prefix=$PWD=/dshr --remap-path-prefix=$PWD/target=/target -C debuginfo=0"`
+produces a byte-identical binary with the same toolchain: the check
+`scripts/check-reproducible.sh` compares two independent target directories.
+CI uses these variables; the `cross` Linux aarch64 build may differ
+in paths inside the container.
+
+## Boundaries
+
+- Archives are deterministic (same binary → same sha256), but the binaries themselves are
+  not byte-reproducible: they depend on the toolchain and runner environment.
+- `dshr.rb` (GitHub Releases) and `dshr-ghcr.rb` are binary formulas with
+  `bottle do` blocks, not `brew bottle` outputs: bottles are built by
+  `scripts/package-bottle.sh`, so they are not checked against `brew bottle --merge`.
+- A release run on tag `v0.1.0` is verified (16.11.2026); starting with `0.2.0`
+  the procedure is the same: green `main`, `workflow_dispatch` dry-run, then the tag on
+  the same commit. Old tags and artifacts are not overwritten.
+- There is one signing key; there is no key rotation or revocation.
+- The public key of the first release (`SHA256SUMS.pub`) should be duplicated
+  in this document after the first signed release; for now the secret
+  `DSHR_RELEASE_KEY` may be unset and `.sig` absent — this is visible in the
+  asset list and is not masked.
+- Per the owner's decision, the macOS app is signed ad-hoc and not notarized
+  (personal-use product). Windows binaries are not Authenticode-signed, and the NSIS installer is not part of the
+  release. This will need to be revisited for external distribution.
+
+## Windows installer (draft)
+
+`packaging/windows/dshr.nsi` — a per-user NSIS installer (no administrator
+privileges): `dshr.exe` + `dshr-desktop.exe` into `%LOCALAPPDATA%\dshr`,
+shortcuts, an entry in "Programs and Features" (HKCU), optional addition to the
+user PATH; the uninstaller removes the files and the PATH entry but **does not touch**
+`%USERPROFILE%\.dshr`. Build: `makensis /DVERSION=<v> /DSOURCE=target\release
+/DOUT=dist packaging/windows/dshr.nsi`.
+
+The script and the `.github/workflows/windows-installer.yml` workflow are **not verified on
+Windows** (there is no local `makensis`): the workflow runs only manually
+(`workflow_dispatch`) and is not part of the release pipeline so that an unverified
+installer does not block the tag. After a green run, the job moves into
+`release.yml` next to `desktop-windows`.

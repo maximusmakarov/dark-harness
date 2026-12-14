@@ -1,3 +1,5 @@
+Русский | [English](021-agent-teams.en.md)
+
 # 021. Agent teams: доска, владение, зависимости
 
 - **Статус:** Accepted

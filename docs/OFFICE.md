@@ -1,3 +1,5 @@
+Русский | [English](OFFICE.en.md)
+
 # Office
 
 Инструменты для docx/xlsx/pptx.

@@ -1,3 +1,5 @@
+Русский | [English](API.en.md)
+
 # HTTP API
 
 `dshr serve` поднимает HTTP/SSE-сервер и встроенный Web UI на одном порту.

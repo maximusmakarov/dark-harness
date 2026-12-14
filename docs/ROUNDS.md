@@ -3222,3 +3222,14 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - `record_model_call` больше не имеет неиспользуемого `outcome`.
 - Добавлены тесты: WASM-инвентарь с реальным manifest, кэш `WasmManager`
   с плагином, fixture-проверки `jobs`/`llm`/`conversation`.
+
+## Раунд 472 — follow-up после ревью
+
+- `bootstrap.mjs`: четыре refresher'а (sessions/agents/host-info/jobs)
+  переведены на общий `hostFetchJson` с общим bridge/token/timeout;
+  `hostJobsRequest` стал тонкой обёрткой.
+- `plugin list --all --json` вынесен в отдельный CLI-тест; тест
+  language/keygen больше не проверяет inventory.
+- WASM-инвентарь и кэш `WasmManager` теперь покрыты реальным manifest
+  (не только empty-состоянием); fixture-проверки `jobs`/`llm`/`conversation`
+  добавлены.

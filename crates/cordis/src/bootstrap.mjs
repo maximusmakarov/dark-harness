@@ -412,16 +412,26 @@ async function readHostBridge() {
   }
 }
 
-async function refreshHostSessions() {
+/// Fetch internal host JSON with the per-run token. Throws on a missing
+/// bridge or non-2xx response so callers can keep their own best-effort catch.
+async function hostFetchJson(path, init) {
   const bridge = await readHostBridge();
-  if (!bridge) return;
+  if (!bridge) throw new Error("host bridge is unavailable");
+  const response = await fetch(bridge.url + path, {
+    ...init,
+    headers: {
+      "x-dshr-internal-token": bridge.token,
+      ...(init?.headers ?? {}),
+    },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`host HTTP ${response.status}`);
+  return response.json();
+}
+
+async function refreshHostSessions() {
   try {
-    const response = await fetch(bridge.url + "/v1/internal/session-snapshot", {
-      headers: { "x-dshr-internal-token": bridge.token },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return;
-    const payload = await response.json();
+    const payload = await hostFetchJson("/v1/internal/session-snapshot");
     if (!payload || !Array.isArray(payload.sessions)) return;
     hostSessions = payload.sessions.map(dshSessionFromSnapshot);
   } catch {
@@ -435,15 +445,8 @@ let hostAgentsRevision = -1;
 
 /// Round 121: hydrate the live agent tree from the host server.
 async function refreshHostAgents() {
-  const bridge = await readHostBridge();
-  if (!bridge) return;
   try {
-    const response = await fetch(bridge.url + "/v1/internal/agents", {
-      headers: { "x-dshr-internal-token": bridge.token },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return;
-    const payload = await response.json();
+    const payload = await hostFetchJson("/v1/internal/agents");
     if (!payload || !Array.isArray(payload.agents)) return;
     applyHostAgents(payload.agents, Number(payload.revision ?? 0));
   } catch {
@@ -1108,15 +1111,8 @@ let hostInfo = {
 };
 
 async function refreshHostInfo() {
-  const bridge = await readHostBridge();
-  if (!bridge) return;
   try {
-    const response = await fetch(bridge.url + "/v1/internal/host-info", {
-      headers: { "x-dshr-internal-token": bridge.token },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return;
-    const payload = await response.json();
+    const payload = await hostFetchJson("/v1/internal/host-info");
     if (!payload || typeof payload !== "object") return;
     hostInfo = {
       presets: Array.isArray(payload.presets) ? payload.presets : [],
@@ -1211,34 +1207,16 @@ const credentialsServiceStub = {
 let hostJobs = [];
 
 async function refreshHostJobs() {
-  const bridge = await readHostBridge();
-  if (!bridge) return;
   try {
-    const response = await fetch(bridge.url + "/v1/internal/jobs", {
-      headers: { "x-dshr-internal-token": bridge.token },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return;
-    const payload = await response.json();
-    hostJobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+    const payload = await hostFetchJson("/v1/internal/jobs");
+    hostJobs = Array.isArray(payload?.jobs) ? payload.jobs : [];
   } catch {
     // The server may not be listening yet; the timer retries.
   }
 }
 
 async function hostJobsRequest(path, init) {
-  const bridge = await readHostBridge();
-  if (!bridge) throw new Error("host bridge is unavailable");
-  const response = await fetch(bridge.url + path, {
-    ...init,
-    headers: {
-      "x-dshr-internal-token": bridge.token,
-      ...(init?.headers ?? {}),
-    },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok) throw new Error(`host jobs HTTP ${response.status}`);
-  return response.json();
+  return hostFetchJson(path, init);
 }
 
 async function* hostLlmStream(options) {

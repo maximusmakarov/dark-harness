@@ -1509,6 +1509,19 @@ fn sessions_show_and_export_follow_lang() {
 }
 
 #[test]
+fn plugin_list_all_json_is_empty_on_fresh_home() {
+    let dir = tempfile::tempdir().expect("home");
+    let home = dir.path().to_str().expect("utf8");
+    dshr()
+        .args([
+            "--home", home, "--lang", "en", "plugin", "list", "--all", "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("[]"));
+}
+
+#[test]
 fn plugin_list_and_keygen_messages_follow_lang() {
     let dir = tempfile::tempdir().expect("home");
     let home = dir.path().to_str().expect("utf8");
@@ -1524,14 +1537,6 @@ fn plugin_list_and_keygen_messages_follow_lang() {
         .assert()
         .success()
         .stdout(predicate::str::contains("(no plugins)"));
-
-    dshr()
-        .args([
-            "--home", home, "--lang", "en", "plugin", "list", "--all", "--json",
-        ])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("[]"));
 
     let key = dir.path().join("plugin.key");
     dshr()

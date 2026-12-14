@@ -3155,3 +3155,11 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   `tool-result` (callId/content/isError); неизвестные блоки по-прежнему 400.
 - Server-тест `internal_llm_stream_returns_ndjson_chunks` расширен
   tool-call/tool-result-историей; поток по-прежнему `pong` + `finish`.
+
+## Раунд 467 — классификация остатка сервисов
+
+- `attachments`/`inputTriggers`/`directoryPicker`/`connection` — client-side
+  DSH-сервисы (композер/пикер/стрим), sidecar их не должен эмулировать.
+- `sandboxPolicy`/`spillStore`/`configEditor` не имеют текущего host-контракта
+  в reference; undefined — честное поведение до появления плагина.
+- TECH-DEBT/ROADMAP обновлены: открытого host-долга нет.

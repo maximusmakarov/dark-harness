@@ -163,9 +163,10 @@ inventory/status (MCP + Cordis + WASM) реализованы. Граница: h
 (`dsh-tools`/`dsh-llm`/`dsh-error`/`dsh-brand`), остальные дают явную ошибку;
 `sessionPersistence`/`sessionQuery`/`jobs`/`agentPresets`/
 `agentDefaultModel`/`pluginPackages`/`workspaceRegistry` работают;
-`llm` (text input, NDJSON) и read-only `conversation` добавлены, а
-`attachments`/`inputTriggers`/`spillStore`/`sandboxPolicy`/`directoryPicker`/
-`configEditor`/`connection` остаются `undefined`; ни один плагин
+`llm` (NDJSON; text/thinking/image/tool input) и read-only `conversation`
+добавлены. `attachments`/`inputTriggers`/`directoryPicker`/`connection` —
+client-side сервисы DSH, sidecar их не предоставляет; `sandboxPolicy`/
+`spillStore`/`configEditor` не имеют текущего host-контракта. Ни один плагин
 conformance-набора их не требует. Это отдельный
 слой при появлении спроса, не возврат M5b.
 

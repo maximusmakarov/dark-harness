@@ -3090,3 +3090,16 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Fixture `host-package-probe` вызывает оба сервиса; Rust-тест принимает
   stub-snapshot с одной сессией и проверяет `sessions=1`, `stat=true`,
   `query=1`.
+
+## Раунд 461 — host-info: presets/default model/workspaces/packages
+
+- Новый internal endpoint `GET /v1/internal/host-info` (internal token)
+  отдаёт `presets` (key/label/role/description), `defaultPreset`,
+  `provider`/`model`, `workspaces` и `pluginPackages`.
+- Sidecar обновляет снимок раз в 5 с; `agentPresets`, `agentDefaultModel`,
+  `workspaceRegistry` и `pluginPackages` больше не пустые заглушки.
+- Fixture `host-package-probe` проверяет все четыре сервиса на stub
+  host-info; Rust-тест принимает `presets=1`, `defaultModel=test-model`,
+  `workspaces=1`, `packages=1`. Server-тест
+  `internal_host_info_lists_presets_defaults_and_workspaces` проверяет
+  endpoint.

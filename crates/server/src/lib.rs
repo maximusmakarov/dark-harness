@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 mod auth;
 mod config_forms;
 mod fs_api;
+mod host_info;
 mod models_api;
 mod next_shell;
 mod plugin_control;
@@ -626,6 +627,7 @@ pub fn router(state: AppState) -> Router {
             "/v1/workspaces/browse",
             get(workspaces_api::browse_workspace),
         )
+        .route("/v1/internal/host-info", get(host_info::host_info))
         .route("/v1/rpc", post(turn_api::rpc))
         .layer(shell_cors())
         .layer(TraceLayer::new_for_http())

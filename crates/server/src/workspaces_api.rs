@@ -112,21 +112,21 @@ async fn normalize(mut state: WorkspaceState) -> Result<WorkspaceState, StatusCo
     Ok(state)
 }
 
+pub(crate) async fn load_state(home: &Path) -> Result<WorkspaceState, StatusCode> {
+    let path = state_path(home);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(WorkspaceState::default()),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
 pub(crate) async fn get_workspaces(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<WorkspaceState>, StatusCode> {
     authorize(&state, &headers, None)?;
-    let path = state_path(&state.config.home);
-    match tokio::fs::read(&path).await {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Json)
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok(Json(WorkspaceState::default()))
-        }
-        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
-    }
+    load_state(&state.config.home).await.map(Json)
 }
 
 pub(crate) async fn put_workspaces(

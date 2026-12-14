@@ -1098,11 +1098,51 @@ const profileContextService = {
   workspace: root,
 };
 
+let hostInfo = {
+  presets: [],
+  defaultPreset: "coding",
+  provider: null,
+  model: null,
+  workspaces: [],
+  pluginPackages: [],
+};
+
+async function refreshHostInfo() {
+  const bridge = await readHostBridge();
+  if (!bridge) return;
+  try {
+    const response = await fetch(bridge.url + "/v1/internal/host-info", {
+      headers: { "x-dshr-internal-token": bridge.token },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return;
+    const payload = await response.json();
+    if (!payload || typeof payload !== "object") return;
+    hostInfo = {
+      presets: Array.isArray(payload.presets) ? payload.presets : [],
+      defaultPreset: typeof payload.defaultPreset === "string" ? payload.defaultPreset : "coding",
+      provider: typeof payload.provider === "string" ? payload.provider : null,
+      model: typeof payload.model === "string" ? payload.model : null,
+      workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [],
+      pluginPackages: Array.isArray(payload.pluginPackages) ? payload.pluginPackages : [],
+    };
+  } catch {
+    // The server may not be listening yet; the timer retries.
+  }
+}
+
 const workspaceRegistryService = {
   current: () => root,
-  list: () => [root],
-  get: (value) => (String(value) === root || value === undefined ? root : undefined),
-  roots: () => [root],
+  list: () =>
+    hostInfo.workspaces.length === 0
+      ? [root]
+      : hostInfo.workspaces.map((entry) => entry.path).filter(Boolean),
+  get: (value) => {
+    const paths = workspaceRegistryService.list();
+    if (value === undefined) return root;
+    return paths.find((path) => path === String(value));
+  },
+  roots: () => workspaceRegistryService.list(),
 };
 
 // Read-only projection of the host's session snapshot. Writes stay with the
@@ -1158,8 +1198,8 @@ const sessionPersistenceService = {
 };
 
 const agentPresetsService = {
-  list: () => [],
-  get: () => undefined,
+  list: () => (hostInfo.presets.length > 0 ? hostInfo.presets : []),
+  get: (key) => hostInfo.presets.find((preset) => preset.key === String(key)),
 };
 
 const credentialsServiceStub = {
@@ -1189,8 +1229,8 @@ const sessionQueryService = {
 };
 
 const pluginPackagesService = {
-  list: () => [],
-  get: () => undefined,
+  list: () => hostInfo.pluginPackages,
+  get: (name) => hostInfo.pluginPackages.find((entry) => entry.name === String(name)),
 };
 
 // Approval is fail-closed in the sidecar: there is no human to ask here.
@@ -1205,9 +1245,9 @@ const approvalService = {
 };
 
 const agentDefaultModelService = {
-  provider: null,
-  model: null,
-  get: () => ({ provider: null, model: null }),
+  get provider() { return hostInfo.provider; },
+  get model() { return hostInfo.model; },
+  get: () => ({ provider: hostInfo.provider, model: hostInfo.model }),
 };
 
 // `commands` service: plugin slash-commands. The sidecar keeps the registry and
@@ -1897,6 +1937,8 @@ const input = readline.createInterface({ input: process.stdin });
 // an unref'd reconnect timer must never be the only pending handle.
 if (hostBridgeFile) {
   refreshHostSessions();
+  refreshHostInfo();
+  setInterval(refreshHostInfo, 5000).unref?.();
   runHostFeed();
   runAgentFeed();
 }

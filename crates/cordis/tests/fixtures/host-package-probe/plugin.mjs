@@ -23,6 +23,10 @@ export default {
           sessions: persisted.length,
           stat: stat !== undefined,
           query: ctx.sessionQuery.list().length,
+          presets: ctx.agentPresets.list().length,
+          defaultModel: ctx.agentDefaultModel.get().model,
+          workspaces: ctx.workspaceRegistry.list().length,
+          packages: ctx.pluginPackages.list().length,
         }
       },
     }))

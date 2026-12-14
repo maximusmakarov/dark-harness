@@ -314,14 +314,22 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 | `subagents` | работает (реестр) | провайдеры + события; `start`/`startActivation` нет по построению |
 | `loader` | честная заглушка | `loaded: true`, `await()` — no-op |
 | `profileContext` | честная заглушка | профиль, `cwd`, home |
-| `workspaceRegistry` | честная заглушка | один workspace — cwd сессии |
+| `workspaceRegistry` | работает | пути из `/v1/internal/host-info` + текущий root |
 | `sessionPersistence` | read-only | `stat`/`list`/`open(read)` из host snapshot; `create`/`write`/`append`/`flush` отклоняются — журналом владеет host |
 | `sessionQuery` | read-only | `list`/`search` по id/title из того же snapshot; обновление ≤ 5 с |
-| `agentPresets`, `pluginPackages`, `jobs` | честная заглушка | пустые списки; реализация — следующий срез |
+| `agentPresets` | работает | `key`/`label`/`role`/`description` из host-info |
+| `pluginPackages` | работает | `name`/`enabled` Cordis-плагинов из host-конфига |
+| `jobs` | честная заглушка | пустой список; реализация — отдельный срез |
 | `credentials` | честная заглушка | пусто: в sidecar нет keyring (секреты живут в хосте) |
 | `approval` | честная заглушка | fail-closed `deny`: в sidecar некому спрашивать |
-| `agentDefaultModel` | честная заглушка | `null` — модель выбирает хост |
+| `agentDefaultModel` | работает | `provider`/`model` активного маршрута из host-info |
 | `fs` | работает (гранты) | чтение/запись/`readdir` в пределах workspace + grants |
+
+`agentPresets`, `agentDefaultModel`, `workspaceRegistry` и `pluginPackages`
+читают `GET /v1/internal/host-info` (internal token): пресеты, default
+preset, активный provider/model, workspace’ы и список Cordis-пакетов.
+`sessionPersistence`/`sessionQuery` читают `/v1/internal/session-snapshot`;
+оба снимка обновляются в sidecar'е не реже раза в 5 секунд.
 | `exec`, `net` | отказ | capability-шина бросает ошибку |
 | `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{invalidate}`; тела грузятся через `__dshr_skills` (ADR-050) |
 | `llm`, `conversation`, `attachments`, `inputTriggers`, `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`, `connection` | нет | `undefined`; плагины деградируют по своим проверкам |

@@ -482,6 +482,11 @@ fn stub_http_server() -> (String, std::thread::JoinHandle<()>) {
                     "application/json",
                     r#"{"ok":true,"output":"toggled"}"#.to_owned(),
                 )
+            } else if path.starts_with("/v1/internal/host-info") {
+                (
+                    "application/json",
+                    r#"{"presets":[{"key":"coding","label":"Coding","role":"Engineer","description":"Edit"}],"defaultPreset":"coding","provider":"test","model":"test-model","workspaces":[{"path":"/tmp","title":"tmp"}],"pluginPackages":[{"name":"demo","enabled":true}]}"#.to_owned(),
+                )
             } else if path.starts_with("/v1/internal/session-snapshot") {
                 (
                     "application/json",
@@ -560,6 +565,26 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
     );
     assert!(
         outcome.content.contains("\"query\":1"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"presets\":1"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"defaultModel\":\"test-model\""),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"workspaces\":1"),
+        "{}",
+        outcome.content
+    );
+    assert!(
+        outcome.content.contains("\"packages\":1"),
         "{}",
         outcome.content
     );

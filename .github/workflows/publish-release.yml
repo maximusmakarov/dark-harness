@@ -1,0 +1,136 @@
+name: Publish release from built artifacts
+
+# Recovery path: a tag release can be completed from the artifacts of an earlier
+# run when one matrix leg was cancelled by GitHub-hosted macOS runner capacity.
+# The normal path remains release.yml on a v* tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish (must already exist)"
+        required: true
+        default: "v0.2.0"
+      version:
+        description: "Version (without v)"
+        required: true
+        default: "0.2.0"
+      artifacts_run:
+        description: "Run id with the build/desktop artifacts"
+        required: true
+        default: "49347159039"
+      fallback_run:
+        description: "Run id containing the fallback artifact"
+        required: true
+        default: "49337126570"
+      fallback_artifact:
+        description: "Artifact name to take from the fallback run"
+        required: true
+        default: "dist-aarch64-apple-darwin"
+
+permissions:
+  actions: read
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    name: publish release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: download artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for name in \
+            dist-x86_64-unknown-linux-gnu \
+            dist-aarch64-unknown-linux-gnu \
+            dist-x86_64-apple-darwin \
+            dist-x86_64-pc-windows-msvc \
+            dist-desktop-macos \
+            dist-desktop-linux \
+            dist-desktop-windows; do
+            gh run download "${{ inputs.artifacts_run }}" -n "$name" -D dist
+          done
+          gh run download "${{ inputs.fallback_run }}" \
+            -n "${{ inputs.fallback_artifact }}" -D dist
+          ls -la dist
+      - name: combine checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat dist/*.sha256 | sort -k2 > dist/SHA256SUMS
+          if ls dist/bottles-* >/dev/null 2>&1; then
+            cat dist/bottles-* > dist/BOTTLES
+          fi
+          cat dist/SHA256SUMS
+      - name: publish bottles to ghcr
+        id: bottles
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          shopt -s nullglob
+          bottles=(dist/*.bottle.tar.gz)
+          args=()
+          for bottle in "${bottles[@]}"; do
+            args+=(--bottle "$bottle")
+          done
+          python3 scripts/publish-bottle-ghcr.py --version "$version" \
+            "${args[@]}" --owner "$owner" --repo "$repo" --push
+      - name: render formulas
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          if [ -s dist/BOTTLES ]; then
+            export BOTTLES_FILE=dist/BOTTLES
+          fi
+          scripts/render-formula.sh "$version" dist/SHA256SUMS dist/dshr.rb
+          if [ "${{ steps.bottles.outcome }}" = "success" ]; then
+            BOTTLES_FILE=dist/BOTTLES \
+              BOTTLE_ROOT_URL="https://ghcr.io/v2/${GITHUB_REPOSITORY_OWNER,,}/${GITHUB_REPOSITORY#*/}" \
+              scripts/render-formula.sh "$version" dist/SHA256SUMS dist/dshr-ghcr.rb
+          fi
+      - name: create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          version="${{ inputs.version }}"
+          shopt -s nullglob
+          files=(
+            dist/*.tar.gz dist/*.zip dist/*.dmg dist/*.deb dist/*.bottle.tar.gz
+            dist/SHA256SUMS dist/dshr.rb dist/dshr-ghcr.rb
+          )
+          mapfile -t unique < <(printf '%s\n' "${files[@]}" | sort -u)
+          cat > notes.md <<EOF
+          dshr ${version} is the production-readiness release.
+
+          Highlights: plugin host routes follow the reference WebServer auth
+          policy with a per-frame capability (ADR-052); live DeepSeek browser
+          OAuth was verified end to end; Linux sandbox requires Landlock ABI v3
+          and fails closed; Windows CI and \`dshr sandbox create\` are fixed; the
+          version is 0.2.0 across workspace, web, desktop, OpenAPI and Cordis;
+          first-party documentation is bilingual (Russian + English).
+
+          Known boundaries: macOS builds are ad-hoc signed and not notarized;
+          Windows binaries are not Authenticode-signed; the Windows NSIS
+          installer is not part of the release pipeline; see docs/LIMITATIONS.md
+          and docs/TECH-DEBT.md.
+          EOF
+          gh release create "$tag" "${unique[@]}" --verify-tag \
+            --title "dshr $version" --notes-file notes.md

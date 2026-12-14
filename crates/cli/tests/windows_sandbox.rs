@@ -33,11 +33,9 @@ fn appcontainer_allows_workspace_write_and_denies_outside() {
     std::fs::create_dir_all(&workspace).expect("workspace");
     let inside = workspace.join("inside.txt");
 
-    let output = run(
-        "workspace-write",
-        &workspace,
-        &format!("echo ok>{}", inside.display()),
-    );
+    // The helper sets the child's cwd to the workspace, so a relative target
+    // avoids cmd.exe quoting/redirection ambiguity with long temp paths.
+    let output = run("workspace-write", &workspace, "echo ok>inside.txt");
     assert!(
         output.status.success(),
         "inside write failed: {}",
@@ -49,11 +47,7 @@ fn appcontainer_allows_workspace_write_and_denies_outside() {
     );
 
     let outside = dir.path().join("outside.txt");
-    let _ = run(
-        "workspace-write",
-        &workspace,
-        &format!("echo no>{}", outside.display()),
-    );
+    let _ = run("workspace-write", &workspace, "echo no>..\\outside.txt");
     assert!(!outside.exists(), "outside write was not denied");
 }
 

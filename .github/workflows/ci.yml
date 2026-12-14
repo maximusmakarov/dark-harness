@@ -17,7 +17,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The Intel macOS runner is noticeably slower; it finished its last test at
+    # the 30-minute boundary, so allow the full matrix leg to complete.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

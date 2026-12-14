@@ -3138,3 +3138,12 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
   (без управления сессиями).
 - Server-тест `internal_llm_stream_returns_ndjson_chunks` и fixture-тест
   менеджера покрывают поток; docs обновлены.
+
+## Раунд 465 — синхронизация после llm/conversation
+
+- PLUGINS/ROADMAP/TECH-DEBT: `llm` и read-only `conversation` больше не
+  числятся отсутствующими; остаток — `attachments`, `inputTriggers`,
+  `spillStore`, `sandboxPolicy`, `directoryPicker`, `configEditor`,
+  `connection`.
+- `plugin-smoke` 148/148 после изменений; targeted server/Cordis-тесты
+  зелёные.

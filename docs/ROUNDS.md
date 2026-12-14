@@ -3111,8 +3111,9 @@ desktop 53, web 65 unit, web-e2e 107; bridge harness 125, client-half smoke
 - Sidecar `ctx.jobs` больше не заглушка: list/get из 5-секундного снимка,
   output/kill — через host bridge.
 - Fixture `host-package-probe` проверяет `ctx.jobs.list().length`;
-  stub отдаёт одну job. Остальные host-сервисы (presets/default/workspaces/
-  packages/sessions) не менялись.
+  stub отдаёт одну job. Server-тест
+  `internal_jobs_endpoint_lists_and_rejects_unknown_ids` проверяет list и
+  404 на неизвестный id. Остальные host-сервисы не менялись.
 
 ## Раунд 463 — синхронизация статусов host-сервисов
 

@@ -64,9 +64,27 @@ impl BrowserManager {
                 builder = builder.arg("--headless=new");
             }
             let config = builder.build().map_err(BrowserError::Failed)?;
-            let (browser, mut handler) = Browser::launch(config)
-                .await
-                .map_err(|error| BrowserError::Failed(error.to_string()))?;
+            // Chromium occasionally misses the DevTools websocket handshake
+            // under a loaded host; retry the launch instead of surfacing a
+            // transient timeout as a tool failure.
+            let mut launched = None;
+            let mut last_error = String::new();
+            for attempt in 0..3 {
+                match Browser::launch(config.clone()).await {
+                    Ok(ok) => {
+                        launched = Some(ok);
+                        break;
+                    }
+                    Err(error) => {
+                        last_error = error.to_string();
+                        if attempt < 2 {
+                            tokio::time::sleep(Duration::from_millis(500)).await;
+                        }
+                    }
+                }
+            }
+            let (browser, mut handler) =
+                launched.ok_or_else(|| BrowserError::Failed(last_error))?;
             let task = tokio::spawn(async move {
                 while let Some(event) = handler.next().await {
                     if event.is_err() {

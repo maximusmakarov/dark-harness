@@ -227,8 +227,7 @@ Start Menu и на рабочем столе, запись в «Программ
 опциональное добавление в пользовательский PATH; uninstaller удаляет файлы,
 ярлыки, запись и PATH-запись, но **не трогает** `%USERPROFILE%\.dshr`.
 Установщик проверяет x64 и WebView2 (без него предлагает официальную страницу
-загрузки, а в тихом режиме завершается ошибкой). В `v0.2.1` и раньше
-установщика нет — он появляется со следующего тега.
+загрузки, а в тихом режиме завершается ошибкой). Установщик входит в релизы начиная с `v0.3.0`; в `v0.2.1` и раньше его нет.
 
 
 ### v0.2.0 (14.12.2026)
@@ -253,3 +252,17 @@ Start Menu и на рабочем столе, запись в «Программ
 исправление plugin-route auth для `EventSource`/XHR/`sendBeacon`, query-token
 на HTTP-маршрутах, очистку credential-заголовков на upgrade, а также
 исправления release-workflow и retry запуска Chromium.
+
+
+### v0.3.0 (15.12.2026)
+
+Первый релиз **Dark Harness** (`maximusmakarov/dark-harness`): 18 ассетов,
+включая `dshr-0.3.0-setup.exe`, `dshr-0.3.0-macos.zip` с подписью
+(ad-hoc, без notarization) и GHCR-индекс `ghcr.io/maximusmakarov/dark-harness/dshr:0.3.0`
+на четырёх платформах. `SHA256SUMS` содержит 15 строк с именами файлов.
+Homebrew tap обновлён автоматически workflow `sync-formula.yml` до 0.3.0.
+Windows AppContainer включён по умолчанию; Windows Authenticode-подпись
+поддерживается пайплайном, но без сертификата (`WINDOWS_CERTIFICATE`) установщик
+и exe остаются неподписанными. Платная Apple-подпись/notarization не
+используется — ad-hoc; для бесплатной Windows-подписи планируется заявка в
+SignPath Foundation.

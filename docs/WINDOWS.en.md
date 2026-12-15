@@ -13,8 +13,7 @@ The installer is **per-user**: everything goes to `%LOCALAPPDATA%\dshr`, no
 administrator rights are needed and nothing is written to the machine-wide
 registry. User data in `%USERPROFILE%\.dshr` (sessions, config, keys) is
 **never touched** by the installer or the uninstaller. The installer is listed
-in `SHA256SUMS` and has GitHub build provenance; `v0.2.1` and earlier releases
-do not contain it — it arrives with the next tag.
+in `SHA256SUMS` and has GitHub build provenance; it is shipped since `v0.3.0`; `v0.2.1` and earlier releases do not contain it.
 
 ## Requirements
 

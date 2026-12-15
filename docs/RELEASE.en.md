@@ -229,7 +229,7 @@ Features" entry (HKCU), an optional user PATH addition; the uninstaller removes
 the files, shortcuts, entry and PATH entry but **does not touch**
 `%USERPROFILE%\.dshr`. The installer checks x64 and WebView2 (without it, it
 offers the official download page and in silent mode exits with an error).
-`v0.2.1` and earlier have no installer — it arrives with the next tag.
+The installer is included since `v0.3.0`; `v0.2.1` and earlier have no installer.
 
 
 ### v0.2.0 (14.12.2026)
@@ -255,3 +255,16 @@ named) and verifies with `sha256sum -c`. The release contains the plugin-route
 auth fix for `EventSource`/XHR/`sendBeacon`, the HTTP query token, stripping of
 credential headers on upgrades, plus release-workflow fixes and a Chromium
 launch retry.
+
+
+### v0.3.0 (15.12.2026)
+
+The first **Dark Harness** release (`maximusmakarov/dark-harness`): 18 assets,
+including `dshr-0.3.0-setup.exe` and the `dshr-0.3.0-macos.zip` (ad-hoc signed,
+not notarized), plus the GHCR index
+`ghcr.io/maximusmakarov/dark-harness/dshr:0.3.0` with four platforms.
+`SHA256SUMS` has 15 named lines. The Homebrew tap was updated automatically by
+`sync-formula.yml` to 0.3.0. Windows AppContainer is the default; the Windows
+Authenticode pipeline is ready, but without `WINDOWS_CERTIFICATE` the exe and
+installer remain unsigned. Paid Apple signing/notarization is not used (ad-hoc);
+a SignPath Foundation application is planned for free Windows signing.

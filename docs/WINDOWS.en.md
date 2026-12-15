@@ -46,6 +46,12 @@ it added itself, but keeps `%USERPROFILE%\.dshr`. The "Add dshr to PATH (user)"
 section is checked by default in the wizard; clear it if you do not need the
 CLI on PATH.
 
+Verified on Windows 11 24H2 (VM, x64): a silent install, running the installed
+`dshr.exe --version` with the app-local `vcruntime140.dll`, and a silent
+uninstall. After the uninstall the files, shortcuts, registry entry and PATH
+entry are gone while the file in `%USERPROFILE%\.dshr` remains. CI on
+`windows-latest` runs the same check on every release.
+
 ## Verify the download
 
 Every release file is listed in `SHA256SUMS`; the installer additionally has

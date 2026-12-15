@@ -214,36 +214,35 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: build
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo build --release --locked -p dshr-cli
-          CARGO_TARGET_DIR=target cargo build --release --manifest-path crates/desktop/Cargo.toml
-      - name: package
+      - name: install NSIS
+        shell: pwsh
+        run: choco install nsis --no-progress -y
+      - name: build binaries and installer
+        shell: pwsh
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1
+      - name: package desktop zip
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $version = (bash scripts/release-version.sh).Trim()
           $name = "dshr-$version-windows-desktop"
-          New-Item -ItemType Directory -Force "dist/stage/$name" | Out-Null
-          Copy-Item target/release/dshr.exe, target/release/dshr-desktop.exe "dist/stage/$name/"
-          # The MSVC binaries link the dynamic VC runtime; a clean Windows has
-          # no vcruntime140.dll and the loader exits silently. Ship it app-local.
-          $runtime = Join-Path $env:SystemRoot 'System32/vcruntime140.dll'
-          if (-not (Test-Path $runtime)) { throw "vcruntime140.dll not found at $runtime" }
-          Copy-Item $runtime "dist/stage/$name/"
-          Compress-Archive -Path "dist/stage/$name" -DestinationPath "dist/$name.zip" -Force
+          $stage = "dist/stage/$name"
+          if (-not (Test-Path "$stage/dshr.exe")) { throw "package-windows.ps1 did not stage $stage" }
+          Compress-Archive -Path $stage -DestinationPath "dist/$name.zip" -Force
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
-      - name: verify the artifact is a real zip
+      - name: verify the artifacts
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $version = (bash scripts/release-version.sh).Trim()
+
           $zip = Get-ChildItem dist -Filter '*.zip' | Select-Object -First 1
           if (-not $zip) { throw 'no Windows zip was produced' }
           $bytes = [System.IO.File]::ReadAllBytes($zip.FullName)
@@ -256,10 +255,52 @@ jobs:
           $runtime = @(Get-ChildItem dist/verify -Recurse -Filter 'vcruntime140.dll')
           if ($runtime.Count -ne 1) { throw "expected vcruntime140.dll in $($zip.Name), found $($runtime.Count)" }
           "verified $($zip.Name): $($exe.Count) executables + VC runtime, $(($bytes.Length / 1MB).ToString('0.0')) MiB"
+
+          # The NSIS installer must be a PE file and must actually work: install
+          # silently into the runner's per-user directory, check files, registry
+          # and shortcuts, then uninstall silently and check the cleanup.
+          $setup = "dist/dshr-$version-setup.exe"
+          if (-not (Test-Path $setup)) { throw 'no Windows installer was produced' }
+          $setupBytes = [System.IO.File]::ReadAllBytes($setup)
+          if ($setupBytes.Length -lt 2 -or $setupBytes[0] -ne 0x4D -or $setupBytes[1] -ne 0x5A) {
+            throw "$setup is not a PE executable (missing MZ magic)"
+          }
+          $instDir = Join-Path $env:LOCALAPPDATA 'dshr'
+          $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\dshr'
+          $startLink = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\dshr\dshr.lnk'
+          $desktopLink = Join-Path $env:USERPROFILE 'Desktop\dshr.lnk'
+          $install = Start-Process -FilePath (Resolve-Path $setup) -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "installer exit code $($install.ExitCode)" }
+          foreach ($file in @('dshr.exe', 'dshr-desktop.exe', 'vcruntime140.dll', 'uninstall.exe')) {
+            if (-not (Test-Path (Join-Path $instDir $file))) { throw "installer did not place $file in $instDir" }
+          }
+          if (-not (Test-Path $regKey)) { throw 'installer did not register the uninstall entry' }
+          if (-not (Test-Path $startLink)) { throw 'installer did not create the Start Menu shortcut' }
+          if (-not (Test-Path $desktopLink)) { throw 'installer did not create the desktop shortcut' }
+          $userPath = (Get-ItemProperty -Path 'HKCU:\Environment' -Name Path -ErrorAction SilentlyContinue).Path
+          if ($userPath -notlike "*$instDir*") { throw "installer did not add $instDir to the user PATH" }
+          $uninstall = Start-Process -FilePath (Join-Path $instDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "uninstaller exit code $($uninstall.ExitCode)" }
+          for ($i = 0; $i -lt 120 -and (Test-Path $instDir); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $instDir) { throw "uninstaller left $instDir behind" }
+          if (Test-Path $regKey) { throw 'uninstaller left the uninstall registry entry behind' }
+          if (Test-Path $desktopLink) { throw 'uninstaller left the desktop shortcut behind' }
+          if (Test-Path $startLink) { throw 'uninstaller left the Start Menu shortcut behind' }
+          $userPath = (Get-ItemProperty -Path 'HKCU:\Environment' -Name Path -ErrorAction SilentlyContinue).Path
+          if ($userPath -and ($userPath -like "*$instDir*")) { throw "uninstaller left $instDir in the user PATH" }
+          "verified $setup: silent install + uninstall cleaned up ($(($setupBytes.Length / 1MB).ToString('0.0')) MiB)"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.zip
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: dist-desktop-windows
-          path: dist/*.zip*
+          path: |
+            dist/*.zip*
+            dist/*setup.exe*
           if-no-files-found: error
 
   bottles-ghcr:
@@ -331,7 +372,7 @@ jobs:
           (
             cd dist
             shopt -s nullglob
-            files=(*.tar.gz *.zip *.dmg *.deb)
+            files=(*.tar.gz *.zip *.dmg *.deb *.exe)
             sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
           )
           cat dist/SHA256SUMS
@@ -376,6 +417,7 @@ jobs:
             dist/*.zip
             dist/*.dmg
             dist/*.deb
+            dist/*.exe
             dist/*.bottle.tar.gz
             dist/SHA256SUMS
             dist/SHA256SUMS.sig

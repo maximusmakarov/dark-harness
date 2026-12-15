@@ -112,7 +112,7 @@ TUI, headless и HTTP API используют один и тот же `AgentHan
 | Headless / one-shot | ✓ | ✓ | ✓ | ✅ |
 | HTTP/WS API | ✓ | — | ✓ | ✅ |
 | Web UI (чат, diff, approvals) | ✓ | — | ✓ | ✅ чат/стрим/карточки/approvals (e2e), превью diff (`-old`/`+new`) и диалог настроек провайдера (маршрут/модель/base_url, без ключей) |
-| Desktop (Tauri) | Electron | — | — | ⚠️ macOS `.app`+DMG ✅; Linux deb/tar.gz и Windows zip собираются, NSIS-инсталлятора нет |
+| Desktop (Tauri) | Electron | — | — | ⚠️ macOS `.app`+DMG ✅; Linux deb/tar.gz и Windows zip + NSIS-установщик собираются |
 | SDK (JSON-RPC, Python/TS) | ✓ | — | ✓ | ✅ |
 | ACP | ✓ | — | — | ✅ v1 (сессии, permissions, fs, terminal, MCP, elicitation) |
 | Workflows (скриптовые мультиагентные сценарии) | ✓ | — | — | ✅ |

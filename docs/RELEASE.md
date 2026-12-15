@@ -19,6 +19,7 @@
 | `dshr-<version>-linux-desktop.tar.gz` | `dshr` + `dshr-desktop` (WebKitGTK build) |
 | `dshr_<version>_amd64.deb` | Debian-пакет CLI+desktop (WebKitGTK depends) |
 | `dshr-<version>-windows-desktop.zip` | `dshr.exe` + `dshr-desktop.exe` + `vcruntime140.dll` |
+| `dshr-<version>-setup.exe` | per-user NSIS-инсталлятор (desktop + CLI + `vcruntime140.dll` + лицензии), см. [WINDOWS.md](WINDOWS.md) |
 
 Таргеты: `x86_64`/`aarch64-apple-darwin`, `x86_64`/`aarch64-unknown-linux-gnu`,
 `x86_64-pc-windows-msvc`. Linux `aarch64` собирается через `cross`. macOS-джоб
@@ -198,24 +199,30 @@ CI использует эти переменные; `cross`-сборка Linux 
   `DSHR_RELEASE_KEY` может быть не задан и `.sig` отсутствует — это видно в
   списке ассетов и не маскируется.
 - macOS-приложение по решению владельца подписывается ad-hoc и не нотаризуется
-  (продукт для личного использования). Windows-бинари не подписываются
-  Authenticode, NSIS-инсталлятор не входит в релиз. Для внешней раздачи это
-  потребуется пересмотреть.
+  (продукт для личного использования). Windows-бинари и NSIS-инсталлятор не
+  подписываются Authenticode (SmartScreen предупреждает о неизвестном
+  издателе); сборка установщика из исходников описана в [WINDOWS.md](WINDOWS.md).
+  Для внешней продажи подпись потребуется добавить.
 
-## Windows installer (черновик)
+## Windows installer
 
-`packaging/windows/dshr.nsi` — per-user NSIS-инсталлятор (без прав
-администратора): `dshr.exe` + `dshr-desktop.exe` в `%LOCALAPPDATA%\dshr`,
-ярлыки, запись в «Программы и компоненты» (HKCU), опциональное добавление в
-пользовательский PATH; uninstaller удаляет файлы и PATH-запись, но **не трогает**
-`%USERPROFILE%\.dshr`. Сборка: `makensis /DVERSION=<v> /DSOURCE=target\release
-/DOUT=dist packaging/windows/dshr.nsi`.
+`dshr-<version>-setup.exe` собирает `scripts/package-windows.ps1` — тот же
+скрипт, что документирован для самостоятельной сборки в
+[WINDOWS.md](WINDOWS.md). Джоб `desktop-windows` в `release.yml` ставит NSIS
+(Chocolatey), вызывает скрипт, упаковывает zip из его staging-каталога и
+проверяет оба артефакта: zip (PK-магия, два exe, `vcruntime140.dll`),
+установщик (PE-магия) и сценарий «тихая установка `/S` → файлы, ярлыки, запись
+в HKCU, PATH → тихое удаление `/S` → чисто». Оба артефакта получают GitHub
+build provenance; установщик входит в `SHA256SUMS` и в ассеты релиза.
 
-Скрипт и workflow `.github/workflows/windows-installer.yml` **не проверены на
-Windows** (локально `makensis` нет): workflow запускается только вручную
-(`workflow_dispatch`) и не входит в релизный пайплайн, чтобы непроверенный
-инсталлятор не блокировал тег. После зелёного прогона job переносится в
-`release.yml` рядом с `desktop-windows`.
+Инсталлятор per-user (без прав администратора): `dshr.exe` + `dshr-desktop.exe`
++ app-local `vcruntime140.dll` + лицензии в `%LOCALAPPDATA%\dshr`, ярлыки в
+Start Menu и на рабочем столе, запись в «Программы и компоненты» (HKCU),
+опциональное добавление в пользовательский PATH; uninstaller удаляет файлы,
+ярлыки, запись и PATH-запись, но **не трогает** `%USERPROFILE%\.dshr`.
+Установщик проверяет x64 и WebView2 (без него предлагает официальную страницу
+загрузки, а в тихом режиме завершается ошибкой). В `v0.2.1` и раньше
+установщика нет — он появляется со следующего тега.
 
 
 ### v0.2.0 (14.12.2026)

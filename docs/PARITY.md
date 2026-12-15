@@ -35,7 +35,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | Обновления: фоновая проверка, канал, installer, Linux → download page | проверка, уведомление, каналы Stable/Beta, скачивание macOS zip с проверкой SHA256SUMS, распаковка/reveal, установка через helper (macOS); notarization нет | ⚠️ |
 | Recovery/safe mode: plugin management, rollback, switch profile, diagnostics | при сбое старта — recovery-окно (Retry/Safe mode/Diagnostics/Config/Disable+Enable всех plugins/по-плагинные Cordis/профили/Quit); safe-mode, last-known-good + Rollback profile | ⚠️ |
 | `--export-diagnostics`: zip с логами, crash dumps, system-info | `--check`, `--export-diagnostics` (zip: логи, конфиг, system-info) | ✅ |
-| Платформы: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz и Windows zip в release CI; Windows-installer'а нет | ⚠️ |
+| Платформы: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz и Windows zip + NSIS-инсталлятор в release CI | ⚠️ |
 | Автообновление/подпись/notarization | ad-hoc по умолчанию; Developer ID + notarization не требуются (решение владельца), тулинг сохранён | ✅ |
 
 ## Официальный `apps/desktop` (`0.2.2-rc.3`, `39163dd`)
@@ -51,7 +51,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | Login-shell environment (`-ilc env -0`, delimiters, таймаут) | `login_env.rs`: один прогон на процесс, `DSHR_DESKTOP_LOGIN_SHELL_TIMEOUT_MS` (1–2 147 483 647 мс, по умолчанию 10 000), фильтр probe/owned-переменных | ✅ |
 | Bundled CLI launcher, работает при закрытом приложении | `<home>/bin/dshr` (+`.cmd`), трей «Install CLI command…» → `~/.local/bin/dshr`, чужая команда не перезаписывается | ✅ |
 | Welcome: browser sign-in (PKCE) и API-key page | окно Settings с **Sign in with DeepSeek** (публичный OAuth `platform.deepseek.com`, PKCE S256) и ручным токеном/API-key; `desktop.env` 0600 | ✅ |
-| NSIS-инсталлятор: локали, uninstall-data, restart-banner | macOS `.app`+DMG, Linux deb/tar.gz, Windows zip; черновик per-user NSIS (`packaging/windows/dshr.nsi`, ru/en, user-PATH, uninstall) + ручной workflow, **не проверен на Windows** | ⏸ отложено (черновик) |
+| NSIS-инсталлятор: локали, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, ярлыки, HKCU-запись, опциональный user PATH, uninstaller не трогает `%USERPROFILE%\.dshr`; собирается в `release.yml` (джоб `desktop-windows`), CI проверяет тихую установку/удаление; uninstall-data-диалога и restart-banner нет, Authenticode-подписи нет — [WINDOWS.md](WINDOWS.md) | ⚠️ |
 | Обновления: каналы, mandatory-policy, журнал, переиспользование блоков | Stable/Beta, скачивание с SHA256SUMS, установка macOS | ⏸ отложено |
 | Подпись: Windows EV, publisher | ad-hoc по умолчанию; notarization снята решением владельца | ⏸ отложено |
 | Recovery: журнал операций, backup patch, диагностический отчёт | recovery-окно (профили, плагины, safe mode), `--export-diagnostics` | ⚠️ |
@@ -88,7 +88,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | Homebrew: бинарная формула | binary + бутылки; `bottles-ghcr` публикует OCI в GHCR; реальный push и анонимный pull манифеста подтверждены в Actions | ✅ |
 | Reproducible builds | архивы детерминированы; бинарь воспроизводим при том же toolchain с remap/SOURCE_DATE_EPOCH (проверено локально); cross-Linux может отличаться | ✅ |
 | Desktop в release CI | macOS `.app`; Linux/Windows desktop-сборки и упаковка проверены в Actions (tar+deb, zip) | ✅ |
-| Windows/Linux desktop packages | Linux tar.gz + `.deb`, Windows zip; сборка/упаковка проверены на реальных раннерах; NSIS-инсталлятора нет | ⚠️ |
+| Windows/Linux desktop packages | Linux tar.gz + `.deb`, Windows zip и NSIS-инсталлятор; сборка, упаковка и тихая установка/удаление проверены в release CI | ✅ |
 
 ## Приоритеты паритета
 
@@ -96,7 +96,7 @@ P0 закрыто: трей/close-to-tray, профили, фиксирован�
 диагностика, `apply_patch`, `ask_user` (включая ACP), каналы и установка обновлений,
 recovery-окно с профилями/плагинами, first-run home. 16.11.2026 закрыт P0
 официальной оболочки: single-instance lock, login-shell environment и CLI-launcher.
-Осталось: NSIS/подпись/обновления официальной оболочки — отложены решением
+Осталось: подпись Windows-сборок и обновления официальной оболочки — отложены решением
 владельца; notarization не требуется (личное использование, ad-hoc подпись).
 P1: plugin market — каталог с категориями/поиском и карточкой пакета сделан; GUI-менеджер
 плагинов есть; внешней (общей) базы отзывов нет — отзывы живут в home.

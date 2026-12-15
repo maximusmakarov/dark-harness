@@ -56,6 +56,13 @@ or `scripts/install.sh --from-source`.
 
 The full release process — [RELEASE.md](RELEASE.en.md).
 
+## Windows
+
+The `dshr-<version>-setup.exe` installer puts the desktop app and CLI into
+`%LOCALAPPDATA%\dshr` without administrator rights; the release also carries a
+portable zip. Requirements, SHA-256/attestation verification, silent modes and
+building the installer from source — [WINDOWS.md](WINDOWS.en.md).
+
 ## Service
 
 - systemd: `packaging/systemd/dshr.service` (substitute the user and token).

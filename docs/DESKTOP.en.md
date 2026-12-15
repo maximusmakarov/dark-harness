@@ -132,7 +132,7 @@ Owner's decision (08.12.2026): notarization is not required — the product is f
 
 ## Linux / Windows
 
-Release workflow builds `dshr-<version>-linux-desktop.tar.gz` and `dshr-<version>-windows-desktop.zip` (both binaries). The Linux build requires WebKitGTK (CI installs `libwebkit2gtk-4.1-dev` and appindicator).
+Release workflow builds `dshr-<version>-linux-desktop.tar.gz`, `dshr-<version>-windows-desktop.zip` (both binaries) and the NSIS installer `dshr-<version>-setup.exe` — installation, verification and self-building are described in [WINDOWS.md](WINDOWS.en.md). The Linux build requires WebKitGTK (CI installs `libwebkit2gtk-4.1-dev` and appindicator).
 
 ## PWA
 

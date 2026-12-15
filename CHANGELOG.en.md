@@ -2,6 +2,17 @@
 
 # Changelog
 
+## Unreleased
+
+- Windows: the NSIS installer `dshr-<version>-setup.exe` (per-user, no
+  administrator rights) is built by the `desktop-windows` job of `release.yml`
+  via `scripts/package-windows.ps1`: both executables, app-local
+  `vcruntime140.dll`, licenses, shortcuts, an HKCU entry and an optional user
+  PATH. CI runs a silent install and uninstall and checks the cleanup. The
+  installer is part of `SHA256SUMS` and the release assets, and gets GitHub
+  build provenance. Self-building and verification are documented in
+  `docs/WINDOWS.md`.
+
 ## 0.2.1 — 2026-12-15
 
 Fixes for the 0.2.0 production release:

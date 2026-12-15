@@ -87,7 +87,7 @@ jobs:
           (
             cd dist
             shopt -s nullglob
-            files=(*.tar.gz *.zip *.dmg *.deb)
+            files=(*.tar.gz *.zip *.dmg *.deb *.exe)
             sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
           )
           if ls dist/bottles-* >/dev/null 2>&1; then
@@ -151,7 +151,7 @@ jobs:
           version="${{ inputs.version }}"
           shopt -s nullglob
           files=(
-            dist/*.tar.gz dist/*.zip dist/*.dmg dist/*.deb dist/*.bottle.tar.gz
+            dist/*.tar.gz dist/*.zip dist/*.dmg dist/*.deb dist/*.exe dist/*.bottle.tar.gz
             dist/SHA256SUMS dist/dshr.rb
           )
           if [ -f dist/dshr-ghcr.rb ]; then files+=(dist/dshr-ghcr.rb); fi
@@ -164,9 +164,9 @@ jobs:
           per-frame capability (ADR-052). See CHANGELOG.md for this version.
 
           Known boundaries: macOS builds are ad-hoc signed and not notarized;
-          Windows binaries are not Authenticode-signed; the Windows NSIS
-          installer is not part of the release pipeline; see docs/LIMITATIONS.md
-          and docs/TECH-DEBT.md.
+          Windows binaries and the NSIS installer are not Authenticode-signed
+          (the installer ships as dshr-<version>-setup.exe, per-user);
+          see docs/LIMITATIONS.md and docs/TECH-DEBT.md.
           EOF
           gh release create "$tag" "${unique[@]}" --verify-tag \
             --title "dshr $version" --notes-file notes.md

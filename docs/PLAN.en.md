@@ -112,7 +112,7 @@ T1/T2 columns are the original plan; **T3 is the actual state as of 15.11.2026**
 | Headless / one-shot | ✓ | ✓ | ✓ | ✅ |
 | HTTP/WS API | ✓ | — | ✓ | ✅ |
 | Web UI (chat, diff, approvals) | ✓ | — | ✓ | ✅ chat/stream/cards/approvals (e2e), diff preview (`-old`/`+new`) and provider settings dialog (route/model/base_url, no keys) |
-| Desktop (Tauri) | Electron | — | — | ⚠️ macOS `.app`+DMG ✅; Linux deb/tar.gz and Windows zip build, no NSIS installer |
+| Desktop (Tauri) | Electron | — | — | ⚠️ macOS `.app`+DMG ✅; Linux deb/tar.gz and Windows zip + NSIS installer build |
 | SDK (JSON-RPC, Python/TS) | ✓ | — | ✓ | ✅ |
 | ACP | ✓ | — | — | ✅ v1 (sessions, permissions, fs, terminal, MCP, elicitation) |
 | Workflows (scripted multi-agent scenarios) | ✓ | — | — | ✅ |

@@ -246,7 +246,9 @@ Check now / Download / Install и статус (фаза + версия + тип
 ## Linux / Windows
 
 Release workflow собирает `dshr-<version>-linux-desktop.tar.gz` и
-`dshr-<version>-windows-desktop.zip` (оба бинаря). Linux-сборка требует WebKitGTK
+`dshr-<version>-windows-desktop.zip` (оба бинаря) и NSIS-установщик
+`dshr-<version>-setup.exe` — установка, проверка и самостоятельная сборка
+описаны в [WINDOWS.md](WINDOWS.md). Linux-сборка требует WebKitGTK
 (CI ставит `libwebkit2gtk-4.1-dev` и appindicator).
 
 ## PWA

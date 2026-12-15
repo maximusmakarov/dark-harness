@@ -60,6 +60,13 @@ cargo install --git https://github.com/maximusmakarov/deepseek_harness_rust \
 
 Полный процесс релиза — [RELEASE.md](RELEASE.md).
 
+## Windows
+
+Готовый установщик `dshr-<version>-setup.exe` ставит desktop и CLI в
+`%LOCALAPPDATA%\dshr` без прав администратора; рядом в релизе лежит
+portable-zip. Требования, проверка SHA-256/attestation, тихие режимы и сборка
+установщика из исходников — [WINDOWS.md](WINDOWS.md).
+
 ## Сервис
 
 - systemd: `packaging/systemd/dshr.service` (подставьте пользователя и токен).

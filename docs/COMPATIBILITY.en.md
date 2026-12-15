@@ -31,9 +31,9 @@ plugin details in [docs/PLUGINS.md](PLUGINS.en.md).
 | OTel | OTLP/HTTP traces and metrics, GenAI semconv | ✅ |
 | Sandbox | macOS Seatbelt; Linux Landlock ABI v3 + seccomp, fail-closed without ABI v3 | ✅ |
 | Windows sandbox | fail-closed by default; AppContainer opt-in (`DSHR_WINDOWS_SANDBOX`), CI step blocking | ⚠️ opt-in |
-| Desktop | Tauri v2 (loopback `dshr serve`) + PWA; macOS `.app`/DMG, Linux tar+deb, Windows zip | ✅ |
+| Desktop | Tauri v2 (loopback `dshr serve`) + PWA; macOS `.app`/DMG, Linux tar+deb, Windows zip + NSIS installer | ✅ |
 | Distributions | archives for 5 targets, SHA256SUMS, optional Ed25519 signature, provenance, binary formula, bottles in GHCR + `homebrew-dshr` tap | ⚠️ signing/notarization is owner's decision (personal use) |
-| Windows installer | NSIS script is a draft, untested and not part of the release pipeline | ❌ not shipped |
+| Windows installer | the NSIS per-user `dshr-<version>-setup.exe` ships in the release; a silent install/uninstall is verified in CI; no Authenticode signature | ✅ |
 | i18n | TUI/CLI ru/en; web UI — Models section and part of the shell; the rest in English | ⚠️ partial |
 | MCP OAuth | client-credentials + token refresh | ✅ |
 

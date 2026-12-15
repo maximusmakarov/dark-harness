@@ -35,7 +35,7 @@ the reference clone of the community plugin `dsh-desktop@233b76c`, the installed
 | Updates: background check, channel, installer, Linux → download page | check, notification, Stable/Beta channels, downloading the macOS zip with SHA256SUMS verification, unpacking/reveal, installation via helper (macOS); no notarization | ⚠️ |
 | Recovery/safe mode: plugin management, rollback, switch profile, diagnostics | on startup failure — a recovery window (Retry/Safe mode/Diagnostics/Config/Disable+Enable all plugins/per-plugin Cordis/profiles/Quit); safe mode, last-known-good + Rollback profile | ⚠️ |
 | `--export-diagnostics`: zip with logs, crash dumps, system-info | `--check`, `--export-diagnostics` (zip: logs, config, system-info) | ✅ |
-| Platforms: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz and Windows zip in release CI; there is no Windows installer | ⚠️ |
+| Platforms: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz and Windows zip + NSIS installer in release CI | ⚠️ |
 | Auto-update/signature/notarization | ad-hoc by default; Developer ID + notarization not required (owner's decision), tooling retained | ✅ |
 
 ## Official `apps/desktop` (`0.2.2-rc.3`, `39163dd`)
@@ -51,7 +51,7 @@ on 16.11.2026.
 | Login-shell environment (`-ilc env -0`, delimiters, timeout) | `login_env.rs`: one run per process, `DSHR_DESKTOP_LOGIN_SHELL_TIMEOUT_MS` (1–2,147,483,647 ms, default 10,000), filter of probe/owned variables | ✅ |
 | Bundled CLI launcher, works while the application is closed | `<home>/bin/dshr` (+`.cmd`), tray "Install CLI command…" → `~/.local/bin/dshr`, a foreign command is not overwritten | ✅ |
 | Welcome: browser sign-in (PKCE) and API-key page | Settings window with **Sign in with DeepSeek** (public OAuth `platform.deepseek.com`, PKCE S256) and a manual token/API key; `desktop.env` 0600 | ✅ |
-| NSIS installer: locales, uninstall-data, restart-banner | macOS `.app`+DMG, Linux deb/tar.gz, Windows zip; a per-user NSIS draft (`packaging/windows/dshr.nsi`, ru/en, user-PATH, uninstall) + a manual workflow, **not verified on Windows** | ⏸ deferred (draft) |
+| NSIS installer: locales, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, shortcuts, HKCU entry, optional user PATH, the uninstaller leaves `%USERPROFILE%\.dshr` untouched; built by `release.yml` (the `desktop-windows` job), CI runs a silent install/uninstall; there is no uninstall-data dialog and no restart banner, and no Authenticode signature — [WINDOWS.md](WINDOWS.en.md) | ⚠️ |
 | Updates: channels, mandatory-policy, journal, block reuse | Stable/Beta, download with SHA256SUMS, macOS install | ⏸ deferred |
 | Signature: Windows EV, publisher | ad-hoc by default; notarization waived by the owner's decision | ⏸ deferred |
 | Recovery: operation journal, backup patch, diagnostic report | recovery window (profiles, plugins, safe mode), `--export-diagnostics` | ⚠️ |
@@ -88,7 +88,7 @@ on 16.11.2026.
 | Homebrew: binary formula | binary + bottles; `bottles-ghcr` publishes OCI to GHCR; a real push and anonymous manifest pull confirmed in Actions | ✅ |
 | Reproducible builds | archives are deterministic; the binary is reproducible with the same toolchain with remap/SOURCE_DATE_EPOCH (verified locally); cross-Linux may differ | ✅ |
 | Desktop in release CI | macOS `.app`; Linux/Windows desktop builds and packaging verified in Actions (tar+deb, zip) | ✅ |
-| Windows/Linux desktop packages | Linux tar.gz + `.deb`, Windows zip; build/packaging verified on real runners; there is no NSIS installer | ⚠️ |
+| Windows/Linux desktop packages | Linux tar.gz + `.deb`, Windows zip and the NSIS installer; build, packaging and a silent install/uninstall are verified in release CI | ✅ |
 
 ## Parity priorities
 
@@ -96,7 +96,7 @@ P0 closed: tray/close-to-tray, profiles, fixed port/LAN, folder drag-and-drop,
 diagnostics, `apply_patch`, `ask_user` (including ACP), update channels and installation,
 the recovery window with profiles/plugins, first-run home. On 16.11.2026 the official
 shell's P0 was closed: single-instance lock, login-shell environment and CLI launcher.
-Remaining: NSIS/signature/updates of the official shell — deferred by the owner's
+Remaining: Windows signing and updates of the official shell — deferred by the owner's
 decision; notarization is not required (personal use, ad-hoc signature).
 P1: plugin market — a catalog with categories/search and a package card is done; a GUI plugin
 manager exists; there is no external (shared) review database — reviews live in home.

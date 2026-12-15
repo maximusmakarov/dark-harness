@@ -31,9 +31,9 @@
 | OTel | OTLP/HTTP traces и metrics, GenAI semconv | ✅ |
 | Песочница | macOS Seatbelt; Linux Landlock ABI v3 + seccomp, fail-closed без ABI v3 | ✅ |
 | Windows sandbox | fail-closed по умолчанию; AppContainer — opt-in (`DSHR_WINDOWS_SANDBOX`), CI-шаг блокирующий | ⚠️ opt-in |
-| Desktop | Tauri v2 (loopback `dshr serve`) + PWA; macOS `.app`/DMG, Linux tar+deb, Windows zip | ✅ |
+| Desktop | Tauri v2 (loopback `dshr serve`) + PWA; macOS `.app`/DMG, Linux tar+deb, Windows zip + NSIS installer | ✅ |
 | Дистрибутивы | архивы на 5 таргетов, SHA256SUMS, опциональная Ed25519-подпись, provenance, бинарная формула, bottles в GHCR + tap `homebrew-dshr` | ⚠️ подпись/нотаризация — решение владельца (личное использование) |
-| Windows installer | NSIS-скрипт — черновик, не проверен и не входит в релизный пайплайн | ❌ не поставляется |
+| Windows installer | NSIS per-user установщик `dshr-<version>-setup.exe` в релизе; тихая установка/удаление проверяются в CI; без Authenticode-подписи | ✅ |
 | i18n | TUI/CLI ru/en; веб-UI — секция Models и часть оболочки; остальное на английском | ⚠️ частично |
 | MCP OAuth | client-credentials + refresh токена | ✅ |
 

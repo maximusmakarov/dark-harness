@@ -38,7 +38,8 @@ Settings в веб-UI, провайдер и модель из `config.yaml`; д
 [docs/DESKTOP.md](docs/DESKTOP.md). Cordis-плагины — sidecar-рантайм, клиентские
 половины в слотах, conformance **n=11**; контракт — [docs/PLUGINS.md](docs/PLUGINS.md).
 C-full (раунды 106–114) закрыт, его границы — [ADR-042](docs/adr/042-c-full-phase.md).
-Остаток и отложенное (C-full, F4/F15, NSIS/подпись desktop — решения владельца);
+Остаток и отложенное (C-full, F4/F15, подпись Windows-сборок и дифференциальные
+обновления desktop — решения владельца);
 Windows-песочница закрыта раундами 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 
@@ -113,6 +114,7 @@ DSH — это **не модель**, а обвязка вокруг модел�
 | [docs/SERVER.md](docs/SERVER.md) | Auth, rate-limit, API | Для сервера |
 | [docs/SDK.md](docs/SDK.md) | Rust SDK: сессии, turn, SSE | Для интеграций |
 | [docs/INSTALL.md](docs/INSTALL.md) | Готовые бинарники, Homebrew, systemd/launchd, Docker | Для установки |
+| [docs/WINDOWS.md](docs/WINDOWS.md) | NSIS-установщик Windows: установка, проверка, сборка из исходников | Для пользователей Windows |
 | [docs/RELEASE.md](docs/RELEASE.md) | Архивы, SHA256SUMS, Ed25519-подпись, provenance | Для релизов |
 | [docs/CONFIG.md](docs/CONFIG.md) | Слои и `ui.language` | Для настройки |
 | [docs/DESKTOP.md](docs/DESKTOP.md) | Tauri, трей, профили, PWA, диагностика | Для desktop |
@@ -294,7 +296,7 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 
 **Осталось (решения владельца / принятые границы, не открытый долг):**
 1. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен отдельный host-контракт (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
-2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS/подпись и дифференциальные обновления отложены владельцем, notarization для личного использования не требуется.
+2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS-установщик для Windows собирается в релизе и описан в [docs/WINDOWS.md](docs/WINDOWS.md); подпись Windows-сборок и дифференциальные обновления отложены владельцем, notarization для личного использования не требуется.
 3. Windows: AppContainer закрыт и проверен на реальной Windows 11 VM (раунды 342–346); прямой запуск на очень большом дереве остаётся документированной границей — поддерживаемый путь `dshr sandbox create`.
 4. `web_fetch`-дистилляция — гипотеза с гейтом в Deferred, не долг: переоткрывать только по `scripts/web-fetch-distill-gate.py` на реальном трафике.
 

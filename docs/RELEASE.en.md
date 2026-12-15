@@ -19,6 +19,7 @@ builds five archives, attests them, merges checksums, signs them
 | `dshr-<version>-linux-desktop.tar.gz` | `dshr` + `dshr-desktop` (WebKitGTK build) |
 | `dshr_<version>_amd64.deb` | Debian package CLI+desktop (WebKitGTK depends) |
 | `dshr-<version>-windows-desktop.zip` | `dshr.exe` + `dshr-desktop.exe` + `vcruntime140.dll` |
+| `dshr-<version>-setup.exe` | per-user NSIS installer (desktop + CLI + `vcruntime140.dll` + licenses), see [WINDOWS.md](WINDOWS.en.md) |
 
 Targets: `x86_64`/`aarch64-apple-darwin`, `x86_64`/`aarch64-unknown-linux-gnu`,
 `x86_64-pc-windows-msvc`. Linux `aarch64` is built via `cross`. The macOS job
@@ -198,23 +199,30 @@ in paths inside the container.
   `DSHR_RELEASE_KEY` may be unset and `.sig` absent — this is visible in the
   asset list and is not masked.
 - Per the owner's decision, the macOS app is signed ad-hoc and not notarized
-  (personal-use product). Windows binaries are not Authenticode-signed, and the NSIS installer is not part of the
-  release. This will need to be revisited for external distribution.
+  (personal-use product). Windows binaries and the NSIS installer are not
+  Authenticode-signed (SmartScreen warns about an unknown publisher); building
+  the installer from source is described in [WINDOWS.md](WINDOWS.en.md). Selling
+  the product externally would require adding a signature.
 
-## Windows installer (draft)
+## Windows installer
 
-`packaging/windows/dshr.nsi` — a per-user NSIS installer (no administrator
-privileges): `dshr.exe` + `dshr-desktop.exe` into `%LOCALAPPDATA%\dshr`,
-shortcuts, an entry in "Programs and Features" (HKCU), optional addition to the
-user PATH; the uninstaller removes the files and the PATH entry but **does not touch**
-`%USERPROFILE%\.dshr`. Build: `makensis /DVERSION=<v> /DSOURCE=target\release
-/DOUT=dist packaging/windows/dshr.nsi`.
+`dshr-<version>-setup.exe` is built by `scripts/package-windows.ps1` — the same
+script documented for self-building in [WINDOWS.md](WINDOWS.en.md). The
+`desktop-windows` job in `release.yml` installs NSIS (Chocolatey), calls the
+script, packages the zip from its staging folder and verifies both artifacts:
+the zip (PK magic, two executables, `vcruntime140.dll`), the installer (PE
+magic) and the flow "silent install `/S` → files, shortcuts, HKCU entry, PATH →
+silent uninstall `/S` → clean". Both artifacts get GitHub build provenance; the
+installer is part of `SHA256SUMS` and the release assets.
 
-The script and the `.github/workflows/windows-installer.yml` workflow are **not verified on
-Windows** (there is no local `makensis`): the workflow runs only manually
-(`workflow_dispatch`) and is not part of the release pipeline so that an unverified
-installer does not block the tag. After a green run, the job moves into
-`release.yml` next to `desktop-windows`.
+The installer is per-user (no administrator rights): `dshr.exe` +
+`dshr-desktop.exe` + app-local `vcruntime140.dll` + licenses into
+`%LOCALAPPDATA%\dshr`, Start Menu and desktop shortcuts, a "Programs and
+Features" entry (HKCU), an optional user PATH addition; the uninstaller removes
+the files, shortcuts, entry and PATH entry but **does not touch**
+`%USERPROFILE%\.dshr`. The installer checks x64 and WebView2 (without it, it
+offers the official download page and in silent mode exits with an error).
+`v0.2.1` and earlier have no installer — it arrives with the next tag.
 
 
 ### v0.2.0 (14.12.2026)

@@ -123,12 +123,51 @@ function createPage(options = {}) {
   const posted = [];
   const listeners = new Map();
   const timers = [];
+  const routeCalls = { fetch: [], websocket: [], eventsource: [], xhr: [], beacon: [] };
   const documentElement = element();
   const body = element();
 
   const window = {
     console,
-    location: { search: options.search || "" },
+    location: {
+      search: options.search || "",
+      href: options.href || "http://127.0.0.1:4317/v1/plugins/harness/host",
+    },
+    fetch(input, init) {
+      routeCalls.fetch.push({ input, init });
+      return Promise.resolve({ ok: true });
+    },
+    WebSocket: class {
+      constructor(url, protocols) {
+        routeCalls.websocket.push({ url, protocols });
+      }
+    },
+    EventSource: class {
+      constructor(url, config) {
+        routeCalls.eventsource.push({ url, config });
+      }
+    },
+    XMLHttpRequest: class {
+      constructor() {
+        this.__headers = {};
+        this.__url = "";
+      }
+      open(_method, url) {
+        this.__url = url;
+      }
+      setRequestHeader(key, value) {
+        this.__headers[key] = value;
+      }
+      send() {
+        routeCalls.xhr.push({ url: this.__url, headers: { ...this.__headers } });
+      }
+    },
+    navigator: {
+      sendBeacon(url, data) {
+        routeCalls.beacon.push({ url, data });
+        return true;
+      },
+    },
     addEventListener(type, handler) {
       const handlers = listeners.get(type) || [];
       handlers.push(handler);
@@ -165,6 +204,11 @@ function createPage(options = {}) {
     document,
     parent: window.parent,
     location: window.location,
+    navigator: window.navigator,
+    EventSource: window.EventSource,
+    XMLHttpRequest: window.XMLHttpRequest,
+    Headers,
+    URL,
     console,
     URLSearchParams,
     Promise,
@@ -195,6 +239,7 @@ function createPage(options = {}) {
     root,
     posted,
     timers,
+    routeCalls,
     get dshr() {
       return window.dshr;
     },
@@ -1500,6 +1545,50 @@ async function ownerPropsScenario() {
   check("removing the entry drops its registrations", hocPage.messages("slots").length >= 2, hocPage.messages("slots").length);
 }
 
+function routeTokenScenario() {
+  const token = "0123456789abcdef0123456789abcdef";
+  const page = createPage({
+    href: "http://127.0.0.1:4317/v1/plugins/harness/host?mode=registry",
+    frameConfig: {
+      plugin: "harness",
+      frame: "registry:harness",
+      mode: "registry",
+      theme: "dark",
+      routeToken: token,
+    },
+  });
+  page.window.fetch("/plugin-route?x=1");
+  const fetchInit = page.routeCalls.fetch[0] && page.routeCalls.fetch[0].init;
+  check(
+    "route token is added as a fetch header on same-origin routes",
+    Boolean(fetchInit) && fetchInit.headers.get("x-dshr-frame-token") === token,
+    fetchInit,
+  );
+  page.window.fetch("/plugin-route?x=1");
+  new page.window.EventSource("/plugin-events?x=1");
+  new page.window.WebSocket("/plugin-ws?x=1");
+  const xhr = new page.window.XMLHttpRequest();
+  xhr.open("GET", "/plugin-xhr");
+  xhr.send();
+  page.window.navigator.sendBeacon("/plugin-beacon", "body");
+  const esUrl = page.routeCalls.eventsource[0] && page.routeCalls.eventsource[0].url;
+  const wsUrl = page.routeCalls.websocket[0] && page.routeCalls.websocket[0].url;
+  const xhrHeaders = page.routeCalls.xhr[0] && page.routeCalls.xhr[0].headers;
+  const beaconUrl = page.routeCalls.beacon[0] && page.routeCalls.beacon[0].url;
+  check(
+    "route token is added to EventSource/WebSocket/beacon URLs",
+    Boolean(esUrl) && esUrl.includes("__dshr_frame_token=" + token) &&
+      Boolean(wsUrl) && wsUrl.includes("__dshr_frame_token=" + token) &&
+      Boolean(beaconUrl) && beaconUrl.includes("__dshr_frame_token=" + token),
+    { esUrl, wsUrl, beaconUrl },
+  );
+  check(
+    "route token is added to XMLHttpRequest headers",
+    Boolean(xhrHeaders) && xhrHeaders["x-dshr-frame-token"] === token,
+    xhrHeaders,
+  );
+}
+
 async function main() {
   await registryScenario();
   await reactScenario();
@@ -1511,6 +1600,7 @@ async function main() {
   await slotLateRegistrationScenario();
   await slotInvalidContextScenario();
   slotMissingScenario();
+  routeTokenScenario();
 }
 
 try {

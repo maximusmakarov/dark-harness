@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.2.1 — 2026-12-15
+
+Fixes for the 0.2.0 production release:
+
+- Plugin route auth now covers the browser APIs that cannot set custom headers:
+  the frame bridge adds the per-frame capability to same-origin
+  `XMLHttpRequest`, `EventSource` and `sendBeacon` calls, and the HTTP proxy
+  accepts the `__dshr_frame_token` query parameter and strips it before the
+  sidecar. This restores real plugins such as `dsh-plugin-notify` that stream
+  events through `EventSource`.
+- Plugin upgrade tunneling no longer forwards the browser `Authorization`,
+  `Cookie` or `x-dshr-frame-token` headers to the sidecar; CORS error responses
+  no longer advertise `Access-Control-Allow-Origin: *`.
+- The frame bridge derives its same-origin check from `location.href` instead of
+  `location.origin`, so opaque-origin frames behave consistently across engines.
+- Release checksums are generated from the release files themselves, so
+  `SHA256SUMS` is verifiable; the recovery workflow validates tag/version/run
+  provenance, supports optional checksum signing and fixes conditional assets.
+- CI: the Intel macOS test leg gets 60 minutes; perf budgets retry once on a
+  loaded runner; e2e/smoke flaky assertions were stabilized.
+
 ## 0.2.0 — 2026-12-14
 
 0.2.0 is the production-readiness release: the mandatory CI gates are green on

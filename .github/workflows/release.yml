@@ -325,7 +325,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat dist/*.sha256 | sort -k2 > dist/SHA256SUMS
+          # Hash the release files directly: per-artifact .sha256 helpers use
+          # mixed path forms (dist/ prefix, CRLF, hash-only DMG), which made
+          # SHA256SUMS unverifiable in v0.2.0.
+          (
+            cd dist
+            shopt -s nullglob
+            files=(*.tar.gz *.zip *.dmg *.deb)
+            sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
+          )
           cat dist/SHA256SUMS
           if ls dist/bottles-* >/dev/null 2>&1; then
             cat dist/bottles-* > dist/BOTTLES

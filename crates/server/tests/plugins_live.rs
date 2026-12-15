@@ -1356,6 +1356,29 @@ async fn plugin_routes_require_auth_and_accept_the_frame_capability() {
         .expect("request");
     let response = app.clone().oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::OK);
+    // EventSource/sendBeacon cannot set headers: the same capability is valid
+    // in the query string and is stripped before the sidecar sees it.
+    let request = Request::builder()
+        .method("GET")
+        .uri(format!("/probe-route?x=1&__dshr_frame_token={route_token}"))
+        .header("origin", "null")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("body");
+    let value: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(value["url"], "/probe-route?x=1", "{value}");
+    let request = Request::builder()
+        .method("GET")
+        .uri("/probe-route?__dshr_frame_token=00000000000000000000000000000000")
+        .header("origin", "null")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     let request = Request::builder()
         .method("GET")
         .uri("/probe-route")

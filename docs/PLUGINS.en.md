@@ -174,11 +174,15 @@ Plugin routes are authenticated like the reference WebServer ([ADR-052](adr/052-
 (`required` by default, `anonymous`, `deny`; a function selector cannot cross the
 sidecar boundary and is treated as `required`). The `required` policy accepts the
 shell's normal credentials (bearer/cookie) or the per-frame capability that the
-frame bridge adds to same-origin `fetch` (`x-dshr-frame-token`) and `WebSocket`
-(`__dshr_frame_token`). The capability is scoped to one plugin, lives for 30 days
-and dies with the server process; the `OPTIONS` preflight is handled before the
-check. `Origin: null` without a capability gets **401**, a foreign origin gets
-**403 `cross-origin plugin request`**. The loopback-only policy remains
+frame bridge adds to same-origin `fetch`/`XMLHttpRequest` as
+`x-dshr-frame-token`, and to `WebSocket`/`EventSource`/`sendBeacon` as the
+`__dshr_frame_token` query parameter (the proxy strips it before the sidecar).
+The capability is scoped to one plugin, lives for 30 days and dies with the
+server process; the `OPTIONS` preflight is handled before the check.
+`Origin: null` without a capability gets **401**, a foreign origin gets
+**403 `cross-origin plugin request`**. Fetch inside a plugin's blob Worker is
+not wrapped; `anonymous` routes are reachable from a sandboxed iframe of any
+page — do not put secrets there. The loopback-only policy remains
 (`--allow-lan-plugin-routes` is opt-in).
 
 ## Services matrix

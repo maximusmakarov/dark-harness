@@ -2,7 +2,7 @@
 
 # Compatibility with DSH
 
-Feature matrix of the current `dshr` slice (0.2.0) against DSH Desktop/CLI.
+Feature matrix of the current `dshr` slice (0.2.1) against DSH Desktop/CLI.
 This is the single feature-status sheet; tech debt and accepted boundaries are in
 [docs/TECH-DEBT.md](TECH-DEBT.en.md), parity in [docs/PARITY.md](PARITY.en.md),
 plugin details in [docs/PLUGINS.md](PLUGINS.en.md).

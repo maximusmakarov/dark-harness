@@ -1210,7 +1210,7 @@ checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "dshr-acp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-agent"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-compaction",
@@ -1256,11 +1256,11 @@ dependencies = [
 
 [[package]]
 name = "dshr-attachment"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "dshr-browser"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "chromiumoxide",
@@ -1277,7 +1277,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "assert_cmd",
  "async-trait",
@@ -1345,7 +1345,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-compaction"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dshr-core",
  "dshr-llm",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-config"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dirs",
  "dshr-core",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-cordis"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1402,7 +1402,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1412,14 +1412,14 @@ dependencies = [
 
 [[package]]
 name = "dshr-i18n"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dshr-jobs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-core",
@@ -1435,11 +1435,11 @@ dependencies = [
 
 [[package]]
 name = "dshr-kernels"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "dshr-llm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1452,7 +1452,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-llm-deepseek"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1468,7 +1468,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-llm-mock"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1483,7 +1483,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-llm-openai"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1498,7 +1498,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-lsp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-core",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-mcp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-npm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "dshr-core",
@@ -1552,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-office"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "calamine",
@@ -1570,7 +1570,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-perf"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dshr-core",
  "dshr-llm",
@@ -1584,7 +1584,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-prompt"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dshr-core",
  "tempfile",
@@ -1592,7 +1592,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-sandbox"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -1602,7 +1602,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-schedule"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "croner",
  "jiff",
@@ -1615,7 +1615,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-sdk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-stream",
  "axum",
@@ -1636,7 +1636,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-search"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dshr-core",
  "dshr-llm",
@@ -1650,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1694,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-session"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dshr-core",
  "dshr-llm",
@@ -1706,7 +1706,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-session-jsonl"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dshr-core",
  "dshr-llm",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-sign"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ring",
  "thiserror 2.0.21",
@@ -1727,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-skills"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-core",
@@ -1740,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-team"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-agent",
@@ -1757,7 +1757,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-telemetry"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-tools"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1792,7 +1792,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-tui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "crossterm",
@@ -1812,7 +1812,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-core",
@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "dshr-workflow"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "dshr-agent",

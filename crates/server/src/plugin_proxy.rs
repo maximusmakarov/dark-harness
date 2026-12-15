@@ -114,10 +114,9 @@ fn plugin_proxy_error(status: StatusCode, message: &str) -> Response {
     let body = Json(json!({ "ok": false, "error": message })).into_response();
     let mut response = body;
     *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::ACCESS_CONTROL_ALLOW_ORIGIN,
-        header::HeaderValue::from_static("*"),
-    );
+    // CORS is decided by the router-wide layer, which only echoes opaque
+    // (`null`) and loopback origins; error responses must not open a foreign
+    // origin to route probing.
     response
 }
 
@@ -171,7 +170,12 @@ async fn plugin_upgrade_proxy(state: AppState, mut request: Request) -> Response
     // credential, never one the browser sent.
     let mut head = format!("{} {}{} HTTP/1.1\r\n", request.method(), path, query);
     for (name, value) in request.headers() {
-        if name == header::HOST || name.as_str() == "x-dshr-sidecar-token" {
+        if name == header::HOST
+            || name == header::AUTHORIZATION
+            || name == header::COOKIE
+            || name.as_str() == "x-dshr-sidecar-token"
+            || name.as_str() == FRAME_TOKEN_HEADER
+        {
             continue;
         }
         let Ok(value) = value.to_str() else {
@@ -344,12 +348,14 @@ pub(crate) async fn plugin_http_proxy(State(state): State<AppState>, request: Re
         );
         return response;
     }
-    if let Err(status) = authorize_plugin_route(&state, request.headers(), &target, None) {
+    let raw_query = request.uri().query().unwrap_or_default().to_owned();
+    let (query_token, forwarded_query) = strip_query_frame_token(&raw_query);
+    if let Err(status) =
+        authorize_plugin_route(&state, request.headers(), &target, query_token.as_deref())
+    {
         return plugin_auth_error(status);
     }
-    let query = request
-        .uri()
-        .query()
+    let query = forwarded_query
         .map(|query| format!("?{query}"))
         .unwrap_or_default();
     let content_type = request.headers().get(header::CONTENT_TYPE).cloned();

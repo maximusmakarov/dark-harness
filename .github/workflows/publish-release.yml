@@ -36,10 +36,30 @@ jobs:
   publish:
     name: publish release
     runs-on: ubuntu-latest
+    env:
+      DSHR_RELEASE_KEY: ${{ secrets.DSHR_RELEASE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ inputs.tag }}
+      - name: validate release inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          version="${{ inputs.version }}"
+          test "$tag" = "v$version" || { echo "::error::tag $tag does not match version $version"; exit 1; }
+          manifest="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -1)"
+          test "$version" = "$manifest" || { echo "::error::version $version != Cargo.toml $manifest"; exit 1; }
+          head_sha="$(git rev-parse HEAD)"
+          artifacts_sha="$(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.artifacts_run }}" --jq .head_sha)"
+          test "$artifacts_sha" = "$head_sha" || { echo "::error::artifacts run ${{ inputs.artifacts_run }} is $artifacts_sha, tag is $head_sha"; exit 1; }
+          fallback_sha="$(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.fallback_run }}" --jq .head_sha)"
+          echo "tag=$tag version=$version tag_sha=$head_sha fallback_sha=$fallback_sha"
+          non_doc="$(gh api "repos/${{ github.repository }}/compare/${fallback_sha}...${head_sha}" --jq '[.files[].filename | select(test("^(docs/|[^/]+\\.md$)") | not)] | join(",")')"
+          test -z "$non_doc" || { echo "::error::fallback run differs from tag outside docs: $non_doc"; exit 1; }
       - name: download artifacts
         shell: bash
         env:
@@ -64,11 +84,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat dist/*.sha256 | sort -k2 > dist/SHA256SUMS
+          (
+            cd dist
+            shopt -s nullglob
+            files=(*.tar.gz *.zip *.dmg *.deb)
+            sha256sum "${files[@]}" | sort -k2 > SHA256SUMS
+          )
           if ls dist/bottles-* >/dev/null 2>&1; then
             cat dist/bottles-* > dist/BOTTLES
           fi
           cat dist/SHA256SUMS
+      - name: sign checksums
+        if: env.DSHR_RELEASE_KEY != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          name="dshr-$version-x86_64-unknown-linux-gnu"
+          mkdir -p bootstrap
+          tar -xzf "dist/$name.tar.gz" -C bootstrap
+          binary="bootstrap/$name/dshr"
+          "$binary" release sign dist/SHA256SUMS --out dist/SHA256SUMS.sig
+          "$binary" release public-key > dist/SHA256SUMS.pub
+          cat dist/SHA256SUMS.pub
       - name: publish bottles to ghcr
         id: bottles
         continue-on-error: true
@@ -114,18 +152,16 @@ jobs:
           shopt -s nullglob
           files=(
             dist/*.tar.gz dist/*.zip dist/*.dmg dist/*.deb dist/*.bottle.tar.gz
-            dist/SHA256SUMS dist/dshr.rb dist/dshr-ghcr.rb
+            dist/SHA256SUMS dist/dshr.rb
           )
+          if [ -f dist/dshr-ghcr.rb ]; then files+=(dist/dshr-ghcr.rb); fi
+          if [ -f dist/SHA256SUMS.sig ]; then files+=(dist/SHA256SUMS.sig dist/SHA256SUMS.pub); fi
           mapfile -t unique < <(printf '%s\n' "${files[@]}" | sort -u)
           cat > notes.md <<EOF
-          dshr ${version} is the production-readiness release.
+          dshr ${version} release.
 
-          Highlights: plugin host routes follow the reference WebServer auth
-          policy with a per-frame capability (ADR-052); live DeepSeek browser
-          OAuth was verified end to end; Linux sandbox requires Landlock ABI v3
-          and fails closed; Windows CI and \`dshr sandbox create\` are fixed; the
-          version is 0.2.0 across workspace, web, desktop, OpenAPI and Cordis;
-          first-party documentation is bilingual (Russian + English).
+          Plugin host routes follow the reference WebServer auth policy with a
+          per-frame capability (ADR-052). See CHANGELOG.md for this version.
 
           Known boundaries: macOS builds are ad-hoc signed and not notarized;
           Windows binaries are not Authenticode-signed; the Windows NSIS

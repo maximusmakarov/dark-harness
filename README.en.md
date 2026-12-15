@@ -2,7 +2,7 @@
 
 # Improved Rust implementation of the DeepSeek Harness concept — master plan
 
-**Status (14.12.2026):** version 0.2.0 — the production-readiness release; M0–M7 are closed, parity with DSH 0.2.2-rc.3 in the main scenarios; Cordis plugins work through the sidecar and shim (conformance n=11 — ADR-013 §6 goal 8–12), the desktop shell is self-sufficient. Documentation is bilingual: Russian `*.md` and English `*.en.md` sit side by side, with a language switcher at the top of every file. What is open and why — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md); subsystem parity — [docs/PARITY.md](docs/PARITY.en.md).
+**Status (14.12.2026):** version 0.2.1 — the production-readiness release; M0–M7 are closed, parity with DSH 0.2.2-rc.3 in the main scenarios; Cordis plugins work through the sidecar and shim (conformance n=11 — ADR-013 §6 goal 8–12), the desktop shell is self-sufficient. Documentation is bilingual: Russian `*.md` and English `*.en.md` sit side by side, with a language switcher at the top of every file. What is open and why — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md); subsystem parity — [docs/PARITY.md](docs/PARITY.en.md).
 **Project working name:** `dshr` (crates `dshr-*`, binary `dshr`; the name is provisional — see [LIMITATIONS §6](docs/LIMITATIONS.en.md#6-legal-and-brand-constraints))
 **Reference:** current audit — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,

@@ -2066,7 +2066,7 @@ for await (const line of input) {
     respond(id, {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "dshr-cordis", version: "0.2.0" },
+      serverInfo: { name: "dshr-cordis", version: "0.2.1" },
     });
   } else if (method === "tools/list") {
     respond(id, {

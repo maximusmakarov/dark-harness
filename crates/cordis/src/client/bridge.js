@@ -42,6 +42,27 @@
     (typeof window.__DSHR_PLUGIN__ === "string" && window.__DSHR_PLUGIN__) || setting("plugin");
   const frame = setting("frame");
   const routeToken = setting("routeToken");
+  // The document's own URL origin is stable even when the sandbox makes the
+  // document origin opaque; `location.origin` can serialize as "null" there.
+  let frameOrigin = "";
+  try {
+    frameOrigin = new URL(window.location.href).origin;
+  } catch (error) {
+    void error;
+  }
+
+  function frameUrl(input) {
+    try {
+      const url = new URL(String(input), window.location.href);
+      if (frameOrigin && url.origin === frameOrigin) {
+        url.searchParams.set("__dshr_frame_token", routeToken);
+        return url.toString();
+      }
+    } catch (error) {
+      void error;
+    }
+    return input;
+  }
 
   // Reference WebServer routes default to `auth: 'required'`. The sandboxed
   // frame has an opaque origin, so the shell gives it a per-frame capability
@@ -57,7 +78,7 @@
               ? input.url
               : String(input);
         const url = new URL(raw, window.location.href);
-        if (url.origin === window.location.origin) {
+        if (frameOrigin && url.origin === frameOrigin) {
           const next = Object.assign({}, init || {});
           const headers = new Headers(
             next.headers ||
@@ -77,19 +98,49 @@
     const NativeWebSocket = window.WebSocket;
     window.WebSocket = class extends NativeWebSocket {
       constructor(url, protocols) {
-        let target = String(url);
-        try {
-          const parsed = new URL(target, window.location.href);
-          if (parsed.origin === window.location.origin) {
-            parsed.searchParams.set("__dshr_frame_token", routeToken);
-            target = parsed.toString();
-          }
-        } catch (error) {
-          void error;
-        }
+        const target = String(frameUrl(url));
         if (protocols === undefined) super(target);
         else super(target, protocols);
       }
+    };
+  }
+  if (routeToken && typeof EventSource === "function") {
+    const NativeEventSource = window.EventSource;
+    window.EventSource = class extends NativeEventSource {
+      constructor(url, config) {
+        if (config === undefined) super(String(frameUrl(url)));
+        else super(String(frameUrl(url)), config);
+      }
+    };
+  }
+  if (routeToken && typeof XMLHttpRequest === "function") {
+    const open = XMLHttpRequest.prototype.open;
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+      this.__dshrFrameRoute = false;
+      try {
+        const parsed = new URL(String(url), window.location.href);
+        this.__dshrFrameRoute = Boolean(frameOrigin && parsed.origin === frameOrigin);
+      } catch (error) {
+        void error;
+      }
+      return open.call(this, method, url, ...rest);
+    };
+    XMLHttpRequest.prototype.send = function (...args) {
+      if (this.__dshrFrameRoute) {
+        try {
+          this.setRequestHeader("x-dshr-frame-token", routeToken);
+        } catch (error) {
+          void error;
+        }
+      }
+      return send.apply(this, args);
+    };
+  }
+  if (routeToken && typeof navigator === "object" && typeof navigator.sendBeacon === "function") {
+    const sendBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function (url, data) {
+      return sendBeacon(frameUrl(url), data);
     };
   }
 

@@ -292,12 +292,15 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 (`required` по умолчанию, `anonymous`, `deny`; function-selector через границу
 sidecar трактуется как `required`). Политика `required` принимает обычные
 учётные данные оболочки (bearer/cookie) или per-frame capability, который мост
-кадра добавляет к same-origin `fetch` (`x-dshr-frame-token`) и `WebSocket`
-(`__dshr_frame_token`). Capability привязан к одному плагину, живёт 30 дней и
-умирает при рестарте сервера; preflight `OPTIONS` обрабатывается до проверки.
-`Origin: null` без capability получает **401**, чужой origin — **403
-`cross-origin plugin request`**. Loopback-only политика сохраняется
-(`--allow-lan-plugin-routes` — opt-in).
+кадра добавляет к same-origin `fetch`/`XMLHttpRequest` заголовком
+`x-dshr-frame-token`, а к `WebSocket`/`EventSource`/`sendBeacon` — параметром
+`__dshr_frame_token` (прокси вырезает его до sidecar). Capability привязан к
+одному плагину, живёт 30 дней и умирает при рестарте сервера; preflight
+`OPTIONS` обрабатывается до проверки. `Origin: null` без capability получает
+**401**, чужой origin — **403 `cross-origin plugin request`**. Fetch внутри
+blob-Worker плагина не оборачивается; `anonymous`-маршруты доступны из
+sandboxed iframe любой страницы — не кладите туда секреты. Loopback-only
+политика сохраняется (`--allow-lan-plugin-routes` — opt-in).
 
 ## Матрица сервисов
 

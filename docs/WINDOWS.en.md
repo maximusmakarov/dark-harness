@@ -148,10 +148,10 @@ same path with input checks; CI (`.github/workflows/release.yml`, the
 
 ## Limitations
 
-- There is no Authenticode signature on the executables or the installer, so
-  SmartScreen warns on first launch. Selling the product would benefit from
-  signing (a certificate and `signtool` for `dshr.exe`, `dshr-desktop.exe` and
-  `setup.exe`); this is not done yet.
+- There is no Authenticode signature on the executables or the installer, and
+  none is planned: the project is distributed freely for personal use.
+  SmartScreen warns about an unknown publisher on first launch — that is
+  expected; verify integrity via `SHA256SUMS`/provenance or build from source.
 - There is no auto-update: a new release is installed over the old one by the
   installer.
 - Installation is per-user only; there is no administrator all-users install

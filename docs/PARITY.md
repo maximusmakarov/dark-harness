@@ -53,7 +53,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | Welcome: browser sign-in (PKCE) и API-key page | окно Settings с **Sign in with DeepSeek** (публичный OAuth `platform.deepseek.com`, PKCE S256) и ручным токеном/API-key; `desktop.env` 0600 | ✅ |
 | NSIS-инсталлятор: локали, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, ярлыки, HKCU-запись, опциональный user PATH, uninstaller не трогает `%USERPROFILE%\.dshr`; собирается в `release.yml` (джоб `desktop-windows`), CI проверяет тихую установку/удаление; uninstall-data-диалога и restart-banner нет, Authenticode-подписи нет — [WINDOWS.md](WINDOWS.md) | ⚠️ |
 | Обновления: каналы, mandatory-policy, журнал, переиспользование блоков | Stable/Beta, скачивание с SHA256SUMS, установка macOS | ⏸ отложено |
-| Подпись: Windows EV, publisher | ad-hoc по умолчанию; notarization снята решением владельца | ⏸ отложено |
+| Подпись: Windows EV, publisher | ad-hoc по умолчанию; notarization снята решением владельца; Windows-подпись не планируется (свободное распространение, личное использование) | ⏸ не планируется |
 | Recovery: журнал операций, backup patch, диагностический отчёт | recovery-окно (профили, плагины, safe mode), `--export-diagnostics` | ⚠️ |
 | Browser guests и file-drag bridge | CUA через Chrome; drag-and-drop папки на окно | ⚠️ иначе |
 | i18n оболочки (8 языков) и локализованные нативные меню | трей и диалоги: ru/en по `DSHR_DESKTOP_LANG` или системной локали, остальные строки en; 8 языков нет | ⚠️ |
@@ -96,8 +96,9 @@ P0 закрыто: трей/close-to-tray, профили, фиксирован�
 диагностика, `apply_patch`, `ask_user` (включая ACP), каналы и установка обновлений,
 recovery-окно с профилями/плагинами, first-run home. 16.11.2026 закрыт P0
 официальной оболочки: single-instance lock, login-shell environment и CLI-launcher.
-Осталось: подпись Windows-сборок и обновления официальной оболочки — отложены решением
-владельца; notarization не требуется (личное использование, ad-hoc подпись).
+Осталось: обновления официальной оболочки — отложены решением владельца;
+Windows-подпись не планируется (свободное распространение, личное
+использование), notarization не требуется (ad-hoc подпись).
 P1: plugin market — каталог с категориями/поиском и карточкой пакета сделан; GUI-менеджер
 плагинов есть; внешней (общей) базы отзывов нет — отзывы живут в home.
 Раунды 127–133 закрыли самодостаточность десктопа и Settings: встроенный

@@ -38,8 +38,9 @@ Settings in the web UI, provider and model from `config.yaml`; details —
 [docs/DESKTOP.md](docs/DESKTOP.en.md). Cordis plugins — sidecar runtime, client
 halves in slots, conformance **n=11**; contract — [docs/PLUGINS.md](docs/PLUGINS.en.md).
 C-full (rounds 106–114) is closed, its boundaries — [ADR-042](docs/adr/042-c-full-phase.en.md).
-Remaining and deferred items (C-full, F4/F15, Windows signing and desktop
-differential updates — owner decisions);
+Remaining and deferred items (C-full, F4/F15, desktop differential updates —
+owner decisions); Windows builds are not Authenticode-signed — the project is
+distributed freely for personal use;
 the Windows sandbox was closed by rounds 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md).
 
@@ -295,7 +296,7 @@ Closed in round 116: the first release `v0.1.0` and the GHCR tap — bottles in 
 
 **Remaining (owner decisions / accepted boundaries, not open debt):**
 1. Cordis compatibility: runtime pack, npm resolver/CAS and shim are closed — plugins with host and client halves work, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.en.md)); remaining — C-full (full design-system/SlotMap/React context) and services that need a separate host contract (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md).
-2. Desktop: tray and auto-update ✅ round 199 (the `.app` bundle builds); the Windows NSIS installer is built by the release pipeline and documented in [docs/WINDOWS.md](docs/WINDOWS.en.md); Windows signing and differential updates are deferred by the owner, notarization is not required for personal use.
+2. Desktop: tray and auto-update ✅ round 199 (the `.app` bundle builds); the Windows NSIS installer is built by the release pipeline and documented in [docs/WINDOWS.md](docs/WINDOWS.en.md); Windows builds are not Authenticode-signed (free distribution for personal use), differential updates are deferred by the owner, notarization is not required.
 3. Windows: AppContainer is closed and verified on a real Windows 11 VM (rounds 342–346); direct launch on a very large tree remains a documented boundary — the supported path is `dshr sandbox create`.
 4. `web_fetch` distillation — a hypothesis with a gate in Deferred, not debt: reopen only via `scripts/web-fetch-distill-gate.py` on real traffic.
 

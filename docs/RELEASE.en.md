@@ -170,9 +170,9 @@ Secrets `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `APPLE_CERTIFICATE`,
 Developer ID signing and `notarytool submit --wait` + staple.
 Without them, `.app` is signed ad-hoc. Owner's decision (08.12.2026):
 notarization is not required for personal use; the tooling is kept in case of
-external distribution. This is a conscious 0.2.0 boundary: public distribution requires
-macOS Developer ID/notarization and Windows Authenticode, a separate decision and
-verification on clean machines.
+external distribution. Windows signing is not planned either: the project is
+distributed freely for personal use (15.12.2026), and integrity is verified via
+`SHA256SUMS`, provenance and building from source.
 
 ## Reproducibility
 
@@ -200,9 +200,10 @@ in paths inside the container.
   asset list and is not masked.
 - Per the owner's decision, the macOS app is signed ad-hoc and not notarized
   (personal-use product). Windows binaries and the NSIS installer are not
-  Authenticode-signed (SmartScreen warns about an unknown publisher); building
-  the installer from source is described in [WINDOWS.md](WINDOWS.en.md). Selling
-  the product externally would require adding a signature.
+  Authenticode-signed and will not be: the project is distributed freely for
+  personal use (decision 15.12.2026), and SmartScreen warns about an unknown
+  publisher. Building the installer from source is described in
+  [WINDOWS.md](WINDOWS.en.md).
 
 ## Windows installer
 

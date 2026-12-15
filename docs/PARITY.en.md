@@ -53,7 +53,7 @@ on 16.11.2026.
 | Welcome: browser sign-in (PKCE) and API-key page | Settings window with **Sign in with DeepSeek** (public OAuth `platform.deepseek.com`, PKCE S256) and a manual token/API key; `desktop.env` 0600 | ✅ |
 | NSIS installer: locales, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, shortcuts, HKCU entry, optional user PATH, the uninstaller leaves `%USERPROFILE%\.dshr` untouched; built by `release.yml` (the `desktop-windows` job), CI runs a silent install/uninstall; there is no uninstall-data dialog and no restart banner, and no Authenticode signature — [WINDOWS.md](WINDOWS.en.md) | ⚠️ |
 | Updates: channels, mandatory-policy, journal, block reuse | Stable/Beta, download with SHA256SUMS, macOS install | ⏸ deferred |
-| Signature: Windows EV, publisher | ad-hoc by default; notarization waived by the owner's decision | ⏸ deferred |
+| Signature: Windows EV, publisher | ad-hoc by default; notarization waived by the owner's decision; Windows signing is not planned (free distribution, personal use) | ⏸ not planned |
 | Recovery: operation journal, backup patch, diagnostic report | recovery window (profiles, plugins, safe mode), `--export-diagnostics` | ⚠️ |
 | Browser guests and file-drag bridge | CUA via Chrome; drag-and-drop of a folder onto the window | ⚠️ otherwise |
 | Shell i18n (8 languages) and localized native menus | tray and dialogs: ru/en by `DSHR_DESKTOP_LANG` or the system locale, the remaining strings are en; there are no 8 languages | ⚠️ |
@@ -96,8 +96,9 @@ P0 closed: tray/close-to-tray, profiles, fixed port/LAN, folder drag-and-drop,
 diagnostics, `apply_patch`, `ask_user` (including ACP), update channels and installation,
 the recovery window with profiles/plugins, first-run home. On 16.11.2026 the official
 shell's P0 was closed: single-instance lock, login-shell environment and CLI launcher.
-Remaining: Windows signing and updates of the official shell — deferred by the owner's
-decision; notarization is not required (personal use, ad-hoc signature).
+Remaining: updates of the official shell — deferred by the owner's decision;
+Windows signing is not planned (free distribution, personal use), notarization
+is not required (ad-hoc signature).
 P1: plugin market — a catalog with categories/search and a package card is done; a GUI plugin
 manager exists; there is no external (shared) review database — reviews live in home.
 Rounds 127–133 closed desktop self-containment and Settings: embedded

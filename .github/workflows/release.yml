@@ -288,7 +288,7 @@ jobs:
           if (Test-Path $startLink) { throw 'uninstaller left the Start Menu shortcut behind' }
           $userPath = (Get-ItemProperty -Path 'HKCU:\Environment' -Name Path -ErrorAction SilentlyContinue).Path
           if ($userPath -and ($userPath -like "*$instDir*")) { throw "uninstaller left $instDir in the user PATH" }
-          "verified $setup: silent install + uninstall cleaned up ($(($setupBytes.Length / 1MB).ToString('0.0')) MiB)"
+          "verified ${setup}: silent install + uninstall cleaned up ($(($setupBytes.Length / 1MB).ToString('0.0')) MiB)"
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/*.zip

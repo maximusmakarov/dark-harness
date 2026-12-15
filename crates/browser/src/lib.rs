@@ -83,8 +83,7 @@ impl BrowserManager {
                     }
                 }
             }
-            let (browser, mut handler) =
-                launched.ok_or_else(|| BrowserError::Failed(last_error))?;
+            let (browser, mut handler) = launched.ok_or(BrowserError::Failed(last_error))?;
             let task = tokio::spawn(async move {
                 while let Some(event) = handler.next().await {
                     if event.is_err() {

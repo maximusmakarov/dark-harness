@@ -229,3 +229,14 @@ Windows** (локально `makensis` нет): workflow запускается 
 (код совпадает, отличается только документация). Tap
 `maximusmakarov/homebrew-dshr` требует ручного `scripts/sync-homebrew-tap.sh`
 после публикации формулы — у автоматики нет доступа к tap.
+
+
+### v0.2.1 (15.12.2026)
+
+`v0.2.1` опубликован штатным `release.yml` на теге `v0.2.1` (коммит `0ffd5d4`):
+17 ассетов, GHCR-индекс `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.1`
+с четырьмя платформами. `SHA256SUMS` теперь строится из самих release-файлов
+(14 строк, все с именами) и проверяется через `sha256sum -c`. Релиз содержит
+исправление plugin-route auth для `EventSource`/XHR/`sendBeacon`, query-token
+на HTTP-маршрутах, очистку credential-заголовков на upgrade, а также
+исправления release-workflow и retry запуска Chromium.

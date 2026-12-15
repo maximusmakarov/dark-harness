@@ -228,3 +228,15 @@ The release was assembled by the recovery workflow
 `dist-aarch64-apple-darwin` from the successful dry-run `dc6b0e1` (same code,
 documentation-only difference). The `maximusmakarov/homebrew-dshr` tap still
 needs a manual `scripts/sync-homebrew-tap.sh`; the automation has no tap access.
+
+
+### v0.2.1 (15.12.2026)
+
+`v0.2.1` was published by the regular `release.yml` on tag `v0.2.1` (commit
+`0ffd5d4`): 17 assets and the GHCR index
+`ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.1` with four platforms.
+`SHA256SUMS` is now generated from the release files themselves (14 lines, all
+named) and verifies with `sha256sum -c`. The release contains the plugin-route
+auth fix for `EventSource`/XHR/`sendBeacon`, the HTTP query token, stripping of
+credential headers on upgrades, plus release-workflow fixes and a Chromium
+launch retry.

@@ -133,7 +133,7 @@ The next phase is outside C-full.
 
 ## M5 — Sandbox + plugins + composition (15–25 ID)
 
-**Status:** closed. Linux Landlock + seccomp; Windows AppContainer — experimental opt-in, fail-closed by default (a real Windows host was unavailable); WASM hot reload, capability grants, audit and the Cordis runtime (sidecar + client half) are done.
+**Status:** closed. Linux Landlock + seccomp; Windows AppContainer is the default, fail-closed when unavailable; WASM hot reload, capability grants, audit and the Cordis runtime (sidecar + client half) are done.
 
 | № | Task | ID | DoD |
 |---|---|---|---|

@@ -210,7 +210,9 @@ impl SandboxBackend for WindowsBackend {
     }
 
     fn available(&self) -> bool {
-        std::env::var_os("DSHR_WINDOWS_SANDBOX").is_some() && self.wrapper.is_file()
+        // AppContainer is the Windows sandbox by default. Hosts where the
+        // helper cannot create a profile fail closed at spawn time.
+        self.wrapper.is_file()
     }
 
     fn confine(
@@ -445,7 +447,7 @@ mod tests {
 
     #[cfg(target_os = "windows")]
     #[test]
-    #[ignore = "AppContainer is opt-in via DSHR_WINDOWS_SANDBOX"]
+    #[ignore = "requires a real Windows host with AppContainer"]
     fn appcontainer_wraps_command() {
         let dir = tempfile::tempdir().expect("tempdir");
         let sandbox = Sandbox::platform(SandboxPolicy::workspace_write(dir.path()));
@@ -459,7 +461,7 @@ mod tests {
 
     #[cfg(target_os = "windows")]
     #[test]
-    #[ignore = "AppContainer is opt-in via DSHR_WINDOWS_SANDBOX"]
+    #[ignore = "requires a real Windows host with AppContainer"]
     fn appcontainer_rejects_network_allow() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut policy = SandboxPolicy::workspace_write(dir.path());

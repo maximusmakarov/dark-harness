@@ -133,7 +133,7 @@ browser + security-ревью), config/thread parity не планируется
 
 ## M5 — Песочница + плагины + композиция (15–25 ИД)
 
-**Статус:** закрыто. Linux Landlock + seccomp; Windows AppContainer — experimental opt-in, по умолчанию fail-closed (реальный Windows-хост недоступен); WASM hot reload, capability-гранты, аудит и Cordis-рантайм (sidecar + клиентская половина) сделаны.
+**Статус:** закрыто. Linux Landlock + seccomp; Windows AppContainer включён по умолчанию, fail-closed при недоступности; WASM hot reload, capability-гранты, аудит и Cordis-рантайм (sidecar + клиентская половина) сделаны.
 
 | № | Задача | ИД | DoD |
 |---|---|---|---|

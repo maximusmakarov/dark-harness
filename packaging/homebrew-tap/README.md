@@ -30,7 +30,7 @@ packaging/homebrew-tap/
    git clone git@github.com:maximusmakarov/homebrew-dshr.git ../homebrew-dshr
    ```
 
-3. Убедиться, что пакет `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr`
+3. Убедиться, что пакет `ghcr.io/maximusmakarov/dark-harness/dshr`
    публичный: brew тянет блоб анонимно, приватный пакет даёт 404 на `brew install`.
 
 ## Выпуск версии

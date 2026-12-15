@@ -26,7 +26,7 @@ fn run(mode: &str, workspace: &Path, command: &str) -> std::process::Output {
 }
 
 #[test]
-#[ignore = "AppContainer opt-in; run on a real Windows host"]
+#[ignore = "requires a real Windows host with AppContainer"]
 fn appcontainer_allows_workspace_write_and_denies_outside() {
     let dir = tempfile::tempdir().expect("tempdir");
     let workspace = dir.path().join("workspace");
@@ -52,7 +52,7 @@ fn appcontainer_allows_workspace_write_and_denies_outside() {
 }
 
 #[test]
-#[ignore = "AppContainer opt-in; run on a real Windows host"]
+#[ignore = "requires a real Windows host with AppContainer"]
 fn the_helper_rejects_network_allow() {
     let dir = tempfile::tempdir().expect("tempdir");
     let output = Command::new(binary())

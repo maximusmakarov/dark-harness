@@ -111,7 +111,7 @@ macOS CI runs its tests separately.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on macOS/Ubuntu/Windows: fmt, clippy, nextest, doc tests; separate `cargo-deny` and `coverage` jobs, plus `evals`, `perf` (release), `web` (host tests + wasm check for the excluded UI crate) and `web-e2e` (headless Chrome + client-half smoke) gates. The Linux test job also runs `scripts/check-runtime-assets.sh` (checksum gate for the vendored shared runtime). The `test` job runs `scripts/repo-hygiene.py --check` on every OS (no tracked `target/`, caches, secrets or >20 MiB blobs) and prints the local `target`/`.git`/`dist` sizes; cleaning those is a per-machine decision, not a gate. The same job runs `scripts/check-doc-pairs.py` on Linux (every first-party `.md` has a `.en.md` mirror, with matching headings/fences, a language switcher and valid links) and `scripts/audit-unwraps.py --check`: production code may not use `.unwrap()`/`.expect()` or `panic!`-style macros (test sites are reported, not gated). The Windows AppContainer check runs on `windows-latest` with `DSHR_WINDOWS_SANDBOX=1` and is blocking Failed nextest/clippy output is annotated and uploaded on failure.
+`.github/workflows/ci.yml` runs on macOS/Ubuntu/Windows: fmt, clippy, nextest, doc tests; separate `cargo-deny` and `coverage` jobs, plus `evals`, `perf` (release), `web` (host tests + wasm check for the excluded UI crate) and `web-e2e` (headless Chrome + client-half smoke) gates. The Linux test job also runs `scripts/check-runtime-assets.sh` (checksum gate for the vendored shared runtime). The `test` job runs `scripts/repo-hygiene.py --check` on every OS (no tracked `target/`, caches, secrets or >20 MiB blobs) and prints the local `target`/`.git`/`dist` sizes; cleaning those is a per-machine decision, not a gate. The same job runs `scripts/check-doc-pairs.py` on Linux (every first-party `.md` has a `.en.md` mirror, with matching headings/fences, a language switcher and valid links) and `scripts/audit-unwraps.py --check`: production code may not use `.unwrap()`/`.expect()` or `panic!`-style macros (test sites are reported, not gated). The Windows AppContainer check runs on `windows-latest` by default and is blocking Failed nextest/clippy output is annotated and uploaded on failure.
 
 `release.yml` builds tag releases (`v*`) for the three OSes.
 
@@ -127,7 +127,7 @@ macOS CI runs its tests separately.
 - Ignored/live: DeepSeek smoke, Chrome CUA, search benchmark.
 - Eval suite and perf budgets are separate CI jobs; the eval report is uploaded as an artifact.
 - Windows ACP duplex tests are skipped because they hang on the GitHub Windows runner; the code still builds there.
-- Windows AppContainer tests run with `DSHR_WINDOWS_SANDBOX=1` and are a blocking CI gate on `windows-latest`.
+- Windows AppContainer tests run by default and are a blocking CI gate on `windows-latest`.
 
 ## Layout
 
@@ -138,4 +138,4 @@ See README “Layout”. New crates are `dshr-*` and added to the root `[workspa
 - `dshr doctor` — config/provider/tool checks.
 - `RUST_LOG=debug` — JSON logs to stderr.
 - `OTEL_EXPORTER_OTLP_ENDPOINT=...` — OTLP traces.
-- `DSHR_WINDOWS_SANDBOX=1` — experimental AppContainer (fail-closed by default).
+- Windows AppContainer is enabled by default; it fails closed when the helper cannot create the profile.

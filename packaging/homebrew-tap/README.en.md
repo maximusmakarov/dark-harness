@@ -30,7 +30,7 @@ was published. Below is what to repeat when recreating the tap.
    git clone git@github.com:maximusmakarov/homebrew-dshr.git ../homebrew-dshr
    ```
 
-3. Make sure the package `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr`
+3. Make sure the package `ghcr.io/maximusmakarov/dark-harness/dshr`
    is public: brew pulls the blob anonymously, while a private package gives a 404 on `brew install`.
 
 ## Publishing a version

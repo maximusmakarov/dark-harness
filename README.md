@@ -1,9 +1,9 @@
 Русский | [English](README.en.md)
 
-# Улучшенная Rust-реализация концепции DeepSeek Harness — генеральный план
+# Dark Harness — независимая Rust-реализация концепции DeepSeek Harness
 
-**Статус (14.12.2026):** версия 0.2.1 — релиз прод-готовности; M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), desktop-оболочка самодостаточна. Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
-**Рабочее имя проекта:** `dshr` (крейты `dshr-*`, бинарь `dshr`; имя рабочее — см. [LIMITATIONS §6](docs/LIMITATIONS.md#6-юридические-и-брендовые-ограничения))
+**Статус (14.12.2026):** версия 0.3.0 — релиз прод-готовности; M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), desktop-оболочка самодостаточна. Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
+**Проект:** Dark Harness (публичное имя с 15.12.2026). CLI/бинарь `dshr`, крейты `dshr-*`, переменные `DSHR_*` и `~/.dshr` сохранены как исторические технические идентификаторы — см. [ATTRIBUTION](docs/ATTRIBUTION.md) и [LIMITATIONS §6](docs/LIMITATIONS.md#6-юридические-и-брендовые-ограничения).
 **Референс:** текущий аудит — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,
 `packages/client/*`, `packages/session/*`, `benchmarks/*`); матрица паритета в
@@ -11,13 +11,14 @@
 [PERF-PLAN](docs/PERF-PLAN.md). Community
 [`anywhere-labs/dsh-desktop@233b76c`](reference/REFERENCE.md) (MIT)
 **Проверено:** живой DeepSeek-провайдер — [docs/PROVIDER-VERIFICATION.md](docs/PROVIDER-VERIFICATION.md) (12.11.2026)
-**Репозиторий:** https://github.com/maximusmakarov/deepseek_harness_rust
+**Репозиторий:** https://github.com/maximusmakarov/dark-harness
+**Происхождение:** Dark Harness исторически вырос как идейный клон (clean-room переосмысление) DeepSeek Harness; см. [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
 
 ---
 
 ## 1. Статус
 
-M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees, schedules, LSP. Песочница: macOS Seatbelt и Linux Landlock + seccomp; Windows — fail-closed (AppContainer — экспериментальный opt-in).
+M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees, schedules, LSP. Песочница: macOS Seatbelt и Linux Landlock + seccomp; Windows — AppContainer по умолчанию, fail-closed при недоступности.
 
 - **Ядро:** workspace `core`/`config`/`cli`, слои конфигурации, `dshr doctor`, CI на macOS/Ubuntu/Windows, ADR-001…051.
 - **LLM:** DeepSeek Anthropic Messages и OpenAI-совместимый адаптеры, SSE-декодер, retry/backoff, отмена, кассеты и replay, живой smoke.
@@ -27,7 +28,7 @@ M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees,
 - **Агент:** цикл turn/step, approvals, отмена, лимит шагов, субагенты, общий бюджет токенов, allowlist инструментов.
 - **Внешние:** MCP stdio/HTTP с tools, resources, prompts и stdio-sampling; `web_fetch`/`web_search`, фоновые jobs.
 - **Автономность:** YAML-workflows, agent teams с доской задач, durable cron-расписания с lock.
-- **Песочница:** macOS Seatbelt, Linux Landlock + seccomp; Windows — fail-closed (AppContainer experimental через `DSHR_WINDOWS_SANDBOX`).
+- **Песочница:** macOS Seatbelt, Linux Landlock + seccomp; Windows — AppContainer по умолчанию, fail-closed при недоступности.
 - **Интерфейсы:** TUI, HTTP/SSE + Web UI, ACP v1 stdio.
 
 Тесты: nextest-набор workspace на macOS/Ubuntu/Windows, отдельные desktop и web-тесты, web-e2e/plugin-smoke/approval-e2e и perf-бюджеты — всё в CI (14.12.2026); живой tool-loop DeepSeek проверен 12.11.2026.
@@ -39,8 +40,7 @@ Settings в веб-UI, провайдер и модель из `config.yaml`; д
 половины в слотах, conformance **n=11**; контракт — [docs/PLUGINS.md](docs/PLUGINS.md).
 C-full (раунды 106–114) закрыт, его границы — [ADR-042](docs/adr/042-c-full-phase.md).
 Остаток и отложенное (C-full, F4/F15, дифференциальные обновления desktop —
-решения владельца); Windows-сборки не подписываются Authenticode — проект
-распространяется свободно и для личного использования;
+решения владельца); Windows-сборки поддерживают Authenticode-подпись при заданных секретах (без них остаются неподписанными);
 Windows-песочница закрыта раундами 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 
@@ -277,8 +277,7 @@ docs/adr              001–047
 settings Account/General (✅ раунды 193, 198) / Agent presets (✅ раунд 194), версии/обновления
 плагинов (✅ раунд 195), queue/plan docks (✅ раунд 192), auto review
 (✅ раунд 196), PDF/произвольные вложения (✅ раунд 197), desktop updater (✅ раунд 199).
-Notarization не требуется: проект используется лично, распространяется
-ad-hoc-подпись (решение владельца).
+macOS-подпись и нотаризация включаются секретами; без них `.app` собирается с ad-hoc-подписью.
 
 После паритета (раунды 200–215): очередь follow-up'ов персистится и
 исполняется **сервером** (переживает reload/рестарт, порядок и элементы
@@ -297,7 +296,7 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 
 **Осталось (решения владельца / принятые границы, не открытый долг):**
 1. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен отдельный host-контракт (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
-2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS-установщик для Windows собирается в релизе и описан в [docs/WINDOWS.md](docs/WINDOWS.md); Windows-сборки не подписаны Authenticode (свободное распространение и личное использование), дифференциальные обновления отложены владельцем, notarization не требуется.
+2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS-установщик для Windows собирается в релизе и описан в [docs/WINDOWS.md](docs/WINDOWS.md); Windows-сборки подписываются Authenticode при заданных секретах; дифференциальные обновления отложены владельцем.
 3. Windows: AppContainer закрыт и проверен на реальной Windows 11 VM (раунды 342–346); прямой запуск на очень большом дереве остаётся документированной границей — поддерживаемый путь `dshr sandbox create`.
 4. `web_fetch`-дистилляция — гипотеза с гейтом в Deferred, не долг: переоткрывать только по `scripts/web-fetch-distill-gate.py` на реальном трафике.
 

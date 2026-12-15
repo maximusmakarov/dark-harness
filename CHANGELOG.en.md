@@ -2,6 +2,28 @@
 
 # Changelog
 
+## 0.3.0 — 2026-12-15
+
+Dark Harness release (formerly dshr):
+
+- Public project name is **Dark Harness**; repository moved to
+  `github.com/maximusmakarov/dark-harness`. Historical technical identifiers
+  (`dshr` binary, `dshr-*` crates, `DSHR_*`, `~/.dshr`) are kept for
+  compatibility. Origin/attribution is documented in `docs/ATTRIBUTION.md`.
+- Windows AppContainer is now the default sandbox (fail-closed when the helper
+  cannot create the profile); `DSHR_WINDOWS_SANDBOX` is no longer required.
+- Release pipeline signs Windows PE files and the NSIS installer with
+  Authenticode when `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD` are
+  configured; macOS Developer ID signing/notarization remains enabled by the
+  existing `APPLE_*` secrets. Without secrets the builds remain ad-hoc/unsigned.
+- The Homebrew tap formula is synced automatically from the latest release by
+  the tap's `sync-formula.yml` workflow (manual script retained).
+- Verified on arm64 macOS with the full `scripts/check.sh` gate; local plugin
+  check: `dshmarket` works, `@nanmicoder/dsh-agent-teams` and
+  `@local/dsh-session-status` need host services that remain a C-full boundary.
+- Host compat shim for `@deepseek-ai/dsh-llm` now exposes `LlmError` and
+  `ReasoningEffortId`.
+
 ## Unreleased
 
 - Windows: the NSIS installer `dshr-<version>-setup.exe` (per-user, no

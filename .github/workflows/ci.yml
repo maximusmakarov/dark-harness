@@ -107,7 +107,7 @@ jobs:
             aarch64_linux /tmp/bottles/dshr--0.0.0.aarch64_linux.bottle.tar.gz
           scripts/test-sync-homebrew-tap.sh
 
-      # AppContainer is opt-in, but the setup used to spend 17-38 s granting an
+      # AppContainer is the default, but the setup used to spend 17-38 s granting an
       # inheritable read/execute ACE over C:\Windows; round 344 removed that
       # baseline grant and the workspace walk, so the Windows host gate is now
       # blocking (round 348).
@@ -116,7 +116,6 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         env:
-          DSHR_WINDOWS_SANDBOX: "1"
           DSHR_SANDBOX_SETUP_TIMEOUT_SECS: "300"
         run: |
           set -o pipefail

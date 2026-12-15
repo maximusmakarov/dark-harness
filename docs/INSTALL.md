@@ -5,7 +5,7 @@
 ## Готовый бинарь
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/maximusmakarov/deepseek_harness_rust/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/maximusmakarov/dark-harness/main/scripts/install.sh | bash
 # или из клона:
 scripts/install.sh
 ```
@@ -21,7 +21,7 @@ scripts/install.sh
 ```sh
 shasum -a 256 -c SHA256SUMS
 dshr release verify SHA256SUMS --signature SHA256SUMS.sig --key "$(cat SHA256SUMS.pub)"
-gh attestation verify dshr-<version>-<target>.tar.gz --repo maximusmakarov/deepseek_harness_rust
+gh attestation verify dshr-<version>-<target>.tar.gz --repo maximusmakarov/dark-harness
 ```
 
 ## Homebrew
@@ -29,7 +29,7 @@ gh attestation verify dshr-<version>-<target>.tar.gz --repo maximusmakarov/deeps
 Стабильная бинарная формула публикуется в каждом релизе как `dshr.rb`:
 
 ```sh
-curl -fsSLO https://github.com/maximusmakarov/deepseek_harness_rust/releases/latest/download/dshr.rb
+curl -fsSLO https://github.com/maximusmakarov/dark-harness/releases/latest/download/dshr.rb
 brew install ./dshr.rb
 ```
 
@@ -52,7 +52,7 @@ brew install --HEAD ./packaging/homebrew/Formula/dshr.rb
 ## Cargo
 
 ```sh
-cargo install --git https://github.com/maximusmakarov/deepseek_harness_rust \
+cargo install --git https://github.com/maximusmakarov/dark-harness \
   --locked --package dshr-cli
 ```
 

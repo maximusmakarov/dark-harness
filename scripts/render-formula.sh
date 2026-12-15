@@ -52,7 +52,7 @@ if bottles_path:
         entries.sort(key=lambda entry: bottle_order(entry[0]))
         root_url = os.environ.get(
             "BOTTLE_ROOT_URL",
-            f"https://github.com/maximusmakarov/deepseek_harness_rust/releases/download/v{version}",
+            f"https://github.com/maximusmakarov/dark-harness/releases/download/v{version}",
         )
         # `brew audit --strict` wants the digest literals of one block aligned,
         # so pad the "<tag>:" column to the widest tag.

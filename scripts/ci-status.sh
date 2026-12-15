@@ -2,7 +2,7 @@
 set -euo pipefail
 
 sha="${1:-$(git rev-parse HEAD)}"
-repo="${2:-maximusmakarov/deepseek_harness_rust}"
+repo="${2:-maximusmakarov/dark-harness}"
 
 python3 - "$repo" "$sha" <<'PY'
 import json

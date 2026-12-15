@@ -93,12 +93,7 @@ fn sandbox_status() -> String {
     if sandbox.backend_available() {
         return name.to_owned();
     }
-    if cfg!(windows) {
-        // AppContainer is an explicit opt-in on Windows.
-        format!("{name} (opt-in: DSHR_WINDOWS_SANDBOX)")
-    } else {
-        format!("{name} (unavailable)")
-    }
+    format!("{name} (unavailable)")
 }
 
 fn print_human(report: &Report) {

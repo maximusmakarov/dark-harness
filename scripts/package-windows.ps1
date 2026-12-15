@@ -84,6 +84,12 @@ foreach ($item in $payload) {
     Copy-Item -Path $item.Source -Destination (Join-Path $stage $item.Name) -Force
 }
 
+if ($env:WINDOWS_CERTIFICATE) {
+    & (Join-Path $PSScriptRoot 'sign-windows.ps1') `
+        (Join-Path $stage 'dshr.exe') (Join-Path $stage 'dshr-desktop.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Authenticode signing of staged binaries failed with exit code $LASTEXITCODE" }
+}
+
 $makensis = $null
 $cmd = Get-Command makensis -ErrorAction SilentlyContinue
 if ($cmd) { $makensis = $cmd.Source }
@@ -116,6 +122,10 @@ if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" 
 
 $installer = Join-Path $distDir "dshr-$Version-setup.exe"
 if (-not (Test-Path $installer)) { throw "installer was not produced: $installer" }
+if ($env:WINDOWS_CERTIFICATE) {
+    & (Join-Path $PSScriptRoot 'sign-windows.ps1') $installer
+    if ($LASTEXITCODE -ne 0) { throw "Authenticode signing of the installer failed with exit code $LASTEXITCODE" }
+}
 $hash = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash.ToLower()
 Set-Content -Path "$installer.sha256" -Value "$hash  dshr-$Version-setup.exe" -Encoding Ascii
 

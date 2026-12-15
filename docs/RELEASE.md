@@ -39,7 +39,7 @@ dshr release verify SHA256SUMS \
   --signature SHA256SUMS.sig \
   --key "$(cat SHA256SUMS.pub)"
 gh attestation verify dshr-<version>-<target>.tar.gz \
-  --repo maximusmakarov/deepseek_harness_rust
+  --repo maximusmakarov/dark-harness
 ```
 
 Подпись опциональна: если `DSHR_RELEASE_KEY` не задан, публикуются только суммы и
@@ -111,7 +111,7 @@ OCI-индексом** `ghcr.io/<owner>/<repo>/dshr:<version>`. Индекс а�
 - `Release` (run `43832256936`) прошёл целиком: релиз содержит 17 ассетов,
   включая `dshr_0.1.0_amd64.deb` (его терял `desktop-linux` до фикса раунда 115),
   `dshr.rb`, `dshr-ghcr.rb` и `SHA256SUMS`;
-- индекс `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.1.0` содержит все
+- индекс `ghcr.io/maximusmakarov/dark-harness/dshr:0.1.0` содержит все
   четыре платформы (`arm64_sequoia`, `sonoma`, `aarch64_linux`, `x86_64_linux`) —
   агрегирующий push подтверждён на реальном релизе;
 - `brew fetch maximusmakarov/dshr/dshr` скачал манифест индекса и бутылку
@@ -127,6 +127,12 @@ OCI-индексом** `ghcr.io/<owner>/<repo>/dshr:<version>`. Индекс а�
 Tap существует: публичный `maximusmakarov/homebrew-dshr`, формула `0.1.0`
 добавлена через
 `scripts/sync-homebrew-tap.sh ../homebrew-dshr --formula dist/dshr-ghcr.rb --push`
+
+С 15.12.2026 формула синхронизируется автоматически: workflow
+`.github/workflows/sync-formula.yml` в репозитории `maximusmakarov/homebrew-dshr`
+раз в 6 часов (и по `workflow_dispatch`) берёт `dshr-ghcr.rb` из последнего
+GitHub Release и коммитит `Formula/dshr.rb`, если версия изменилась. Ручной
+`sync-homebrew-tap.sh` остаётся для локальной проверки и аварийного запуска.
 (скрипт проверяет `root_url`, bottle-`sha256` и `ruby -c`, коммитит
 `dshr <version>`).
 
@@ -168,10 +174,10 @@ Windows-ресурс использует `crates/desktop/icons/icon.ico`, `wind
 Секреты `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`, `DSHR_CODESIGN_IDENTITY` включают импорт
 сертификата, Developer ID-подпись и `notarytool submit --wait` + staple.
-Без них `.app` подписывается ad-hoc. Решение владельца (08.12.2026):
-notarization не требуется для личного использования; тулинг сохранён на случай
-внешней раздачи. Windows-подпись тоже не планируется: проект распространяется
-свободно и для личного использования (15.12.2026), а целостность проверяется
+Без них `.app` подписывается ad-hoc. Для Windows те же секреты
+`WINDOWS_CERTIFICATE` (base64 `.pfx`), `WINDOWS_CERTIFICATE_PASSWORD` включают
+Authenticode-подпись `dshr.exe`, `dshr-desktop.exe` и NSIS-установщика. Без
+секретов сборка остаётся ad-hoc/неподписанной; целостность всегда проверяется
 через `SHA256SUMS`, provenance и сборку из исходников.
 
 ## Воспроизводимость
@@ -198,12 +204,11 @@ CI использует эти переменные; `cross`-сборка Linux 
   в этом документе после первого подписанного релиза; пока секрет
   `DSHR_RELEASE_KEY` может быть не задан и `.sig` отсутствует — это видно в
   списке ассетов и не маскируется.
-- macOS-приложение по решению владельца подписывается ad-hoc и не нотаризуется
-  (продукт для личного использования). Windows-бинари и NSIS-инсталлятор не
-  подписываются Authenticode и не будут: проект распространяется свободно и
-  для личного использования (решение 15.12.2026), SmartScreen предупреждает о
-  неизвестном издателе. Сборка установщика из исходников описана в
-  [WINDOWS.md](WINDOWS.md).
+- macOS-приложение подписывается Developer ID и нотаризуется при заданных
+  секретах; без них `.app` ad-hoc. Windows-бинари и NSIS-инсталлятор
+  подписываются Authenticode при `WINDOWS_CERTIFICATE`; без секретов
+  SmartScreen предупреждает о неизвестном издателе. Сборка установщика из
+  исходников описана в [WINDOWS.md](WINDOWS.md).
 
 ## Windows installer
 
@@ -229,7 +234,7 @@ Start Menu и на рабочем столе, запись в «Программ
 ### v0.2.0 (14.12.2026)
 
 `v0.2.0` опубликован на коммите `5e98943`: 17 ассетов, GHCR-индекс
-`ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.0` со всеми четырьмя
+`ghcr.io/maximusmakarov/dark-harness/dshr:0.2.0` со всеми четырьмя
 платформами. При штатном прогоне на теге джоба `build (aarch64-apple-darwin)`
 дважды была отменена GitHub из-за нехватки macOS-раннеров (15-минутный лимит
 очереди). Релиз собран recovery-workflow `.github/workflows/publish-release.yml`
@@ -242,7 +247,7 @@ Start Menu и на рабочем столе, запись в «Программ
 ### v0.2.1 (15.12.2026)
 
 `v0.2.1` опубликован штатным `release.yml` на теге `v0.2.1` (коммит `0ffd5d4`):
-17 ассетов, GHCR-индекс `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.1`
+17 ассетов, GHCR-индекс `ghcr.io/maximusmakarov/dark-harness/dshr:0.2.1`
 с четырьмя платформами. `SHA256SUMS` теперь строится из самих release-файлов
 (14 строк, все с именами) и проверяется через `sha256sum -c`. Релиз содержит
 исправление plugin-route auth для `EventSource`/XHR/`sendBeacon`, query-token

@@ -253,10 +253,10 @@ pub(crate) fn install_with_status(home: &Path) -> Result<PathBuf, String> {
 pub(crate) fn fetch_latest_release(channel: UpdateChannel) -> Result<Release, String> {
     let url = match channel {
         UpdateChannel::Stable => {
-            "https://api.github.com/repos/maximusmakarov/deepseek_harness_rust/releases/latest"
+            "https://api.github.com/repos/maximusmakarov/dark-harness/releases/latest"
         }
         UpdateChannel::Beta => {
-            "https://api.github.com/repos/maximusmakarov/deepseek_harness_rust/releases?per_page=20"
+            "https://api.github.com/repos/maximusmakarov/dark-harness/releases?per_page=20"
         }
     };
     let output = Command::new("curl")

@@ -10,7 +10,7 @@ set -euo pipefail
 # Environment: DSHR_VERSION, DSHR_TARGET, DSHR_INSTALL_DIR (default ~/.local/bin),
 # DSHR_REPO, DSHR_RELEASE_BASE_URL.
 
-repo="${DSHR_REPO:-maximusmakarov/deepseek_harness_rust}"
+repo="${DSHR_REPO:-maximusmakarov/dark-harness}"
 install_dir="${DSHR_INSTALL_DIR:-$HOME/.local/bin}"
 
 if [ "${DSHR_FROM_SOURCE:-0}" = "1" ] || [ "${1:-}" = "--from-source" ]; then

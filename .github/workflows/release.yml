@@ -45,6 +45,9 @@ jobs:
   build:
     name: build (${{ matrix.target }})
     needs: verify-version
+    env:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     strategy:
       fail-fast: false
       matrix:
@@ -92,6 +95,10 @@ jobs:
           else
             cargo build --release --locked -p dshr-cli --target ${{ matrix.target }}
           fi
+      - name: sign Windows CLI binary
+        if: matrix.target == 'x86_64-pc-windows-msvc' && env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 "target/${{ matrix.target }}/release/${{ matrix.bin }}"
       - name: package
         shell: bash
         run: |
@@ -216,6 +223,9 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    env:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

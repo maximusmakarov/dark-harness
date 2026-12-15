@@ -70,7 +70,7 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} per-user installer"
 VIAddVersionKey "CompanyName" "${APP_NAME}"
 VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
-VIAddVersionKey "URLInfoAbout" "https://github.com/maximusmakarov/deepseek_harness_rust"
+VIAddVersionKey "URLInfoAbout" "https://github.com/maximusmakarov/dark-harness"
 
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
@@ -109,7 +109,7 @@ Section "dshr (desktop + CLI)" SEC_MAIN
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\dshr-desktop.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/maximusmakarov/deepseek_harness_rust"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/maximusmakarov/dark-harness"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd

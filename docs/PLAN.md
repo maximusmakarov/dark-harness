@@ -100,7 +100,7 @@ TUI, headless и HTTP API используют один и тот же `AgentHan
 | Fork, rewind, поиск по сессиям (FTS) | ✓ | ✓ | ✓ | ✅ FTS5 |
 | Compaction (сжатие контекста) | ✓ | ✓ | ✓ | ✅ live-гейт 100k |
 | Approvals + политики прав | ✓ | ✓ | ✓ | ✅ |
-| Песочница ОС (Seatbelt / bwrap+Landlock / ACL) | ✓ | — | macOS/Linux | ⏸ macOS Seatbelt, Linux Landlock+seccomp — ✅; Windows AppContainer — experimental, нужен реальный Windows-хост |
+| Песочница ОС (Seatbelt / bwrap+Landlock / ACL) | ✓ | — | macOS/Linux | ⏸ macOS Seatbelt, Linux Landlock+seccomp — ✅; Windows AppContainer — включён по умолчанию |
 | MCP-клиент (tools/resources) | ✓ | ✓ | ✓ | ✅ stdio/HTTP, resources, prompts, sampling, elicitation, OAuth refresh |
 | MCP-сервер | — (клиент) | — | ✓ | ✅ |
 | Субагенты (spawn/fork, дерево, сообщения) | ✓ | ✓ | ✓ | ✅ |

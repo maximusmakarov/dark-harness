@@ -39,7 +39,7 @@ dshr release verify SHA256SUMS \
   --signature SHA256SUMS.sig \
   --key "$(cat SHA256SUMS.pub)"
 gh attestation verify dshr-<version>-<target>.tar.gz \
-  --repo maximusmakarov/deepseek_harness_rust
+  --repo maximusmakarov/dark-harness
 ```
 
 Signing is optional: if `DSHR_RELEASE_KEY` is not set, only checksums and
@@ -111,7 +111,7 @@ The release run on the tag was verified on `v0.1.0` (16.11.2026):
 - `Release` (run `43832256936`) passed in full: the release contains 17 assets,
   including `dshr_0.1.0_amd64.deb` (which `desktop-linux` lost until the round 115 fix),
   `dshr.rb`, `dshr-ghcr.rb` and `SHA256SUMS`;
-- the index `ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.1.0` contains all
+- the index `ghcr.io/maximusmakarov/dark-harness/dshr:0.1.0` contains all
   four platforms (`arm64_sequoia`, `sonoma`, `aarch64_linux`, `x86_64_linux`) —
   the aggregated push was confirmed on a real release;
 - `brew fetch maximusmakarov/dshr/dshr` downloaded the index manifest and the
@@ -127,6 +127,12 @@ The release run on the tag was verified on `v0.1.0` (16.11.2026):
 The tap exists: public `maximusmakarov/homebrew-dshr`, formula `0.1.0`
 added via
 `scripts/sync-homebrew-tap.sh ../homebrew-dshr --formula dist/dshr-ghcr.rb --push`
+
+Since 15.12.2026 the formula is synced automatically: the workflow
+`.github/workflows/sync-formula.yml` in `maximusmakarov/homebrew-dshr` runs every
+6 hours (and on `workflow_dispatch`), takes `dshr-ghcr.rb` from the latest
+GitHub Release and commits `Formula/dshr.rb` when the version changed. The
+manual `sync-homebrew-tap.sh` remains for local checks and emergency runs.
 (the script checks `root_url`, bottle `sha256` and `ruby -c`, commits
 `dshr <version>`).
 
@@ -229,7 +235,7 @@ offers the official download page and in silent mode exits with an error).
 ### v0.2.0 (14.12.2026)
 
 `v0.2.0` was published at commit `5e98943`: 17 assets and the GHCR index
-`ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.0` with all four
+`ghcr.io/maximusmakarov/dark-harness/dshr:0.2.0` with all four
 platforms. During the tag run the `build (aarch64-apple-darwin)` job was
 cancelled twice by GitHub under macOS runner capacity (15-minute queue limit).
 The release was assembled by the recovery workflow
@@ -243,7 +249,7 @@ needs a manual `scripts/sync-homebrew-tap.sh`; the automation has no tap access.
 
 `v0.2.1` was published by the regular `release.yml` on tag `v0.2.1` (commit
 `0ffd5d4`): 17 assets and the GHCR index
-`ghcr.io/maximusmakarov/deepseek_harness_rust/dshr:0.2.1` with four platforms.
+`ghcr.io/maximusmakarov/dark-harness/dshr:0.2.1` with four platforms.
 `SHA256SUMS` is now generated from the release files themselves (14 lines, all
 named) and verifies with `sha256sum -c`. The release contains the plugin-route
 auth fix for `EventSource`/XHR/`sendBeacon`, the HTTP query token, stripping of

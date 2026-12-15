@@ -1885,7 +1885,15 @@ export function createToolResultMessage(input = {}) {
 export function createMessage(role, input) {
   return typeof role === "string" ? build(role, input) : build(input?.role ?? "user", role);
 }
-export default { createUserMessage, createAssistantMessage, createSystemMessage, createDeveloperMessage, createToolResultMessage, createMessage };
+export class LlmError extends Error {
+  constructor(message, failure, options) {
+    super(message, options);
+    this.name = "LlmError";
+    this.failure = failure;
+  }
+}
+export function ReasoningEffortId(value) { return value; }
+export default { createUserMessage, createAssistantMessage, createSystemMessage, createDeveloperMessage, createToolResultMessage, createMessage, LlmError, ReasoningEffortId };
 `,
   "dsh-error.mjs": `export class HarnessError extends Error {
   constructor(message, code, options) {
@@ -1899,7 +1907,7 @@ export default { HarnessError };
   "dsh-brand.mjs": `export function brandString(value) { return value; }
 export default { brandString };
 `,
-};
+}
 async function installCompatShims() {
   await fs.mkdir(compatDir, { recursive: true });
   for (const [name, source] of Object.entries(COMPAT_SHIMS)) {
@@ -2066,7 +2074,7 @@ for await (const line of input) {
     respond(id, {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "dshr-cordis", version: "0.2.1" },
+      serverInfo: { name: "dshr-cordis", version: "0.3.0" },
     });
   } else if (method === "tools/list") {
     respond(id, {

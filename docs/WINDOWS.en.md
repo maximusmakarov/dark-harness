@@ -61,13 +61,13 @@ GitHub build provenance (attestation).
 $setup = "dshr-<version>-setup.exe"
 (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 Select-String -Path SHA256SUMS -Pattern "dshr-<version>-setup.exe"
-gh attestation verify $setup --repo maximusmakarov/deepseek_harness_rust
+gh attestation verify $setup --repo maximusmakarov/dark-harness
 ```
 
 The hash from `Get-FileHash` must match the line in `SHA256SUMS`. The
 `SHA256SUMS.sig` signature (when present in the release) is verified with the
 commands in [RELEASE.md](RELEASE.en.md). Windows binaries and the installer are
-**not Authenticode-signed**: SmartScreen will warn about an unknown publisher,
+**signed with Authenticode when `WINDOWS_CERTIFICATE` secrets are configured; otherwise unsigned**: SmartScreen will warn about an unknown publisher,
 and a checksum/attestation check does not remove that warning. If you do not
 trust even that, build the installer yourself — see the next section.
 
@@ -93,8 +93,8 @@ binary: you build it from the same source and with the same script CI runs.
 ### Commands
 
 ```powershell
-git clone https://github.com/maximusmakarov/deepseek_harness_rust.git
-cd deepseek_harness_rust
+git clone https://github.com/maximusmakarov/dark-harness.git
+cd dark-harness
 git checkout v<version>
 powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 ```
@@ -148,7 +148,8 @@ same path with input checks; CI (`.github/workflows/release.yml`, the
 
 ## Limitations
 
-- There is no Authenticode signature on the executables or the installer, and
+- Authenticode signing of the executables and installer is enabled by the
+  `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD` secrets. Without them
   none is planned: the project is distributed freely for personal use.
   SmartScreen warns about an unknown publisher on first launch — that is
   expected; verify integrity via `SHA256SUMS`/provenance or build from source.

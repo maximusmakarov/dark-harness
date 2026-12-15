@@ -1,9 +1,9 @@
 [Русский](README.md) | English
 
-# Improved Rust implementation of the DeepSeek Harness concept — master plan
+# Dark Harness — an independent Rust implementation of the DeepSeek Harness concept
 
-**Status (14.12.2026):** version 0.2.1 — the production-readiness release; M0–M7 are closed, parity with DSH 0.2.2-rc.3 in the main scenarios; Cordis plugins work through the sidecar and shim (conformance n=11 — ADR-013 §6 goal 8–12), the desktop shell is self-sufficient. Documentation is bilingual: Russian `*.md` and English `*.en.md` sit side by side, with a language switcher at the top of every file. What is open and why — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md); subsystem parity — [docs/PARITY.md](docs/PARITY.en.md).
-**Project working name:** `dshr` (crates `dshr-*`, binary `dshr`; the name is provisional — see [LIMITATIONS §6](docs/LIMITATIONS.en.md#6-legal-and-brand-constraints))
+**Status (14.12.2026):** version 0.3.0 — the production-readiness release; M0–M7 are closed, parity with DSH 0.2.2-rc.3 in the main scenarios; Cordis plugins work through the sidecar and shim (conformance n=11 — ADR-013 §6 goal 8–12), the desktop shell is self-sufficient. Documentation is bilingual: Russian `*.md` and English `*.en.md` sit side by side, with a language switcher at the top of every file. What is open and why — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md); subsystem parity — [docs/PARITY.md](docs/PARITY.en.md).
+**Project:** Dark Harness (public name since 15.12.2026). The CLI/binary `dshr`, `dshr-*` crates, `DSHR_*` variables and `~/.dshr` remain historical technical identifiers — see [ATTRIBUTION](docs/ATTRIBUTION.en.md) and [LIMITATIONS §6](docs/LIMITATIONS.en.md#6-legal-and-brand-constraints).
 **Reference:** current audit — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,
 `packages/client/*`, `packages/session/*`, `benchmarks/*`); the parity matrix in
@@ -11,13 +11,14 @@
 [PERF-PLAN](docs/PERF-PLAN.en.md). Community
 [`anywhere-labs/dsh-desktop@233b76c`](reference/REFERENCE.md) (MIT)
 **Verified:** live DeepSeek provider — [docs/PROVIDER-VERIFICATION.md](docs/PROVIDER-VERIFICATION.en.md) (12.11.2026)
-**Repository:** https://github.com/maximusmakarov/deepseek_harness_rust
+**Repository:** https://github.com/maximusmakarov/dark-harness
+**Origin:** Dark Harness historically grew as an idea-level clone (clean-room reinterpretation) of DeepSeek Harness; see [docs/ATTRIBUTION.en.md](docs/ATTRIBUTION.en.md).
 
 ---
 
 ## 1. Status
 
-M0–M6 (core) are complete; M7 — workflows, agent teams, worktrees, schedules, LSP. Sandbox: macOS Seatbelt and Linux Landlock + seccomp; Windows — fail-closed (AppContainer is an experimental opt-in).
+M0–M6 (core) are complete; M7 — workflows, agent teams, worktrees, schedules, LSP. Sandbox: macOS Seatbelt and Linux Landlock + seccomp; Windows — AppContainer by default, fails closed when unavailable.
 
 - **Core:** workspace `core`/`config`/`cli`, configuration layers, `dshr doctor`, CI on macOS/Ubuntu/Windows, ADR-001…051.
 - **LLM:** DeepSeek Anthropic Messages and OpenAI-compatible adapters, SSE decoder, retry/backoff, cancellation, cassettes and replay, live smoke.
@@ -27,7 +28,7 @@ M0–M6 (core) are complete; M7 — workflows, agent teams, worktrees, schedules
 - **Agent:** turn/step loop, approvals, cancellation, step limit, subagents, shared token budget, tool allowlist.
 - **External:** MCP stdio/HTTP with tools, resources, prompts and stdio sampling; `web_fetch`/`web_search`, background jobs.
 - **Autonomy:** YAML workflows, agent teams with a task board, durable cron schedules with a lock.
-- **Sandbox:** macOS Seatbelt, Linux Landlock + seccomp; Windows — fail-closed (AppContainer experimental via `DSHR_WINDOWS_SANDBOX`).
+- **Sandbox:** macOS Seatbelt, Linux Landlock + seccomp; Windows — AppContainer by default, fails closed when unavailable.
 - **Interfaces:** TUI, HTTP/SSE + Web UI, ACP v1 stdio.
 
 Tests: workspace nextest set on macOS/Ubuntu/Windows, separate desktop and web tests, web-e2e/plugin-smoke/approval-e2e and perf budgets — all in CI (14.12.2026); the live DeepSeek tool loop was verified 12.11.2026.
@@ -39,8 +40,7 @@ Settings in the web UI, provider and model from `config.yaml`; details —
 halves in slots, conformance **n=11**; contract — [docs/PLUGINS.md](docs/PLUGINS.en.md).
 C-full (rounds 106–114) is closed, its boundaries — [ADR-042](docs/adr/042-c-full-phase.en.md).
 Remaining and deferred items (C-full, F4/F15, desktop differential updates —
-owner decisions); Windows builds are not Authenticode-signed — the project is
-distributed freely for personal use;
+owner decisions); Windows builds support Authenticode signing when release secrets are configured (otherwise they remain unsigned);
 the Windows sandbox was closed by rounds 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md).
 
@@ -296,7 +296,7 @@ Closed in round 116: the first release `v0.1.0` and the GHCR tap — bottles in 
 
 **Remaining (owner decisions / accepted boundaries, not open debt):**
 1. Cordis compatibility: runtime pack, npm resolver/CAS and shim are closed — plugins with host and client halves work, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.en.md)); remaining — C-full (full design-system/SlotMap/React context) and services that need a separate host contract (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md).
-2. Desktop: tray and auto-update ✅ round 199 (the `.app` bundle builds); the Windows NSIS installer is built by the release pipeline and documented in [docs/WINDOWS.md](docs/WINDOWS.en.md); Windows builds are not Authenticode-signed (free distribution for personal use), differential updates are deferred by the owner, notarization is not required.
+2. Desktop: tray and auto-update ✅ round 199 (the `.app` bundle builds); the Windows NSIS installer is built by the release pipeline and documented in [docs/WINDOWS.md](docs/WINDOWS.en.md); Windows builds are Authenticode-signed when release secrets are configured; differential updates are deferred by the owner.
 3. Windows: AppContainer is closed and verified on a real Windows 11 VM (rounds 342–346); direct launch on a very large tree remains a documented boundary — the supported path is `dshr sandbox create`.
 4. `web_fetch` distillation — a hypothesis with a gate in Deferred, not debt: reopen only via `scripts/web-fetch-distill-gate.py` on real traffic.
 

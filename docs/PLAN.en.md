@@ -100,7 +100,7 @@ T1/T2 columns are the original plan; **T3 is the actual state as of 15.11.2026**
 | Fork, rewind, session search (FTS) | ✓ | ✓ | ✓ | ✅ FTS5 |
 | Compaction (context compression) | ✓ | ✓ | ✓ | ✅ live gate 100k |
 | Approvals + permission policies | ✓ | ✓ | ✓ | ✅ |
-| OS sandbox (Seatbelt / bwrap+Landlock / ACL) | ✓ | — | macOS/Linux | ⏸ macOS Seatbelt, Linux Landlock+seccomp — ✅; Windows AppContainer — experimental, needs a real Windows host |
+| OS sandbox (Seatbelt / bwrap+Landlock / ACL) | ✓ | — | macOS/Linux | ⏸ macOS Seatbelt, Linux Landlock+seccomp — ✅; Windows AppContainer — enabled by default |
 | MCP client (tools/resources) | ✓ | ✓ | ✓ | ✅ stdio/HTTP, resources, prompts, sampling, elicitation, OAuth refresh |
 | MCP server | — (client) | — | ✓ | ✅ |
 | Subagents (spawn/fork, tree, messages) | ✓ | ✓ | ✓ | ✅ |

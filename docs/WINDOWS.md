@@ -60,14 +60,14 @@ PATH-запись, которую добавил сам, но оставляет
 $setup = "dshr-<version>-setup.exe"
 (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 Select-String -Path SHA256SUMS -Pattern "dshr-<version>-setup.exe"
-gh attestation verify $setup --repo maximusmakarov/deepseek_harness_rust
+gh attestation verify $setup --repo maximusmakarov/dark-harness
 ```
 
 Хеш из `Get-FileHash` должен совпасть со строкой в `SHA256SUMS`. Подпись
 `SHA256SUMS.sig` (если она есть в релизе) проверяется командами из
-[RELEASE.md](RELEASE.md). Windows-бинари и установщик **не подписаны
-Authenticode**: SmartScreen покажет предупреждение о неизвестном издателе, и
-проверка хеша/attestation его не убирает. Если вы не доверяете и этому,
+[RELEASE.md](RELEASE.md). Windows-бинари и установщик подписываются Authenticode, когда в репозитории
+заданы секреты `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`; без них
+они не подписаны, и SmartScreen предупреждает о неизвестном издателе. Если вы не доверяете и этому,
 соберите установщик сами — следующий раздел.
 
 ## Сборка установщика из исходников
@@ -92,8 +92,8 @@ Authenticode**: SmartScreen покажет предупреждение о не�
 ### Команды
 
 ```powershell
-git clone https://github.com/maximusmakarov/deepseek_harness_rust.git
-cd deepseek_harness_rust
+git clone https://github.com/maximusmakarov/dark-harness.git
+cd dark-harness
 git checkout v<version>
 powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 ```
@@ -145,11 +145,10 @@ makensis /DVERSION=<version> /DSOURCE=$stage /DOUT=dist packaging\windows\dshr.n
 
 ## Ограничения
 
-- Подписи Authenticode у exe и установщика нет и не планируется: проект
-  распространяется свободно и для личного использования. SmartScreen
-  предупреждает о неизвестном издателе при первом запуске — это ожидаемо;
-  целостность проверяйте по `SHA256SUMS`/provenance или собирайте из
-  исходников.
+- Authenticode-подпись exe и установщика включается секретами
+  `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`. Без них SmartScreen
+  предупреждает о неизвестном издателе при первом запуске; целостность
+  проверяйте по `SHA256SUMS`/provenance или собирайте из исходников.
 - Нет автообновления: новый релиз ставится поверх старого установщиком.
 - Установка только per-user; варианта «для всех пользователей» с правами
   администратора и установки в `Program Files` нет.

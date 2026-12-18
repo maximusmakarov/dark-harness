@@ -32,7 +32,10 @@
    выходящее из него, дописывается JSON-строкой в
    `<home>/security-audit.jsonl` (0600 на Unix):
    `{at, event:"permission_change", surface:"server", session, from, to,
-   full_access, acknowledge}`. `POST /turns` с изменением access пишет туда же.
+   full_access, acknowledge}`. Запрос, оставляющий access прежним (`from ==
+   to`), изменением не считается и записи не создаёт: повторный выбор того же
+   уровня и preset-only запрос на danger-сессии не аудируются. `POST /turns` с
+   реальным изменением access пишет туда же.
    Ошибка записи логируется и не меняет HTTP-ответ. Запуск
    `run`/`serve`/`tui --danger` пишет `{event:"cli_full_access", surface,
    mode:"danger_full", execution:"unconfined", acknowledge:"--danger"}`.

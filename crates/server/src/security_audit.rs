@@ -54,6 +54,11 @@ fn append(home: &Path, entry: &Value) {
 /// leaves `danger_full`. Changes between the confined levels are not part of
 /// the security audit (auto review keeps its own `review-audit.jsonl`).
 ///
+/// A request that keeps the same access level (`from == to`) is not a change:
+/// it writes nothing, so repeatedly sending the current level (for example the
+/// legacy client always including `preset` + `access` + `ack`) never produces
+/// a false `permission_change` event.
+///
 /// `acknowledge` is the raw token sent by the client for the escalation, or
 /// `None` when the request only left full access / changed the preset.
 pub fn record_access_change(
@@ -63,6 +68,9 @@ pub fn record_access_change(
     to: Option<&str>,
     acknowledge: Option<&str>,
 ) {
+    if from == to {
+        return;
+    }
     let touches_full_access = from == Some("danger_full") || to == Some("danger_full");
     if !touches_full_access {
         return;
@@ -93,4 +101,51 @@ pub fn record_cli_full_access(home: &Path, surface: &str) {
         "acknowledge": "--danger",
     });
     append(home, &entry);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_level_is_not_a_change_and_writes_nothing() {
+        let home = tempfile::tempdir().expect("home");
+        record_access_change(
+            home.path(),
+            "session-1",
+            Some("danger_full"),
+            Some("danger_full"),
+            Some(FULL_ACCESS_ACK),
+        );
+        assert!(
+            !audit_path(home.path()).exists(),
+            "a repeated level must not create an audit line"
+        );
+
+        record_access_change(
+            home.path(),
+            "session-1",
+            Some("workspace_write"),
+            Some("danger_full"),
+            Some(FULL_ACCESS_ACK),
+        );
+        record_access_change(
+            home.path(),
+            "session-1",
+            Some("danger_full"),
+            Some("workspace_write"),
+            None,
+        );
+        let text = std::fs::read_to_string(audit_path(home.path())).expect("audit file");
+        let entries: Vec<Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("audit line"))
+            .collect();
+        assert_eq!(entries.len(), 2, "{text}");
+        assert_eq!(entries[0]["from"], "workspace_write");
+        assert_eq!(entries[0]["to"], "danger_full");
+        assert_eq!(entries[1]["from"], "danger_full");
+        assert_eq!(entries[1]["to"], "workspace_write");
+        assert!(entries.iter().all(|entry| entry["from"] != entry["to"]));
+    }
 }

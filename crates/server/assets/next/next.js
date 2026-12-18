@@ -1527,6 +1527,12 @@
       "preset.desc.coding": "Edit the workspace and run commands with approvals.",
       "preset.desc.question": "Answer questions from read-only inspection.",
       "preset.desc.orchestration": "Decompose work and delegate; no direct edits or shell.",
+      "preset.desc.plan.full":
+        "Planner role with Full access active: the full-access override lifts the read-only planner limits, so edits, patches and shell commands are allowed.",
+      "preset.desc.question.full":
+        "Researcher role with Full access active: the full-access override lifts the read-only research limits, so edits, patches and shell commands are allowed.",
+      "preset.desc.orchestration.full":
+        "Orchestrator role with Full access active: the full-access override lifts the read-only orchestration limits, so edits, patches and shell commands are allowed.",
       "access.aria": "Access level, current: {name}",
       "access.label": "Access",
       "access.read_only": "Read only",
@@ -1535,7 +1541,8 @@
       "access.auto_review": "Auto review",
       "access.desc.read_only": "Inspect files; edits and shell are denied.",
       "access.desc.workspace_write": "Edit inside the workspace; shell asks for approval.",
-      "access.desc.danger_full": "All tools and shell without approval.",
+      "access.desc.danger_full":
+        "All tools and shell without approval; overrides read-only presets.",
       "access.desc.auto_review": "Experimental automatic approval review.",
       "access.unavailable": "Not available with this server permission mode",
       "access.experimental": "Experimental: a reviewer decides approvals automatically",
@@ -1583,6 +1590,12 @@
       "preset.desc.question": "Отвечает на вопросы, читая данные только на чтение.",
       "preset.desc.orchestration":
         "Разбивает работу и делегирует; без прямых правок и shell.",
+      "preset.desc.plan.full":
+        "Роль планировщика при активном полном доступе: полный доступ снимает ограничения планировщика только для чтения, поэтому правки, патчи и shell-команды разрешены.",
+      "preset.desc.question.full":
+        "Роль исследователя при активном полном доступе: полный доступ снимает ограничения только для чтения, поэтому правки, патчи и shell-команды разрешены.",
+      "preset.desc.orchestration.full":
+        "Роль оркестратора при активном полном доступе: полный доступ снимает ограничения только для чтения, поэтому правки, патчи и shell-команды разрешены.",
       "access.aria": "Уровень доступа, текущий: {name}",
       "access.label": "Доступ",
       "access.read_only": "Только чтение",
@@ -1592,7 +1605,8 @@
       "access.desc.read_only": "Смотрит файлы; правки и shell запрещены.",
       "access.desc.workspace_write":
         "Правит внутри рабочей папки; shell спрашивает подтверждение.",
-      "access.desc.danger_full": "Все инструменты и shell без подтверждений.",
+      "access.desc.danger_full":
+        "Все инструменты и shell без подтверждений; отменяет ограничения пресетов только для чтения.",
       "access.desc.auto_review":
         "Экспериментальная автоматическая проверка подтверждений.",
       "access.unavailable": "Недоступно в этом режиме разрешений сервера",
@@ -3057,6 +3071,17 @@
     return { access: accessValue, preset: presetValue };
   }
 
+  /// A read-only role preset is not actually read-only while the session has
+  /// effective Full access: the server ApprovalPolicy lets `danger_full`
+  /// override Plan/Question/Orchestration. Describe that explicitly instead of
+  /// promising read-only behavior next to the Full access banner.
+  function presetDescriptionKey(presetValue, accessValue) {
+    if (accessValue === "danger_full" && presetValue !== "coding") {
+      return "preset.desc." + presetValue + ".full";
+    }
+    return "preset.desc." + presetValue;
+  }
+
   function accessAckToken(health) {
     var acknowledge = health && health.access && health.access.acknowledge;
     if (acknowledge && typeof acknowledge.danger_full === "string" && acknowledge.danger_full) {
@@ -3468,7 +3493,7 @@
             ": " +
             presetName +
             " — " +
-            accessT("preset.desc." + effective.preset),
+            accessT(presetDescriptionKey(effective.preset, effective.access)),
           disabled: !ready || state.saving,
           onClick: function (event) {
             store.toggleMenu("preset", anchorFor(event));
@@ -3540,14 +3565,19 @@
     var banners = Array.isArray(accessHealth.banners) ? accessHealth.banners : [];
     var effective = accessEffective(state);
     var sessionBanner = null;
-    // Only the Coding preset runs with the selected access; Plan, Question
-    // and Orchestration force read-only mode server-side.
-    if (state.sessionId && state.health && effective.preset === "coding") {
-      if (effective.access === "danger_full") {
-        sessionBanner = { code: "full_access", severity: "danger", key: "banner.session.full_access" };
-      } else if (effective.access === "auto_review") {
-        sessionBanner = { code: "auto_review", severity: "warning", key: "banner.session.auto_review" };
-      }
+    // Full access is an explicit override that the server ApprovalPolicy
+    // applies regardless of role preset (Plan/Question/Orchestration included),
+    // so its persistent session banner must not depend on preset or on a
+    // loaded health payload. Auto review keeps its Coding-only behavior.
+    if (state.sessionId && effective.access === "danger_full") {
+      sessionBanner = { code: "full_access", severity: "danger", key: "banner.session.full_access" };
+    } else if (
+      state.sessionId &&
+      state.health &&
+      effective.preset === "coding" &&
+      effective.access === "auto_review"
+    ) {
+      sessionBanner = { code: "auto_review", severity: "warning", key: "banner.session.auto_review" };
     }
     var bannersNode =
       banners.length > 0 || sessionBanner
@@ -3720,7 +3750,7 @@
               h(
                 "div",
                 { style: { fontSize: "11px", opacity: 0.7, marginTop: "2px" } },
-                accessT("preset.desc." + key),
+                accessT(presetDescriptionKey(key, effective.access)),
               ),
             );
           }),

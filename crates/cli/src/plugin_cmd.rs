@@ -849,9 +849,24 @@ fn run_package_scripts(name: &str, package_dir: &Path) -> Result<()> {
         if script.trim().is_empty() {
             continue;
         }
+        let mut script_file: Option<PathBuf> = None;
         let mut command = if cfg!(windows) {
+            // `cmd /C <script>` through std's argv quoting mangles embedded
+            // quotes (`node -e "..."`). Stage the npm lifecycle script as a
+            // .cmd file, exactly as a user would run it in cmd.exe.
+            let path = std::env::temp_dir().join(format!(
+                "dshr-lifecycle-{}-{event}-{}.cmd",
+                std::process::id(),
+                uuid::Uuid::new_v4().simple()
+            ));
+            std::fs::write(&path, format!("@echo off\r\n{script}\r\n")).map_err(|error| {
+                DshrError::invalid_input(format!(
+                    "npm: build script {name} ({event}) could not be staged: {error}"
+                ))
+            })?;
+            script_file = Some(path.clone());
             let mut command = std::process::Command::new("cmd");
-            command.args(["/C", script]);
+            command.args(["/D", "/C"]).arg(&path);
             command
         } else {
             let mut command = std::process::Command::new("sh");
@@ -867,7 +882,11 @@ fn run_package_scripts(name: &str, package_dir: &Path) -> Result<()> {
         if let Some(version) = value.get("version").and_then(Value::as_str) {
             command.env("npm_package_version", version);
         }
-        let output = command.output().map_err(|error| {
+        let result = command.output();
+        if let Some(path) = &script_file {
+            let _ = std::fs::remove_file(path);
+        }
+        let output = result.map_err(|error| {
             DshrError::invalid_input(format!(
                 "npm: build script {name} ({event}) could not start: {error}"
             ))

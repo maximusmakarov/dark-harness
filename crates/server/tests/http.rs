@@ -2543,6 +2543,131 @@ async fn audit_records_full_access() {
 }
 
 #[tokio::test]
+async fn audit_skips_noop_and_preset_only_access_changes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+    let audit_path = dir.path().join("security-audit.jsonl");
+    let audit_lines = || -> Vec<Value> {
+        std::fs::read_to_string(&audit_path)
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("audit line"))
+            .collect()
+    };
+    let put = |body: Value| {
+        let app = app.clone();
+        let id = id.clone();
+        async move {
+            call(
+                &app,
+                "PUT",
+                &format!("/v1/sessions/{id}/permission"),
+                Some("test-token"),
+                Body::from(body.to_string()),
+            )
+            .await
+        }
+    };
+    let turn = |body: Value| {
+        let app = app.clone();
+        let id = id.clone();
+        async move {
+            call(
+                &app,
+                "POST",
+                &format!("/v1/sessions/{id}/turns"),
+                Some("test-token"),
+                Body::from(body.to_string()),
+            )
+            .await
+        }
+    };
+
+    // A real transition into full access is audited once.
+    let (status, _) = put(json!({"access": "workspace_write"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "danger_full", "acknowledge": "full-access"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 1);
+
+    // The legacy save sends preset + access + ack on every request; repeating
+    // the current level and preset-only saves must not add false events.
+    let (status, _) = put(json!({
+        "preset": "plan",
+        "access": "danger_full",
+        "acknowledge": "full-access",
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({
+        "access": "danger_full",
+        "acknowledge": "full-access",
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"preset": "coding"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 1, "no-op PUT must not audit");
+
+    // A turn that re-sends the already active full access is not an
+    // escalation either, and a preset-only turn on a danger session is not a
+    // permission change.
+    let (status, _) = turn(json!({
+        "prompt": "first",
+        "preset": "coding",
+        "access": "danger_full",
+        "acknowledge": "full-access",
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 1, "no-op turn must not audit");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (status, _) = turn(json!({"prompt": "second", "preset": "plan"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        audit_lines().len(),
+        1,
+        "preset-only turn on a danger session must not audit"
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // Real transitions still produce exactly one entry each.
+    let (status, _) = put(json!({"access": "workspace_write"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "workspace_write"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "read_only"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 2);
+    let (status, _) = put(json!({"access": "danger_full", "acknowledge": "full-access"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "read_only"})).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let entries = audit_lines();
+    assert_eq!(entries.len(), 4, "{entries:?}");
+    assert_eq!(entries[0]["from"], "workspace_write");
+    assert_eq!(entries[0]["to"], "danger_full");
+    assert_eq!(entries[1]["from"], "danger_full");
+    assert_eq!(entries[1]["to"], "workspace_write");
+    assert_eq!(entries[2]["from"], "read_only");
+    assert_eq!(entries[2]["to"], "danger_full");
+    assert_eq!(entries[2]["acknowledge"], "full-access");
+    assert_eq!(entries[3]["from"], "danger_full");
+    assert_eq!(entries[3]["to"], "read_only");
+    assert!(entries.iter().all(|entry| entry["from"] != entry["to"]));
+}
+
+#[tokio::test]
 async fn image_attachments_reach_the_session_and_are_validated() {
     let dir = tempfile::tempdir().expect("tempdir");
     let app = router(state(dir.path()));

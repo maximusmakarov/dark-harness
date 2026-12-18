@@ -2654,6 +2654,17 @@ fn installed_plugin_dir(home: &std::path::Path, name: &str) -> std::path::PathBu
         })
 }
 
+/// Absolute file URL for a local git repository (`file:///C:/...` on Windows,
+/// `file:///path` on Unix).
+fn git_file_url(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    if raw.starts_with('/') {
+        format!("file://{raw}")
+    } else {
+        format!("file:///{raw}")
+    }
+}
+
 /// Scans user/profile config candidates for an entry fragment.
 fn plugin_config_mentions(home: &std::path::Path, needle: &str) -> bool {
     let mut candidates = vec![home.join("config.yaml")];
@@ -2662,9 +2673,16 @@ fn plugin_config_mentions(home: &std::path::Path, needle: &str) -> bool {
             candidates.push(entry.path().join("profile.yaml"));
         }
     }
+    // YAML may carry native Windows separators (or JSON-escaped backslashes);
+    // compare path fragments separator-insensitively.
+    let needle = needle.replace("\\\\", "/").replace('\\', "/");
     candidates.into_iter().any(|path| {
         std::fs::read_to_string(path)
-            .map(|text| text.contains(needle))
+            .map(|text| {
+                text.replace("\\\\", "/")
+                    .replace('\\', "/")
+                    .contains(&needle)
+            })
             .unwrap_or(false)
     })
 }
@@ -2847,7 +2865,7 @@ fn plugin_npm_add_installs_a_git_spec_without_npm() {
             "plugin",
             "npm",
             "add",
-            &format!("git+file://{}#main", repo.display()),
+            &format!("git+{}#main", git_file_url(&repo)),
         ])
         .env("DSHR_NPM", "/nonexistent/npm")
         .assert()
@@ -2868,7 +2886,7 @@ fn plugin_npm_add_installs_a_git_spec_without_npm() {
         &std::fs::read_to_string(dir.join("package.json")).expect("package.json"),
     )
     .expect("json");
-    let requested = format!("git+file://{}#main", repo.display());
+    let requested = format!("git+{}#main", git_file_url(&repo));
     assert_eq!(
         manifest["dependencies"]["git-demo"].as_str(),
         Some(requested.as_str()),

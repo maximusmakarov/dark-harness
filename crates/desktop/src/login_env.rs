@@ -10,20 +10,32 @@
 //! The delimiter output (`\x1e` … `\x1f`) keeps prompts, banners and update
 //! checkers from startup files out of the payload.
 
+#[cfg(unix)]
 use std::io::Read;
+#[cfg(unix)]
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::sync::OnceLock;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 const DEFAULT_TIMEOUT_MS: u64 = 10_000;
+#[cfg(unix)]
 const MIN_TIMEOUT_MS: u64 = 1_000;
+#[cfg(unix)]
 const MAX_TIMEOUT_MS: u64 = 2_147_483_647;
+#[cfg(unix)]
 const BEGIN: u8 = 0x1e;
+#[cfg(unix)]
 const END: u8 = 0x1f;
+#[cfg(unix)]
 const PROBE: &str = "printf '\\036'; env -0; printf '\\037'";
 
 /// Variables that describe the probe rather than the user's session.
+#[cfg(unix)]
 const PROBE_VARIABLES: [&str; 7] = [
     "PWD",
     "OLDPWD",
@@ -35,7 +47,9 @@ const PROBE_VARIABLES: [&str; 7] = [
 ];
 
 /// Names the desktop shell owns; the login shell must not override them.
+#[cfg(unix)]
 const OWNED_VARIABLES: [&str; 1] = ["DSH_HOME"];
+#[cfg(unix)]
 const OWNED_PREFIXES: [&str; 2] = ["DSHR_", "TAURI_"];
 
 /// Environment captured from the login shell.
@@ -137,6 +151,7 @@ pub fn capture() -> Option<LoginEnvironment> {
 }
 
 /// The user's login shell: `$SHELL` when absolute, otherwise the system shells.
+#[cfg(unix)]
 pub fn login_shell() -> Option<PathBuf> {
     if let Some(shell) = std::env::var_os("SHELL") {
         let path = PathBuf::from(shell);
@@ -151,6 +166,7 @@ pub fn login_shell() -> Option<PathBuf> {
 }
 
 /// Parses the delimited NUL-separated `env -0` payload and drops owned names.
+#[cfg(unix)]
 pub fn variables_from_dump(bytes: &[u8]) -> Vec<(String, String)> {
     let Some(payload) = payload(bytes) else {
         return Vec::new();
@@ -168,18 +184,21 @@ pub fn variables_from_dump(bytes: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
+#[cfg(unix)]
 fn payload(bytes: &[u8]) -> Option<&[u8]> {
     let start = bytes.iter().position(|byte| *byte == BEGIN)? + 1;
     let end = bytes.iter().rposition(|byte| *byte == END)?;
     (end > start).then(|| &bytes[start..end])
 }
 
+#[cfg(unix)]
 fn keep(key: &str) -> bool {
     !PROBE_VARIABLES.contains(&key)
         && !OWNED_VARIABLES.contains(&key)
         && !OWNED_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
 }
 
+#[cfg(unix)]
 fn timeout_from(value: Option<&str>) -> Duration {
     let millis = value
         .and_then(|value| value.trim().parse::<u64>().ok())
@@ -189,7 +208,7 @@ fn timeout_from(value: Option<&str>) -> Duration {
     Duration::from_millis(millis)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

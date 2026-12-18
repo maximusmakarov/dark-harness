@@ -5138,6 +5138,7 @@ window.__ModuleLoader__.load({
             and access_menu["autoBadge"]
             and "Full access" in access_menu["fullText"]
             and "without approval" in access_menu["fullText"]
+            and "overrides read-only presets" in access_menu["fullText"]
             and "Auto review" in " ".join(access_menu["accessLabels"])
             and access_menu["accessRect"] is not None
             and access_menu["accessRect"]["width"] > 200
@@ -5299,6 +5300,88 @@ window.__ModuleLoader__.load({
             {"chip": full_snapshot["accessText"], "banner": session_banner},
         )
 
+        # Full access overrides read-only role presets on the server
+        # (ApprovalPolicy). Switching to Plan while Full is active must keep
+        # effective danger_full and the persistent banner, and Plan's UI
+        # description must say that instead of promising read-only behavior.
+        audit_before_plan = len(security_audit_entries())
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-preset-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official preset menu with full access",
+        )
+        full_preset_menu = access_snapshot()
+        full_preset_descriptions = dict(
+            zip(full_preset_menu["presetKeys"], full_preset_menu["presetLabels"])
+        )
+        check(
+            "preset descriptions with Full active state that the full-access override lifts read-only limits",
+            "full-access override lifts" in full_preset_descriptions.get("plan", "")
+            and "full-access override lifts" in full_preset_descriptions.get("question", "")
+            and "full-access override lifts"
+            in full_preset_descriptions.get("orchestration", "")
+            and "Read-only analysis" not in full_preset_descriptions.get("plan", ""),
+            full_preset_descriptions,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-option-plan').click(); true")
+        wait_preset_state("plan")
+        smoke.wait_until(
+            lambda: official_api(
+                "GET", f"/v1/sessions/{official_session_id}/permission"
+            )[1].get("preset")
+            == "plan",
+            timeout=STEP_TIMEOUT,
+            label="official plan with full persisted",
+        )
+        plan_full = access_snapshot()
+        plan_full_permission = official_api(
+            "GET", f"/v1/sessions/{official_session_id}/permission"
+        )[1]
+        check(
+            "Full access stays effective in Plan mode with the persistent full_access banner",
+            plan_full["preset"] == "plan"
+            and plan_full["access"] == "danger_full"
+            and "Full access" in plan_full["accessText"]
+            and plan_full["sessionBanner"] is not None
+            and plan_full["sessionBanner"].get("code") == "full_access"
+            and plan_full["sessionBanner"].get("severity") == "danger"
+            and "Full access is active for this session"
+            in plan_full["sessionBanner"].get("text", "")
+            and plan_full_permission.get("preset") == "plan"
+            and plan_full_permission.get("access") == "danger_full"
+            and len(security_audit_entries()) == audit_before_plan,
+            {"plan_full": plan_full, "permission": plan_full_permission},
+        )
+
+        # Back to Coding while Full stays active: the banner still stays.
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-preset-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official preset menu back to coding",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-option-coding').click(); true")
+        wait_preset_state("coding")
+        smoke.wait_until(
+            lambda: official_api(
+                "GET", f"/v1/sessions/{official_session_id}/permission"
+            )[1].get("preset")
+            == "coding",
+            timeout=STEP_TIMEOUT,
+            label="official coding with full restored",
+        )
+        coding_full = access_snapshot()
+        check(
+            "returning to Coding keeps Full access and its session banner",
+            coding_full["preset"] == "coding"
+            and coding_full["access"] == "danger_full"
+            and coding_full["sessionBanner"] is not None
+            and coding_full["sessionBanner"].get("code") == "full_access"
+            and coding_full["sessionBanner"].get("severity") == "danger",
+            coding_full["sessionBanner"],
+        )
+
         # The permission and the persistent indicator survive a page reload.
         dt.call("Page.reload", {"ignoreCache": True})
         smoke.wait_until(
@@ -5374,8 +5457,11 @@ window.__ModuleLoader__.load({
             label="official preset menu",
         )
         preset_menu = access_snapshot()
+        normal_preset_descriptions = dict(
+            zip(preset_menu["presetKeys"], preset_menu["presetLabels"])
+        )
         check(
-            "official preset menu lists the four roles with Coding selected",
+            "official preset menu lists the four roles with Coding selected and accurate non-Full Plan text",
             preset_menu["presetKeys"] == ["plan", "coding", "question", "orchestration"]
             and preset_menu["presetSelected"] == ["coding"]
             and all(label in " ".join(preset_menu["presetLabels"]) for label in (
@@ -5383,8 +5469,10 @@ window.__ModuleLoader__.load({
                 "Coding",
                 "Question",
                 "Orchestration",
-            )),
-            {k: preset_menu[k] for k in ("presetKeys", "presetSelected")},
+            ))
+            and "Read-only analysis" in normal_preset_descriptions.get("plan", "")
+            and "full-access override" not in normal_preset_descriptions.get("plan", ""),
+            {k: preset_menu[k] for k in ("presetKeys", "presetSelected", "presetLabels")},
         )
         evaluate(smoke, dt, "document.getElementById('dshr-preset-option-plan').click(); true")
         wait_preset_state("plan")

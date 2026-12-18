@@ -643,8 +643,16 @@ mod tests {
             sandbox: CordisSandbox::default(),
             startup_timeout_secs: crate::DEFAULT_STARTUP_TIMEOUT_SECS,
         };
-        let McpSandbox::Confined(policy) = sidecar_sandbox(&spec, &home, "/opt/node/bin/node")
-        else {
+        // Absolute on both platforms: on Windows a leading `/` is rooted on
+        // the current drive but `is_absolute()` is false, so the sidecar
+        // policy would skip the Node parent root.
+        let node = if cfg!(windows) {
+            r"C:\opt\node\bin\node.exe"
+        } else {
+            "/opt/node/bin/node"
+        };
+        let node_dir = Path::new(node).parent().expect("node parent").to_path_buf();
+        let McpSandbox::Confined(policy) = sidecar_sandbox(&spec, &home, node) else {
             panic!("default sidecar policy must be confined");
         };
         assert_eq!(policy.mode, SandboxMode::WorkspaceWrite);
@@ -670,9 +678,7 @@ mod tests {
             policy.readable_roots
         );
         assert!(
-            policy
-                .readable_roots
-                .contains(&PathBuf::from("/opt/node/bin")),
+            policy.readable_roots.contains(&node_dir),
             "{:?}",
             policy.readable_roots
         );

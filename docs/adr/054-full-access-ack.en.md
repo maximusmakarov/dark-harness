@@ -31,8 +31,11 @@ for `danger_full` and an updated `/legacy`/tests.
 3. **Audit.** Every accepted change entering or leaving `danger_full` appends
    one JSON line to `<home>/security-audit.jsonl` (0600 on Unix):
    `{at, event:"permission_change", surface:"server", session, from, to,
-   full_access, acknowledge}`. `POST /turns` that changes access writes there
-   too. A write error is logged and does not alter the HTTP response.
+   full_access, acknowledge}`. A request that keeps access unchanged (`from ==
+   to`) is not a change and writes nothing: re-selecting the current level and
+   a preset-only request on a danger session are not audited. `POST /turns`
+   with a real access change writes there too. A write error is logged and does
+   not alter the HTTP response.
    Starting `run`/`serve`/`tui --danger` writes
    `{event:"cli_full_access", surface, mode:"danger_full",
    execution:"unconfined", acknowledge:"--danger"}`.

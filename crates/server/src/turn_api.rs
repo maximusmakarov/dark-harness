@@ -567,7 +567,10 @@ pub(crate) async fn set_session_permission(
             access.map(PermissionMode::key),
         )
         .map_err(not_found)?;
-    if requested_access.is_some() {
+    // Audit only an actual access change: a repeated PUT of the current level
+    // (for example the legacy client re-sending `access: "danger_full"` with
+    // its acknowledgement on every save) is not an escalation.
+    if requested_access.is_some() && requested_access != current_access {
         security_audit::record_access_change(
             &state.config.home,
             &id,
@@ -663,6 +666,11 @@ pub(crate) async fn start_turn(
                 access.map(PermissionMode::key),
             )
             .map_err(not_found)?;
+    }
+    // A preset-only request on a danger session leaves the access unchanged
+    // and must not audit a false transition; the same holds for re-sending the
+    // current level with an acknowledgement.
+    if access_given && stored_access != access {
         security_audit::record_access_change(
             &state.config.home,
             &id,

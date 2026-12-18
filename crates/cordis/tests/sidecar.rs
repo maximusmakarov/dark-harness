@@ -2147,7 +2147,7 @@ export default {
 
     let locator = value["spill"]["locator"].as_str().expect("locator");
     assert!(
-        locator.starts_with(dir.path().join(".dshr/spills").to_str().unwrap()),
+        std::path::Path::new(locator).starts_with(dir.path().join(".dshr").join("spills")),
         "{locator}"
     );
     assert!(locator.ends_with("weird_name.txt"), "{locator}");

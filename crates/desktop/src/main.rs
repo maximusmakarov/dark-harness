@@ -567,6 +567,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn writes_terminal_shims() {
         let home =

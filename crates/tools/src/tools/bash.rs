@@ -268,27 +268,52 @@ fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, T
         // Each command writes into its own temp file: a background child that
         // inherits the shell's stdout can only append to that (already removed)
         // file, so its late output cannot leak into the next call's result.
+        //
+        // The scratch directory is pre-created and added to the sandbox policy
+        // as a whole readable/writable root. A protected Linux read scope
+        // splits every directory that can contain a denied name into a
+        // directory-listing rule plus per-file rules; a temp file created
+        // later there would be writable but unreadable (mktemp even opens it
+        // O_RDWR and fails), which left the persistent shell unable to capture
+        // output on Linux.
+        let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
+        if work_dir.exists() {
+            let _ = std::fs::remove_dir_all(&work_dir);
+        }
+        std::fs::create_dir_all(&work_dir)
+            .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
         let script = r#"trap 'printf "\n__DSHR_DONE_%s__%s\n" "$__dshr_marker" "$?"' EXIT
 exec 2>&1
 __dshr_marker=init
 while IFS= read -r line; do
-  tmp=$(mktemp "${TMPDIR:-/tmp}/dshr-bash.XXXXXX") || break
+  tmp=$(mktemp "${DSHR_BASH_TMPDIR:-/tmp}/dshr-bash.XXXXXX") || break
   eval "$line" >"$tmp" 2>&1
   __dshr_code=$?
   cat "$tmp"
   rm -f "$tmp"
   printf '\n__DSHR_DONE_%s__%s\n' "$__dshr_marker" "$__dshr_code"
 done"#;
+        let sandbox = sandbox.map(|sandbox| {
+            let mut policy = sandbox.policy().clone();
+            if !policy.writable_roots.contains(&work_dir) {
+                policy.writable_roots.push(work_dir.clone());
+            }
+            if !policy.readable_roots.contains(&work_dir) {
+                policy.readable_roots.push(work_dir.clone());
+            }
+            Arc::new(sandbox.with_policy(policy))
+        });
         let mut command = Command::new("sh");
         command.args(["-c", script]);
-        if let Some(sandbox) = sandbox {
+        if let Some(sandbox) = &sandbox {
             let confined = sandbox
                 .confine("sh", &["-c".to_owned(), script.to_owned()])
                 .map_err(|error| ToolError::Denied(error.to_string()))?;
             command = Command::new(confined.program);
             command.args(confined.args);
         }
-        spawn_shell_common(command, ctx, None)
+        command.env("DSHR_BASH_TMPDIR", &work_dir);
+        spawn_shell_common(command, ctx, Some(work_dir))
     }
 }
 

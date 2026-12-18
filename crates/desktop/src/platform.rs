@@ -94,15 +94,6 @@ pub(crate) fn open_url(url: &str) {
 
 pub(crate) fn open_terminal(home: &Path, profile: &str) {
     let folder = load_desktop_folder(home).unwrap_or_else(|| home.to_path_buf());
-    let script = write_terminal_script(home, profile, &folder);
-    #[cfg(target_os = "macos")]
-    if let Ok(script) = &script {
-        let _ = Command::new("open")
-            .arg("-a")
-            .arg("Terminal")
-            .arg(script)
-            .status();
-    }
     #[cfg(target_os = "windows")]
     {
         let _ = profile;
@@ -116,14 +107,27 @@ pub(crate) fn open_terminal(home: &Path, profile: &str) {
             ])
             .status();
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    if let Ok(script) = &script {
-        let _ = Command::new("x-terminal-emulator")
-            .args(["-e", script.to_str().unwrap_or_default()])
-            .status();
+    #[cfg(not(target_os = "windows"))]
+    {
+        let script = write_terminal_script(home, profile, &folder);
+        #[cfg(target_os = "macos")]
+        if let Ok(script) = &script {
+            let _ = Command::new("open")
+                .arg("-a")
+                .arg("Terminal")
+                .arg(script)
+                .status();
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Ok(script) = &script {
+            let _ = Command::new("x-terminal-emulator")
+                .args(["-e", script.to_str().unwrap_or_default()])
+                .status();
+        }
     }
 }
 
+#[cfg(unix)]
 pub(crate) fn write_terminal_script(
     home: &Path,
     profile: &str,

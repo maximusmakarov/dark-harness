@@ -8,13 +8,13 @@
 use std::path::Path;
 
 #[cfg(windows)]
-use crate::BackendKind;
-#[cfg(windows)]
-use crate::SandboxError;
-#[cfg(windows)]
 use crate::filesystem::Access;
 #[cfg(windows)]
 use crate::filesystem::FilesystemPlan;
+#[cfg(windows)]
+use crate::BackendKind;
+#[cfg(windows)]
+use crate::SandboxError;
 
 #[cfg(windows)]
 const FILE_GENERIC_READ: u32 = 0x0012_0089;

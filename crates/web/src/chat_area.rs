@@ -1,6 +1,7 @@
 //! Main chat column of the shell: conversation header and feed, queue dock and
 //! the composer. Extracted from the App view; state and actions arrive as props.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 
 use crate::ui::api::*;
@@ -34,6 +35,7 @@ pub(crate) fn ChatArea(
     enter_to_send: RwSignal<bool>,
     full_access_ack: RwSignal<bool>,
     full_access_confirm: RwSignal<bool>,
+    lang: RwSignal<Lang>,
     nodes: RwSignal<Vec<ChatNode>>,
     prompt: RwSignal<String>,
     preset: RwSignal<String>,
@@ -65,7 +67,7 @@ pub(crate) fn ChatArea(
                 <button
                     type="button"
                     class="chat-resize chat-resize-left"
-                    title="Drag to resize the output (double-click to reset)"
+                    title=move || lang.get().shell_labels().chat_resize_title
                     on:pointerdown=move |event: web_sys::PointerEvent| {
                         event.prevent_default();
                         chat_resize_side.set(-1);
@@ -80,7 +82,7 @@ pub(crate) fn ChatArea(
                 <button
                     type="button"
                     class="chat-resize chat-resize-right"
-                    title="Drag to resize the output (double-click to reset)"
+                    title=move || lang.get().shell_labels().chat_resize_title
                     on:pointerdown=move |event: web_sys::PointerEvent| {
                         event.prevent_default();
                         chat_resize_side.set(1);
@@ -103,7 +105,7 @@ pub(crate) fn ChatArea(
                                     .find(|summary| Some(&summary.id) == session_id.as_ref())
                                     .and_then(|summary| summary.title)
                                     .filter(|title| !title.trim().is_empty())
-                                    .unwrap_or_else(|| "New session".to_owned())
+                                    .unwrap_or_else(|| lang.get().shell_labels().new_session.to_owned())
                             }}</div>
                             <div class="conversation-meta">{move || {
                                 let session_id = current.get();
@@ -113,23 +115,22 @@ pub(crate) fn ChatArea(
                                     .find(|summary| Some(&summary.id) == session_id.as_ref())
                                     .map(|summary| {
                                         let tokens = usage.get().total_tokens();
-                                        if tokens == 0 {
-                                            format!("{} · {} turns", summary.model, summary.turns)
-                                        } else {
-                                            format!(
-                                                "{} · {} turns · {} tokens",
-                                                summary.model,
-                                                summary.turns,
-                                                format_tokens(tokens),
-                                            )
-                                        }
+                                        let token_text = (tokens != 0)
+                                            .then(|| format_tokens(tokens));
+                                        lang.get().conversation_meta(
+                                            &summary.model,
+                                            summary.turns,
+                                            token_text.as_deref(),
+                                        )
                                     })
-                                    .unwrap_or_else(|| "Select or create a session".to_owned())
+                                    .unwrap_or_else(|| {
+                                        lang.get().shell_labels().select_or_create_session.to_owned()
+                                    })
                             }}</div>
                         </div>
                         <SlotRegion region="conversation.header" />
                     </div>
-                    {chat_feed(node_rows, current, at_bottom)}
+                    {chat_feed(node_rows, current, at_bottom, lang)}
                 {queue_dock(
                     queue,
                     current,
@@ -138,6 +139,7 @@ pub(crate) fn ChatArea(
                     access,
                     attachments,
                     attachment_note,
+                    lang,
                 )}
                 {move || {
                     let todos = current_todos(&nodes.get());
@@ -147,18 +149,11 @@ pub(crate) fn ChatArea(
                     let done = todos.iter().filter(|item| item.status == "completed").count();
                     let active = todos.iter().filter(|item| item.status == "in_progress").count();
                     let pending = todos.len() - done - active;
-                    let progress = [
-                        (done > 0).then(|| format!("{done} done")),
-                        (active > 0).then(|| format!("{active} active")),
-                        (pending > 0).then(|| format!("{pending} pending")),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join(" · ");
+                    let labels = lang.get().shell_labels();
+                    let progress = lang.get().todo_summary(done, active, pending);
                     let collapsed = todo_collapsed.get();
                     Some(view! {
-                        <section class="todo-dock" data-testid="todo-panel" aria-label="Plan">
+                        <section class="todo-dock" data-testid="todo-panel" aria-label=labels.todo_title>
                             <button
                                 type="button"
                                 class="todo-dock-head"
@@ -166,7 +161,7 @@ pub(crate) fn ChatArea(
                                 on:click=move |_| todo_collapsed.update(|value| *value = !*value)
                             >
                                 <Icon name="checklist" />
-                                <span class="todo-dock-title">"Plan"</span>
+                                <span class="todo-dock-title">{labels.todo_title}</span>
                                 <span class="todo-dock-progress">{progress}</span>
                                 <span class="todo-dock-chevron"><Icon name="chevron-down" /></span>
                             </button>
@@ -175,9 +170,9 @@ pub(crate) fn ChatArea(
                                     {todos.into_iter().map(|item| {
                                         let status = item.status.clone();
                                         let label = match status.as_str() {
-                                            "completed" => "done",
-                                            "in_progress" => "in progress",
-                                            _ => "pending",
+                                            "completed" => labels.todo_status_done,
+                                            "in_progress" => labels.todo_status_active,
+                                            _ => labels.todo_status_pending,
                                         };
                                         view! {
                                             <li class="todo-dock-item" data-status=status>
@@ -217,6 +212,7 @@ pub(crate) fn ChatArea(
                     show_preset_menu,
                     current,
                     sessions,
+                    lang,
                     send,
                     cancel,
                     save_permission,
@@ -224,7 +220,7 @@ pub(crate) fn ChatArea(
                 {move || (!at_bottom.get()).then(|| view! {
                     <button
                         class="scroll-bottom"
-                        title="Scroll to latest"
+                        title=move || lang.get().shell_labels().scroll_to_latest
                         on:click=move |_| {
                             scroll_messages_to_bottom();
                             at_bottom.set(true);

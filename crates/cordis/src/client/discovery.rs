@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::CordisPluginSpec;
 
-use super::{BundleMode, HOST_MODULES};
+use super::{BundleMode, CLIENT_RUNTIME_MAX_BYTES, HOST_MODULES};
 
 /// A plugin's browser half, resolved to a concrete bundle file.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -32,6 +32,12 @@ pub struct ClientHalf {
     /// `window.__DSHR_MODULES__` so bundles built against the reference
     /// `__ModuleLoader__`/`require` contract can resolve e.g. a bundled React.
     pub runtime: Option<String>,
+    /// Size in bytes of the plugin-shipped runtime artifact, when declared.
+    pub runtime_bytes: Option<u64>,
+    /// SHA-256 of the plugin-shipped runtime artifact, when declared. Published
+    /// in `/v1/plugins/clients` so the shell can compare package integrity with
+    /// the script the frame will actually execute.
+    pub runtime_sha256: Option<String>,
     /// Module ids the half expects from the shared host runtime
     /// (`dsh.client.host_modules`); non-empty means the host page loads the
     /// versioned host module table before the bundle.
@@ -83,6 +89,17 @@ pub fn discover_client_half(spec: &CordisPluginSpec) -> Result<ClientHalf, Clien
     let client = client.as_object().ok_or_else(|| {
         ClientHalfError::Invalid(name.clone(), "dsh.client must be an object".into())
     })?;
+
+    // `dsh.client.external` imports modules from outside the plugin package. A
+    // dshr half is self-contained: it ships everything or opts into
+    // `dsh.client.runtime` / `dsh.client.host_modules`. Reject the field
+    // explicitly instead of silently ignoring it (AB-3, ADR-013 §5).
+    if client.contains_key("external") {
+        return Err(ClientHalfError::Invalid(
+            name.clone(),
+            "dsh.client.external is not supported: the client half must be self-contained (bundle plus optional dsh.client.runtime or dsh.client.host_modules)".into(),
+        ));
+    }
 
     let platform = client
         .get("platform")
@@ -255,15 +272,37 @@ pub fn discover_client_half(spec: &CordisPluginSpec) -> Result<ClientHalf, Clien
                     format!("client runtime '{declared}' is not a file"),
                 ));
             }
-            Some((declared.trim_start_matches("./").to_owned(), canonical))
+            let bytes = std::fs::read(&canonical).map_err(|error| {
+                ClientHalfError::Io(
+                    name.clone(),
+                    format!("client runtime {}: {error}", canonical.display()),
+                )
+            })?;
+            if bytes.len() > CLIENT_RUNTIME_MAX_BYTES {
+                return Err(ClientHalfError::Invalid(
+                    name.clone(),
+                    format!(
+                        "client runtime '{declared}' is larger than {CLIENT_RUNTIME_MAX_BYTES} bytes"
+                    ),
+                ));
+            }
+            let sha256 = super::sha256_hex(&bytes);
+            Some((
+                declared.trim_start_matches("./").to_owned(),
+                canonical,
+                bytes.len() as u64,
+                sha256,
+            ))
         }
     };
 
     Ok(ClientHalf {
         name,
         host_modules,
-        runtime: runtime.as_ref().map(|(relative, _)| relative.clone()),
-        runtime_path: runtime.map(|(_, path)| path),
+        runtime: runtime.as_ref().map(|(relative, ..)| relative.clone()),
+        runtime_bytes: runtime.as_ref().map(|(_, _, bytes, _)| *bytes),
+        runtime_sha256: runtime.as_ref().map(|(_, _, _, sha256)| sha256.clone()),
+        runtime_path: runtime.map(|(_, path, _, _)| path),
         package: manifest
             .get("name")
             .and_then(serde_json::Value::as_str)

@@ -68,14 +68,26 @@ pub(crate) fn load_ui_config(ctx: SettingsCtx) {
                     default_preset.set(config.default_preset.clone());
                 }
                 enter_to_send.set(config.enter_to_send);
-                settings_ui_status.set(format!(
-                    "language: {} · default: {}",
-                    config.language, config.default_preset
-                ));
+                let language = lang.get_untracked();
+                settings_ui_status.set(
+                    language.settings_status_language(&config.language, &config.default_preset),
+                );
             }
-            Err(error) => settings_ui_status.set(format!("error: {error}")),
+            Err(error) => {
+                settings_ui_status.set(lang.get_untracked().settings_status_error(&error))
+            }
         }
     });
+}
+
+/// Posts one UI config change with the revision just read, so a second tab
+/// cannot overwrite a newer edit; the stale answer is `409 Conflict`.
+async fn post_ui_config(token: &str, body: &Value) -> Result<Value, String> {
+    let mut body = body.clone();
+    if let Ok(current) = get_json::<UiConfigResponse>("/v1/config/ui", token).await {
+        body["expected_revision"] = serde_json::json!(current.revision);
+    }
+    post_json::<Value>("/v1/config/ui", token, &body).await
 }
 
 #[allow(unused_variables)]
@@ -109,6 +121,7 @@ pub(crate) fn load_desktop_update(ctx: SettingsCtx) {
 
 #[allow(unused_variables)]
 pub(crate) fn save_enter_to_send(ctx: SettingsCtx, enabled: bool) {
+    let reload = ctx;
     let SettingsCtx {
         account,
         answer,
@@ -132,25 +145,27 @@ pub(crate) fn save_enter_to_send(ctx: SettingsCtx, enabled: bool) {
     let status = settings_ui_status;
     spawn_local(async move {
         let body = serde_json::json!({"enter_to_send": enabled});
-        match post_json::<Value>("/v1/config/ui", &token_value, &body).await {
+        match post_ui_config(&token_value, &body).await {
             Ok(_) => {
                 enter_to_send.set(enabled);
-                status.set(format!(
-                    "Enter {}",
-                    if enabled {
-                        "sends"
-                    } else {
-                        "inserts a newline"
-                    }
-                ));
+                status.set(
+                    lang.get_untracked()
+                        .settings_status_enter(enabled)
+                        .to_owned(),
+                );
             }
-            Err(error) => status.set(format!("error: {error}")),
+            Err(error) if error.contains("HTTP 409") => {
+                status.set(lang.get_untracked().settings_status_conflict().to_owned());
+                load_ui_config(reload);
+            }
+            Err(error) => status.set(lang.get_untracked().settings_status_error(&error)),
         }
     });
 }
 
 #[allow(unused_variables)]
 pub(crate) fn save_default_preset(ctx: SettingsCtx, value: String) {
+    let reload = ctx;
     let SettingsCtx {
         account,
         answer,
@@ -174,23 +189,32 @@ pub(crate) fn save_default_preset(ctx: SettingsCtx, value: String) {
     let status = settings_ui_status;
     spawn_local(async move {
         let body = serde_json::json!({"default_preset": value.clone()});
-        match post_json::<Value>("/v1/config/ui", &token_value, &body).await {
+        match post_ui_config(&token_value, &body).await {
             Ok(_) => {
                 default_preset.set(value.clone());
+                let open_session = current.get_untracked().is_some();
                 // No session is open: the composer is about to start one,
                 // so it should show the mode it will actually use.
-                if current.get_untracked().is_none() {
+                if !open_session {
                     preset.set(value.clone());
                 }
-                status.set(format!("default preset: {value}"));
+                status.set(
+                    lang.get_untracked()
+                        .settings_status_default_preset(&value, open_session),
+                );
             }
-            Err(error) => status.set(format!("error: {error}")),
+            Err(error) if error.contains("HTTP 409") => {
+                status.set(lang.get_untracked().settings_status_conflict().to_owned());
+                load_ui_config(reload);
+            }
+            Err(error) => status.set(lang.get_untracked().settings_status_default_error(&error)),
         }
     });
 }
 
 #[allow(unused_variables)]
 pub(crate) fn save_language(ctx: SettingsCtx, language: String) {
+    let reload = ctx;
     let SettingsCtx {
         account,
         answer,
@@ -214,19 +238,27 @@ pub(crate) fn save_language(ctx: SettingsCtx, language: String) {
     let status = settings_ui_status;
     spawn_local(async move {
         let body = serde_json::json!({"language": language.clone()});
-        match post_json::<Value>("/v1/config/ui", &value, &body).await {
+        match post_ui_config(&value, &body).await {
             Ok(_) => {
                 lang.set(dshr_i18n::Lang::parse(&language));
                 settings_language.set(language.clone());
-                status.set(format!("language saved: {language}"));
+                status.set(
+                    lang.get_untracked()
+                        .settings_status_language_saved(&language),
+                );
             }
-            Err(error) => status.set(format!("error: {error}")),
+            Err(error) if error.contains("HTTP 409") => {
+                status.set(lang.get_untracked().settings_status_conflict().to_owned());
+                load_ui_config(reload);
+            }
+            Err(error) => status.set(lang.get_untracked().settings_status_error(&error)),
         }
     });
 }
 
 #[allow(unused_variables)]
 pub(crate) fn save_credential_onboarding(ctx: SettingsCtx, enabled: bool) {
+    let reload = ctx;
     let SettingsCtx {
         account,
         answer,
@@ -249,21 +281,17 @@ pub(crate) fn save_credential_onboarding(ctx: SettingsCtx, enabled: bool) {
     let value = token.get_untracked();
     let status = settings_ui_status;
     spawn_local(async move {
-        match post_json::<Value>(
-            "/v1/config/ui",
-            &value,
-            &serde_json::json!({"credential_onboarding": enabled}),
-        )
-        .await
-        {
+        let body = serde_json::json!({"credential_onboarding": enabled});
+        match post_ui_config(&value, &body).await {
             Ok(_) => {
                 account.update(|info| info.credential_onboarding = enabled);
-                status.set(format!(
-                    "credential onboarding: {}",
-                    if enabled { "on" } else { "off" }
-                ));
+                status.set(lang.get_untracked().settings_status_onboarding(enabled));
             }
-            Err(error) => status.set(format!("error: {error}")),
+            Err(error) if error.contains("HTTP 409") => {
+                status.set(lang.get_untracked().settings_status_conflict().to_owned());
+                load_ui_config(reload);
+            }
+            Err(error) => status.set(lang.get_untracked().settings_status_error(&error)),
         }
     });
 }
@@ -329,21 +357,22 @@ pub(crate) fn load_server(ctx: SettingsCtx) {
                 .and_then(|status| status.as_str())
                 .unwrap_or("ok")
                 .to_owned(),
-            Err(error) => format!("error: {error}"),
+            Err(error) => lang.get_untracked().settings_status_error(&error),
         };
         let model = match get_json::<ModelConfigResponse>("/v1/config/model", &value).await {
             Ok(config) => {
                 let effort = config
                     .reasoning_effort
-                    .map(|level| format!(" · reasoning {level}"))
+                    .map(|level| lang.get_untracked().settings_server_reasoning(&level))
                     .unwrap_or_default();
                 format!("{} · {}{effort}", config.active_provider, config.model)
             }
-            Err(_) => "unknown".to_owned(),
+            Err(_) => lang.get_untracked().settings_server_unknown().to_owned(),
         };
-        settings_server.set(format!(
-            "{origin} · health: {health} · active: {model}\nРежим (встроенный сервер / attach) и URL задаются в Settings десктопа."
-        ));
+        settings_server.set(
+            lang.get_untracked()
+                .settings_server_summary(&origin, &health, &model),
+        );
     });
 }
 
@@ -375,10 +404,10 @@ pub(crate) fn save_search(ctx: SettingsCtx) {
     spawn_local(async move {
         match post_json::<Value>("/v1/config/search", &value, &body).await {
             Ok(_) => {
-                settings_search.set("saved".into());
+                settings_search.set(lang.get_untracked().settings_status_saved().into());
                 settings_brave.set(String::new());
             }
-            Err(error) => settings_search.set(format!("error: {error}")),
+            Err(error) => settings_search.set(lang.get_untracked().settings_status_error(&error)),
         }
     });
 }

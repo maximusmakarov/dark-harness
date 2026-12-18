@@ -2,13 +2,21 @@
 
 # Configuration
 
-Layers: defaults < profile < user < patch. Schema: `dshr config show --schema`.
+Layers: defaults → bundles → profile → user → patches (see the order below);
+schema: `dshr config show --schema`.
 
 ```yaml
 model:
   provider: deepseek-account
   name: deepseek-flash
-  reasoning_effort: high   # null/пусто = дефолт провайдера
+  reasoning_effort: high   # unset = high for DeepSeek; "" = provider default
+agent:
+  max_steps: 16            # unset = 16 (serve keeps 64)
+  max_tokens: 4096         # per request
+  compaction:
+    threshold_tokens: 100000
+    keep_last_turns: 2
+    max_summary_tokens: 1024
 profile-композиция: `profiles/<name>/profile.yaml` может включать
 `bundles: [base, tools]` — сначала применяются `<home>/bundles/<bundle>/config.yaml`
 (с учётом `requires: [name@^1.0]`, semver-проверка и циклы запрещены), bundle-патчи `patches: [file.yaml]` (до профиля), затем `patches` профиля
@@ -31,20 +39,104 @@ ui:
   enter_to_send: true           # false: Enter = newline, Cmd/Ctrl+Enter sends
 plugins:
   trusted_keys: []           # Ed25519 public keys (32-byte hex)
+  market_indexes:           # format-1 plugin market indexes: https:// JSON or git+https/git+ssh/git+file repositories
+    - https://cdn.dsh.so/market/index.json  # default public DSH.SO index (third-party); [] removes it
+  allow_insecure_market_indexes: false  # allow http:// indexes; https:// only by default
+  review_federation:         # federated reviews: exported at /v1/plugins/reviews/federation
+    sources: []              # [{url, token_env?}] — https:// feeds of peer instances/hosts
+    allow_insecure_sources: false   # allow http:// feeds (https:// only by default)
+    cache_ttl_seconds: 300   # in-memory feed cache, 1..86400
+    timeout_seconds: 5       # per-feed timeout, 1..30
   cordis:                    # JS/npm plugins через node-sidecar
     - name: demo
       entry: plugins/demo.mjs
       enabled: true
+      sandbox:
+        mode: workspace-write   # read-only | workspace-write | danger-full-access
+        network: allow          # default: allow on macOS/Linux, deny on Windows
+mcp:
+  servers: []                # stdio/HTTP MCP; sandbox is per server
+  # - name: filesystem
+  #   command: npx
+  #   args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+  #   sandbox:
+  #     mode: workspace-write
+  #     network: allow
+sandbox:                     # read scope for bash/jobs/MCP/Cordis/ACP
+  read_scope: protected      # protected (default) | unrestricted (explicit opt-out)
+  deny_read: []              # extra secret paths; ~ expands; built-ins include ~/.ssh, ~/.aws, ~/.gnupg, ...
+  allow_read: []             # extra readable roots (for example another cache)
+  deny_names: []             # extra file/directory names (built-ins: .env, credentials.json, id_rsa, ...)
 logging:
   level: info
   format: json
 ```
 
-`ui.language` affects hints, statuses and the approval dialog of the TUI, as well as the **Models** section of the web UI (strings come from `dshr-i18n`, the language arrives from `GET /v1/health`). The other web UI screens are still English. For the CLI, the language is set by `--lang en|ru` or `DSHR_LANG`; localized are the top-level help, the arguments of `run`/`sessions`, the output of `sessions`, `doctor`, `plugin`, `schedule`, the `run` summary and `serve`. Part of the help for the other commands and errors remain English.
+MCP/Cordis sandbox (t9): `sandbox.mode` defaults to `workspace-write`,
+`read-only` forbids writes, `danger-full-access` is an explicit opt-out with a
+warning. `sandbox.network` defaults to `allow` on macOS/Linux and `deny` on
+Windows (AppContainer cannot grant network; an explicit `allow` there is rejected
+fail-closed). An unavailable backend prevents the server/plugin from starting;
+details and residual boundaries — [MCP.en.md](MCP.en.md#sandbox),
+[PLUGINS.en.md](PLUGINS.en.md#cordis--npm-sidecar),
+[LIMITATIONS.en.md](LIMITATIONS.en.md) §2.3.
+
+Read policy (t10): `sandbox.read_scope: protected` (the default) denies the
+built-in secret set: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.azure`, `~/.kube`,
+`~/.docker`, `~/.config/gcloud`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials`,
+`~/.npmrc`, `~/.pgpass`, `~/.local/share/keyrings`, `~/Library/Keychains`,
+`~/Library/Cookies`, the system `/etc/shadow`, `/etc/gshadow`, `/etc/sudoers`,
+`/etc/ssl/private`, host keys `/etc/ssh/ssh_host_*_key`, and the names `.env`,
+`.env.local`/`.env.production`/…, `credentials.json|yaml|yml|toml`, `secrets.*`,
+`id_rsa`/`id_ed25519`/…, `.ssh`, `.aws` and similar in any readable directory.
+`deny_read` and `deny_names` extend that set; `allow_read` adds readable roots.
+`unrestricted` is an explicit opt-out: on macOS/Linux it restores whole-disk
+reads; on Windows it only disables the extra secret deny ACLs (AppContainer
+still reads only the granted roots). On Linux system directories and caches
+(`~/.cargo/registry`, `~/.rustup`, `~/.cache`, `~/.npm`, …) stay readable;
+directories with secrets are split into allowed subtrees. Residual boundaries
+(new files in a split directory, skipped heavy directories
+`node_modules`/`target`/`.git`, `unrestricted`) — [LIMITATIONS.en.md](LIMITATIONS.en.md) §2.3.
+
+For DeepSeek Flash/Pro an unset `model.reasoning_effort` means `high`; an
+explicit `off`/`low`/`max` overrides it, and an empty string `""` selects the
+provider default. Default output limits are 4096 tokens per request and 16
+steps in the CLI. What else affects quality out of the box and what the project
+needs to add — see [QUALITY](QUALITY.en.md). The **Settings → Quality** section of
+the web UI/desktop edits `agent` and `tools.output_limit_chars` in the user layer
+without a restart.
+
+Federated reviews (`plugins.review_federation`): `sources` lists
+`dshr.plugin-reviews.v1` feeds (usually `GET /v1/plugins/reviews/federation` of
+another `dshr` instance or a static JSON file on HTTPS); `token_env` names an
+environment variable with a bearer token for a closed feed (the token itself is
+never stored in `config.yaml`). `GET /v1/plugins/reviews` aggregates local
+reviews and feeds and caches each feed for `cache_ttl_seconds`; a failing feed
+never hides local reviews and is reported in `federation`. Schema and details —
+[PLUGINS.md](PLUGINS.en.md).
+
+Effective `agent.*` (`max_steps`, `max_tokens`, `compaction`) and
+`tools.output_limit_chars` are computed from the merged config everywhere: the
+CLI (`run`/`tui`/`acp`/`schedule`) calls the shared resolver, and `serve`
+re-reads the merged config on every turn, so profile/bundle/user values match
+between the CLI, `serve`, ACP and Settings → Quality. Explicit
+`serve --max-steps/--max-tokens` override `agent.*`; ACP applies
+`agent.compaction` to its session; `reset` in Settings → Quality only removes
+user overrides, falling back to profile/bundle values or the `serve` defaults.
+
+The Quality and General UI APIs share one monotonic revision in
+`<home>/config.revision`: `GET /v1/config/quality` and `GET /v1/config/ui`
+return `revision`, while a write accepts `expected_revision` (body or query)
+and answers `409` on a stale value without touching `config.yaml`. Only writes
+through the Quality/UI API advance the revision; direct external file edits do
+not, while the read-modify-write under the shared lock keeps the other
+`config.yaml` sections intact.
+
+`ui.language` affects hints, statuses and the approval dialog of the TUI, as well as the web UI strings of **Models**, **Quality**, **Settings** (General/Connection/Agent presets/Web search/Built-in plugins), **Plugins** (Discover/Installed/Built-in, official bundles, Plugin detail, Plugin settings) and **Market**. The strings come from `dshr-i18n`, the language arrives from `GET /v1/health`, and the choice in Settings → General applies without a reload; the default is `ru`. Shell strings outside those screens (chat, sidebar, composer, approval dialogs) are still English. For the CLI, the language is set by `--lang en|ru` or `DSHR_LANG`; localized are the top-level help, the arguments of `run`/`sessions`, the output of `sessions`, `doctor`, `plugin`, `schedule`, the `run` summary and `serve`. Part of the help for the other commands and errors remain English.
 
 `ui.credential_onboarding` (default `true`) controls only the first-run API-key step in the web shell: the welcome notice remains, while the key step is skipped. The desktop shell suppresses both steps with the `DSHR_DESKTOP=1` marker, which it sets for the embedded server; its own sign-in window owns the key. If at least one provider is already `usable`, the key step is not shown.
 
-`ui.default_preset` (default `coding`) is the mode with which a new session opens in the web shell; an open session keeps its mode and access level in `session.json`. The value is read from the user layer on every `GET /v1/health` request, so Settings → Agent presets applies it without a restart.
+`ui.default_preset` (default `coding`) is the mode with which a new session opens in the web shell; an open session keeps its mode and access level in `session.json`. The value is read from the merged config on every `GET /v1/health` request, so Settings → Agent presets applies it without a restart.
 
 `ui.enter_to_send` (default `true`) controls whether Enter sends a message in the composer. When `false`, Enter inserts a newline, while `Ctrl/Cmd+Enter` always sends; the setting also arrives with `GET /v1/health` and is changed from Settings → General without a restart.
 

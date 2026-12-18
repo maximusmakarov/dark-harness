@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use dshr_llm::{LlmProvider, Message, Request, StreamChunk, ToolDef};
+use dshr_sandbox::{NetworkMode, Sandbox, SandboxBackend, SandboxMode, SandboxPolicy};
 use dshr_tools::{Tool, ToolCtx, ToolError, ToolOutcome, UserPrompt};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -36,6 +37,9 @@ tokio::task_local! {
 pub enum McpError {
     #[error("spawn MCP server: {0}")]
     Spawn(String),
+
+    #[error("sandbox MCP server: {0}")]
+    Sandbox(String),
 
     #[error("MCP I/O: {0}")]
     Io(String),
@@ -62,6 +66,98 @@ pub struct McpServerSpec {
     pub headers: BTreeMap<String, String>,
     /// Optional OAuth client-credentials flow for HTTP servers.
     pub oauth: Option<McpOAuthSpec>,
+    /// Platform sandbox for a stdio server process. HTTP servers and their
+    /// connections have no local process to confine and ignore this field.
+    pub sandbox: McpSandbox,
+}
+
+/// How an MCP stdio server is confined before it is spawned.
+///
+/// Every caller passes a policy explicitly: [`McpSandbox::platform_default`]
+/// is the confined default, while [`McpSandbox::Unconfined`] is an explicit
+/// opt-out that prints a warning. A `Confined` policy with
+/// `mode: danger-full-access` is treated the same way (explicit opt-out).
+#[derive(Debug, Clone)]
+pub enum McpSandbox {
+    /// Run behind the platform sandbox (Seatbelt / Landlock / AppContainer).
+    /// When the backend is unavailable or cannot enforce the policy, the
+    /// server is not started (fail-closed).
+    Confined(SandboxPolicy),
+    /// Explicit opt-out: run as an ordinary process and warn.
+    Unconfined,
+}
+
+impl McpSandbox {
+    /// Confined `workspace-write` policy with the platform's default network
+    /// policy (allowed on macOS/Linux, denied on Windows).
+    #[must_use]
+    pub fn platform_default(workspace: impl Into<PathBuf>) -> Self {
+        Self::Confined(
+            SandboxPolicy::workspace_write(workspace).with_network(NetworkMode::platform_default()),
+        )
+    }
+
+    /// Whether the process will actually be confined by a backend.
+    #[must_use]
+    pub fn is_confined(&self) -> bool {
+        matches!(self, Self::Confined(policy) if policy.mode.is_confined())
+    }
+}
+
+/// Warnings that must be printed for a policy. Empty means the process is
+/// fully confined and the backend can enforce the requested network policy.
+#[must_use]
+pub fn sandbox_warnings(
+    name: &str,
+    sandbox: &McpSandbox,
+    backend: &str,
+    backend_available: bool,
+    network_allow_supported: bool,
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    match sandbox {
+        McpSandbox::Unconfined => warnings.push(format!(
+            "warning: MCP server '{name}' runs outside the platform sandbox (explicit opt-out); only connect servers you trust"
+        )),
+        McpSandbox::Confined(policy) => {
+            if policy.mode == SandboxMode::DangerFull {
+                warnings.push(format!(
+                    "warning: MCP server '{name}' runs outside the platform sandbox (sandbox.mode: danger-full-access is an explicit opt-out); only connect servers you trust"
+                ));
+            } else if !backend_available {
+                warnings.push(format!(
+                    "warning: MCP server '{name}' cannot start: platform sandbox backend '{backend}' is unavailable; refusing to run it outside the sandbox (set sandbox.mode: danger-full-access to opt out explicitly)"
+                ));
+            }
+            if policy.mode.is_confined()
+                && policy.network == NetworkMode::Allow
+                && !network_allow_supported
+            {
+                warnings.push(format!(
+                    "warning: MCP server '{name}' cannot start: network access is not supported by the {backend} backend; set sandbox.network: deny (or opt out with sandbox.mode: danger-full-access)"
+                ));
+            }
+        }
+    }
+    warnings
+}
+
+fn confine_mcp_with(
+    backend: Arc<dyn SandboxBackend>,
+    sandbox: &McpSandbox,
+    program: &str,
+    args: &[String],
+) -> Result<(String, Vec<String>), McpError> {
+    match sandbox {
+        McpSandbox::Unconfined => Ok((program.to_owned(), args.to_vec())),
+        McpSandbox::Confined(policy) => {
+            let sandbox = Sandbox::with_backend(policy.clone(), backend);
+            let confined = sandbox
+                .confine(program, args)
+                .map_err(|error| McpError::Sandbox(error.to_string()))?;
+            Ok((confined.program, confined.args))
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -180,9 +276,26 @@ impl McpClient {
         spec: McpServerSpec,
         sampling: Option<Arc<dyn LlmProvider>>,
     ) -> Result<Self, McpError> {
-        let mut command = Command::new(&spec.command);
+        let backend = Sandbox::platform_backend();
+        for warning in sandbox_warnings(
+            &spec.name,
+            &spec.sandbox,
+            backend.name(),
+            backend.available(),
+            backend.network_allow_supported(),
+        ) {
+            tracing::warn!(server = %spec.name, "{warning}");
+            eprintln!("{warning}");
+        }
+        let (program, args) = confine_mcp_with(
+            Arc::clone(&backend),
+            &spec.sandbox,
+            &spec.command,
+            &spec.args,
+        )?;
+        let mut command = Command::new(&program);
         command
-            .args(&spec.args)
+            .args(&args)
             .envs(&spec.env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -190,6 +303,18 @@ impl McpClient {
             .kill_on_drop(true);
         if let Some(cwd) = &spec.cwd {
             command.current_dir(cwd);
+            if spec.sandbox.is_confined() {
+                // Windows sets the child cwd inside the helper; stdio servers
+                // may run from a cwd different from the policy workspace.
+                command.env("DSHR_SANDBOX_CWD", cwd);
+            }
+        }
+        if spec.sandbox.is_confined() {
+            // Long-lived service process: the Windows helper must pass the
+            // helper's pipes through and must not impose the one-hour bash
+            // command timeout.
+            command.env("DSHR_SANDBOX_STDIO", "inherit");
+            command.env("DSHR_SANDBOX_TIMEOUT_SECS", "0");
         }
 
         let mut child = command
@@ -1531,7 +1656,153 @@ pub async fn connect_server_with_sampling(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_sse_data, parse_sse_response_requests};
+    use std::sync::Arc;
+
+    use dshr_sandbox::{
+        ConfinedCommand, Enforcement, NetworkMode, SandboxBackend, SandboxError, SandboxMode,
+        SandboxPolicy, UnsupportedBackend,
+    };
+
+    use super::{
+        McpError, McpSandbox, confine_mcp_with, parse_sse_data, parse_sse_response_requests,
+        sandbox_warnings,
+    };
+
+    struct FakeBackend;
+
+    impl SandboxBackend for FakeBackend {
+        fn name(&self) -> &str {
+            "fake"
+        }
+
+        fn available(&self) -> bool {
+            true
+        }
+
+        fn confine(
+            &self,
+            _policy: &SandboxPolicy,
+            program: &str,
+            args: &[String],
+        ) -> Result<ConfinedCommand, SandboxError> {
+            let mut wrapped = vec!["@confined".to_owned(), program.to_owned()];
+            wrapped.extend(args.iter().cloned());
+            Ok(ConfinedCommand {
+                program: "fake-helper".to_owned(),
+                args: wrapped,
+                enforcement: Enforcement::Full,
+                backend: "fake".to_owned(),
+            })
+        }
+    }
+
+    #[test]
+    fn platform_default_is_confined_workspace_write() {
+        let sandbox = McpSandbox::platform_default("/tmp/ws");
+        assert!(sandbox.is_confined());
+        let McpSandbox::Confined(policy) = sandbox else {
+            panic!("platform_default must be confined");
+        };
+        assert_eq!(policy.mode, SandboxMode::WorkspaceWrite);
+        assert_eq!(policy.workspace, std::path::PathBuf::from("/tmp/ws"));
+        assert_eq!(policy.network, NetworkMode::platform_default());
+    }
+
+    #[test]
+    fn confined_command_goes_through_the_backend() {
+        let sandbox = McpSandbox::platform_default("/tmp/ws");
+        let (program, args) = confine_mcp_with(
+            Arc::new(FakeBackend),
+            &sandbox,
+            "server",
+            &["--flag".to_owned()],
+        )
+        .expect("confine");
+        assert_eq!(program, "fake-helper");
+        assert_eq!(args, vec!["@confined", "server", "--flag"]);
+    }
+
+    #[test]
+    fn confined_fails_closed_without_a_backend() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sandbox = McpSandbox::Confined(SandboxPolicy::workspace_write(dir.path()));
+        assert!(sandbox.is_confined());
+        let error = confine_mcp_with(Arc::new(UnsupportedBackend), &sandbox, "server", &[])
+            .expect_err("must fail closed");
+        assert!(matches!(error, McpError::Sandbox(_)), "{error}");
+        assert!(error.to_string().contains("unavailable"), "{error}");
+        let warnings = sandbox_warnings("demo", &sandbox, "unsupported", false, true);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("unavailable")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn explicit_opt_outs_are_warned() {
+        let unconfined = McpSandbox::Unconfined;
+        assert!(!unconfined.is_confined());
+        let (program, args) =
+            confine_mcp_with(Arc::new(UnsupportedBackend), &unconfined, "server", &[])
+                .expect("opt-out bypasses");
+        assert_eq!(program, "server");
+        assert!(args.is_empty());
+        let warnings = sandbox_warnings("demo", &unconfined, "unsupported", false, false);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("outside the platform sandbox")),
+            "{warnings:?}"
+        );
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let danger = McpSandbox::Confined(SandboxPolicy {
+            mode: SandboxMode::DangerFull,
+            workspace: dir.path().to_path_buf(),
+            network: NetworkMode::Allow,
+            writable_roots: Vec::new(),
+            readable_roots: Vec::new(),
+            read_scope: dshr_sandbox::ReadScope::Protected,
+            denied_read_paths: Vec::new(),
+            denied_read_names: Vec::new(),
+        });
+        assert!(!danger.is_confined());
+        let (program, _) = confine_mcp_with(Arc::new(UnsupportedBackend), &danger, "server", &[])
+            .expect("danger-full-access bypasses");
+        assert_eq!(program, "server");
+        let warnings = sandbox_warnings("demo", &danger, "unsupported", false, false);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("danger-full-access")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn unsupported_network_allow_is_warned_and_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sandbox = McpSandbox::Confined(
+            SandboxPolicy::workspace_write(dir.path()).with_network(NetworkMode::Allow),
+        );
+        let warnings = sandbox_warnings("demo", &sandbox, "appcontainer", true, false);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("network access is not supported")),
+            "{warnings:?}"
+        );
+        let warnings = sandbox_warnings("demo", &sandbox, "seatbelt", true, true);
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        // The AppContainer execution boundary is fixed by the private
+        // window-station/desktop plus ancestor metadata grants; a confined
+        // server no longer warns about user-installed executables.
+        let warnings = sandbox_warnings("demo", &sandbox, "appcontainer", true, true);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
 
     #[test]
     fn collects_server_requests_from_sse() {

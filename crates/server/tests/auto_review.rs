@@ -89,6 +89,7 @@ fn state(dir: &std::path::Path, mode: PermissionMode) -> AppState {
             internal_token: None,
             wasm: None,
             language: "en".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
         },
         provider as Arc<dyn LlmProvider>,
         Arc::new(ToolRegistry::with_builtin()),

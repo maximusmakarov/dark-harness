@@ -349,6 +349,7 @@
   }
 
   let frameOwnerProps = {};
+  let frameOwnerPropsRevision = 0;
   try {
     const configured = frameConfig ? frameConfig.ownerProps : undefined;
     if (configured && typeof configured === "object") {
@@ -399,10 +400,21 @@
     return reactRuntime;
   }
 
-  // Small host-state store shared by `ctx.get('sessions')` and the hook props.
-  // The shell pushes it as a `host-state` message on ready and whenever the
-  // current session, the session list or the theme changes.
-  const hostState = { theme: theme, wide: true, session: null, sessions: [] };
+  // Versioned shell context shared by `ctx.get('sessions')`, `ctx.get('shellContext')`
+  // and every hook prop. The shell is the single source of truth: it pushes
+  // `shell-context` (aliased as the legacy `host-state`) on ready and whenever
+  // the current session, the session list or the theme changes. Frames only
+  // subscribe; they never keep an independently mutated copy.
+  const SHELL_CONTEXT_VERSION = 1;
+  const hostState = {
+    version: SHELL_CONTEXT_VERSION,
+    source: "shell",
+    theme: theme,
+    wide: true,
+    language: "en",
+    session: null,
+    sessions: [],
+  };
   const hostStateListeners = new Set();
 
   function subscribeHostState(listener) {
@@ -426,6 +438,8 @@
 
   function setHostState(next) {
     if (!next || typeof next !== "object") return;
+    if (typeof next.version === "number") hostState.version = next.version;
+    if (typeof next.source === "string") hostState.source = next.source;
     if (typeof next.theme === "string") {
       hostState.theme = next.theme === "light" ? "light" : "dark";
     }
@@ -434,8 +448,28 @@
       hostState.session = next.session;
     }
     if (Array.isArray(next.sessions)) hostState.sessions = next.sessions;
+    if (typeof next.language === "string" || typeof next.locale === "string") {
+      const language = normalizeLanguage(
+        typeof next.language === "string" ? next.language : next.locale,
+      );
+      if (hostState.language !== language) {
+        hostState.language = language;
+        notifyLocale();
+      }
+    }
     notifyHostState();
   }
+
+  // Read-only view of the shell context for non-React consumers. There is no
+  // `mutate`: mutations belong to the shell's own state, and a frame asking for
+  // one uses `ctx.action` (compose/submit/...) instead of forking the state.
+  const shellContextService = {
+    version: SHELL_CONTEXT_VERSION,
+    getSnapshot: function () {
+      return hostState;
+    },
+    subscribe: subscribeHostState,
+  };
 
   // The reference `sessions` service surface that a simple half uses. It is
   // populated from host-state messages, so it is empty at apply() time and
@@ -495,34 +529,50 @@
       return slotVersionNow(region);
     },
     entriesOfSlot: function (region) {
-      return slotsService.entries(region);
+      return headEntries(region).map(entryView);
     },
     entries: function (key) {
       return sorted()
         .filter(function (entry) {
           return !key || entry.name === key;
         })
-        .map(function (entry) {
-          return Object.assign({}, described(entry), {
-            component: entry.render,
-            options: {
-              name: entry.name,
-              id: entry.id,
-              key: entry.key,
-              title: entry.title,
-              order: entry.order,
-              priority: entry.priority,
-              locale: entry.locale,
-            },
-          });
-        });
+        .map(entryView);
     },
   };
 
-  // Minimal `locale` service: the dshr shell is English-only for plugin frames,
-  // but `register(namespace, dicts)` is supported so components that declare
-  // `locale` get a working `t()` prop.
+  // Locale service: the active language follows the shell's `ui.language`
+  // (`host-state.language`), with English as the fallback for missing keys or
+  // before the shell has sent its first context. `register(namespace, dicts)`
+  // keeps its reference shape so components that declare `locale` get a
+  // working `t()` prop that switches live.
   const localeDictionaries = new Map();
+  const localeListeners = new Set();
+
+  function normalizeLanguage(value) {
+    const text = String(value == null ? "" : value).trim().toLowerCase();
+    if (text === "ru" || text === "ru-ru" || text.startsWith("ru-")) return "ru";
+    return "en";
+  }
+
+  function activeLanguage() {
+    return normalizeLanguage(hostState.language);
+  }
+
+  function localeSnapshot() {
+    const active = activeLanguage();
+    return { active: active, locale: active };
+  }
+
+  function notifyLocale() {
+    const snapshot = localeSnapshot();
+    localeListeners.forEach(function (listener) {
+      try {
+        listener(snapshot);
+      } catch (error) {
+        fail(error);
+      }
+    });
+  }
   // Browser-side `configForms` (C1.2), persisted by C5.6b: the form is a view of
   // the server's settings store (`/v1/config-forms/{entry}`). The frame asks the
   // shell — it holds the user token — to read or mutate an entry and applies the
@@ -669,24 +719,26 @@
   };
 
   const localeService = {
-    getSnapshot: function () {
-      return { active: "en", locale: "en" };
-    },
+    getSnapshot: localeSnapshot,
     subscribe: function (listener) {
-      if (typeof listener === "function") {
-        try {
-          listener({ active: "en", locale: "en" });
-        } catch (error) {
-          fail(error);
-        }
+      if (typeof listener !== "function") return function () {};
+      localeListeners.add(listener);
+      try {
+        listener(localeSnapshot());
+      } catch (error) {
+        fail(error);
       }
-      return function () {};
+      return function () {
+        localeListeners.delete(listener);
+      };
     },
     register: function (namespace, dictionaries) {
       if (typeof namespace !== "string" || !namespace) return function () {};
       localeDictionaries.set(namespace, dictionaries || {});
+      notifyLocale();
       return function () {
         localeDictionaries.delete(namespace);
+        notifyLocale();
       };
     },
     // Reference `locale.bind(namespace)` returns the `t(key, params)` function
@@ -696,10 +748,33 @@
     },
   };
 
+  function localeDictionaryTable(dictionaries, language) {
+    if (!dictionaries || typeof dictionaries !== "object") return null;
+    const keyed = Object.prototype.hasOwnProperty.call(dictionaries, language)
+      || Object.prototype.hasOwnProperty.call(dictionaries, "en")
+      || Object.prototype.hasOwnProperty.call(dictionaries, "ru");
+    if (!keyed) return language === "ru" ? null : dictionaries;
+    const exact = dictionaries[language];
+    if (exact && typeof exact === "object") return exact;
+    return null;
+  }
+
   function translate(namespace, key, params) {
     const dictionaries = localeDictionaries.get(namespace);
-    const table = dictionaries && (dictionaries.en || dictionaries);
-    let text = table && typeof table[key] === "string" ? table[key] : String(key);
+    const language = activeLanguage();
+    const activeTable = localeDictionaryTable(dictionaries, language);
+    const englishTable =
+      language === "en" ? activeTable : localeDictionaryTable(dictionaries, "en");
+    let template;
+    if (activeTable && typeof activeTable[key] === "string") {
+      template = activeTable[key];
+    } else if (englishTable && typeof englishTable[key] === "string") {
+      template = englishTable[key];
+    } else if (dictionaries && typeof dictionaries[key] === "string") {
+      // Plain dictionary form (`{ key: "text" }`) used by some plugins.
+      template = dictionaries[key];
+    }
+    let text = typeof template === "string" ? template : String(key);
     if (params && typeof params === "object") {
       text = text.replace(/\{(\w+)\}/g, function (match, name) {
         return params[name] === undefined ? match : String(params[name]);
@@ -912,6 +987,11 @@
     cachedHostProps = {
       ctx: ctx,
       useHostState: useHostState,
+      // Reference-style name for the shared shell context. It reads the same
+      // shell-owned store as `useHostState` (one source, no frame-local fork).
+      useShellContext: function (selector) {
+        return useHostState(selector);
+      },
       useTheme: function () {
         return useHostState(function (state) {
           return state.theme;
@@ -1392,6 +1472,301 @@
     return normalized;
   }
 
+  // ---------------------------------------------------------------------------
+  // Built-in SlotMap entries (DSH SlotCore parity, C-full FP-3).
+  //
+  // In the reference the shell's own views are ordinary SlotCore registrations:
+  // ui-chat registers the `conversation.chat.node` kinds at priority 0 and the
+  // reasoning body at priority 100. Plugins can shadow a built-in cell with a
+  // lower priority and capture the built-in entry through `slots.entries()`
+  // (`entry.component`, `entry.inject`, `entry.children`), e.g. dsh-genui
+  // captures the built-in assistant-step view for its reasoning body. The
+  // Leptos shell renders its built-ins in Rust, so the bridge publishes
+  // equivalent React built-in views over the node data in the owner props and
+  // keeps the entries live for the frame lifetime. Built-in entries are never
+  // reported to the shell (it keeps rendering its own built-in view) and are
+  // excluded from `list()` and the wire projection; `entries()` and
+  // `entriesOfSlot()` expose them exactly like reference SlotCore.
+  // ---------------------------------------------------------------------------
+  const builtinEntryIds = new Set();
+
+  const BUILTIN_CHAT_NODE_KEYS = [
+    "user",
+    "steering",
+    "context",
+    "turn-trigger",
+    "system-prompt",
+    "assistant-step",
+    "command",
+    "manual-compaction",
+    "compaction",
+    "inherited-history",
+    "model-retry",
+    "turn-error",
+    "turn-max-tokens",
+    "turn-process",
+    "turn-tail",
+    "unknown",
+  ];
+
+  const BUILTIN_CHAT_NODE_CHILDREN = {
+    user: {
+      "conversation.chat.user.before": { kind: "chain", scope: "session" },
+      "conversation.chat.user-actions": { kind: "list", scope: "session" },
+    },
+    "assistant-step": {
+      "conversation.chat.reasoning.body": { kind: "single", scope: "session" },
+      "conversation.chat.message.images": { kind: "single", scope: "session" },
+    },
+    command: {
+      "conversation.chat.commandview": { kind: "keyed", scope: "session" },
+    },
+  };
+
+  const BUILTIN_CHAT_NODE_INJECT = {
+    steering: function () {
+      return { renderSlotChain: function () { return null; }, renderSlot: function () { return null; } };
+    },
+    "assistant-step": function () { return {}; },
+    "manual-compaction": function () { return {}; },
+    compaction: function () { return {}; },
+    "turn-tail": function () { return {}; },
+  };
+
+  function builtinReact() {
+    const runtime = reactRuntimeNow();
+    return runtime ? runtime.React : null;
+  }
+
+  function builtinNodeParts(props) {
+    const node = props && props.node && typeof props.node === "object" ? props.node : {};
+    const data = node.data && typeof node.data === "object" ? node.data : {};
+    const blocks = Array.isArray(data.blocks) ? data.blocks : [];
+    let text = typeof data.text === "string" ? data.text : "";
+    if (!text) {
+      text = blocks
+        .filter(function (block) {
+          return block && (block.kind === "text" || block.kind === "markdown") && typeof block.text === "string";
+        })
+        .map(function (block) { return block.text; })
+        .join("\n");
+    }
+    return { node: node, data: data, blocks: blocks, text: text };
+  }
+
+  function builtinChatNodeView(kind) {
+    return function DshrBuiltinChatNodeView(props) {
+      const React = builtinReact();
+      if (!React) return null;
+      const parts = builtinNodeParts(props);
+      const groupPart = props && typeof props.groupPart === "string" ? props.groupPart : "";
+      const children = [];
+      if (kind === "user") {
+        if (parts.text) {
+          children.push(React.createElement("div", { className: "dshr-builtin-text", key: "text" }, parts.text));
+        }
+      } else {
+        const includeReasoning = groupPart !== "response";
+        const includeReply = groupPart !== "reasoning";
+        if (includeReasoning) {
+          parts.blocks.forEach(function (block, index) {
+            if (!block || block.kind !== "reasoning" || typeof block.text !== "string" || block.text.trim() === "") return;
+            children.push(
+              React.createElement(
+                "pre",
+                { className: "dshr-builtin-reasoning-text", key: "reasoning-" + index },
+                block.text,
+              ),
+            );
+          });
+        }
+        if (includeReply && parts.text) {
+          children.push(React.createElement("div", { className: "dshr-builtin-text", key: "text" }, parts.text));
+        }
+        if (includeReply) {
+          parts.blocks.forEach(function (block, index) {
+            if (!block || block.kind !== "tool-call") return;
+            const label = String(block.name || "tool") + (block.status ? " · " + String(block.status) : "") +
+              (block.summary ? " · " + String(block.summary) : "");
+            children.push(React.createElement("div", { className: "dshr-builtin-tool-call", key: "tool-" + index }, label));
+          });
+        }
+      }
+      return React.createElement(
+        "div",
+        {
+          className: "dshr-builtin-node",
+          "data-builtin-kind": kind,
+          "data-group-part": groupPart,
+          "data-builtin-empty": children.length ? undefined : "1",
+        },
+        children,
+      );
+    };
+  }
+
+  function DshrBuiltinReasoningBody(props) {
+    const React = builtinReact();
+    if (!React) return null;
+    const text = props && typeof props.text === "string"
+      ? props.text
+      : props && typeof props.rawText === "string"
+        ? props.rawText
+        : "";
+    return React.createElement(
+      "div",
+      { className: "dshr-builtin-reasoning-body", "data-builtin-slot": "conversation.chat.reasoning.body" },
+      text,
+    );
+  }
+
+  function installBuiltinEntries() {
+    if (!SLOT_SPECS) return;
+    function add(entry) {
+      entry.builtin = true;
+      entry.seq = ++registrationSeq;
+      slots.set(entry.id, entry);
+      builtinEntryIds.add(entry.id);
+    }
+    if (slotSpec("conversation.chat.node")) {
+      BUILTIN_CHAT_NODE_KEYS.forEach(function (key) {
+        add({
+          name: "conversation.chat.node",
+          id: "builtin:conversation.chat.node:" + key,
+          key: key,
+          kind: "keyed",
+          scope: slotScopeOf("conversation.chat.node"),
+          title: "built-in " + key,
+          order: 0,
+          priority: 0,
+          locale: "",
+          select: null,
+          registrant: "builtin",
+          inject: BUILTIN_CHAT_NODE_INJECT[key] || null,
+          store: null,
+          render: builtinChatNodeView(key),
+          children: BUILTIN_CHAT_NODE_CHILDREN[key] || null,
+        });
+      });
+    }
+    if (slotSpec("conversation.chat.reasoning.body")) {
+      add({
+        name: "conversation.chat.reasoning.body",
+        id: "builtin:conversation.chat.reasoning.body",
+        key: "",
+        kind: "single",
+        scope: slotScopeOf("conversation.chat.reasoning.body"),
+        title: "built-in reasoning body",
+        order: 0,
+        priority: 100,
+        locale: "",
+        select: null,
+        registrant: "builtin",
+        inject: null,
+        store: null,
+        render: DshrBuiltinReasoningBody,
+        children: null,
+      });
+    }
+  }
+  installBuiltinEntries();
+
+  // Reference-shaped, live entry view: `slots.entries()` returns entry objects
+  // whose `component`, `children` and `inject` can be read and mutated by a
+  // plugin (dsh-genui borrows the reasoning-body child table onto its shadow
+  // entry, which `renderSlot` then authorizes). The view proxies to the
+  // registry entry so such mutations stay effective.
+  const entryViews = new WeakMap();
+  function entryView(entry) {
+    const cached = entryViews.get(entry);
+    if (cached) return cached;
+    const view = {
+      name: entry.name,
+      slot: entry.name,
+      id: entry.id,
+      key: entry.key,
+      kind: entry.kind,
+      title: entry.title,
+      order: entry.order,
+      priority: entry.priority,
+      region: slotRegion(entry.name),
+      builtin: Boolean(entry.builtin),
+      options: {
+        name: entry.name,
+        id: entry.id,
+        key: entry.key,
+        title: entry.title,
+        order: entry.order,
+        priority: entry.priority,
+        locale: entry.locale,
+      },
+    };
+    Object.defineProperty(view, "component", {
+      enumerable: true,
+      get: function () { return entry.render; },
+      set: function (value) { entry.render = value; },
+    });
+    Object.defineProperty(view, "children", {
+      enumerable: true,
+      get: function () { return entry.children || undefined; },
+      set: function (value) {
+        entry.children = value && typeof value === "object" ? value : null;
+      },
+    });
+    Object.defineProperty(view, "inject", {
+      enumerable: true,
+      get: function () { return entry.inject || undefined; },
+      set: function (value) {
+        entry.inject =
+          typeof value === "function" || (value && typeof value === "object") ? value : null;
+      },
+    });
+    Object.defineProperty(view, "select", {
+      enumerable: true,
+      get: function () { return entry.select || undefined; },
+      set: function (value) { entry.select = typeof value === "function" ? value : null; },
+    });
+    Object.defineProperty(view, "store", {
+      enumerable: true,
+      get: function () { return entry.store || undefined; },
+      set: function (value) {
+        entry.store =
+          typeof value === "function" || (value && typeof value === "object") ? value : null;
+      },
+    });
+    entryViews.set(entry, view);
+    return view;
+  }
+
+  // Reference SlotCore.entriesOfSlot: the shadowing heads of one slot.
+  // `chain` returns every candidate; every other kind keeps the first entry per
+  // cell (single: one cell; keyed: cell per key; list: cell per id; hoc: per
+  // key+id), in ledger order.
+  function headEntries(name) {
+    const bucket = sorted().filter(function (entry) {
+      return entry.name === name;
+    });
+    if (bucket.length === 0) return [];
+    const kind = slotKindOf(name);
+    if (kind === "chain") return bucket;
+    const heads = [];
+    const seenCells = new Set();
+    for (const entry of bucket) {
+      const cell =
+        kind === "keyed"
+          ? entry.key
+          : kind === "list"
+            ? entry.id
+            : kind === "hoc"
+              ? JSON.stringify([entry.key, entry.id])
+              : "";
+      if (seenCells.has(cell)) continue;
+      seenCells.add(cell);
+      heads.push(entry);
+    }
+    return heads;
+  }
+
   // Raw ledger order, mirroring SlotCore: priority ascending for every kind,
   // list/hoc refine equal priorities by explicit `order`, ties keep registration
   // order (stable sort).
@@ -1507,7 +1882,13 @@
   }
 
   function publish() {
-    const wireSlots = winners().map(described);
+    // Built-in entries stay local to the frame: the shell renders its own
+    // built-in views and must never receive them as plugin registrations.
+    const wireSlots = winners()
+      .filter(function (entry) {
+        return !entry.builtin;
+      })
+      .map(described);
     post({
       type: "slots",
       slots: wireSlots,
@@ -1713,7 +2094,7 @@
     reactRoot.render(
       React.createElement(
         slotBoundary(),
-        null,
+        { key: "owner-props-" + frameOwnerPropsRevision },
         React.createElement(
           entry.render,
           Object.assign(
@@ -1966,7 +2347,9 @@
     if (data.type === "activate") activate(data.slot || data.name, data.id);
     else if (data.type === "deactivate") deactivate();
     else if (data.type === "theme") setTheme(data.theme);
-    else if (data.type === "host-state") setHostState(data.state);
+    else if (data.type === "host-state" || data.type === "shell-context") {
+      setHostState(data.state || data.context);
+    }
     else if (data.type === "anchor-size") {
       // The shell mounted the child slot and reports its height: reserve it in
       // the parent's layout (the anchor element is the placeholder).
@@ -1984,6 +2367,10 @@
           const parsed = JSON.parse(data.ownerProps);
           if (parsed && typeof parsed === "object") {
             frameOwnerProps = materializeOwnerProps(parsed);
+            frameOwnerPropsRevision += 1;
+            // Owner props sent after `ready` (large shares such as chat nodes)
+            // can arrive after a slot frame's first render. Remount the
+            // boundary so an initial missing-props render error is cleared.
             rerenderActive();
           }
         } catch (error) {
@@ -2046,10 +2433,13 @@
 
   const ctx = {
     protocol: 1,
+    // Versioned client-half contract (matches CLIENT_CONTRACT_VERSION in Rust).
+    contract: { bridge: "1.2", shellContext: SHELL_CONTEXT_VERSION },
     name: plugin,
     locale: localeService,
     configForms: configFormsService,
     uiWorkspace: uiWorkspaceService,
+    shellContext: shellContextService,
     // Fiber-style timers: registered in the frame so dispose() tears them down.
     interval: function (callback, milliseconds) {
       if (typeof callback !== "function") return function () {};
@@ -2077,6 +2467,7 @@
       if (name === "locale") return localeService;
       if (name === "configForms") return configFormsService;
       if (name === "uiWorkspace") return uiWorkspaceService;
+      if (name === "shellContext") return shellContextService;
       return undefined;
     },
     // Reference Cordis fiber helper: run `callback(inner)` only when every
@@ -2149,10 +2540,14 @@
       },
       remove: function (id) {
         const entry = slots.get(id);
-        if (entry && dropEntry(entry)) publish();
+        if (entry && !entry.builtin && dropEntry(entry)) publish();
       },
       list: function () {
-        return sorted().map(described);
+        return sorted()
+          .filter(function (entry) {
+            return !entry.builtin;
+          })
+          .map(described);
       },
       // Reference helpers used by feature plugins for reconciliation.
       subscribe: subscribeSlots,
@@ -2160,7 +2555,7 @@
         return slotVersionNow(region);
       },
       entriesOfSlot: function (region) {
-        return slotsService.entries(region);
+        return headEntries(region).map(entryView);
       },
       entries: function (key) {
         return slotsService.entries(key);
@@ -2225,4 +2620,5 @@
   window.dshrBridge = ctx;
   window.dshr.__loaded = loaded;
   window.dshr.__dispose = dispose;
+  window.__DSHR_CLIENT_CONTRACT__ = ctx.contract;
 })();

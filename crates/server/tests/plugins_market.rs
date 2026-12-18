@@ -45,6 +45,7 @@ fn state(dir: &std::path::Path) -> AppState {
             internal_token: None,
             wasm: None,
             language: "ru".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
         },
         provider,
         Arc::new(ToolRegistry::with_builtin()),

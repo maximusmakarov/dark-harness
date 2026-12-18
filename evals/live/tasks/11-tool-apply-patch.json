@@ -1,0 +1,24 @@
+{
+  "id": "11-tool-apply-patch",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use apply_patch to add a file",
+  "prompt": "Use apply_patch to add notice.txt with the single line hello patch, then reply with the path only.",
+  "files": {
+    "lib.rs": "fn a() {}\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*(?:\\S*/)?notice\\.txt\\s*$"
+    ],
+    "files_contain": {
+      "notice.txt": "hello patch"
+    },
+    "tools_used": [
+      "apply_patch"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 5,
+    "tool_calls_max": 4
+  }
+}

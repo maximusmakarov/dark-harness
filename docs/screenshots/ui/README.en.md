@@ -2,15 +2,40 @@
 
 # UI screenshot baselines
 
+## Current matrix (16.12.2026)
+
+Captured by `python3 scripts/web-e2e.py --screenshots <dir>` (deterministic
+loopback market index, English UI pinned by `ui.language: en`). Every screen
+comes at 1440×900 and 1280×800, in the dark and light themes:
+
+- `dshr-settings-{1440,1280}-{dark,light}.png` — Settings → **General**:
+  theme, language (`ui.language`), credential onboarding, Enter-to-send,
+  desktop update.
+- `dshr-connection-{1440,1280}-{dark,light}.png` — Settings → **Connection**:
+  server summary, project folder, credentials and server mode.
+- `dshr-quality-{1440,1280}-{dark,light}.png` — Settings → **Quality**:
+  effective model/reasoning effort, `agent.*` limits, compaction, discovered
+  `AGENTS.md` and skills, Save / Reset to defaults.
+- `dshr-market-{1440,1280}-{dark,light}.png` — Plugins → **Market**: index
+  source, search, category and label filters, sorting, pagination, version
+  picker and the insecure http index warning.
+- `dshr-market-confirm-1440-dark.png` — Market install confirmation: package,
+  version, source, spec, registry, commit, the lifecycle-script warning and
+  the opt-in checkbox.
+
+The matrix is regenerated together with `web-e2e`; CI does not compare
+screenshots pixel-by-pixel, but `web-e2e` checks geometry/states and
+`check-doc-pairs` checks that the RU/EN pair exists.
+
+## Earlier baselines
+
 `dshr-shell-1440-dark.png` — baseline after Phase 1/2 (DSH tokens, AppFrame grid, sidebar, icons). Captured at 1440×900 with an empty session, dark theme.
 
 `dshr-shell-1440-light.png` — the same shell in the light theme.
 
 `dshr-chat-1440-dark.png` — Phase 3 start: markdown response (heading, bold, inline code, list), composer card, turn meta in the header.
 
-`dshr-settings-1440-dark.png` — DSH-style settings shell: 800×800, 188px rail, section icons, header-close.
-
-`dshr-settings-builtin-plugins-1440-dark.png` — Built-in plugins section with toggles for installed plugins.
+`dshr-settings-builtin-plugins-1440-dark.png` — Built-in plugins section with toggles for installed plugins and the generated plugin settings page.
 
 `dshr-settings-models-1440-dark.png` — Models inside the new overlay.
 

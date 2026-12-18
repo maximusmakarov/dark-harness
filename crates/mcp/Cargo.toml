@@ -14,6 +14,7 @@ path = "src/bin/mock_mcp.rs"
 async-trait.workspace = true
 dshr-core.workspace = true
 dshr-llm.workspace = true
+dshr-sandbox.workspace = true
 dshr-tools.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true

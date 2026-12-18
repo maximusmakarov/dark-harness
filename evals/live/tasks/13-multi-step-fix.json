@@ -1,0 +1,25 @@
+{
+  "id": "13-multi-step-fix",
+  "model": "deepseek-flash",
+  "category": "multi-step",
+  "title": "Fix a function, verify with bash and record the check",
+  "prompt": "Fix the add function in src/lib.rs so it adds a and b. Then verify the fix with bash and write ok to check.log. Reply exactly: Fixed and verified",
+  "files": {
+    "src/lib.rs": "pub fn add(a: i32, b: i32) -> i32 { a - b }\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*Fixed and verified\\s*$"
+    ],
+    "files_contain": {
+      "src/lib.rs": "a + b",
+      "check.log": "ok"
+    },
+    "tools_used": [
+      "bash"
+    ],
+    "tool_errors_max": 2,
+    "steps_max": 8,
+    "tool_calls_max": 7
+  }
+}

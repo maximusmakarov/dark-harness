@@ -3,20 +3,19 @@
 //! The form receives the signals it edits and the actions as `Copy` closures, so
 //! every handler, class and slot below is the code that used to live in `App`.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
 use serde_json::Value;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
 use crate::ui::api::{ActiveModel, ProviderInfo, SessionSummary, UsageView, format_tokens};
 use crate::ui::events::{UiAttachment, read_attachment_files};
-use crate::ui::net::{post_json, save_draft};
 use crate::ui::icons::Icon;
 use crate::ui::modes::{
-    sends_on_enter,
-    ACCESS_OPTIONS, PresetOption, access_available, access_label, preset_icon, preset_label,
-    preset_role, store_access,
+    ACCESS_OPTIONS, PresetOption, access_available, preset_icon, sends_on_enter, store_access,
 };
+use crate::ui::net::{post_json, save_draft};
 use crate::ui::slots::SlotRegion;
 
 /// The whole composer form.
@@ -47,6 +46,7 @@ pub(crate) fn composer(
     show_preset_menu: impl Fn() -> bool + Copy + Send + Sync + 'static,
     current: RwSignal<Option<String>>,
     sessions: RwSignal<Vec<SessionSummary>>,
+    lang: RwSignal<Lang>,
     send: impl Fn() + Copy + Send + Sync + 'static,
     cancel: impl Fn() + Copy + Send + Sync + 'static,
     save_permission: impl Fn() + Copy + Send + Sync + 'static,
@@ -63,7 +63,7 @@ pub(crate) fn composer(
         on:drop=move |event: web_sys::DragEvent| {
             event.prevent_default();
             if let Some(files) = event.data_transfer().and_then(|data| data.files()) {
-                read_attachment_files(files, attachments, attachment_next_id, attachment_note);
+                read_attachment_files(files, attachments, attachment_next_id, attachment_note, lang);
             }
         }
     >
@@ -71,10 +71,10 @@ pub(crate) fn composer(
             <p class="attachment-note" role="status">{move || attachment_note.get()}</p>
         })}
         {move || show_preset_menu().then(|| view! {
-            <div class="preset-menu" role="listbox" aria-label="Mode">
+            <div class="preset-menu" role="listbox" aria-label=move || lang.get().shell_labels().mode>
                 <div class="preset-menu-head">
-                    <span>"Mode"</span>
-                    <span class="preset-menu-hint">"type / to switch"</span>
+                    <span>{move || lang.get().shell_labels().mode}</span>
+                    <span class="preset-menu-hint">{move || lang.get().shell_labels().mode_hint}</span>
                 </div>
                 <For
                     each=move || visible_presets.get()
@@ -109,10 +109,10 @@ pub(crate) fn composer(
                                 <span class="preset-option-icon"><Icon name=preset_icon(option_key) /></span>
                                 <span class="preset-option-copy">
                                     <span class="preset-option-title">
-                                        <strong>{option.label}</strong>
-                                        <span class="preset-role">{option.role}</span>
+                                        <strong>{move || lang.get().preset_label(option_key)}</strong>
+                                        <span class="preset-role">{move || lang.get().preset_role(option_key)}</span>
                                     </span>
-                                    <span class="preset-desc">{option.description}</span>
+                                    <span class="preset-desc">{move || lang.get().preset_description(option_key)}</span>
                                 </span>
                                 {move || active().then(|| view! { <Icon name="check" /> })}
                             </button>
@@ -120,16 +120,16 @@ pub(crate) fn composer(
                     }
                 />
                 {move || visible_presets.get().is_empty().then(|| view! {
-                    <p class="preset-empty">"No matching mode"</p>
+                    <p class="preset-empty">{move || lang.get().shell_labels().no_matching_mode}</p>
                 })}
             </div>
         })}
         {move || access_menu_open.get().then(|| view! {
-            <div class="access-menu" role="listbox" aria-label="Access level">
+            <div class="access-menu" role="listbox" aria-label=move || lang.get().shell_labels().access_level>
                 <div class="preset-menu-head">
-                    <span>"Access level"</span>
+                    <span>{move || lang.get().shell_labels().access_level}</span>
                     <span class="preset-menu-hint">
-                        {move || format!("server: {}", access_label(&server_access.get()))}
+                        {move || lang.get().server_label(&server_access.get())}
                     </span>
                 </div>
                 {ACCESS_OPTIONS.into_iter().map(|option| {
@@ -145,12 +145,15 @@ pub(crate) fn composer(
                             disabled=!available
                             role="option"
                             aria-selected=move || active().to_string()
-                            title=if !available {
-                                "Not available with this server permission mode"
-                            } else if option.experimental {
-                                "Experimental: a reviewer decides approvals automatically"
-                            } else {
-                                option.description
+                            title=move || {
+                                let language = lang.get();
+                                if !available {
+                                    language.shell_labels().access_unavailable
+                                } else if option.experimental {
+                                    language.shell_labels().access_experimental_title
+                                } else {
+                                    language.access_description(option_key)
+                                }
                             }
                             on:click=move |_| {
                                 if !available {
@@ -178,17 +181,17 @@ pub(crate) fn composer(
                             </span>
                             <span class="preset-option-copy">
                                 <span class="preset-option-title">
-                                    <strong>{option.label}</strong>
-                                    {option.experimental.then(|| view! { <span class="exp-badge">"EXP"</span> })}
+                                    <strong>{move || lang.get().access_label(option_key)}</strong>
+                                    {option.experimental.then(|| view! { <span class="exp-badge">{move || lang.get().shell_labels().exp_badge}</span> })}
                                 </span>
-                                <span class="preset-desc">{option.description}</span>
+                                <span class="preset-desc">{move || lang.get().access_description(option_key)}</span>
                             </span>
                             {move || active().then(|| view! { <Icon name="check" /> })}
                         </button>
                     }
                 }).collect_view()}
                 <p class="access-note">
-                    "Plan, Question and Orchestration run read-only; this level applies to Coding and delegated workers."
+                    {move || lang.get().shell_labels().access_note}
                 </p>
             </div>
         })}
@@ -218,7 +221,7 @@ pub(crate) fn composer(
                                 })}
                                 <button
                                     type="button"
-                                    title="Remove attachment"
+                                    title=move || lang.get().shell_labels().remove_attachment
                                     on:click=move |_| attachments.update(|list| list.retain(|item| item.id != id))
                                 ><Icon name="x" /></button>
                             </div>
@@ -229,7 +232,7 @@ pub(crate) fn composer(
         })}
         <textarea
             rows="3"
-            placeholder="Ask dshr… (type / for modes)"
+            placeholder=move || lang.get().shell_labels().ask_placeholder
             prop:value=move || prompt.get()
             on:input=move |event| {
                 let value = event_target_value(&event);
@@ -312,6 +315,7 @@ pub(crate) fn composer(
                         attachments,
                         attachment_next_id,
                         attachment_note,
+                        lang,
                     );
                 }
             }
@@ -349,10 +353,10 @@ pub(crate) fn composer(
                                         active.model = model;
                                         active.reasoning_effort = None;
                                     });
-                                    status.set("model updated".into());
+                                    status.set(lang.get_untracked().shell_labels().model_updated.to_owned());
                                 }
                                 Err(error) => {
-                                    status.set(format!("error: {error}"));
+                                    status.set(lang.get_untracked().error_status(&error));
                                 }
                             }
                         });
@@ -382,16 +386,12 @@ pub(crate) fn composer(
                     .filter(|window| *window > 0)
                     .map(|window| ((used as f64 / window as f64) * 100.0).min(100.0))
                     .unwrap_or(0.0);
+                let language = lang.get();
                 let label = match window {
                     Some(window) => format!("{} / {}", format_tokens(used), format_tokens(window)),
-                    None => format!("{} ctx", format_tokens(used)),
+                    None => format!("{} {}", format_tokens(used), language.shell_labels().context_suffix),
                 };
-                let title = format!(
-                    "Context: {} input / {} output tokens · {} steps",
-                    state.input_tokens,
-                    state.output_tokens,
-                    state.steps,
-                );
+                let title = language.context_title(state.input_tokens, state.output_tokens, state.steps);
                 Some(view! {
                     <div class="context-meter" title=title>
                         <span class="context-track">
@@ -401,7 +401,7 @@ pub(crate) fn composer(
                     </div>
                 })
             }}
-            <label class="attach-button" title="Attach image">
+            <label class="attach-button" title=move || lang.get().shell_labels().attach_image>
                 <Icon name="paperclip" />
                 <input
                     type="file"
@@ -413,7 +413,7 @@ pub(crate) fn composer(
                             .and_then(|target| target.dyn_into::<web_sys::HtmlInputElement>().ok())
                         {
                             if let Some(files) = input.files() {
-                                read_attachment_files(files, attachments, attachment_next_id, attachment_note);
+                                read_attachment_files(files, attachments, attachment_next_id, attachment_note, lang);
                             }
                             input.set_value("");
                         }
@@ -423,7 +423,7 @@ pub(crate) fn composer(
             <button
                 type="button"
                 class="preset-chip"
-                title="Turn mode"
+                title=move || lang.get().shell_labels().turn_mode
                 on:click=move |_| {
                     preset_menu_open.update(|open| *open = !*open);
                     access_menu_open.set(false);
@@ -431,14 +431,14 @@ pub(crate) fn composer(
                 }
             >
                 <Icon name="shield" />
-                <span>{move || preset_label(&preset.get())}</span>
-                <span class="preset-chip-role">{move || preset_role(&preset.get())}</span>
+                <span>{move || lang.get().preset_label(&preset.get())}</span>
+                <span class="preset-chip-role">{move || lang.get().preset_role(&preset.get())}</span>
                 <Icon name="chevron-down" />
             </button>
             <button
                 type="button"
                 class="access-chip"
-                title="Access level"
+                title=move || lang.get().shell_labels().access_level
                 on:click=move |_| {
                     access_menu_open.update(|open| *open = !*open);
                     preset_menu_open.set(false);
@@ -448,20 +448,26 @@ pub(crate) fn composer(
                 }
             >
                 <Icon name="shield" />
-                <span>{move || access_label(&access.get())}</span>
+                <span>{move || lang.get().access_label(&access.get())}</span>
                 <Icon name="chevron-down" />
             </button>
             {move || busy.get().then(|| view! {
-                <span class="composer-working" title="Model is working" aria-live="polite">
+                <span class="composer-working" title=move || lang.get().shell_labels().model_working aria-live="polite">
                     <span class="working-infinity">"∞"</span>
-                    <span>"Working"</span>
+                    <span>{move || lang.get().shell_labels().working}</span>
                 </span>
             })}
             <button
                 type="submit"
-                title=move || if busy.get() { "Queue message" } else { "Send" }
-            >{move || if busy.get() { "Queue" } else { "Send" }}</button>
-            <button type="button" on:click=move |_| cancel()>"Cancel"</button>
+                title=move || {
+                    let labels = lang.get().shell_labels();
+                    if busy.get() { labels.queue_message } else { labels.send }
+                }
+            >{move || {
+                let labels = lang.get().shell_labels();
+                if busy.get() { labels.queue } else { labels.send }
+            }}</button>
+            <button type="button" on:click=move |_| cancel()>{move || lang.get().shell_labels().cancel}</button>
             {move || {
                 let session_id = current.get();
                 let session = sessions.get().into_iter().find(|summary| {

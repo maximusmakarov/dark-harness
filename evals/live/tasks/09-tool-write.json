@@ -1,0 +1,22 @@
+{
+  "id": "09-tool-write",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use write to create a file",
+  "prompt": "Use write to create out/result.txt containing exactly the word done, then reply with the path only.",
+  "files": {},
+  "expect": {
+    "stdout_matches": [
+      "^\\s*(?:\\S*/)?out/result\\.txt\\s*$"
+    ],
+    "files_contain": {
+      "out/result.txt": "done"
+    },
+    "tools_used": [
+      "write"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

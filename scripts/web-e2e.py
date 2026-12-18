@@ -8,7 +8,9 @@ The server replays a cassette, so the scenario is deterministic:
   chat message -> approval dialog (bash) -> Allow -> tool execution ->
   streamed answer -> the file really exists in the workspace.
 
-Chrome is required; the script skips with exit code 0 when it is missing.
+Chrome is required; the script skips with exit code 0 when it is missing,
+printing the reason and the check groups that did not run. Set
+`DSHR_REQUIRE_LIVE=1` to turn a skip into a failure (CI does this).
 
 Usage:
     python3 scripts/web-e2e.py [--binary target/debug/dshr] [--keep]
@@ -18,7 +20,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import importlib.util
+import io
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +30,7 @@ import threading
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.request
@@ -143,6 +148,174 @@ def nested_sandbox_unavailable() -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     return result.returncode != 0
+
+
+MARKET_PACKAGE = "dsh-plugin-e2e"
+
+
+def build_market_tarball(name: str, version: str) -> tuple[bytes, str]:
+    """A minimal npm tarball plus the sha512 integrity the resolver verifies."""
+    manifest = json.dumps({"name": name, "version": version, "main": "index.js"}).encode()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for filename, data in (
+            ("package/package.json", manifest),
+            ("package/index.js", b"export function apply() {}\n"),
+        ):
+            info = tarfile.TarInfo(filename)
+            info.size = len(data)
+            info.mtime = 0
+            info.mode = 0o644
+            archive.addfile(info, io.BytesIO(data))
+    tarball = buffer.getvalue()
+    integrity = "sha512-" + base64.b64encode(hashlib.sha512(tarball).digest()).decode()
+    return tarball, integrity
+
+
+def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
+    """A format-1 plugin market index plus a fake npm registry on loopback http.
+
+    The index lists two installable npm versions (1.0.0/1.1.0), one package the
+    registry does not know (the UI install failure path) and one package with an
+    incompatible `engines.dsh` version (the version picker's refusal path). The
+    remaining entries make the list long enough to exercise pagination.
+    """
+    versions = {
+        version: build_market_tarball(MARKET_PACKAGE, version)
+        for version in ("1.0.0", "1.1.0")
+    }
+
+    def index_document(base: str) -> dict:
+        registry = f"{base}/registry"
+
+        def npm(version: str, engines: dict | None = None) -> dict:
+            entry = {
+                "version": version,
+                "publishTimestamp": 1788000000,
+                "source": {"type": "npm", "registry": registry},
+            }
+            if engines is not None:
+                entry["engines"] = engines
+            return entry
+
+        plugins = [
+            {
+                "name": MARKET_PACKAGE,
+                "title": {"en": "E2E Installable", "ru": "E2E устанавливаемый"},
+                "description": {"en": "Installs from the loopback registry."},
+                "author": "E2E",
+                "metadata": {"category": "tools", "labels": ["new"], "sortKeys": {"stars": 10}},
+                "versions": [
+                    npm("1.0.0"),
+                    {**npm("1.1.0"), "publishTimestamp": 1790476800},
+                ],
+            },
+            {
+                "name": "dsh-plugin-missing",
+                "title": "E2E Missing",
+                "description": "The registry answers 404 for this package.",
+                "metadata": {"category": "tools", "labels": ["beta"], "sortKeys": {"stars": 20}},
+                "versions": [npm("1.0.0")],
+            },
+            {
+                "name": "dsh-plugin-newer",
+                "title": "E2E Newer",
+                "description": "Its 2.0.0 version needs a newer DSH.",
+                "metadata": {"category": "media", "labels": ["beta"], "sortKeys": {"stars": 30}},
+                "versions": [
+                    npm("1.0.0", {"dsh": ">=0.1.0"}),
+                    npm("2.0.0", {"dsh": ">=99.0.0"}),
+                ],
+            },
+        ]
+        for number in range(1, 23):
+            plugins.append(
+                {
+                    "name": f"dsh-plugin-e2e-fill-{number:02d}",
+                    "title": f"E2E filler {number:02d}",
+                    "description": "A filler entry for pagination.",
+                    "metadata": {
+                        "category": "media" if number % 2 else "tools",
+                        "labels": ["beta"] if number % 2 else ["new"],
+                        "sortKeys": {"stars": number},
+                    },
+                    "versions": [npm("1.0.0")],
+                }
+            )
+        return {
+            "format": 1,
+            "title": {"en": "E2E Market", "ru": "E2E маркет"},
+            "description": {"en": "Deterministic loopback index for web-e2e."},
+            "metadata": {
+                "categories": {
+                    "tools": {"title": {"en": "Tools"}},
+                    "media": {"title": {"en": "Media"}},
+                },
+                "labels": {
+                    "new": {"title": {"en": "New"}},
+                    "beta": {"title": {"en": "Beta"}},
+                },
+                "sortKeys": {"stars": {"title": {"en": "Stars"}, "order": "desc"}},
+            },
+            "plugins": plugins,
+        }
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - http.server API
+            base = f"http://127.0.0.1:{self.server.server_address[1]}"
+            path = self.path.split("?", 1)[0]
+            content_type = "application/json"
+            if path == "/index.json":
+                payload = json.dumps(index_document(base)).encode()
+            elif path == f"/registry/{MARKET_PACKAGE}":
+                packument = {
+                    "name": MARKET_PACKAGE,
+                    "dist-tags": {"latest": "1.1.0"},
+                    "versions": {
+                        version: {
+                            "version": version,
+                            "dist": {
+                                "tarball": (
+                                    f"{base}/registry/{MARKET_PACKAGE}/-/"
+                                    f"{MARKET_PACKAGE}-{version}.tgz"
+                                ),
+                                "integrity": integrity,
+                            },
+                        }
+                        for version, (_, integrity) in versions.items()
+                    },
+                }
+                payload = json.dumps(packument).encode()
+            elif path.startswith(
+                f"/registry/{MARKET_PACKAGE}/-/{MARKET_PACKAGE}-"
+            ) and path.endswith(".tgz"):
+                version = path.rsplit(f"{MARKET_PACKAGE}-", 1)[1][: -len(".tgz")]
+                entry = versions.get(version)
+                if entry is None:
+                    self.send_response(404)
+                    self.send_header("content-length", "0")
+                    self.end_headers()
+                    return
+                payload, content_type = entry[0], "application/octet-stream"
+            else:
+                self.send_response(404)
+                self.send_header("content-length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("content-type", content_type)
+            self.send_header("content-length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    return server, f"{base}/index.json", f"{base}/registry"
+
 
 def start_model_endpoint() -> tuple[ThreadingHTTPServer, str]:
     """A tiny OpenAI-compatible listing the discovery button can ask."""
@@ -279,29 +452,27 @@ def capture_screenshot(dt, directory: str | None, name: str) -> None:
     (folder / f"{name}.png").write_bytes(base64.b64decode(data))
 
 
-def require_live() -> bool:
-    return os.environ.get("DSHR_REQUIRE_LIVE") == "1"
+WEB_E2E_CHECK_GROUPS = (
+    "shell: composer, resizers, plugin tabs and official bundles",
+    "market: filters, labels, sorting, pagination, version choice, confirm and install",
+    "settings: general, account, models, agent presets, plugin settings, revision fence",
+    "chat: turn, approval, tool execution, journal, command palette, sidebar search/rename",
+    "queue dock, auto review, composer draft, session creation and deletion",
+    "localization: Russian Models tab",
+)
 
 
 def run(args: argparse.Namespace) -> int:
     smoke = load_smoke()
     chrome = smoke.chrome_binary()
     if not chrome:
-        if require_live():
-            print("FAIL: chrome was not found and DSHR_REQUIRE_LIVE=1")
-            return 1
-        print("SKIP: chrome was not found (set CHROME)")
-        return 0
+        return smoke.report_skip("chrome was not found (set CHROME)", WEB_E2E_CHECK_GROUPS)
     # Resolve before spawning: the child runs with `cwd=workspace`, so a
     # relative `--binary target/debug/dshr` would be resolved inside that temp
     # directory and fail with ENOENT (this broke CI once).
     binary = Path(args.binary).resolve()
     if not binary.is_file():
-        if require_live():
-            print(f"FAIL: binary not built and DSHR_REQUIRE_LIVE=1: {binary}")
-            return 1
-        print(f"SKIP: binary not built: {binary}")
-        return 0
+        return smoke.report_skip(f"binary not built: {binary}", WEB_E2E_CHECK_GROUPS)
 
     home = Path(tempfile.mkdtemp(prefix="dshr-web-home-"))
     workspace = Path(tempfile.mkdtemp(prefix="dshr-web-work-"))
@@ -317,6 +488,10 @@ def run(args: argparse.Namespace) -> int:
     ru_home = Path(tempfile.mkdtemp(prefix="dshr-web-ru-home-"))
     smoke_server = smoke_chrome = ru_server = None
     model_server = None
+    market_server = None
+    market_index_url = ""
+    market_registry_url = ""
+    market_port = 0
     models_url = ""
     failures: list[str] = []
     checks = 0
@@ -351,7 +526,103 @@ def run(args: argparse.Namespace) -> int:
             print(f"FAIL {label} {detail}")
             failures.append(label)
 
+    def set_viewport(width: int, height: int) -> None:
+        dt.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False},
+        )
+        time.sleep(0.25)
+
+    def set_theme(theme: str) -> None:
+        current = evaluate(
+            smoke, dt, "document.documentElement.dataset.theme || 'dark'"
+        )
+        if current != theme:
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const button = [...document.querySelectorAll('button')]
+                        .find(b => b.textContent.trim() === 'Theme');
+                    if (!button) return false;
+                    button.click();
+                    return true;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke, dt, "document.documentElement.dataset.theme || ''"
+                )
+                == theme,
+                timeout=STEP_TIMEOUT,
+                label=f"theme {theme}",
+            )
+        time.sleep(0.25)
+
+    def capture_market_matrix() -> None:
+        """Market baselines: 1440x900 and 1280x800, dark and light."""
+        for theme in ("dark", "light"):
+            set_theme(theme)
+            for width, height in ((1440, 900), (1280, 800)):
+                set_viewport(width, height)
+                capture_screenshot(dt, args.screenshots, f"market-{width}-{theme}")
+        set_viewport(1440, 900)
+        set_theme("dark")
+
+    def capture_settings_matrix() -> None:
+        """Connection, Settings (General) and Quality at both sizes/themes."""
+        tabs = [
+            ("Connection", ".connection-summary", "connection"),
+            ("General", "#settings-language", "settings"),
+            ("Quality", "#quality-max-steps", "quality"),
+        ]
+        for theme in ("dark", "light"):
+            set_theme(theme)
+            for width, height in ((1440, 900), (1280, 800)):
+                set_viewport(width, height)
+                for label, selector, prefix in tabs:
+                    evaluate(
+                        smoke,
+                        dt,
+                        f"""(() => {{
+                            const tab = [...document.querySelectorAll('.settings-nav button')]
+                                .find(b => b.textContent.trim() === {json.dumps(label)});
+                            if (!tab) throw new Error('settings tab ' + {json.dumps(label)});
+                            tab.click();
+                            return true;
+                        }})()""",
+                    )
+                    smoke.wait_until(
+                        lambda selector=selector: evaluate(
+                            smoke,
+                            dt,
+                            f"!!document.querySelector({json.dumps(selector)})",
+                        ),
+                        timeout=STEP_TIMEOUT,
+                        label=f"settings tab {label}",
+                    )
+                    if prefix == "quality":
+                        smoke.wait_until(
+                            lambda: evaluate(
+                                smoke,
+                                dt,
+                                "document.querySelector('#quality-max-steps')?.value !== ''",
+                            ),
+                            timeout=STEP_TIMEOUT,
+                            label="quality settings loaded",
+                        )
+                    time.sleep(0.25)
+                    capture_screenshot(
+                        dt, args.screenshots, f"{prefix}-{width}-{theme}"
+                    )
+        set_viewport(1440, 900)
+        set_theme("dark")
+
     try:
+        # The Market tab browses a deterministic loopback format-1 index and
+        # installs from a fake npm registry: no external network is involved.
+        market_server, market_index_url, market_registry_url = start_market_server()
+        market_port = market_server.server_address[1]
         # One npm-installed Cordis plugin so the Installed tab has a real
         # manifest version; the entry is a no-op sidecar plugin.
         # The profile is pinned below (`--profile default`), so the install
@@ -369,6 +640,115 @@ def run(args: argparse.Namespace) -> int:
         (workspace / "demo-plugin").mkdir()
         # The same demo plugin exposes a settings namespace (C5.6c) so the
         # generated page has a real schema to render and save.
+        # t16: a real Cordis client half registered in the official shell's
+        # own SlotCore. It is inert in the legacy shell (the official shell
+        # adds `shell=official` to its plugin-frame URLs).
+        probe_dir = workspace / "official-probe"
+        probe_dir.mkdir(parents=True, exist_ok=True)
+        (probe_dir / "package.json").write_text(json.dumps({
+            "name": "@web-e2e/official-probe",
+            "version": "1.0.0",
+            "main": "plugin.mjs",
+            "dsh": {"client": {
+                "platform": "web",
+                "entry": "client.js",
+                "host_modules": ["react", "react-dom/client"],
+            }},
+        }))
+        (probe_dir / "plugin.mjs").write_text(
+            "export default { apply() {} };\n", encoding="utf-8"
+        )
+        (probe_dir / "client.js").write_text("""
+window.__ModuleLoader__.load({
+  id: "@web-e2e/official-probe",
+  factory(require) {
+    const React = require("react");
+    if (new URLSearchParams(location.search).get("shell") !== "official") {
+      return { inject: [], apply() {} };
+    }
+    let capturedBuiltin = null;
+    function Overlay(props) {
+      const capture = capturedBuiltin && typeof capturedBuiltin.component === "function"
+        ? React.createElement(
+            "div",
+            { id: "web-e2e-capture" },
+            "web-e2e capture | builtin:assistant-step",
+            React.createElement(capturedBuiltin.component, {
+              node: {
+                key: "web-e2e-capture",
+                kind: "assistant-step",
+                data: {
+                  status: "done",
+                  blocks: [
+                    { kind: "reasoning", text: "web-e2e builtin capture reasoning" },
+                    { kind: "text", text: "web-e2e builtin capture reply" },
+                  ],
+                },
+              },
+              groupPart: "reasoning",
+            }),
+          )
+        : React.createElement("div", { id: "web-e2e-capture" }, "web-e2e capture | builtin:none");
+      const nested = props.renderSlot ? props.renderSlot("x-web-e2e.child", { from: "parent" }) : null;
+      return React.createElement(
+        "div",
+        { id: "web-e2e-official-probe" },
+        "web-e2e official plugin frame | slot shell.overlay",
+        capture,
+        nested,
+      );
+    }
+    function Child(props) {
+      return React.createElement(
+        "span",
+        { id: "web-e2e-child" },
+        "web-e2e child | from:" + String(props.from),
+      );
+    }
+    function chain(label) {
+      return function () {
+        return React.createElement("p", { id: "web-e2e-chain-" + label }, "web-e2e chain " + label);
+      };
+    }
+    return {
+      inject: ["slots"],
+      apply(ctx) {
+        try {
+          const entries = ctx.slots.entries ? ctx.slots.entries("conversation.chat.node") : [];
+          capturedBuiltin = (entries || []).find(
+            (entry) => entry && entry.builtin === true && entry.options && entry.options.key === "assistant-step"
+              && typeof entry.component === "function",
+          ) || null;
+        } catch (error) {
+          capturedBuiltin = null;
+        }
+        ctx.slots.register(
+          {
+            name: "shell.overlay",
+            id: "web-e2e-official-probe",
+            title: "web-e2e official probe",
+            order: 210,
+            children: { "x-web-e2e.child": { kind: "list", scope: "root" } },
+          },
+          Overlay,
+        );
+        ctx.slots.register(
+          { name: "x-web-e2e.child", id: "web-e2e-child", title: "web-e2e child", order: 211 },
+          Child,
+        );
+        ctx.slots.register(
+          { name: "conversation.chat.user.before", id: "chain-a", title: "Chain A", order: 5, priority: -100, select: () => null },
+          chain("a"),
+        );
+        ctx.slots.register(
+          { name: "conversation.chat.user.before", id: "chain-b", title: "Chain B", order: 6, priority: -99, select: () => true },
+          chain("b"),
+        );
+      },
+    };
+  },
+});
+""", encoding="utf-8")
         (workspace / "demo-plugin" / "index.js").write_text(
             "export const Config = Object.assign(\n"
             "  (value = {}) => ({ level: 'info', retries: 2, ...value }),\n"
@@ -396,9 +776,15 @@ def run(args: argparse.Namespace) -> int:
             "ui:\n"
             "  language: en\n"
             "plugins:\n"
+            "  allow_insecure_market_indexes: true\n"
+            "  market_indexes:\n"
+            f"    - \"{market_index_url}\"\n"
             "  cordis:\n"
             "    - name: demo\n"
             "      entry: demo-plugin/index.js\n"
+            "      enabled: true\n"
+            "    - name: official-probe\n"
+            "      entry: official-probe\n"
             "      enabled: true\n"
         )
         smoke_server, serve_port = start_serve_with_retry(smoke, binary, home, workspace, cassette)
@@ -411,7 +797,10 @@ def run(args: argparse.Namespace) -> int:
             "Emulation.setDeviceMetricsOverride",
             {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
         )
-        url = f"http://127.0.0.1:{serve_port}/?token={TOKEN}"
+        # The Leptos shell remains the fallback/compatibility shell at `/legacy`;
+        # the default `/` route is covered by the official-shell section at the
+        # end of this run.
+        url = f"http://127.0.0.1:{serve_port}/legacy?token={TOKEN}"
         dt.call("Page.navigate", {"url": url})
 
         def composer_ready() -> bool:
@@ -533,6 +922,532 @@ def run(args: argparse.Namespace) -> int:
             )
             is True,
         )
+
+        # Plugins → Market: filters, labels, sorting, pagination, version choice,
+        # the http warning and the mandatory confirm-before-install dialog. The
+        # index and the fake npm registry live on loopback http; the config opts
+        # in to insecure indexes for the duration of this scenario.
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const tab = [...document.querySelectorAll('.plugins-tabs button')]
+                    .find(b => b.textContent.trim() === 'Market');
+                if (!tab) return false;
+                tab.click();
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('.plugin-market-card')"),
+            timeout=STEP_TIMEOUT,
+            label="market cards",
+        )
+        market_warning = evaluate(
+            smoke,
+            dt,
+            "document.querySelector('.plugin-market-warning')?.innerText || ''",
+        )
+        check(
+            "market warns about the insecure http index",
+            "Insecure http:// index" in market_warning,
+            market_warning,
+        )
+        capture_screenshot(dt, args.screenshots, "04-market")
+        if args.screenshots:
+            capture_market_matrix()
+        first_page = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify({
+                    cards: document.querySelectorAll('.plugin-market-card').length,
+                    total: document.querySelector('.plugin-market-total')?.innerText || '',
+                    range: document.querySelector('.plugin-market-range')?.innerText || '',
+                    first: document.querySelector('.plugin-market-card')?.dataset.marketPlugin || '',
+                })""",
+            )
+        )
+        check(
+            "market shows the first page with the server total and range",
+            first_page["cards"] == 20
+            and "E2E Market · 25 matching plugin(s)" in first_page["total"]
+            and "Showing 1–20 of 25" in first_page["range"]
+            and first_page["first"] == MARKET_PACKAGE,
+            first_page,
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const next = [...document.querySelectorAll('.plugin-market-pagination button')]
+                    .find(b => b.textContent.includes('Next'));
+                if (!next) return false;
+                next.click();
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: "Showing 21–25 of 25"
+            in evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-range')?.innerText || ''",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="market next page",
+        )
+        next_page = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify({
+                    cards: document.querySelectorAll('.plugin-market-card').length,
+                    first: document.querySelector('.plugin-market-card')?.dataset.marketPlugin || '',
+                })""",
+            )
+        )
+        check(
+            "market Next advances the offset",
+            next_page["cards"] == 5 and next_page["first"] != MARKET_PACKAGE,
+            next_page,
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const previous = [...document.querySelectorAll('.plugin-market-pagination button')]
+                    .find(b => b.textContent.includes('Previous'));
+                if (!previous) return false;
+                previous.click();
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: "Showing 1–20 of 25"
+            in evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-range')?.innerText || ''",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="market previous page",
+        )
+        check("market Previous returns to the first page", True)
+
+        def market_select(label_text: str, value: str) -> None:
+            evaluate(
+                smoke,
+                dt,
+                f"""(() => {{
+                    const label = [...document.querySelectorAll('.plugin-market-filter')]
+                        .find(item => item.textContent.includes({json.dumps(label_text)}));
+                    if (!label) throw new Error('filter not found: ' + {json.dumps(label_text)});
+                    const select = label.querySelector('select');
+                    if (!select) throw new Error('select not found in ' + {json.dumps(label_text)});
+                    const setter = Object.getOwnPropertyDescriptor(
+                        window.HTMLSelectElement.prototype, 'value').set;
+                    setter.call(select, {json.dumps(value)});
+                    select.dispatchEvent(new Event('change', {{bubbles: true}}));
+                    return true;
+                }})()""",
+            )
+
+        def market_card(plugin: str) -> str:
+            return f'.plugin-market-card[data-market-plugin="{plugin}"]'
+
+        def market_total() -> str:
+            return evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-total')?.innerText || ''",
+            )
+
+        def market_cards() -> list[str]:
+            return evaluate(
+                smoke,
+                dt,
+                "[...document.querySelectorAll('.plugin-market-card')].map(card => card.dataset.marketPlugin)",
+            )
+
+        market_select("Per page", "10")
+        smoke.wait_until(
+            lambda: "Showing 1–10 of 25" in evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-range')?.innerText || ''",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="market page size",
+        )
+        check(
+            "Per page changes the limit to 10",
+            evaluate(smoke, dt, "document.querySelectorAll('.plugin-market-card').length") == 10,
+        )
+        market_select("Per page", "20")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelectorAll('.plugin-market-card').length"
+            )
+            == 20,
+            timeout=STEP_TIMEOUT,
+            label="market page size restored",
+        )
+
+        market_select("Category", "media")
+        smoke.wait_until(
+            lambda: "12 matching plugin(s)" in market_total(),
+            timeout=STEP_TIMEOUT,
+            label="market category filter",
+        )
+        filtered_cards = market_cards()
+        check(
+            "category filter keeps only media plugins",
+            len(filtered_cards) == 12
+            and "dsh-plugin-newer" in filtered_cards
+            and MARKET_PACKAGE not in filtered_cards,
+            filtered_cards,
+        )
+        market_select("Category", "")
+        smoke.wait_until(
+            lambda: "25 matching plugin(s)" in market_total(),
+            timeout=STEP_TIMEOUT,
+            label="market category cleared",
+        )
+        check("All categories restores the list", len(market_cards()) == 20)
+
+        def market_toggle_label(title: str) -> None:
+            evaluate(
+                smoke,
+                dt,
+                f"""(() => {{
+                    const label = [...document.querySelectorAll('.plugin-market-label')]
+                        .find(item => item.textContent.trim() === {json.dumps(title)});
+                    if (!label) throw new Error('label not found: ' + {json.dumps(title)});
+                    label.querySelector('input').click();
+                    return true;
+                }})()""",
+            )
+
+        market_toggle_label("New")
+        smoke.wait_until(
+            lambda: "12 matching plugin(s)" in market_total(),
+            timeout=STEP_TIMEOUT,
+            label="market label filter",
+        )
+        labeled_cards = market_cards()
+        check(
+            "label filter requires the selected label",
+            len(labeled_cards) == 12
+            and MARKET_PACKAGE in labeled_cards
+            and "dsh-plugin-missing" not in labeled_cards,
+            labeled_cards,
+        )
+        market_toggle_label("New")
+        smoke.wait_until(
+            lambda: "25 matching plugin(s)" in market_total(),
+            timeout=STEP_TIMEOUT,
+            label="market label cleared",
+        )
+        check("clearing the label restores every plugin", len(market_cards()) == 20)
+
+        market_select("Sort", "key:stars")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-card')?.dataset.marketPlugin || ''",
+            )
+            == "dsh-plugin-newer",
+            timeout=STEP_TIMEOUT,
+            label="market sort key desc",
+        )
+        check("declared sortKey orders the index by its default direction", True)
+        market_select("Direction", "asc")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-card')?.dataset.marketPlugin || ''",
+            )
+            == "dsh-plugin-e2e-fill-01",
+            timeout=STEP_TIMEOUT,
+            label="market sort key asc",
+        )
+        check("Direction switches the sort ascending", True)
+        market_select("Direction", "")
+        market_select("Sort", "index")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-card')?.dataset.marketPlugin || ''",
+            )
+            == MARKET_PACKAGE,
+            timeout=STEP_TIMEOUT,
+            label="market sort reset",
+        )
+        check("Index order restores the server order", True)
+
+        def market_select_version(plugin: str, version: str) -> None:
+            evaluate(
+                smoke,
+                dt,
+                f"""(() => {{
+                    const card = document.querySelector({json.dumps(market_card(plugin))});
+                    if (!card) throw new Error('card not found: ' + {json.dumps(plugin)});
+                    const select = card.querySelector('.plugin-market-version');
+                    if (!select) throw new Error('version select not found');
+                    const setter = Object.getOwnPropertyDescriptor(
+                        window.HTMLSelectElement.prototype, 'value').set;
+                    setter.call(select, {json.dumps(version)});
+                    select.dispatchEvent(new Event('change', {{bubbles: true}}));
+                    return true;
+                }})()""",
+            )
+
+        default_version = evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card(MARKET_PACKAGE))})"""
+            """?.querySelector('.plugin-market-version')?.value || ''""",
+        )
+        check(
+            "version picker preselects the server default",
+            default_version == "1.1.0",
+            default_version,
+        )
+        market_select_version(MARKET_PACKAGE, "1.0.0")
+        selected_version = evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card(MARKET_PACKAGE))})"""
+            """?.querySelector('.plugin-market-version')?.value || ''""",
+        )
+        check(
+            "version picker switches versions",
+            selected_version == "1.0.0",
+            selected_version,
+        )
+        evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card(MARKET_PACKAGE))})"""
+            """?.querySelector('.plugin-market-install')?.click()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('.plugin-market-confirm')"),
+            timeout=STEP_TIMEOUT,
+            label="market confirm dialog",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('.plugin-market-confirm')?.scrollIntoView({block: 'center'})",
+        )
+        capture_screenshot(dt, args.screenshots, "05-market-confirm")
+        confirm_text = evaluate(
+            smoke,
+            dt,
+            "document.querySelector('.plugin-market-confirm')?.innerText || ''",
+        )
+        check(
+            "install opens a confirmation with package, version, source and script risk",
+            "Package: dsh-plugin-e2e" in confirm_text
+            and "Version: 1.0.0" in confirm_text
+            and f"Source: npm ({market_registry_url})" in confirm_text
+            and "lifecycle scripts" in confirm_text.lower(),
+            confirm_text,
+        )
+        check(
+            "lifecycle scripts stay opt-in and unchecked by default",
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('.plugin-market-confirm input[type=checkbox]')?.checked",
+            )
+            is False,
+        )
+        check(
+            "nothing is installed before confirmation",
+            not (home / "cordis" / "packages" / MARKET_PACKAGE).exists()
+            and MARKET_PACKAGE not in (home / "config.yaml").read_text(),
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('.plugin-market-confirm-actions button.primary')?.click()",
+        )
+        smoke.wait_until(
+            lambda: "Installed dsh-plugin-e2e 1.0.0"
+            in evaluate(smoke, dt, "document.querySelector('.plugins-status')?.innerText || ''"),
+            timeout=STEP_TIMEOUT,
+            label="market install confirmed",
+        )
+        installed_manifest = home / "cordis" / "packages" / MARKET_PACKAGE / "package.json"
+        installed_deps = (
+            json.loads(installed_manifest.read_text()).get("dependencies", {})
+            if installed_manifest.exists()
+            else {}
+        )
+        check(
+            "confirming installs the selected version from the index source",
+            installed_deps.get(MARKET_PACKAGE) == "1.0.0"
+            and evaluate(smoke, dt, "!document.querySelector('.plugin-market-confirm')") is True,
+            installed_deps,
+        )
+
+        evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card("dsh-plugin-missing"))})"""
+            """?.querySelector('.plugin-market-install')?.click()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('.plugin-market-confirm')"),
+            timeout=STEP_TIMEOUT,
+            label="missing plugin confirm",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('.plugin-market-confirm-actions button.primary')?.click()",
+        )
+        smoke.wait_until(
+            lambda: "Install failed"
+            in evaluate(smoke, dt, "document.querySelector('.plugins-status')?.innerText || ''"),
+            timeout=STEP_TIMEOUT,
+            label="market install failure",
+        )
+        check(
+            "a failed install reports the error instead of claiming success",
+            evaluate(smoke, dt, "!document.querySelector('.plugin-market-confirm')") is True,
+        )
+
+        newer_default = evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card("dsh-plugin-newer"))})"""
+            """.querySelector('.plugin-market-version')?.value || ''""",
+        )
+        check(
+            "version picker preselects a compatible default that is not the first option",
+            newer_default == "1.0.0",
+            newer_default,
+        )
+        market_select_version("dsh-plugin-newer", "2.0.0")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                f"""!!document.querySelector({json.dumps(market_card("dsh-plugin-newer"))})"""
+                """.querySelector('.plugin-market-compat')""",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="incompatible version warning",
+        )
+        incompat_text = evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card("dsh-plugin-newer"))})"""
+            """.querySelector('.plugin-market-compat')?.innerText || ''""",
+        )
+        incompat_disabled = evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card("dsh-plugin-newer"))})"""
+            """.querySelector('.plugin-market-install')?.disabled""",
+        )
+        check(
+            "an incompatible version explains engines.dsh and disables install",
+            "Requires DSH >=99.0.0" in incompat_text and incompat_disabled is True,
+            f"{incompat_text!r} disabled={incompat_disabled}",
+        )
+        newer_options = evaluate(
+            smoke,
+            dt,
+            f"""(() => {{
+                const card = document.querySelector({json.dumps(market_card("dsh-plugin-newer"))});
+                return card
+                    ? [...card.querySelectorAll('.plugin-market-version option')]
+                        .map(option => option.textContent).join('|')
+                    : '';
+            }})()""",
+        )
+        check(
+            "the incompatible option is marked in the version picker",
+            "2.0.0 — requires DSH >=99.0.0" in newer_options,
+            newer_options,
+        )
+
+        # Insecure index opt-in is a server setting: once it is off, removing
+        # the source reloads the flag and the UI blocks a new http source with
+        # an explanation instead of sending it.
+        config_path = home / "config.yaml"
+        config_path.write_text(
+            config_path.read_text().replace(
+                "allow_insecure_market_indexes: true",
+                "allow_insecure_market_indexes: false",
+            )
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const button = [...document.querySelectorAll('.plugin-market-sources button')]
+                    .find(item => item.textContent.trim() === 'Remove');
+                if (!button) return false;
+                button.click();
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.querySelector('.plugin-market-card')"),
+            timeout=STEP_TIMEOUT,
+            label="market source removed",
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const input = document.querySelector('.plugin-market-sources input');
+                const setter = Object.getOwnPropertyDescriptor(
+                    window.HTMLInputElement.prototype, 'value').set;
+                setter.call(input, %s);
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                return true;
+            })()""" % json.dumps(f"http://127.0.0.1:{market_port}/blocked.json"),
+        )
+        smoke.wait_until(
+            lambda: "The server rejects it"
+            in evaluate(
+                smoke,
+                dt,
+                "[...document.querySelectorAll('.plugin-market-warning')].map(e => e.innerText).join('\\n')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="blocked http warning",
+        )
+        blocked_warning = evaluate(
+            smoke,
+            dt,
+            "[...document.querySelectorAll('.plugin-market-warning')].map(e => e.innerText).join('\\n')",
+        )
+        add_disabled = evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const button = [...document.querySelectorAll('.plugin-market-sources button')]
+                    .find(item => item.textContent.trim() === 'Add source');
+                return !!button && button.disabled;
+            })()""",
+        )
+        check(
+            "an http source is blocked with an opt-in hint when insecure indexes are off",
+            "The server rejects it" in blocked_warning and add_disabled is True,
+            f"{blocked_warning!r} disabled={add_disabled}",
+        )
+
         evaluate(smoke, dt, "document.querySelector('.plugins-close')?.click()")
         smoke.wait_until(
             lambda: evaluate(smoke, dt, "!document.querySelector('dialog.plugins-dialog')"),
@@ -1254,6 +2169,8 @@ def run(args: argparse.Namespace) -> int:
             label="settings dialog",
         )
         capture_screenshot(dt, args.screenshots, "03-settings")
+        if args.screenshots:
+            capture_settings_matrix()
 
         # Generated plugin settings (C5.6c): the demo plugin's `Config` is a
         # namespace, so the Built-in plugins tab renders its schema fields and
@@ -1262,8 +2179,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Built-in plugins');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="plugins"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -1369,8 +2285,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Account');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="account"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -1396,8 +2311,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'General');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="general"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -1456,8 +2370,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Models');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="models"]');
                 tab.click();
                 return true;
             })()""",
@@ -1472,13 +2385,24 @@ def run(args: argparse.Namespace) -> int:
             label="models switched to russian",
         )
         check("language applies live to the Models tab", True)
+        # The shell itself follows the same signal: the sidebar and the Settings
+        # tabs must switch to Russian without a reload.
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => { const label = document.querySelector('.sidebar-new')?.innerText || ''; return /[\\u0400-\\u04FF]/.test(label); })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="shell switched to russian",
+        )
+        check("language applies live to the shell", True)
 
         evaluate(
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'General');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="general"]');
                 tab.click();
                 return true;
             })()""",
@@ -1504,6 +2428,15 @@ def run(args: argparse.Namespace) -> int:
             label="language en written",
         )
         check("language switches back without a reload", True)
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => { const label = document.querySelector('.sidebar-new')?.innerText || ''; return label.trim() === 'New session'; })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="shell switched back to english",
+        )
 
         # Enter-to-send: General owns the toggle; off makes Enter a newline and
         # keeps Cmd/Ctrl+Enter as the shortcut.
@@ -1607,8 +2540,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'General');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="general"]');
                 tab.click();
                 return true;
             })()""",
@@ -1635,8 +2567,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Agent presets');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="presets"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -1671,10 +2602,8 @@ def run(args: argparse.Namespace) -> int:
             dt,
             """(() => {
                 const card = document.querySelector('.preset-card[data-preset="plan"]');
-                const button = [...card.querySelectorAll('button')]
-                    .find(b => b.textContent.trim() === 'Make default');
-                if (!button) return false;
-                button.click();
+                if (!card) return false;
+                card.click();
                 return true;
             })()""",
         )
@@ -1750,8 +2679,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Models');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="models"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -2531,8 +3459,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Models');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="models"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -2686,8 +3613,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Models').click();
+                document.querySelector('.settings-nav button[data-settings-tab="models"]').click();
                 return true;
             })()""",
         )
@@ -3278,9 +4204,8 @@ def run(args: argparse.Namespace) -> int:
             ),
         )
 
-        # The Models tab follows `ui.language`, so the same bundle rendered
-        # against a Russian home must show Russian labels. The shell stays
-        # English; only the Models section is translated.
+        # The whole shell follows `ui.language`: a Russian home must render
+        # Russian shell labels and Russian Models/Settings screens.
         (ru_home / "cassette.json").write_text(json.dumps(CASSETTE))
         (ru_home / "config.yaml").write_text(
             "version: 1\n"
@@ -3293,18 +4218,43 @@ def run(args: argparse.Namespace) -> int:
         ru_server, ru_port = start_serve_with_retry(
             smoke, binary, ru_home, workspace, ru_home / "cassette.json"
         )
-        dt.call("Page.navigate", {"url": f"http://127.0.0.1:{ru_port}/?token={TOKEN}"})
+        dt.call("Page.navigate", {"url": f"http://127.0.0.1:{ru_port}/legacy?token={TOKEN}"})
         smoke.wait_until(
             lambda: evaluate(smoke, dt, "!!document.querySelector('textarea')"),
             timeout=LOAD_TIMEOUT,
             label="web ui loaded in russian",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => { const label = document.querySelector('.sidebar-new')?.innerText || ''; return /[\\u0400-\\u04FF]/.test(label); })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="russian shell labels",
+        )
+        russian_shell = evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const sidebar = document.querySelector('.app-sidebar')?.innerText || '';
+                const input = document.querySelector('textarea')?.getAttribute('placeholder') || '';
+                return sidebar + ' | ' + input;
+            })()""",
+        )
+        check(
+            "shell follows ui.language=ru",
+            "Новая сессия" in (russian_shell or '')
+            and "Настройки" in (russian_shell or '')
+            and any('\u0400' <= ch <= '\u04FF' for ch in (russian_shell or '')),
+            (russian_shell or '')[:200],
         )
         evaluate(
             smoke,
             dt,
             """(() => {
                 const button = [...document.querySelectorAll('header button')]
-                    .find(b => b.textContent.trim() === 'Settings');
+                    .find(b => b.textContent.trim() === 'Настройки');
                 if (!button) return false;
                 button.click();
                 return true;
@@ -3319,8 +4269,7 @@ def run(args: argparse.Namespace) -> int:
             smoke,
             dt,
             """(() => {
-                const tab = [...document.querySelectorAll('.settings-nav button')]
-                    .find(b => b.textContent.trim() === 'Models');
+                const tab = document.querySelector('.settings-nav button[data-settings-tab="models"]');
                 if (!tab) return false;
                 tab.click();
                 return true;
@@ -3359,6 +4308,336 @@ def run(args: argparse.Namespace) -> int:
         )
 
 
+        # Default route (`/`) is the official React shell (t4). The Leptos
+        # checks above run on `/legacy`; here Settings, Plugins and Market are
+        # exercised on the default URL, including the local format-1 market.
+        # Earlier market checks turned the insecure-index opt-in off and removed
+        # the source; restore the local fixture index for the default panel.
+        config_path = home / "config.yaml"
+        config_text = config_path.read_text(encoding="utf-8")
+        config_text = config_text.replace(
+            "allow_insecure_market_indexes: false",
+            "allow_insecure_market_indexes: true",
+        )
+        config_path.write_text(config_text, encoding="utf-8")
+        restore_index = urllib.request.Request(
+            f"http://127.0.0.1:{serve_port}/v1/plugins/market/indexes",
+            method="PUT",
+            data=json.dumps({"indexes": [market_index_url]}).encode(),
+            headers={
+                "Authorization": f"Bearer {TOKEN}",
+                "Content-Type": "application/json",
+            },
+        )
+        urllib.request.urlopen(restore_index, timeout=10).read()
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="default official shell",
+        )
+        default_shell = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const root = document.getElementById('next-official-shell');
+                    const c = window.__nextShellContext;
+                    const sessions = c && c.get('sessions') ? c.get('sessions').list.getSnapshot() : null;
+                    return {
+                        shell: !!(root && root.dataset.nextShell === 'ready'),
+                        main: !!(root && root.querySelector('[data-slot="main"]')),
+                        sidebar: !!(root && root.querySelector('[data-sidebar-scrollport], [data-sidebar-toggle]')),
+                        composer: !!(root && root.querySelector('[data-slot="conversation.composer.bar"]')),
+                        sessions: sessions ? sessions.ids.length : 0,
+                        toolbar: ['settings', 'plugins', 'market'].every(
+                            (name) => !!document.getElementById('dshr-open-' + name)
+                        ),
+                    };
+                })())""",
+            )
+        )
+        check(
+            "default `/` opens the official React shell with sessions, sidebar and chat composer",
+            default_shell["shell"]
+            and default_shell["main"]
+            and default_shell["sidebar"]
+            and default_shell["composer"]
+            and default_shell["sessions"] >= 1
+            and default_shell["toolbar"],
+            default_shell,
+        )
+
+        # t16: an external Cordis client half renders as a plugin frame inside
+        # the default official shell, not only in the /legacy fallback.
+        plugin_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="shell.overlay"]'
+        )
+        smoke.wait_until(
+            lambda: bool(evaluate(smoke, dt, "!!document.querySelector(" + json.dumps(plugin_selector) + ")")),
+            timeout=LOAD_TIMEOUT,
+            label="default official plugin frame",
+        )
+        plugin_frame_text = smoke.poll_frame(
+            chrome_port,
+            "document.querySelector('#web-e2e-official-probe')?.innerText || ''",
+            lambda value: "web-e2e official plugin frame" in str(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="default official plugin frame content",
+        )
+        check(
+            "default official shell mounts an external plugin frame in a real slot",
+            "web-e2e official plugin frame" in str(plugin_frame_text),
+            str(plugin_frame_text),
+        )
+
+        # t18: builtin capture, anchor child and chain election on default `/`.
+        capture_text = smoke.poll_frame(
+            chrome_port,
+            "document.querySelector('#web-e2e-capture')?.innerText || ''",
+            lambda value: "web-e2e builtin capture reasoning" in str(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="default official builtin capture",
+        )
+        check(
+            "default official shell plugin frame captures a built-in chat component",
+            "web-e2e capture | builtin:assistant-step" in str(capture_text)
+            and "web-e2e builtin capture reasoning" in str(capture_text)
+            and "web-e2e builtin capture reply" not in str(capture_text),
+            str(capture_text),
+        )
+        child_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="x-web-e2e.child"]'
+        )
+        smoke.wait_until(
+            lambda: bool(evaluate(smoke, dt, "!!document.querySelector(" + json.dumps(child_selector) + ")")),
+            timeout=LOAD_TIMEOUT,
+            label="default official nested child frame",
+        )
+        child_text = smoke.poll_frame(
+            chrome_port,
+            "document.querySelector('#web-e2e-child')?.innerText || ''",
+            lambda value: "web-e2e child | from:parent" in str(value),
+            plugin="official-probe",
+            slot="x-web-e2e.child",
+            label="default official nested child",
+        )
+        check(
+            "default official shell anchors a renderSlot child frame with ownerProps",
+            "web-e2e child | from:parent" in str(child_text)
+            and bool(
+                evaluate(
+                    smoke,
+                    dt,
+                    """[...document.querySelectorAll('iframe.dshr-plugin-slot-frame[data-slot="x-web-e2e.child"]')]
+                        .every((frame) => !!frame.closest('.dshr-plugin-nested-slot'))""",
+                )
+            ),
+            str(child_text),
+        )
+        chain_b_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="conversation.chat.user.before"][data-slot-id="chain-b"]'
+        )
+        smoke.wait_until(
+            lambda: bool(evaluate(smoke, dt, "!!document.querySelector(" + json.dumps(chain_b_selector) + ")")),
+            timeout=LOAD_TIMEOUT,
+            label="default official chain winner frame",
+        )
+        chain_text = smoke.poll_frame(
+            chrome_port,
+            "document.body.innerText || ''",
+            lambda value: "web-e2e chain b" in str(value),
+            plugin="official-probe",
+            slot="conversation.chat.user.before",
+            slot_id="chain-b",
+            label="default official chain winner",
+        )
+        chain_ids = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify([...document.querySelectorAll(
+                    'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"][data-slot="conversation.chat.user.before"]'
+                )].map((frame) => frame.dataset.slotId))""",
+            )
+        )
+        check(
+            "default official shell chain election advances past a declining candidate",
+            "web-e2e chain b" in str(chain_text)
+            and "chain-b" in chain_ids
+            and "chain-a" not in chain_ids,
+            chain_ids,
+        )
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-settings').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-settings-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="default settings panel",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-language')?.value || ''"
+            )
+            == "en",
+            timeout=STEP_TIMEOUT,
+            label="default settings data",
+        )
+        default_settings = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const summary = document.getElementById('dshr-settings-model-summary');
+                    return {
+                        panel: document.getElementById('dshr-official-panel')?.dataset.panel || '',
+                        language: document.getElementById('dshr-settings-language')?.value || '',
+                        summary: summary ? summary.textContent : '',
+                        sections: [...document.querySelectorAll('#dshr-settings-panel [data-section]')]
+                            .map((section) => section.getAttribute('data-section')),
+                    };
+                })())""",
+            )
+        )
+        check(
+            "default Settings panel loads the server config",
+            default_settings["panel"] == "settings"
+            and default_settings["language"] == "en"
+            and "/" in default_settings["summary"]
+            and {"general", "models", "quality", "search"} <= set(default_settings["sections"]),
+            default_settings,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-plugins-list [data-plugin-name]').length",
+            )
+            > 0,
+            timeout=STEP_TIMEOUT,
+            label="default plugins panel",
+        )
+        default_plugins = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const rows = [...document.querySelectorAll('#dshr-plugins-list [data-plugin-name]')];
+                    return {
+                        panel: document.getElementById('dshr-official-panel')?.dataset.panel || '',
+                        names: rows.map((row) => row.getAttribute('data-plugin-name')),
+                        toggles: document.querySelectorAll('[data-plugin-toggle]').length,
+                        clients: document.getElementById('dshr-plugins-clients')?.textContent || '',
+                    };
+                })())""",
+            )
+        )
+        check(
+            "default Plugins panel lists installed plugins and client halves",
+            default_plugins["panel"] == "plugins"
+            and "demo" in default_plugins["names"]
+            and default_plugins["toggles"] == len(default_plugins["names"])
+            and "Client halves:" in default_plugins["clients"],
+            default_plugins,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-market-list [data-market-name]').length",
+            )
+            > 0,
+            timeout=STEP_TIMEOUT,
+            label="default market panel",
+        )
+        default_market = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const rows = [...document.querySelectorAll('#dshr-market-list [data-market-name]')];
+                    return {
+                        panel: document.getElementById('dshr-official-panel')?.dataset.panel || '',
+                        names: rows.map((row) => row.getAttribute('data-market-name')),
+                        status: document.getElementById('dshr-market-status')?.textContent || '',
+                    };
+                })())""",
+            )
+        )
+        check(
+            "default Market panel lists the configured index",
+            default_market["panel"] == "market"
+            and MARKET_PACKAGE in default_market["names"]
+            and "plugin(s)" in default_market["status"],
+            default_market,
+        )
+        evaluate(
+            smoke,
+            dt,
+            f"document.querySelector('#dshr-market-list [data-market-preview=\"{MARKET_PACKAGE}\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-market-preview')"),
+            timeout=STEP_TIMEOUT,
+            label="default market preview",
+        )
+        default_preview = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-market-preview')?.innerText || ''",
+            )
+        )
+        check(
+            "default Market preview renders the selected package",
+            MARKET_PACKAGE in default_preview and "Confirm install" in default_preview,
+            default_preview[:240],
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-market-cancel').click(); true")
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+
+        # Desktop opens the same default `/` URL (hash `#settings` included):
+        # the settings panel opens from the hash on the official shell.
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}#settings"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-settings-panel')"),
+            timeout=LOAD_TIMEOUT,
+            label="official shell settings hash",
+        )
+        check(
+            "default `/#settings` opens the Settings panel (desktop settings window)",
+            json.loads(
+                evaluate(
+                    smoke,
+                    dt,
+                    "JSON.stringify({panel: document.getElementById('dshr-official-panel')?.dataset.panel || '', shell: document.getElementById('next-official-shell')?.dataset.nextShell || ''})",
+                )
+            )
+            == {"panel": "settings", "shell": "ready"},
+        )
+
         dt.close()
     except Exception as error:  # noqa: BLE001 - e2e reports the failure verbatim
         failures.append(f"exception: {error}")
@@ -3383,6 +4662,9 @@ def run(args: argparse.Namespace) -> int:
         if model_server is not None:
             model_server.shutdown()
             model_server.server_close()
+        if market_server is not None:
+            market_server.shutdown()
+            market_server.server_close()
         for process in (smoke_chrome, smoke_server, ru_server):
             if process is not None and process.poll() is None:
                 process.terminate()
@@ -3405,7 +4687,10 @@ def main() -> int:
     parser.add_argument(
         "--screenshots",
         default=None,
-        help="directory for manual review PNGs (01-empty, 02-chat, 03-settings)",
+        help=(
+            "directory for manual review PNGs "
+            "(01-empty, 02-chat, 03-settings, 04-market, 05-market-confirm)"
+        ),
     )
     return run(parser.parse_args())
 

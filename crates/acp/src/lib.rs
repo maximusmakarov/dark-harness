@@ -24,7 +24,7 @@ use dshr_agent::{
     PermissionMode, ToolCallInfo,
 };
 use dshr_llm::LlmProvider;
-use dshr_mcp::{McpServerSpec, connect_server};
+use dshr_mcp::{McpSandbox, McpServerSpec, connect_server};
 use dshr_session_jsonl::SessionStore;
 use dshr_tools::{ToolOutcome, ToolRegistry};
 use serde_json::{Value, json};
@@ -49,6 +49,8 @@ pub struct AcpConfig {
     pub max_steps: usize,
     pub max_tokens: u32,
     pub output_limit: usize,
+    /// Session compaction thresholds from `config.agent.compaction`.
+    pub compaction: dshr_compaction::CompactionConfig,
 }
 
 #[derive(Clone)]
@@ -62,6 +64,8 @@ pub struct AcpServer {
     questions: Arc<AcpQuestionClient>,
     session_mcp: Arc<Mutex<HashMap<String, Value>>>,
     session_modes: Arc<Mutex<HashMap<String, String>>>,
+    /// Sandbox applied to stdio MCP servers the client asks for in a session.
+    mcp_sandbox: McpSandbox,
 }
 
 impl AcpServer {
@@ -82,6 +86,9 @@ impl AcpServer {
             questions: Arc::new(AcpQuestionClient::new()),
             session_mcp: Arc::new(Mutex::new(HashMap::new())),
             session_modes: Arc::new(Mutex::new(HashMap::new())),
+            mcp_sandbox: McpSandbox::platform_default(
+                std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            ),
         }
     }
 
@@ -94,6 +101,16 @@ impl AcpServer {
     #[must_use]
     pub fn with_terminal(mut self, terminal: Arc<AcpTerminalClient>) -> Self {
         self.terminal = Some(terminal);
+        self
+    }
+
+    /// Replaces the sandbox policy for stdio MCP servers requested by the
+    /// editor. `McpSandbox::Unconfined` is an explicit opt-out for embedders
+    /// whose own process already provides isolation or whose binary cannot host
+    /// the `__sandbox-exec` helper.
+    #[must_use]
+    pub fn with_mcp_sandbox(mut self, sandbox: McpSandbox) -> Self {
+        self.mcp_sandbox = sandbox;
         self
     }
 
@@ -514,7 +531,9 @@ impl AcpServer {
         let tools = (*self.tools).clone();
         if let Some(servers) = mcp_servers.as_array() {
             for server in servers {
-                let adapters = connect_acp_mcp(server).await.map_err(PromptError::Failed)?;
+                let adapters = connect_acp_mcp(server, &self.mcp_sandbox)
+                    .await
+                    .map_err(PromptError::Failed)?;
                 for adapter in adapters {
                     tools.register_arc(adapter);
                 }
@@ -556,7 +575,7 @@ impl AcpServer {
             max_steps: self.config.max_steps,
             max_tokens: self.config.max_tokens,
             output_limit: self.config.output_limit,
-            compaction: Some(dshr_compaction::CompactionConfig::default()),
+            compaction: Some(self.config.compaction.clone()),
             budget: None,
         };
         let mut agent = Agent::new(
@@ -740,7 +759,10 @@ where
     .await
 }
 
-async fn connect_acp_mcp(server: &Value) -> Result<Vec<Arc<dyn dshr_tools::Tool>>, String> {
+async fn connect_acp_mcp(
+    server: &Value,
+    sandbox: &McpSandbox,
+) -> Result<Vec<Arc<dyn dshr_tools::Tool>>, String> {
     let name = server["name"]
         .as_str()
         .ok_or_else(|| "mcp server name is required".to_owned())?;
@@ -758,6 +780,7 @@ async fn connect_acp_mcp(server: &Value) -> Result<Vec<Arc<dyn dshr_tools::Tool>
             url: Some(url.to_owned()),
             headers: env_pairs(&server["headers"]),
             oauth: None,
+            sandbox: sandbox.clone(),
         }
     } else if transport == "sse" {
         return Err(format!(
@@ -783,6 +806,7 @@ async fn connect_acp_mcp(server: &Value) -> Result<Vec<Arc<dyn dshr_tools::Tool>
             url: None,
             headers: std::collections::BTreeMap::new(),
             oauth: None,
+            sandbox: sandbox.clone(),
         }
     };
     let (_backend, adapters) = connect_server(spec)

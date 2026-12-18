@@ -7,6 +7,10 @@
 # When WINDOWS_CERTIFICATE is absent the script is a no-op, so local builds and
 # CI without signing secrets keep working; the release workflow treats an
 # explicitly configured but broken certificate as an error.
+#
+# DSHR_SIGN_TIMESTAMP_URL overrides the RFC 3161 timestamp server; the value
+# `none` omits the timestamp for the offline dry-run in
+# scripts/test-sign-windows.ps1 (production releases always timestamp).
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)]
@@ -16,6 +20,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $env:WINDOWS_CERTIFICATE) {
+    if ($env:WINDOWS_CERTIFICATE_PASSWORD) {
+        throw 'WINDOWS_CERTIFICATE_PASSWORD is set but WINDOWS_CERTIFICATE is missing'
+    }
     Write-Host 'sign-windows: WINDOWS_CERTIFICATE not set; skipping Authenticode signing'
     exit 0
 }
@@ -50,11 +57,17 @@ if (-not $signtool) {
     throw 'sign-windows: signtool.exe not found; install the Windows SDK or add it to PATH'
 }
 
-$pfx = Join-Path $env:RUNNER_TEMP ("dshr-signing-" + [Guid]::NewGuid().ToString('N') + '.pfx')
+$tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$pfx = Join-Path $tempRoot ("dshr-signing-" + [Guid]::NewGuid().ToString('N') + '.pfx')
+$timestamp = if ($env:DSHR_SIGN_TIMESTAMP_URL) { $env:DSHR_SIGN_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
 try {
     [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
-    & $signtool sign /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /fd SHA256 `
-        /tr 'http://timestamp.digicert.com' /td SHA256 @files
+    $signArgs = @('sign', '/f', $pfx, '/p', $env:WINDOWS_CERTIFICATE_PASSWORD, '/fd', 'SHA256')
+    if ($timestamp -ne 'none') {
+        $signArgs += @('/tr', $timestamp, '/td', 'SHA256')
+    }
+    $signArgs += $files
+    & $signtool @signArgs
     if ($LASTEXITCODE -ne 0) { throw "sign-windows: signtool failed with exit code $LASTEXITCODE" }
     & $signtool verify /pa /v @files
     if ($LASTEXITCODE -ne 0) { throw "sign-windows: signtool verify failed with exit code $LASTEXITCODE" }

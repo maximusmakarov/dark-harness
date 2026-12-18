@@ -1,6 +1,7 @@
 //! Side panels of the shell: the file preview, the tool-call inspector and the
 //! plugin slot panel, including their close/reset behaviour.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -16,6 +17,7 @@ pub(crate) struct PanelsCtx {
     pub(crate) active_slot: RwSignal<Option<String>>,
     pub(crate) call_inspector: RwSignal<Option<Value>>,
     pub(crate) file_preview: RwSignal<Option<FilePreview>>,
+    pub(crate) lang: RwSignal<Lang>,
     pub(crate) nodes: RwSignal<Vec<ChatNode>>,
     pub(crate) panel_error: RwSignal<String>,
     pub(crate) panel_plugin: RwSignal<Option<ClientHalfInfo>>,
@@ -30,6 +32,7 @@ pub(crate) fn open_file(ctx: PanelsCtx, path: String) {
         active_slot,
         call_inspector,
         file_preview,
+        lang,
         nodes,
         panel_error,
         panel_plugin,
@@ -38,7 +41,12 @@ pub(crate) fn open_file(ctx: PanelsCtx, path: String) {
         workspace,
     } = ctx;
     if path.trim().is_empty() {
-        status.set("openFile: empty path".into());
+        status.set(
+            lang.get_untracked()
+                .shell_labels()
+                .open_file_empty
+                .to_owned(),
+        );
         return;
     }
     let token_value = token.get_untracked();
@@ -62,7 +70,10 @@ pub(crate) fn open_file(ctx: PanelsCtx, path: String) {
                         .unwrap_or(requested.clone()),
                     content,
                     error: if truncated {
-                        "truncated to the preview limit".to_owned()
+                        lang.get_untracked()
+                            .shell_labels()
+                            .truncated_preview
+                            .to_owned()
                     } else {
                         String::new()
                     },
@@ -87,6 +98,7 @@ pub(crate) fn inspect_call(ctx: PanelsCtx, call_id: String) {
         active_slot,
         call_inspector,
         file_preview,
+        lang,
         nodes,
         panel_error,
         panel_plugin,
@@ -110,7 +122,7 @@ pub(crate) fn inspect_call(ctx: PanelsCtx, call_id: String) {
         });
     match found {
         Some(value) => call_inspector.set(Some(value)),
-        None => status.set(format!("inspectCall: unknown call '{call_id}'")),
+        None => status.set(lang.get_untracked().inspect_unknown(&call_id)),
     }
 }
 
@@ -120,6 +132,7 @@ pub(crate) fn close_panel(ctx: PanelsCtx) {
         active_slot,
         call_inspector,
         file_preview,
+        lang,
         nodes,
         panel_error,
         panel_plugin,

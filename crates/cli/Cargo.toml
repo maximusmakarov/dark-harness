@@ -79,6 +79,7 @@ zip.workspace = true
 assert_cmd.workspace = true
 predicates.workspace = true
 tempfile.workspace = true
+regex.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
 expectrl = "0.9"

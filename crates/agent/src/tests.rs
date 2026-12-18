@@ -1178,6 +1178,23 @@ fn preset_roles_have_distinct_tool_allowlists() {
         PermissionMode::DangerFull
     );
 }
+
+#[test]
+fn preset_prompts_require_grounding_and_verification() {
+    assert!(TurnPreset::Plan.system_prompt().contains("ground the plan"));
+    assert!(TurnPreset::Coding.system_prompt().contains("verify"));
+    assert!(
+        TurnPreset::Question
+            .system_prompt()
+            .contains("cite the files")
+    );
+    assert!(
+        TurnPreset::Orchestration
+            .system_prompt()
+            .contains("verification criteria")
+    );
+}
+
 #[tokio::test]
 async fn plan_preset_denies_writes_even_with_an_auto_approver() {
     let dir = tempfile::tempdir().expect("tempdir");

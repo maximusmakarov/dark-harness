@@ -565,10 +565,22 @@ dialog.settings-dialog .settings-section > .tool {
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
+  cursor: pointer;
 }
 
 .preset-card.active {
   border-color: var(--dsw-alias-state-business-primary);
+  cursor: default;
+}
+
+.preset-card:hover:not(.active) {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.preset-card:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
 }
 
 .preset-card-head {
@@ -656,6 +668,101 @@ dialog.settings-dialog .settings-section > .tool {
   cursor: default;
 }
 
+.preset-default-hint {
+  margin-left: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.preset-card.active .preset-default-hint {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Connection section: stacked cards instead of one squeezed flex row. */
+dialog.settings-dialog .connection-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+dialog.settings-dialog .connection-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+dialog.settings-dialog .connection-card-head .settings-field-label {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+dialog.settings-dialog .connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+dialog.settings-dialog .connection-card button {
+  flex: none;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+dialog.settings-dialog .connection-card button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+dialog.settings-dialog .connection-summary {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+dialog.settings-dialog .connection-path {
+  display: block;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+}
+
+dialog.settings-dialog .connection-card .tool {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+dialog.settings-dialog .settings-section .tool {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  dialog.settings-dialog .quality-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 720px) {
   .preset-grid {
     grid-template-columns: 1fr;
@@ -738,4 +845,45 @@ dialog.settings-dialog .settings-section > .tool {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Quality section: six numeric limits in two columns plus discovered files. */
+dialog.settings-dialog .quality-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+  margin: 14px 0 4px;
+}
+
+dialog.settings-dialog .quality-grid .settings-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+
+dialog.settings-dialog .quality-grid .settings-field input {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+dialog.settings-dialog .quality-list {
+  margin: 6px 0 12px;
+  padding-left: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+dialog.settings-dialog .quality-list li {
+  margin: 3px 0;
+  word-break: break-all;
+}
+
+dialog.settings-dialog .settings-error {
+  min-height: 16px;
+  margin: 6px 0 0;
+  color: #e5484d;
+  font-size: 12px;
 }

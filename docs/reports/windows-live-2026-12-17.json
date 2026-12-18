@@ -1,0 +1,14 @@
+{
+  "generated_at": "2026-12-17T12:14:00Z",
+  "host": "Windows 11 Enterprise Evaluation 10.0.26100 build 26100 x64 (local QEMU VM .vm/)",
+  "binary": "x86_64-pc-windows-gnu release build (verification vehicle; release ships MSVC)",
+  "checks": [
+    {"name": "doctor", "command": "dshr --home C:\\work\\live-home doctor", "passed": true, "detail": "sandbox appcontainer (network: deny-only; --network allow is rejected); status: ok"},
+    {"name": "workspace-write inside", "command": "__sandbox-exec --mode workspace-write --workspace C:\\work\\live-ws --network deny -- cmd /c \"echo inside>inside.txt\"", "passed": true, "detail": "exit 0; inside.txt present"},
+    {"name": "workspace-write outside", "command": "__sandbox-exec ... -- cmd /c \"echo outside>C:\\work\\live-out\\outside.txt\"", "passed": true, "detail": "Access is denied; outside file absent"},
+    {"name": "network deny", "command": "__sandbox-exec ... --network deny -- curl.exe http://example.com", "passed": true, "detail": "curl: (6) Could not resolve host"},
+    {"name": "network allow", "command": "__sandbox-exec ... --network allow -- cmd /c \"echo x\"", "passed": true, "detail": "exit 125: network access is not supported by the Windows AppContainer backend"},
+    {"name": "read-only write inside", "command": "__sandbox-exec --mode read-only ... -- cmd /c \"echo ro>C:\\work\\live-ws\\ro.txt\"", "passed": true, "detail": "Access is denied; ro.txt absent"}
+  ],
+  "remaining_manual": "tray icon and native Windows 11 visual checks (see WINDOWS.md)"
+}

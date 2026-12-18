@@ -12,7 +12,7 @@ use tauri::tray::TrayIconBuilder;
 use crate::*;
 
 pub(crate) fn build_tray(
-    app: &mut tauri::App,
+    app: &tauri::AppHandle,
     home: &Path,
     profile: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -23,7 +23,7 @@ pub(crate) fn build_tray(
     let install_cli = MenuItem::with_id(
         app,
         "install-cli",
-        "Install CLI command…",
+        tr("Install CLI command…"),
         true,
         None::<&str>,
     )?;
@@ -42,14 +42,14 @@ pub(crate) fn build_tray(
     let config_folder = MenuItem::with_id(
         app,
         "config-folder",
-        "Open config folder",
+        tr("Open config folder"),
         true,
         None::<&str>,
     )?;
     let diagnostics = MenuItem::with_id(
         app,
         "diagnostics",
-        "Export diagnostics…",
+        tr("Export diagnostics…"),
         true,
         None::<&str>,
     )?;
@@ -57,33 +57,33 @@ pub(crate) fn build_tray(
     let download = MenuItem::with_id(
         app,
         "download-update",
-        "Download update…",
+        tr("Download update…"),
         true,
         None::<&str>,
     )?;
     let safe_restart = MenuItem::with_id(
         app,
         "safe-restart",
-        "Restart in safe mode",
+        tr("Restart in safe mode"),
         true,
         None::<&str>,
     )?;
     let normal_restart = MenuItem::with_id(
         app,
         "normal-restart",
-        "Restart normally",
+        tr("Restart normally"),
         true,
         None::<&str>,
     )?;
     let channel = load_update_channel(home);
-    let updates_menu = Submenu::new(app, "Updates", true)?;
+    let updates_menu = Submenu::new(app, tr("Updates"), true)?;
     let stable = MenuItem::with_id(
         app,
         "channel:stable",
         if channel == UpdateChannel::Stable {
-            "✓ Stable"
+            format!("✓ {}", tr("Stable"))
         } else {
-            "Stable"
+            tr("Stable").to_owned()
         },
         true,
         None::<&str>,
@@ -92,9 +92,9 @@ pub(crate) fn build_tray(
         app,
         "channel:beta",
         if channel == UpdateChannel::Beta {
-            "✓ Beta (prereleases)"
+            format!("✓ {}", tr("Beta (prereleases)"))
         } else {
-            "Beta (prereleases)"
+            tr("Beta (prereleases)").to_owned()
         },
         true,
         None::<&str>,
@@ -106,7 +106,7 @@ pub(crate) fn build_tray(
     let install = MenuItem::with_id(
         app,
         "install-update",
-        "Install downloaded update…",
+        tr("Install downloaded update…"),
         true,
         None::<&str>,
     )?;
@@ -119,9 +119,9 @@ pub(crate) fn build_tray(
         app,
         "network:local",
         if network.bind == "127.0.0.1" {
-            "✓ Local only"
+            format!("✓ {}", tr("Local only"))
         } else {
-            "Local only"
+            tr("Local only").to_owned()
         },
         true,
         None::<&str>,
@@ -130,9 +130,9 @@ pub(crate) fn build_tray(
         app,
         "network:lan",
         if network.bind == "0.0.0.0" {
-            "✓ LAN (0.0.0.0)"
+            format!("✓ {}", tr("LAN (0.0.0.0)"))
         } else {
-            "LAN (0.0.0.0)"
+            tr("LAN (0.0.0.0)").to_owned()
         },
         true,
         None::<&str>,
@@ -147,9 +147,9 @@ pub(crate) fn build_tray(
         app,
         "window:mode:compatibility",
         if window_settings.mode == "compatibility" {
-            "✓ Compatibility"
+            format!("✓ {}", tr("Compatibility"))
         } else {
-            "Compatibility"
+            tr("Compatibility").to_owned()
         },
         true,
         None::<&str>,
@@ -158,9 +158,9 @@ pub(crate) fn build_tray(
         app,
         "window:mode:enhanced",
         if window_settings.mode == "enhanced" {
-            "✓ Enhanced"
+            format!("✓ {}", tr("Enhanced"))
         } else {
-            "Enhanced"
+            tr("Enhanced").to_owned()
         },
         true,
         None::<&str>,
@@ -169,9 +169,9 @@ pub(crate) fn build_tray(
         app,
         "window:mode:extended",
         if window_settings.mode == "extended" {
-            "✓ Extended"
+            format!("✓ {}", tr("Extended"))
         } else {
-            "Extended"
+            tr("Extended").to_owned()
         },
         true,
         None::<&str>,
@@ -180,9 +180,9 @@ pub(crate) fn build_tray(
         app,
         "window:material",
         if window_settings.material {
-            "✓ Material"
+            format!("✓ {}", tr("Material"))
         } else {
-            "Material"
+            tr("Material").to_owned()
         },
         true,
         None::<&str>,
@@ -282,14 +282,20 @@ pub(crate) fn build_tray(
             }
             "settings" => {
                 if let Err(error) = show_settings(app) {
-                    show_error("dshr settings", &error.to_string());
+                    show_error(tr("dshr settings"), &error.to_string());
                 }
             }
             "install-cli" => {
                 let home = home_dir();
                 match cli::install(&home, &current_profile(&home)) {
-                    Ok(path) => notify("dshr CLI", &format!("Installed {}", path.display())),
-                    Err(error) => notify("dshr CLI", &format!("Install failed: {error}")),
+                    Ok(path) => notify(
+                        "dshr CLI",
+                        &format!("{}{}", tr_for(ui_lang(), "Installed "), path.display()),
+                    ),
+                    Err(error) => notify(
+                        "dshr CLI",
+                        &format!("{}{error}", tr_for(ui_lang(), "Install failed: ")),
+                    ),
                 }
             }
             "config-folder" => open_reveal(&home_dir()),
@@ -314,7 +320,7 @@ pub(crate) fn build_tray(
                     Ok(bundle) => {
                         notify(
                             "dshr update installing",
-                            &format!("Replacing {} and restarting", bundle.display()),
+                            &update_replacing(ui_lang(), &bundle.display().to_string()),
                         );
                         stop_server(app);
                         app.exit(0);
@@ -330,7 +336,7 @@ pub(crate) fn build_tray(
                         stop_server(app);
                         app.restart();
                     }
-                    None => notify("dshr", "No last-known-good profile yet"),
+                    None => notify("dshr", tr("No last-known-good profile yet")),
                 }
             }
             "normal-restart" => {
@@ -340,7 +346,7 @@ pub(crate) fn build_tray(
                 app.restart();
             }
             "new-profile" => {
-                if let Some(name) = prompt_text("New profile", "Profile name", "") {
+                if let Some(name) = prompt_text(tr("New profile"), tr("Profile name"), "") {
                     let home = home_dir();
                     match create_profile(&home, &name) {
                         Ok(name) => {
@@ -348,22 +354,24 @@ pub(crate) fn build_tray(
                             stop_server(app);
                             app.restart();
                         }
-                        Err(error) => show_error("New profile", &error),
+                        Err(error) => show_error(tr("New profile"), &error),
                     }
                 }
             }
             "channel:stable" => {
                 let home = home_dir();
                 if save_update_channel(&home, UpdateChannel::Stable).is_ok() {
-                    stamp_update_status(&home, "idle", None, "Update channel: stable");
-                    notify("dshr", "Update channel: stable");
+                    let status = update_channel_status(ui_lang(), "stable");
+                    stamp_update_status(&home, "idle", None, status.clone());
+                    notify("dshr", &status);
                 }
             }
             "channel:beta" => {
                 let home = home_dir();
                 if save_update_channel(&home, UpdateChannel::Beta).is_ok() {
-                    stamp_update_status(&home, "idle", None, "Update channel: beta");
-                    notify("dshr", "Update channel: beta");
+                    let status = update_channel_status(ui_lang(), "beta");
+                    stamp_update_status(&home, "idle", None, status.clone());
+                    notify("dshr", &status);
                 }
             }
             "updates" => {
@@ -371,11 +379,11 @@ pub(crate) fn build_tray(
                     Ok(Some(release)) => {
                         notify(
                             "dshr update available",
-                            &format!("{} — opening the release page", release.version),
+                            &update_opening_release(ui_lang(), &release.version),
                         );
                         open_url(&release.url);
                     }
-                    Ok(None) => notify("dshr", "You are running the latest version"),
+                    Ok(None) => notify("dshr", tr("You are running the latest version")),
                     Err(error) => notify("dshr update check failed", &error),
                 });
             }
@@ -387,13 +395,13 @@ pub(crate) fn build_tray(
                             Ok(path) => {
                                 notify(
                                     "dshr update downloaded",
-                                    &format!("{} — quit and replace the app", path.display()),
+                                    &update_quit_and_replace(ui_lang(), &path.display().to_string()),
                                 );
                                 open_reveal(&path);
                             }
                             Err(error) => notify("dshr update download failed", &error),
                         },
-                        Ok(None) => notify("dshr", "You are running the latest version"),
+                        Ok(None) => notify("dshr", tr("You are running the latest version")),
                         Err(error) => notify("dshr update check failed", &error),
                     }
                 });
@@ -412,21 +420,24 @@ pub(crate) fn build_tray(
                     "network:local" => settings.bind = "127.0.0.1".to_owned(),
                     "network:lan" => {
                         show_error(
-                            "LAN access",
-                            "The server will bind 0.0.0.0. The bearer token is still required, but every host on the network can reach the UI.",
+                            tr("LAN access"),
+                            tr("The server will bind 0.0.0.0. The bearer token is still required, but every host on the network can reach the UI."),
                         );
                         settings.bind = "0.0.0.0".to_owned();
                     }
                     "network:port" => {
                         match prompt_text(
-                            "Local web port",
-                            "Port (0 = random)",
+                            tr("Local web port"),
+                            tr("Port (0 = random)"),
                             &settings.port.to_string(),
                         ) {
                             Some(value) => match value.trim().parse::<u16>() {
                                 Ok(port) => settings.port = port,
                                 Err(error) => {
-                                    show_error("Local web port", &format!("invalid port: {error}"));
+                                    show_error(
+                                        tr("Local web port"),
+                                        &error_invalid_port(ui_lang(), &error.to_string()),
+                                    );
                                     return;
                                 }
                             },

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 mod auth;
 mod config_forms;
+mod errors;
 mod fs_api;
 mod host_info;
 mod host_jobs;
@@ -18,9 +19,11 @@ mod host_llm;
 mod models_api;
 mod next_shell;
 mod plugin_control;
+mod plugin_index;
 mod plugin_market;
 mod plugin_proxy;
 mod plugin_registry;
+mod plugin_reviews;
 mod plugin_web;
 mod sessions_api;
 mod turn_api;
@@ -78,6 +81,9 @@ pub struct ServerConfig {
     pub profile: String,
     /// Cordis plugins at startup (name, enabled).
     pub cordis_plugins: Vec<(String, bool)>,
+    /// Read policy (`sandbox.read_scope`, deny/allow lists) applied to
+    /// per-session bash sandboxes created by the server.
+    pub sandbox: dshr_config::SandboxConfig,
     /// Live plugin supervisor; `None` in tests and one-shot embeddings.
     pub plugins: Option<Arc<dshr_cordis::CordisManager>>,
     /// Allow plugin host routes (C1) when the server binds a non-loopback
@@ -119,6 +125,17 @@ struct SessionListCache {
 /// surfaces the message to the Settings page; the files stay written.
 pub type Reloader = Arc<dyn Fn() -> Result<Arc<dyn LlmProvider>, String> + Send + Sync>;
 
+/// Explicit `serve --max-steps` / `--max-tokens` overrides.
+///
+/// They sit on top of the merged config (`defaults → profile → bundles → user
+/// → patches`), so `effective_quality` does not lose a CLI flag when a profile
+/// or the user layer also sets `agent.*`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct QualityOverrides {
+    pub max_steps: Option<usize>,
+    pub max_tokens: Option<u32>,
+}
+
 /// Result of applying a settings write to the running provider.
 #[derive(Debug, Clone)]
 pub(crate) struct ApplyReport {
@@ -130,6 +147,8 @@ pub(crate) struct ApplyReport {
 #[derive(Clone)]
 pub struct AppState {
     config: Arc<ServerConfig>,
+    /// CLI overrides from `serve`, on top of the merged config.
+    quality_overrides: QualityOverrides,
     /// The provider is a replaceable slot: a turn snapshots one `Arc`, a new
     /// turn sees whatever the last successful reload installed.
     provider: Arc<RwLock<Arc<dyn LlmProvider>>>,
@@ -200,6 +219,7 @@ impl AppState {
         Self {
             agents,
             config: Arc::new(config),
+            quality_overrides: QualityOverrides::default(),
             provider: Arc::new(RwLock::new(provider)),
             reloader: None,
             settings: Arc::new(Mutex::new(())),
@@ -287,6 +307,17 @@ impl AppState {
 
     pub(crate) async fn settings_lock(&self) -> tokio::sync::OwnedMutexGuard<()> {
         Arc::clone(&self.settings).lock_owned().await
+    }
+
+    /// Applies CLI limit overrides; `serve` calls this once before serving.
+    pub fn set_quality_overrides(&mut self, overrides: QualityOverrides) {
+        self.quality_overrides = overrides;
+    }
+
+    /// CLI overrides currently in force for quality limits.
+    #[must_use]
+    pub(crate) fn quality_overrides(&self) -> QualityOverrides {
+        self.quality_overrides
     }
 
     pub(crate) fn broadcast_provider_event(&self, event: Value) {
@@ -485,7 +516,9 @@ fn shell_cors() -> CorsLayer {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
-        .route("/", get(web_assets::index))
+        .route("/", get(next_shell::page))
+        // Leptos fallback shell: kept compatible for plugins and rollback.
+        .route("/legacy", get(web_assets::index))
         .route("/dshr-web-ui.js", get(web_assets::web_js))
         .route("/dshr-web-ui_bg.wasm", get(web_assets::web_wasm))
         .route("/style.css", get(web_assets::style_css))
@@ -511,6 +544,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/config/ui",
             get(settings_api::get_ui_config).post(settings_api::set_ui_config),
+        )
+        .route(
+            "/v1/config/quality",
+            get(settings_api::get_quality_config).post(settings_api::set_quality_config),
         )
         .route("/v1/config/providers", get(models_api::get_providers))
         .route(
@@ -538,6 +575,19 @@ pub fn router(state: AppState) -> Router {
             put(models_api::put_provider).delete(models_api::delete_provider),
         )
         .route("/v1/plugins/search", get(plugin_market::search_plugins))
+        .route(
+            "/v1/plugins/market/indexes",
+            get(plugin_index::list_indexes).put(plugin_index::set_indexes),
+        )
+        .route("/v1/plugins/market/index", get(plugin_index::search_index))
+        .route(
+            "/v1/plugins/market/preview",
+            post(plugin_index::preview_install),
+        )
+        .route(
+            "/v1/plugins/market/install",
+            post(plugin_index::install_from_index),
+        )
         .route("/v1/plugins/info", get(plugin_registry::plugin_info))
         .route("/v1/plugins/catalog", get(plugin_market::plugin_catalog))
         .route(
@@ -546,9 +596,25 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/plugins/ratings", get(plugin_market::plugin_ratings))
         .route("/v1/plugins/rate", post(plugin_market::rate_plugin))
-        .route("/v1/plugins/reviews", get(plugin_market::plugin_reviews))
-        .route("/v1/plugins/review", post(plugin_market::add_review))
+        .route("/v1/plugins/reviews", get(plugin_reviews::plugin_reviews))
+        .route("/v1/plugins/review", post(plugin_reviews::add_review))
+        .route(
+            "/v1/plugins/reviews/federation",
+            get(plugin_reviews::federation_export),
+        )
         .route("/v1/plugins/install", post(plugin_registry::install_plugin))
+        .route(
+            "/v1/plugins/official",
+            get(plugin_control::official_bundles),
+        )
+        .route(
+            "/v1/plugins/official/install",
+            post(plugin_control::install_official_bundle),
+        )
+        .route(
+            "/v1/plugins/recommendations",
+            get(plugin_control::plugin_recommendations),
+        )
         .route(
             "/v1/plugins/installed",
             get(plugin_registry::installed_plugins),
@@ -571,6 +637,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/runtime/{file}", get(plugin_web::shared_runtime))
         .route("/next", get(next_shell::page))
         .route("/next.js", get(next_shell::script))
+        .route("/slot-catalog.json", get(next_shell::slot_catalog))
         .route("/next-runtime.js", get(plugin_web::next_runtime))
         .route("/probe-runtime.js", get(plugin_web::probe_runtime))
         .route("/conversation-probe", get(next_shell::probe_page))
@@ -673,6 +740,10 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             auth::rate_limit,
         ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            errors::localize_errors,
+        ))
         .with_state(state)
 }
 
@@ -692,12 +763,39 @@ pub async fn serve(
 /// `0` disables). Without a reloader the server keeps the startup provider,
 /// which is what tests and embeddings want.
 pub async fn serve_with_reloader(
+    config: ServerConfig,
+    provider: Arc<dyn LlmProvider>,
+    reloader: Option<Reloader>,
+    tools: Arc<ToolRegistry>,
+    store: Arc<SessionStore>,
+    jobs: Option<Arc<dshr_jobs::JobManager>>,
+) -> Result<(), String> {
+    serve_with_quality(
+        config,
+        provider,
+        reloader,
+        tools,
+        store,
+        jobs,
+        QualityOverrides::default(),
+    )
+    .await
+}
+
+/// [`serve_with_reloader`] with explicit CLI quality overrides.
+///
+/// The server still reads the merged config for every turn, so profile,
+/// bundle and user-layer edits apply live; these overrides only take
+/// precedence over `agent.max_steps`/`agent.max_tokens` when the flag was
+/// passed explicitly.
+pub async fn serve_with_quality(
     mut config: ServerConfig,
     provider: Arc<dyn LlmProvider>,
     reloader: Option<Reloader>,
     tools: Arc<ToolRegistry>,
     store: Arc<SessionStore>,
     jobs: Option<Arc<dshr_jobs::JobManager>>,
+    overrides: QualityOverrides,
 ) -> Result<(), String> {
     let bind = config.bind;
     let token = config.token.clone();
@@ -706,6 +804,7 @@ pub async fn serve_with_reloader(
     }
     let internal_token = config.internal_token.clone().unwrap_or_default();
     let mut state = AppState::new(config, provider, tools, store);
+    state.set_quality_overrides(overrides);
     if let Some(jobs) = jobs {
         state.set_jobs(jobs);
     }
@@ -801,7 +900,7 @@ async fn run_command(
     let ctx = dshr_tools::ToolCtx {
         cwd: state.config.workspace.clone(),
         session_id,
-        output_limit: state.config.output_limit,
+        output_limit: crate::settings_api::effective_quality(&state).output_limit_chars,
         spill_dir: state.config.workspace.join(".dshr/spills"),
         cancel: CancellationToken::new(),
         prompt: None,
@@ -861,24 +960,25 @@ fn percent_encode(value: &str) -> String {
 }
 
 async fn health(State(state): State<AppState>, headers: HeaderMap) -> impl IntoResponse {
-    let config = read_user_config(&state.config.home);
+    let ui = settings_api::effective_ui(&state);
     // The Desktop shell sets the marker on the server it spawns: its own
     // Settings window owns the account/key surface, so the web onboarding and
     // welcome notice stay out of the way.
     let desktop =
         std::env::var("DSHR_DESKTOP").is_ok_and(|value| !value.is_empty() && value != "0");
-    let credential_onboarding = config["ui"]["credential_onboarding"]
-        .as_bool()
-        .unwrap_or(true);
+    let credential_onboarding = ui.credential_onboarding;
     // Read `ui.language` live: Settings writes it without restarting the
     // server, and the next handshake (or reload) must see the new value.
-    let language = config["ui"]["language"]
-        .as_str()
-        .unwrap_or(&state.config.language);
+    let language = ui.language;
     // The handshake stays public for the initial page, but the local identity
     // (absolute paths, profile) is only for an authenticated caller: a LAN
     // client must not learn the filesystem layout from /v1/health.
     let authorized = authorize(&state, &headers, None).is_ok();
+    // Versioned client-half contract (CF-4): versions of the plugin runtime /
+    // host-module branches, the host runtime artifact digest and the maximum
+    // runtime size. Stable across server releases within the same major.
+    let mut client_contract = dshr_cordis::client::client_contract();
+    client_contract["host_runtime_sha256"] = json!(plugin_web::shared_runtime_sha256());
     let mut body = json!({
         "status": "ok",
         "version": env!("CARGO_PKG_VERSION"),
@@ -887,11 +987,12 @@ async fn health(State(state): State<AppState>, headers: HeaderMap) -> impl IntoR
         "credential_onboarding": credential_onboarding,
         // The new-session default lives in the user layer like the language, so
         // the shell applies it on the next handshake without a restart.
-        "default_preset": config["ui"]["default_preset"].as_str().unwrap_or("coding"),
-        "enter_to_send": config["ui"]["enter_to_send"].as_bool().unwrap_or(true),
+        "default_preset": ui.default_preset,
+        "enter_to_send": ui.enter_to_send,
         "permission_mode": state.config.mode.key(),
         // Opt-in frame CSP relaxation; the shell never gets it.
         "unsafe_eval": state.config.allow_unsafe_eval,
+        "client_contract": client_contract,
     });
     if authorized {
         // The Account section is the local identity of this dshr home; dshr has
@@ -989,6 +1090,9 @@ mod tests {
             title: None,
             preset: None,
             access: None,
+            parent_session: None,
+            origin: None,
+            delegation_depth: None,
         };
         let session = dshr_session::Session::empty(header.clone(), std::env::temp_dir());
         assert_eq!(
@@ -1025,6 +1129,7 @@ mod tests {
                 internal_token: None,
                 wasm: None,
                 language: "ru".into(),
+                sandbox: dshr_config::SandboxConfig::default(),
             },
             provider,
             Arc::new(ToolRegistry::new()),

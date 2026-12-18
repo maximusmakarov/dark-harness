@@ -16,8 +16,8 @@ pub(crate) fn action(app: tauri::AppHandle, action: String) {
             app.restart()
         }
         "diagnostics" => match export_diagnostics() {
-            Ok(path) => notify("diagnostics exported", &path.display().to_string()),
-            Err(error) => notify("diagnostics failed", &error.to_string()),
+            Ok(path) => notify(tr("diagnostics exported"), &path.display().to_string()),
+            Err(error) => notify(tr("diagnostics failed"), &error.to_string()),
         },
         "quit" => app.exit(0),
         "config" => {
@@ -71,7 +71,7 @@ pub(crate) fn show_recovery_window(
         .parse::<tauri::Url>()
         .map_err(tauri::Error::InvalidUrl)?;
     WebviewWindowBuilder::new(app, "recovery", WebviewUrl::External(url))
-        .title("dshr recovery")
+        .title(tr("dshr recovery"))
         .inner_size(620.0, 420.0)
         .build()?;
     Ok(())
@@ -82,7 +82,25 @@ pub(crate) fn recovery_html(error: &dyn std::fmt::Display, home: &Path) -> Strin
     recovery_html_with_plugins(error, home, &cordis_plugins(home, &profile))
 }
 
+/// Recovery window HTML for an explicit language (deterministic in tests).
+#[cfg(test)]
+pub(crate) fn recovery_html_in(lang: &str, error: &dyn std::fmt::Display, home: &Path) -> String {
+    let profile = current_profile(home);
+    recovery_html_with_plugins_in(lang, error, home, &cordis_plugins(home, &profile))
+}
+
 pub(crate) fn recovery_html_with_plugins(
+    error: &dyn std::fmt::Display,
+    home: &Path,
+    plugins: &[(String, bool)],
+) -> String {
+    recovery_html_with_plugins_in(ui_lang(), error, home, plugins)
+}
+
+/// Recovery window HTML in the given language: the fallback window when startup
+/// fails, its actions and the plugin/profile lists.
+pub(crate) fn recovery_html_with_plugins_in(
+    lang: &str,
     error: &dyn std::fmt::Display,
     home: &Path,
     plugins: &[(String, bool)],
@@ -106,16 +124,30 @@ pub(crate) fn recovery_html_with_plugins(
             continue;
         }
         let (verb, state) = if *enabled {
-            ("Disable", "true")
+            (tr_for(lang, "Disable"), "true")
         } else {
-            ("Enable", "false")
+            (tr_for(lang, "Enable"), "false")
         };
         plugin_buttons.push_str(&format!(
             "<button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'plugin:{name}:{state}'}})\">{verb} {name}</button>"
         ));
     }
+    let title = tr_for(lang, "dshr could not start");
+    let hint = tr_for(
+        lang,
+        "Retry after fixing the provider/config, or start in safe mode (external plugins disabled).",
+    );
+    let retry = tr_for(lang, "Retry");
+    let safe = tr_for(lang, "Safe mode");
+    let diagnostics = tr_for(lang, "Export diagnostics");
+    let config = tr_for(lang, "Open config folder");
+    let disable_plugins = tr_for(lang, "Disable plugins");
+    let enable_plugins = tr_for(lang, "Enable plugins");
+    let quit = tr_for(lang, "Quit");
+    let profiles_title = tr_for(lang, "Profiles");
+    let plugins_title = tr_for(lang, "Cordis plugins");
     format!(
-        "<!doctype html><meta charset=\"utf-8\"><style>body{{font:14px ui-sans-serif;margin:24px;background:#1b1b1b;color:#eee}}button{{margin:6px;padding:8px 14px;border-radius:6px;border:1px solid #555;background:#222;color:#eee;cursor:pointer}}pre{{white-space:pre-wrap;color:#f88}}</style><h2>dshr could not start</h2><pre>{error}</pre><p>Retry after fixing the provider/config, or start in safe mode (external plugins disabled).</p><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'retry'}})\">Retry</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'safe'}})\">Safe mode</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'diagnostics'}})\">Export diagnostics</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'config'}})\">Open config folder</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'disable-plugins'}})\">Disable plugins</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'enable-plugins'}})\">Enable plugins</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'quit'}})\">Quit</button><h3>Profiles</h3>{profiles}<h3>Cordis plugins</h3>{plugin_buttons}"
+        "<!doctype html><meta charset=\"utf-8\"><style>body{{font:14px ui-sans-serif;margin:24px;background:#1b1b1b;color:#eee}}button{{margin:6px;padding:8px 14px;border-radius:6px;border:1px solid #555;background:#222;color:#eee;cursor:pointer}}pre{{white-space:pre-wrap;color:#f88}}</style><h2>{title}</h2><pre>{error}</pre><p>{hint}</p><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'retry'}})\">{retry}</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'safe'}})\">{safe}</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'diagnostics'}})\">{diagnostics}</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'config'}})\">{config}</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'disable-plugins'}})\">{disable_plugins}</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'enable-plugins'}})\">{enable_plugins}</button><button onclick=\"window.__TAURI__.core.invoke('recovery_action',{{action:'quit'}})\">{quit}</button><h3>{profiles_title}</h3>{profiles}<h3>{plugins_title}</h3>{plugin_buttons}"
     )
 }
 
@@ -202,14 +234,11 @@ pub(crate) fn valid_profile_name(name: &str) -> bool {
 pub(crate) fn create_profile(home: &Path, name: &str) -> Result<String, String> {
     let name = name.trim();
     if !valid_profile_name(name) {
-        return Err(
-            "profile name must be 1-64 ASCII letters, digits, '.', '-' or '_' and not 'default'"
-                .to_owned(),
-        );
+        return Err(error_profile_name(ui_lang()).to_owned());
     }
     let directory = home.join("profiles").join(name);
     if directory.exists() {
-        return Err(format!("profile '{name}' already exists"));
+        return Err(error_profile_exists(ui_lang(), name));
     }
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("create {}: {error}", directory.display()))?;
@@ -219,10 +248,15 @@ pub(crate) fn create_profile(home: &Path, name: &str) -> Result<String, String> 
 pub(crate) fn prompt_text(title: &str, prompt: &str, default: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
+        let cancel = tr("Cancel");
+        let ok = tr("OK");
         let script = format!(
-            "display dialog \"{}\" default answer \"{}\" buttons {{\"Cancel\", \"OK\"}} default button \"OK\" with title \"{}\"",
+            "display dialog \"{}\" default answer \"{}\" buttons {{\"{}\", \"{}\"}} default button \"{}\" with title \"{}\"",
             escape_osascript(prompt),
             escape_osascript(default),
+            escape_osascript(cancel),
+            escape_osascript(ok),
+            escape_osascript(ok),
             escape_osascript(title)
         );
         let output = Command::new("osascript")
@@ -263,9 +297,11 @@ pub(crate) fn escape_osascript(value: &str) -> String {
 pub(crate) fn show_error(title: &str, message: &str) {
     #[cfg(target_os = "macos")]
     {
+        let ok = tr("OK");
         let script = format!(
-            "display dialog \"{}\" buttons {{\"OK\"}} default button 1 with title \"{}\" with icon caution",
+            "display dialog \"{}\" buttons {{\"{}\"}} default button 1 with title \"{}\" with icon caution",
             escape_osascript(message),
+            escape_osascript(ok),
             escape_osascript(title)
         );
         let _ = Command::new("osascript").args(["-e", &script]).status();
@@ -289,12 +325,12 @@ pub(crate) fn folder_argument(args: &[String]) -> Result<Option<PathBuf>, String
     };
     let path = PathBuf::from(value);
     if !path.exists() {
-        return Err(format!("folder does not exist: {}", path.display()));
+        return Err(error_folder_missing(ui_lang(), &path.display().to_string()));
     }
     if !path.is_dir() {
-        return Err(format!("not a folder: {}", path.display()));
+        return Err(error_not_folder(ui_lang(), &path.display().to_string()));
     }
     Ok(Some(std::fs::canonicalize(&path).map_err(|error| {
-        format!("folder {}: {error}", path.display())
+        error_folder_access(ui_lang(), &path.display().to_string(), &error.to_string())
     })?))
 }

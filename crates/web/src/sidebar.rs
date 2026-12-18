@@ -1,6 +1,7 @@
 //! Session sidebar: workspace switcher, session list and the resize handle.
 //! Extracted from the App view; state and actions arrive as props.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 
 use crate::ui::api::*;
@@ -10,6 +11,7 @@ use crate::ui::slots::SlotRegion;
 #[component]
 pub(crate) fn Sidebar(
     current: RwSignal<Option<String>>,
+    lang: RwSignal<Lang>,
     plugins_open: RwSignal<bool>,
     recent_workspaces: RwSignal<Vec<String>>,
     resize_start_width: RwSignal<i32>,
@@ -52,12 +54,13 @@ pub(crate) fn Sidebar(
                     open_settings,
                     toggle_theme,
                     new_session,
+                    lang,
                 )}
                 <div id="sessions" class="sidebar-sessions">
                 <SlotRegion region="sidebar.top" />
                 {move || {
                     (visible_sessions.get().is_empty() && !sessions.get().is_empty()).then(|| view! {
-                        <p class="sidebar-empty">"No matching sessions"</p>
+                        <p class="sidebar-empty">{move || lang.get().shell_labels().no_matching_sessions}</p>
                     })
                 }}
                 {session_list(
@@ -68,6 +71,7 @@ pub(crate) fn Sidebar(
                     open_session,
                     rename_session,
                     delete_session,
+                    lang,
                 )}
                 </div>
                 {sidebar_tail(
@@ -84,6 +88,7 @@ pub(crate) fn Sidebar(
                     choose_workspace,
                     select_workspace,
                     move || plugins_open.set(true),
+                    lang,
                 )}
             </aside>
     }

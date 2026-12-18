@@ -12,6 +12,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 base64 = "0.22"
+dshr-config = { path = "../config" }
+dshr-sign = { path = "../sign" }
 jiff = "1"
 ring = "0.17"
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api", "webview-data-url", "devtools"] }

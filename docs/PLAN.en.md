@@ -123,7 +123,7 @@ T1/T2 columns are the original plan; **T3 is the actual state as of 15.11.2026**
 | i18n (ru/en) | ✓ | ru | ru/en | ✅ TUI/CLI, help and runtime messages ru/en; error texts are intentionally en, `--json` is language-independent |
 | Plugin market | ✓ | — | — | ⚠️ catalog with categories/search/card, installation, reviews in home; no shared server-side reviews database |
 | Eval suite and perf gates (M7 DoD) | — | — | — | ✅ 10 tasks + token budget, §20 perf budgets in CI |
-| Reproducible builds/distributions | ✓ | — | — | ✅ archives and binary are reproducible, brew formula/bottles exist, GHCR index `0.1.0` with all platforms and the `homebrew-dshr` tap verified on the release; ⚠️ only notarization (Developer ID) |
+| Reproducible builds/distributions | ✓ | — | — | ✅ archives and binary are reproducible, brew formula/bottles exist, GHCR index `0.1.0` with all platforms and the `homebrew-dshr` tap verified on the release; notarization (Developer ID) not required (owner decision 2026-12-17) |
 
 ---
 

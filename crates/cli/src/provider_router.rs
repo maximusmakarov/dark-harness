@@ -25,6 +25,10 @@ use dshr_llm_deepseek::{Auth, DeepSeekConfig, DeepSeekProvider};
 use dshr_llm_mock::ReplayProvider;
 use dshr_llm_openai::{OpenAiConfig, OpenAiProvider};
 
+/// Default output-token ceiling per model request: enough for reasoning plus a
+/// large code answer without truncating it.
+const DEFAULT_MAX_TOKENS: u32 = 4096;
+
 /// What a command line contributes to the choice of provider.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Request<'a> {
@@ -62,7 +66,7 @@ pub fn build(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map_or_else(|| config.model.name.clone(), str::to_owned);
-    let max_tokens = request.max_tokens.unwrap_or(2048).max(1);
+    let max_tokens = request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).max(1);
 
     // The Models page stores per-provider profiles in `models.yaml`; a route
     // without a profile falls back to the catalog entry.
@@ -145,17 +149,27 @@ pub fn build(
 /// does not describe (catalog models, or a gateway whose model list is empty)
 /// cannot be checked; the level is passed through and the adapter decides
 /// whether the endpoint accepts it.
+///
+/// When the config does not select a level, a model that declares `high`
+/// (DeepSeek Flash/Pro) gets `high` as the quality default; other models keep
+/// the provider default. An explicitly empty string selects the provider
+/// default even for DeepSeek.
 fn reasoning_effort(
     resolved: &ResolvedProvider,
     model: &str,
     config: &Config,
 ) -> Result<Option<String>> {
-    let Some(level) = config
-        .model
-        .reasoning_effort
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-    else {
+    let level = match config.model.reasoning_effort.as_deref() {
+        Some(value) if value.trim().is_empty() => return Ok(None),
+        Some(value) => Some(value),
+        None => resolved
+            .models
+            .iter()
+            .find(|entry| entry.id == model)
+            .is_some_and(|entry| entry.reasoning_levels().contains(&"high"))
+            .then_some("high"),
+    };
+    let Some(level) = level else {
         return Ok(None);
     };
     let Some(entry) = resolved.models.iter().find(|entry| entry.id == model) else {
@@ -340,6 +354,43 @@ mod tests {
         config.model.reasoning_effort = Some("   ".to_owned());
         let level = reasoning_effort(&resolved, "deepseek-flash", &config)
             .expect("a blank level is accepted");
+        assert_eq!(level, None);
+    }
+
+    #[test]
+    fn an_unset_level_defaults_to_high_for_deepseek() {
+        let document = ModelsDocument::load(&home()).expect("a missing document is empty");
+        let resolved = document
+            .resolve("deepseek-account", None)
+            .expect("the catalog route resolves");
+        let config = Config::default();
+        let level = reasoning_effort(&resolved, "deepseek-flash", &config)
+            .expect("the default level is accepted");
+        assert_eq!(level.as_deref(), Some("high"));
+    }
+
+    #[test]
+    fn an_explicit_level_overrides_the_default() {
+        let document = ModelsDocument::load(&home()).expect("a missing document is empty");
+        let resolved = document
+            .resolve("deepseek-account", None)
+            .expect("the catalog route resolves");
+        let mut config = Config::default();
+        config.model.reasoning_effort = Some("low".to_owned());
+        let level = reasoning_effort(&resolved, "deepseek-flash", &config)
+            .expect("an explicit level is accepted");
+        assert_eq!(level.as_deref(), Some("low"));
+    }
+
+    #[test]
+    fn an_unset_level_stays_unset_for_models_without_levels() {
+        let document = ModelsDocument::load(&home()).expect("a missing document is empty");
+        let resolved = document
+            .resolve("openai", None)
+            .expect("the catalog route resolves");
+        let config = Config::default();
+        let level = reasoning_effort(&resolved, "gpt-4o", &config)
+            .expect("a model without reasoning levels is valid");
         assert_eq!(level, None);
     }
 

@@ -3,6 +3,7 @@
 //!
 //! Extracted from the shell root; the host-state broadcast arrives as a closure.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -20,6 +21,7 @@ pub(crate) struct OpenCtx {
     pub(crate) attachments: RwSignal<Vec<UiAttachment>>,
     pub(crate) busy: RwSignal<bool>,
     pub(crate) current: RwSignal<Option<String>>,
+    pub(crate) lang: RwSignal<Lang>,
     pub(crate) nodes: RwSignal<Vec<crate::ui::chat::ChatNode>>,
     pub(crate) preset: RwSignal<String>,
     pub(crate) prompt: RwSignal<String>,
@@ -44,6 +46,7 @@ pub(crate) fn open(ctx: OpenCtx, broadcast_host_state: impl Fn() + 'static, id: 
         attachments,
         busy,
         current,
+        lang,
         nodes,
         preset,
         prompt,
@@ -77,7 +80,6 @@ pub(crate) fn open(ctx: OpenCtx, broadcast_host_state: impl Fn() + 'static, id: 
     usage.set(UsageView::default());
     let id_for_load = id.clone();
     let value_for_load = value.clone();
-    let status = status;
     let permission_id = id.clone();
     let permission_token = value.clone();
     spawn_local(async move {
@@ -115,7 +117,7 @@ pub(crate) fn open(ctx: OpenCtx, broadcast_host_state: impl Fn() + 'static, id: 
                 usage.set(data.usage);
                 status.set(id_for_load.clone());
             }
-            Err(error) => status.set(format!("error: {error}")),
+            Err(error) => status.set(lang.get_untracked().error_status(&error)),
         }
     });
     // Restore the persisted follow-up queue for this session; local turns
@@ -175,6 +177,7 @@ pub(crate) fn open(ctx: OpenCtx, broadcast_host_state: impl Fn() + 'static, id: 
         question,
         usage,
         queue_version,
+        lang,
         None,
     );
     broadcast_host_state();

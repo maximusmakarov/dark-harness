@@ -43,7 +43,7 @@ fn authorized(state: &AppState, headers: &HeaderMap) -> Result<(), ApiError> {
 }
 
 /// The active route, model, endpoint and reasoning level from `config.yaml`.
-fn active_model(state: &AppState) -> (String, String, Option<String>, Option<String>) {
+pub(crate) fn active_model(state: &AppState) -> (String, String, Option<String>, Option<String>) {
     let config = read_user_config(&state.config.home);
     // Without a persisted selection the live adapter names the route; its
     // `deepseek` alias still resolves to the catalog entry.

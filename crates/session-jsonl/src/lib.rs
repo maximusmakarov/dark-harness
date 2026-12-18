@@ -93,6 +93,46 @@ impl SessionStore {
     }
 
     pub fn create(&self, provider: &str, model: &str, cwd: &str) -> Result<Session> {
+        self.create_with_lineage(provider, model, cwd, None, None, None)
+    }
+
+    /// Creates a child session linked to its parent for thread history.
+    ///
+    /// The child inherits one delegation level above its parent; `origin` is
+    /// the DSH classification (`subagent`, `side`, `rewind`, …).
+    pub fn create_child(
+        &self,
+        provider: &str,
+        model: &str,
+        cwd: &str,
+        parent_session: &dshr_core::SessionId,
+        origin: &str,
+    ) -> Result<Session> {
+        let depth = self
+            .open(parent_session.as_str())
+            .ok()
+            .and_then(|parent| parent.header.delegation_depth)
+            .unwrap_or(0)
+            .saturating_add(1);
+        self.create_with_lineage(
+            provider,
+            model,
+            cwd,
+            Some(parent_session.clone()),
+            Some(origin.to_owned()),
+            Some(depth),
+        )
+    }
+
+    fn create_with_lineage(
+        &self,
+        provider: &str,
+        model: &str,
+        cwd: &str,
+        parent_session: Option<dshr_core::SessionId>,
+        origin: Option<String>,
+        delegation_depth: Option<u32>,
+    ) -> Result<Session> {
         fs::create_dir_all(&self.root)?;
         let id = dshr_core::SessionId::new();
         let dir = self.root.join(id.as_str());
@@ -108,6 +148,9 @@ impl SessionStore {
             title: None,
             preset: None,
             access: None,
+            parent_session,
+            origin,
+            delegation_depth,
         };
         write_header(&dir, &header)?;
         OpenOptions::new()
@@ -315,6 +358,18 @@ impl SessionStore {
 
     /// Creates a new session from the events of `id` up to `at_seq` (inclusive).
     pub fn fork(&self, id: &str, at_seq: Option<u64>) -> Result<Session> {
+        self.fork_with_origin(id, at_seq, None)
+    }
+
+    /// Creates a new session from the events of `id` up to `at_seq` (inclusive),
+    /// recording an optional thread origin (`side`, `rewind`, …) beside the
+    /// parent link. Ordinary forks pass `None`.
+    pub fn fork_with_origin(
+        &self,
+        id: &str,
+        at_seq: Option<u64>,
+        origin: Option<&str>,
+    ) -> Result<Session> {
         let source = self.open(id)?;
         let cutoff = at_seq.unwrap_or(u64::MAX);
         let selected: Vec<SessionEvent> = source
@@ -352,6 +407,9 @@ impl SessionStore {
             title: source.header.title.clone(),
             preset: source.header.preset.clone(),
             access: source.header.access.clone(),
+            parent_session: Some(source.header.id.clone()),
+            origin: origin.map(str::to_owned),
+            delegation_depth: source.header.delegation_depth,
         };
         write_header(&dir, &header)?;
         write_events(&dir.join(EVENTS_FILE), &events)?;
@@ -1001,6 +1059,48 @@ mod tests {
         assert_eq!(fork.events.len(), 5);
         assert!(fork.events.iter().map(SessionEvent::seq).eq(1..=5));
         assert_eq!(fork.derive_messages().len(), 2);
+        assert_eq!(
+            fork.header.parent_session.as_ref(),
+            Some(&session.header.id)
+        );
+        assert!(fork.header.origin.is_none());
+    }
+
+    #[test]
+    fn child_sessions_record_parent_origin_and_depth() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SessionStore::new(dir.path());
+        let parent = create(&store);
+        let child = store
+            .create_child(
+                "mock",
+                "deepseek-flash",
+                parent.header.cwd.as_str(),
+                &parent.header.id,
+                "subagent",
+            )
+            .expect("child");
+        assert_eq!(
+            child.header.parent_session.as_ref(),
+            Some(&parent.header.id)
+        );
+        assert_eq!(child.header.origin.as_deref(), Some("subagent"));
+        assert_eq!(child.header.delegation_depth, Some(1));
+        let reopened = store.open(child.header.id.as_str()).expect("reopen");
+        assert_eq!(
+            reopened.header.parent_session.as_ref(),
+            Some(&parent.header.id)
+        );
+        let grandchild = store
+            .create_child(
+                "mock",
+                "deepseek-flash",
+                parent.header.cwd.as_str(),
+                &child.header.id,
+                "subagent",
+            )
+            .expect("grandchild");
+        assert_eq!(grandchild.header.delegation_depth, Some(2));
     }
 
     #[test]

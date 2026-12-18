@@ -24,5 +24,20 @@ export default {
         return JSON.stringify(await manager.setPluginEnabled(args.name, args.enabled));
       },
     });
+    ctx.tool({
+      name: "plugin_manager_bundles",
+      description: "Lists bundles through the reference listBundles({names}) contract",
+      inputSchema: {
+        type: "object",
+        properties: { names: { type: "array", items: { type: "string" } } },
+      },
+      handler: async (args) => {
+        const manager = ctx.get("pluginManager");
+        if (!manager) return "[]";
+        return JSON.stringify(
+          await manager.listBundles(Array.isArray(args.names) ? { names: args.names } : undefined),
+        );
+      },
+    });
   },
 };

@@ -48,6 +48,10 @@ pub(crate) fn apply_grants(
     // ACE on C:\Windows makes Windows propagate it across the whole tree
     // (measured 17-38 s per setup). AppContainer already reads system binaries
     // through the default ACLs.
+    //
+    // Ancestors of the granted roots get a non-inheritable metadata/traverse
+    // ACE from the dshr helper itself (see the Windows sandbox helper): Node's
+    // module resolution lstat()s every parent up to the drive root.
     Ok(())
 }
 

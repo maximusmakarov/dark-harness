@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{LANG}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>dshr settings</title>
+<title>{{T_TITLE}}</title>
 <style>
 {{BASE_CSS}}
 </style>
@@ -35,8 +35,8 @@ body {
 <body data-ds-dark-theme>
 <div class="page">
   <div class="section">
-    <h2 class="title">Settings</h2>
-    <p class="intro">Choose how dshr reaches a model, then where its server runs. Credentials stay on this Mac in <code>~/.dshr/desktop.env</code> (0600).</p>
+    <h2 class="title">{{T_SETTINGS}}</h2>
+    <p class="intro">{{T_INTRO}}</p>
 
     <ul class="rows">
       <li class="rowCard">
@@ -44,10 +44,10 @@ body {
           <span class="rowIdentity">
             <span class="credentialDot {{DEEPSEEK_DOT}}"></span>
             <span class="rowName">DeepSeek</span>
-            <span class="rowTag">account</span>
+            <span class="rowTag">{{T_DEEPSEEK_ACCOUNT}}</span>
           </span>
           <span class="rowActions">
-            <button class="secondaryButton" id="edit-deepseek" onclick="edit('deepseek')">Edit</button>
+            <button class="secondaryButton" id="edit-deepseek" onclick="edit('deepseek')">{{T_EDIT}}</button>
           </span>
         </div>
         <div class="editor" id="editor-deepseek" hidden>
@@ -56,22 +56,22 @@ body {
             <span class="editorRoute">deepseek-account</span>
           </div>
           <div class="field">
-            <label class="fieldLabel" for="deepseek-model">Model</label>
+            <label class="fieldLabel" for="deepseek-model">{{T_MODEL}}</label>
             <input class="input" id="deepseek-model" value="{{MODEL}}" spellcheck="false">
           </div>
           <div class="field">
-            <label class="fieldLabel" for="deepseek-auth">Authentication</label>
+            <label class="fieldLabel" for="deepseek-auth">{{T_AUTHENTICATION}}</label>
             <select class="input selectInput" id="deepseek-auth">
-              <option value="account"{{DEEPSEEK_AUTH_ACCOUNT}}>DeepSeek account token</option>
-              <option value="api_key"{{DEEPSEEK_AUTH_KEY}}>API key</option>
+              <option value="account"{{DEEPSEEK_AUTH_ACCOUNT}}>{{T_AUTH_ACCOUNT}}</option>
+              <option value="api_key"{{DEEPSEEK_AUTH_KEY}}>{{T_API_KEY}}</option>
             </select>
           </div>
           <div class="field">
-            <label class="fieldLabel" for="deepseek-key">API key</label>
+            <label class="fieldLabel" for="deepseek-key">{{T_API_KEY}}</label>
             <div class="keyInput savedKeyInput">
               <input class="input" id="deepseek-key" type="password" autocomplete="new-password"
                      placeholder="{{DEEPSEEK_MASK}}" spellcheck="false">
-              <button class="keyToggle" type="button" aria-label="Show key" aria-pressed="false"
+              <button class="keyToggle" type="button" aria-label="{{T_SHOW_KEY}}" aria-pressed="false"
                       onclick="reveal('deepseek-key', this)">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                      stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
@@ -82,8 +82,8 @@ body {
             <p class="notice" id="deepseek-notice" hidden></p>
           </div>
           <div class="editorActions">
-            <button class="primaryButton" onclick="apply('deepseek')">Apply</button>
-            <button class="secondaryButton" onclick="edit('deepseek')">Cancel</button>
+            <button class="primaryButton" onclick="apply('deepseek')">{{T_APPLY}}</button>
+            <button class="secondaryButton" onclick="edit('deepseek')">{{T_CANCEL}}</button>
           </div>
         </div>
       </li>
@@ -92,32 +92,32 @@ body {
         <div class="rowHead">
           <span class="rowIdentity">
             <span class="credentialDot {{OPENAI_DOT}}"></span>
-            <span class="rowName">OpenAI-compatible</span>
-            <span class="rowTag">api key</span>
+            <span class="rowName">{{T_OPENAI_COMPATIBLE}}</span>
+            <span class="rowTag">{{T_API_KEY_TAG}}</span>
           </span>
           <span class="rowActions">
-            <button class="secondaryButton" onclick="edit('openai')">Edit</button>
+            <button class="secondaryButton" onclick="edit('openai')">{{T_EDIT}}</button>
           </span>
         </div>
         <div class="editor" id="editor-openai" hidden>
           <div class="editorHeader">
-            <span class="editorTitle">OpenAI-compatible</span>
+            <span class="editorTitle">{{T_OPENAI_COMPATIBLE}}</span>
             <span class="editorRoute">openai-compatible</span>
           </div>
           <div class="field">
-            <label class="fieldLabel" for="openai-model">Model</label>
+            <label class="fieldLabel" for="openai-model">{{T_MODEL}}</label>
             <input class="input" id="openai-model" value="{{OPENAI_MODEL}}" spellcheck="false">
           </div>
           <div class="field">
-            <label class="fieldLabel" for="openai-base">Base URL</label>
+            <label class="fieldLabel" for="openai-base">{{T_BASE_URL}}</label>
             <input class="input" id="openai-base" value="{{BASE_URL}}" spellcheck="false">
           </div>
           <div class="field">
-            <label class="fieldLabel" for="openai-key">API key</label>
+            <label class="fieldLabel" for="openai-key">{{T_API_KEY}}</label>
             <div class="keyInput savedKeyInput">
               <input class="input" id="openai-key" type="password" autocomplete="new-password"
                      placeholder="{{OPENAI_MASK}}" spellcheck="false">
-              <button class="keyToggle" type="button" aria-label="Show key" aria-pressed="false"
+              <button class="keyToggle" type="button" aria-label="{{T_SHOW_KEY}}" aria-pressed="false"
                       onclick="reveal('openai-key', this)">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                      stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
@@ -128,8 +128,8 @@ body {
             <p class="notice" id="openai-notice" hidden></p>
           </div>
           <div class="editorActions">
-            <button class="primaryButton" onclick="apply('openai')">Apply</button>
-            <button class="secondaryButton" onclick="edit('openai')">Cancel</button>
+            <button class="primaryButton" onclick="apply('openai')">{{T_APPLY}}</button>
+            <button class="secondaryButton" onclick="edit('openai')">{{T_CANCEL}}</button>
           </div>
         </div>
       </li>
@@ -138,11 +138,11 @@ body {
         <div class="rowHead">
           <span class="rowIdentity">
             <span class="credentialDot credentialDotConfigured"></span>
-            <span class="rowName">Project folder</span>
-            <span class="rowTag">workspace</span>
+            <span class="rowName">{{T_PROJECT_FOLDER}}</span>
+            <span class="rowTag">{{T_WORKSPACE_TAG}}</span>
           </span>
           <span class="rowActions">
-            <button class="secondaryButton" onclick="chooseProjectFolder()">Choose…</button>
+            <button class="secondaryButton" onclick="chooseProjectFolder()">{{T_CHOOSE}}</button>
           </span>
         </div>
         <p class="notice" id="project-folder">{{PROJECT_FOLDER}}</p>
@@ -152,35 +152,35 @@ body {
         <div class="rowHead">
           <span class="rowIdentity">
             <span class="credentialDot {{SERVER_DOT}}"></span>
-            <span class="rowName">Server</span>
+            <span class="rowName">{{T_SERVER}}</span>
             <span class="rowTag">{{SERVER_TAG}}</span>
           </span>
           <span class="rowActions">
-            <button class="secondaryButton" onclick="edit('server')">Edit</button>
+            <button class="secondaryButton" onclick="edit('server')">{{T_EDIT}}</button>
           </span>
         </div>
         <div class="editor" id="editor-server" hidden>
           <div class="editorHeader">
-            <span class="editorTitle">Server</span>
+            <span class="editorTitle">{{T_SERVER}}</span>
             <span class="editorRoute">{{SERVER_ROUTE}}</span>
           </div>
           <div class="field">
-            <label class="fieldLabel" for="server-mode">Where the harness runs</label>
+            <label class="fieldLabel" for="server-mode">{{T_WHERE_HARNESS}}</label>
             <select class="input selectInput" id="server-mode" onchange="toggleServer()">
-              <option value="local"{{SERVER_LOCAL}}>Run the embedded server (default)</option>
-              <option value="attach"{{SERVER_ATTACH}}>Attach to a running dshr serve</option>
+              <option value="local"{{SERVER_LOCAL}}>{{T_RUN_EMBEDDED}}</option>
+              <option value="attach"{{SERVER_ATTACH}}>{{T_ATTACH_SERVE}}</option>
             </select>
           </div>
           <div class="field" id="server-url-field" hidden>
-            <label class="fieldLabel" for="server-url">Server URL</label>
+            <label class="fieldLabel" for="server-url">{{T_SERVER_URL}}</label>
             <input class="input" id="server-url" value="{{SERVER_URL}}" placeholder="http://127.0.0.1:4317" spellcheck="false">
           </div>
           <div class="field" id="server-token-field" hidden>
-            <label class="fieldLabel" for="server-token">Server token</label>
+            <label class="fieldLabel" for="server-token">{{T_SERVER_TOKEN}}</label>
             <div class="keyInput savedKeyInput">
               <input class="input" id="server-token" type="password" autocomplete="new-password"
-                     placeholder="token printed by dshr serve" spellcheck="false">
-              <button class="keyToggle" type="button" aria-label="Show token" aria-pressed="false"
+                     placeholder="{{T_TOKEN_PLACEHOLDER}}" spellcheck="false">
+              <button class="keyToggle" type="button" aria-label="{{T_SHOW_TOKEN}}" aria-pressed="false"
                       onclick="reveal('server-token', this)">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                      stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
@@ -190,8 +190,8 @@ body {
             </div>
           </div>
           <div class="editorActions">
-            <button class="primaryButton" onclick="apply('server')">Apply</button>
-            <button class="secondaryButton" onclick="edit('server')">Cancel</button>
+            <button class="primaryButton" onclick="apply('server')">{{T_APPLY}}</button>
+            <button class="secondaryButton" onclick="edit('server')">{{T_CANCEL}}</button>
           </div>
         </div>
       </li>
@@ -200,39 +200,39 @@ body {
         <div class="rowHead">
           <span class="rowIdentity">
             <span class="credentialDot {{UPDATE_DOT}}"></span>
-            <span class="rowName">Updates</span>
+            <span class="rowName">{{T_UPDATES}}</span>
             <span class="rowTag">{{UPDATE_CHANNEL}}</span>
           </span>
           <span class="rowActions">
-            <button class="secondaryButton" onclick="edit('updates')">Edit</button>
+            <button class="secondaryButton" onclick="edit('updates')">{{T_EDIT}}</button>
           </span>
         </div>
         <div class="editor" id="editor-updates" hidden>
           <div class="editorHeader">
-            <span class="editorTitle">Updates</span>
-            <span class="editorRoute">GitHub Releases</span>
+            <span class="editorTitle">{{T_UPDATES}}</span>
+            <span class="editorRoute">{{T_GITHUB_RELEASES}}</span>
           </div>
           <div class="field">
-            <label class="fieldLabel" for="update-channel">Channel</label>
+            <label class="fieldLabel" for="update-channel">{{T_CHANNEL}}</label>
             <select class="input selectInput" id="update-channel">
-              <option value="stable"{{UPDATE_STABLE}}>Stable</option>
-              <option value="beta"{{UPDATE_BETA}}>Beta</option>
+              <option value="stable"{{UPDATE_STABLE}}>{{T_STABLE}}</option>
+              <option value="beta"{{UPDATE_BETA}}>{{T_BETA}}</option>
             </select>
           </div>
           <p class="notice" id="update-status">{{UPDATE_STATUS}}</p>
           <div class="editorActions">
-            <button class="primaryButton" onclick="applyUpdates()">Apply channel</button>
-            <button class="secondaryButton" onclick="runUpdate('update_check')">Check now</button>
-            <button class="secondaryButton" onclick="runUpdate('update_download')">Download</button>
-            <button class="secondaryButton" onclick="runUpdate('update_install')">Install</button>
+            <button class="primaryButton" onclick="applyUpdates()">{{T_APPLY_CHANNEL}}</button>
+            <button class="secondaryButton" onclick="runUpdate('update_check')">{{T_CHECK_NOW}}</button>
+            <button class="secondaryButton" onclick="runUpdate('update_download')">{{T_DOWNLOAD}}</button>
+            <button class="secondaryButton" onclick="runUpdate('update_install')">{{T_INSTALL}}</button>
           </div>
         </div>
       </li>
     </ul>
 
     <div class="footer">
-      <button class="primaryButton" id="signin" onclick="signIn()">Sign in with DeepSeek</button>
-      <button class="secondaryButton" onclick="openAppSettings()">App settings…</button>
+      <button class="primaryButton" id="signin" onclick="signIn()">{{T_SIGN_IN}}</button>
+      <button class="secondaryButton" onclick="openAppSettings()">{{T_APP_SETTINGS}}</button>
       <span class="spacer"></span>
       <span class="notice" id="status"></span>
     </div>
@@ -258,7 +258,7 @@ function reveal(id, button) {
   const shown = input.type === 'text';
   input.type = shown ? 'password' : 'text';
   button.setAttribute('aria-pressed', String(!shown));
-  button.setAttribute('aria-label', shown ? 'Show key' : 'Hide key');
+  button.setAttribute('aria-label', shown ? '{{T_SHOW_KEY}}' : '{{T_HIDE_KEY}}');
 }
 
 function edit(which) {
@@ -278,7 +278,7 @@ function toggleServer() {
 }
 
 async function save(payload) {
-  setStatus('saving…');
+  setStatus('{{T_SAVING}}');
   try {
     await invoke('save_settings_form', { form: payload });
   } catch (error) {
@@ -306,7 +306,7 @@ async function apply(which) {
 }
 
 async function signIn() {
-  setStatus('waiting for the browser…');
+  setStatus('{{T_WAITING_BROWSER}}');
   try {
     await invoke('sign_in_deepseek');
   } catch (error) {
@@ -323,24 +323,24 @@ function describeUpdate(status) {
 }
 
 async function applyUpdates() {
-  setStatus('saving…');
+  setStatus('{{T_SAVING}}');
   try {
     const status = await invoke('save_update_channel_form', {
       channel: document.getElementById('update-channel').value,
     });
     document.getElementById('update-status').textContent = describeUpdate(status);
-    setStatus('update channel saved');
+    setStatus('{{T_UPDATE_CHANNEL_SAVED}}');
   } catch (error) {
     setStatus(String(error));
   }
 }
 
 async function runUpdate(command) {
-  document.getElementById('update-status').textContent = 'working…';
+  document.getElementById('update-status').textContent = '{{T_WORKING}}';
   try {
     const status = await invoke(command);
     document.getElementById('update-status').textContent = describeUpdate(status);
-    if (status && status.errorKind) setStatus('update failed: ' + status.errorKind);
+    if (status && status.errorKind) setStatus('{{T_UPDATE_FAILED_PREFIX}}' + status.errorKind);
   } catch (error) {
     document.getElementById('update-status').textContent = String(error);
   }

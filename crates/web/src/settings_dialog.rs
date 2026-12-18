@@ -4,10 +4,11 @@
 use leptos::prelude::*;
 
 use crate::models::ModelsSettings;
+use crate::quality_settings::QualitySettings;
 use crate::shell::invoke_desktop;
 use crate::ui::api::*;
 use crate::ui::icons::Icon;
-use crate::ui::modes::{PRESET_OPTIONS, access_label, or_dash, preset_icon};
+use crate::ui::modes::{PRESET_OPTIONS, or_dash, preset_icon};
 use crate::ui::plugin_settings::PluginSettings;
 use crate::ui::slots::SlotRegion;
 
@@ -61,133 +62,165 @@ pub(crate) fn SettingsDialog(
     let save_language = move |language: String| save_language.run(language);
     let save_search = move || save_search.run(());
 
+    // The Connection tab is the default section when Settings opens; load the
+    // server summary whenever it becomes visible instead of waiting for a
+    // second click on the tab.
+    Effect::new(move |_| {
+        if settings_open.get() && settings_tab.get() == "connection" {
+            load_server();
+        }
+    });
+
     move || {
-        settings_open.get().then(|| view! {
+        settings_open.get().then(|| {
+            let language = lang.get();
+            let labels = language.settings_labels();
+            view! {
             <div class="modal-mask" on:click=move |_| settings_open.set(false)></div>
             <dialog open class="settings-dialog" aria-modal="true">
                 <SlotRegion region="settings.icon" />
-                <h3>"Settings"</h3>
+                <h3>{labels.title}</h3>
                 <button
                     class="settings-close"
-                    title="Close settings"
+                    title=labels.close_title
                     on:click=move |_| settings_open.set(false)
-                ><Icon name="x" /><span>"Close"</span></button>
+                ><Icon name="x" /><span>{labels.close}</span></button>
                 <div class="settings">
                     <nav class="settings-nav">
                         <button
+                            data-settings-tab="account"
                             class:active=move || settings_tab.get() == "account"
                             on:click=move |_| { settings_tab.set("account".into()); load_account(); }
-                        ><Icon name="user" /><span>"Account"</span></button>
+                        ><Icon name="user" /><span>{labels.tab_account}</span></button>
                         <button
+                            data-settings-tab="general"
                             class:active=move || settings_tab.get() == "general"
                             on:click=move |_| {
                                 settings_tab.set("general".into());
                                 load_ui_config();
                                 load_desktop_update();
                             }
-                        ><Icon name="sun" /><span>"General"</span></button>
+                        ><Icon name="sun" /><span>{labels.tab_general}</span></button>
                         <button
+                            data-settings-tab="presets"
                             class:active=move || settings_tab.get() == "presets"
                             on:click=move |_| { settings_tab.set("presets".into()); load_ui_config(); }
-                        ><Icon name="network" /><span>"Agent presets"</span></button>
+                        ><Icon name="network" /><span>{labels.tab_presets}</span></button>
                         <button
+                            data-settings-tab="connection"
                             class:active=move || settings_tab.get() == "connection"
                             on:click=move |_| { settings_tab.set("connection".into()); load_server(); }
-                        ><Icon name="link" /><span>"Connection"</span></button>
+                        ><Icon name="link" /><span>{labels.tab_connection}</span></button>
                         <button
+                            data-settings-tab="quality"
+                            class:active=move || settings_tab.get() == "quality"
+                            on:click=move |_| settings_tab.set("quality".into())
+                        ><Icon name="shield" /><span>{labels.tab_quality}</span></button>
+                        <button
+                            data-settings-tab="models"
                             class:active=move || settings_tab.get() == "models"
                             on:click=move |_| settings_tab.set("models".into())
-                        ><Icon name="data" /><span>"Models"</span></button>
+                        ><Icon name="data" /><span>{labels.tab_models}</span></button>
                         <button
+                            data-settings-tab="search"
                             class:active=move || settings_tab.get() == "search"
                             on:click=move |_| { settings_tab.set("search".into()); load_search(); }
-                        ><Icon name="search" /><span>"Web search"</span></button>
+                        ><Icon name="search" /><span>{labels.tab_search}</span></button>
                         <button
+                            data-settings-tab="plugins"
                             class:active=move || settings_tab.get() == "plugins"
                             on:click=move |_| settings_tab.set("plugins".into())
-                        ><Icon name="plugins" /><span>"Built-in plugins"</span></button>
+                        ><Icon name="plugins" /><span>{labels.tab_plugins}</span></button>
 
                     </nav>
                     <div class="settings-body">
                         {move || (settings_tab.get() == "account").then(|| view! {
                             <div class="settings-section">
-                                <h4>"Account"</h4>
-                                <p class="tool">
-                                    "dshr has no cloud account: this home is the local identity the server runs with. Provider credentials and sign-in live in Models or in the desktop Settings window."
-                                </p>
+                                <h4>{labels.tab_account}</h4>
+                                <p class="tool">{labels.account_intro}</p>
                                 <dl class="account-grid">
                                     <div>
-                                        <dt>"Version"</dt>
+                                        <dt>{labels.version}</dt>
                                         <dd>{move || or_dash(&account.get().version)}</dd>
                                     </div>
                                     <div>
-                                        <dt>"Profile"</dt>
+                                        <dt>{labels.profile}</dt>
                                         <dd>{move || or_dash(&account.get().profile)}</dd>
                                     </div>
                                     <div>
-                                        <dt>"Home"</dt>
+                                        <dt>{labels.home}</dt>
                                         <dd><code>{move || or_dash(&account.get().home)}</code></dd>
                                     </div>
                                     <div>
-                                        <dt>"Workspace"</dt>
+                                        <dt>{labels.workspace}</dt>
                                         <dd><code>{move || or_dash(&account.get().workspace)}</code></dd>
                                     </div>
                                     <div>
-                                        <dt>"Permission"</dt>
-                                        <dd>{move || access_label(&server_access.get())}</dd>
+                                        <dt>{labels.permission}</dt>
+                                        <dd>{move || language.access_label(&server_access.get())}</dd>
                                     </div>
                                     <div>
-                                        <dt>"License"</dt>
+                                        <dt>{labels.license}</dt>
                                         <dd>{move || or_dash(&account.get().license)}</dd>
                                     </div>
                                     <div>
-                                        <dt>"Desktop shell"</dt>
-                                        <dd>{move || if account.get().desktop { "yes" } else { "no" }}</dd>
+                                        <dt>{labels.desktop_shell}</dt>
+                                        <dd>{move || if account.get().desktop { labels.yes } else { labels.no }}</dd>
                                     </div>
                                 </dl>
-                                <p class="tool">
-                                    "File inspection and tool approvals stay inside the workspace above."
-                                </p>
+                                <p class="tool">{labels.account_note}</p>
                                 <div class="row">
-                                    <button on:click=move |_| load_account()>"Refresh"</button>
-                                    <button on:click=move |_| settings_tab.set("models".into())>"Open Models"</button>
-                                    <button on:click=move |_| { settings_tab.set("connection".into()); load_server(); }>"Open Connection"</button>
+                                    <button on:click=move |_| load_account()>{labels.refresh}</button>
+                                    <button on:click=move |_| settings_tab.set("models".into())>{labels.open_models}</button>
+                                    <button on:click=move |_| { settings_tab.set("connection".into()); load_server(); }>{labels.open_connection}</button>
                                 </div>
                             </div>
                         })}
                         {move || (settings_tab.get() == "connection").then(|| view! {
-                            <div>
-                                <p class="tool">"Loopback sessions authenticate automatically. For a remote server, open its URL with ?token=… or use the desktop attach settings."</p>
-                                <p class="tool" style="white-space: pre-wrap">{move || settings_server.get()}</p>
-                                <p class="tool">"API key, провайдер и сервер задаются на одном экране Settings десктопа (Sign in with DeepSeek, desktop.env / desktop-server.json). Веб-UI показывает состояние подключения."</p>
-                                <div class="settings-field">
-                                    <span class="settings-field-label">"Project folder"</span>
-                                    <code>{move || or_dash(&account.get().workspace)}</code>
-                                    <p class="tool">"New sessions run in this folder; old sessions keep the folder where they were created. Change it from the tray → Settings… → Project folder, or with the button below in the desktop app."</p>
-                                    <div class="row">
-                                        {move || account.get().desktop.then(|| view! {
-                                            <button on:click=move |_| {
-                                                if !invoke_desktop("choose_project_folder") {
-                                                    status.set("Use the tray → Settings… → Project folder to change it.".into());
-                                                }
-                                            }>"Choose folder…"</button>
-                                        })}
-                                        <button on:click=move |_| load_account()>"Refresh"</button>
+                            <div class="settings-section">
+                                <h4>{labels.tab_connection}</h4>
+                                <p class="tool">{labels.connection_intro}</p>
+                                <div class="connection-card">
+                                    <div class="connection-card-head">
+                                        <span class="settings-field-label">{labels.server}</span>
+                                        <button type="button" on:click=move |_| load_server()>{labels.refresh}</button>
                                     </div>
+                                    <pre class="connection-summary">{move || settings_server.get()}</pre>
                                 </div>
-                                <div class="row">
-                                    <button on:click=move |_| load_server()>"Refresh connection"</button>
+                                <div class="connection-card">
+                                    <div class="connection-card-head">
+                                        <span class="settings-field-label">{labels.project_folder}</span>
+                                        <div class="connection-actions">
+                                            {move || account.get().desktop.then(|| view! {
+                                                <button
+                                                    type="button"
+                                                    on:click=move |_| {
+                                                        if !invoke_desktop("choose_project_folder") {
+                                                            status.set(labels.tray_hint.into());
+                                                        }
+                                                    }
+                                                >{labels.choose_folder}</button>
+                                            })}
+                                            <button type="button" on:click=move |_| load_account()>{labels.refresh}</button>
+                                        </div>
+                                    </div>
+                                    <code class="connection-path">{move || or_dash(&account.get().workspace)}</code>
+                                    <p class="tool">{labels.project_folder_note}</p>
+                                </div>
+                                <div class="connection-card">
+                                    <div class="connection-card-head">
+                                        <span class="settings-field-label">{labels.credentials_title}</span>
+                                    </div>
+                                    <p class="tool">{labels.credentials_note}</p>
                                 </div>
                             </div>
                         })}
                         {move || (settings_tab.get() == "general").then(|| view! {
                             <div class="settings-section">
-                                <h4>"General"</h4>
-                                <p class="tool">
-                                    "Appearance and language apply immediately in this browser; ui.language is stored in config.yaml so every client of this home sees it."
-                                </p>
+                                <h4>{labels.tab_general}</h4>
+                                <p class="tool">{labels.general_intro}</p>
                                 <div class="settings-field">
-                                    <span class="settings-field-label">"Theme"</span>
+                                    <span class="settings-field-label">{labels.theme}</span>
                                     <div class="row">
                                         <button
                                             class:active=move || theme.get() == "dark"
@@ -196,7 +229,7 @@ pub(crate) fn SettingsDialog(
                                                 apply_theme("dark".into());
                                                 broadcast_host_state();
                                             }
-                                        >"Dark"</button>
+                                        >{labels.theme_dark}</button>
                                         <button
                                             class:active=move || theme.get() == "light"
                                             on:click=move |_| {
@@ -204,11 +237,11 @@ pub(crate) fn SettingsDialog(
                                                 apply_theme("light".into());
                                                 broadcast_host_state();
                                             }
-                                        >"Light"</button>
+                                        >{labels.theme_light}</button>
                                     </div>
                                 </div>
                                 <div class="settings-field">
-                                    <label class="settings-field-label" for="settings-language">"Language"</label>
+                                    <label class="settings-field-label" for="settings-language">{labels.language}</label>
                                     <select
                                         id="settings-language"
                                         prop:value=move || {
@@ -227,17 +260,17 @@ pub(crate) fn SettingsDialog(
                                     <span class="tool">{move || settings_ui_status.get()}</span>
                                 </div>
                                 <div class="settings-field">
-                                    <span class="settings-field-label">"Credential onboarding"</span>
+                                    <span class="settings-field-label">{labels.credential_onboarding}</span>
                                     <button
                                         type="button"
                                         class="switch"
                                         class:on=move || account.get().credential_onboarding
                                         role="switch"
                                         aria-checked=move || account.get().credential_onboarding.to_string()
-                                        title="Offer the first-run DeepSeek key step"
+                                        title=labels.onboarding_title
                                         on:click=move |_| save_credential_onboarding(!account.get_untracked().credential_onboarding)
                                     ><span class="switch-knob"></span></button>
-                                    <span class="tool">"Applies to the next page load."</span>
+                                    <span class="tool">{labels.onboarding_note}</span>
                                 </div>
                                 {move || {
                                     let update = desktop_update.get();
@@ -261,13 +294,13 @@ pub(crate) fn SettingsDialog(
                                     }
                                     Some(view! {
                                         <div class="settings-field" data-desktop-update>
-                                            <span class="settings-field-label">"Desktop update"</span>
+                                            <span class="settings-field-label">{labels.desktop_update}</span>
                                             <span class="tool">{line}</span>
                                         </div>
                                     })
                                 }}
                                 <div class="settings-field">
-                                    <span class="settings-field-label">"Enter"</span>
+                                    <span class="settings-field-label">{labels.enter}</span>
                                     <button
                                         type="button"
                                         class="switch"
@@ -275,86 +308,105 @@ pub(crate) fn SettingsDialog(
                                         role="switch"
                                         aria-checked=move || enter_to_send.get().to_string()
                                         data-setting="enter-to-send"
-                                        title="Enter sends the message"
+                                        title=labels.enter_title
                                         on:click=move |_| save_enter_to_send(!enter_to_send.get_untracked())
                                     ><span class="switch-knob"></span></button>
-                                    <span class="tool">
-                                        "On: Enter sends, Shift+Enter is a newline. Off: Enter is a newline, Ctrl/Cmd+Enter sends."
-                                    </span>
+                                    <span class="tool">{labels.enter_note}</span>
                                 </div>
                             </div>
                         })}
                         {move || (settings_tab.get() == "presets").then(|| view! {
                             <div class="settings-section">
-                                <h4>"Agent presets"</h4>
+                                <h4>{labels.tab_presets}</h4>
+                                <p class="tool">{labels.presets_intro}</p>
                                 <p class="tool">
-                                    "The composer runs a turn under one role. Plan, Question and Orchestration are read-only; Coding uses the access level selected next to the mode chip."
+                                    {move || language.settings_preset_default(&default_preset.get())}
                                 </p>
                                 <div class="preset-grid">
                                     {PRESET_OPTIONS.into_iter().map(|option| {
                                         let key = option.key;
                                         let is_default = move || default_preset.get() == key;
                                         let mode = match key {
-                                            "coding" => "Uses the access level",
-                                            _ => "Read only",
+                                            "coding" => labels.uses_access,
+                                            _ => language.access_label("read_only"),
                                         };
                                         view! {
-                                            <article class="preset-card" class:active=is_default data-preset=key>
+                                            <article
+                                                class="preset-card"
+                                                class:active=is_default
+                                                data-preset=key
+                                                role="button"
+                                                tabindex="0"
+                                                title=labels.set_default_title
+                                                aria-pressed=move || is_default().to_string()
+                                                on:click=move |_| {
+                                                    if !is_default() {
+                                                        save_default_preset(key.to_owned());
+                                                    }
+                                                }
+                                                on:keydown=move |event: web_sys::KeyboardEvent| {
+                                                    if event.key() == "Enter" || event.key() == " " {
+                                                        event.prevent_default();
+                                                        if !is_default() {
+                                                            save_default_preset(key.to_owned());
+                                                        }
+                                                    }
+                                                }
+                                            >
                                                 <div class="preset-card-head">
                                                     <span class="preset-card-icon"><Icon name=preset_icon(key) /></span>
                                                     <div class="preset-card-title">
-                                                        <strong>{option.label}</strong>
-                                                        <span class="preset-card-role">{option.role}</span>
+                                                        <strong>{language.preset_label(key)}</strong>
+                                                        <span class="preset-card-role">{language.preset_role(key)}</span>
                                                     </div>
                                                     {move || is_default().then(|| view! {
-                                                        <span class="preset-card-badge">"Default"</span>
+                                                        <span class="preset-card-badge">{labels.default_badge}</span>
                                                     })}
                                                 </div>
-                                                <p class="preset-card-desc">{option.description}</p>
+                                                <p class="preset-card-desc">{language.preset_description(key)}</p>
                                                 <div class="preset-card-foot">
                                                     <span class="preset-card-mode">{mode}</span>
-                                                    <button
-                                                        type="button"
-                                                        class="preset-default-button"
-                                                        disabled=is_default
-                                                        on:click=move |_| save_default_preset(key.to_owned())
-                                                    >{move || if is_default() { "Default for new sessions" } else { "Make default" }}</button>
+                                                    <span class="preset-default-hint">
+                                                        {move || if is_default() { labels.default_for_new_sessions } else { labels.set_as_default }}
+                                                    </span>
                                                 </div>
                                             </article>
                                         }
                                     }).collect_view()}
                                 </div>
-                                <p class="tool">
-                                    "The default applies to new sessions; an open session keeps the mode persisted for it. Change one turn's mode from the chip in the composer."
-                                </p>
+                                <p class="tool">{labels.presets_note}</p>
+                                <p class="tool" role="status">{move || settings_ui_status.get()}</p>
                             </div>
                         })}
                         {move || (settings_tab.get() == "models").then(|| view! {
                             <ModelsSettings token=token lang=lang />
                         })}
+                        {move || (settings_tab.get() == "quality").then(|| view! {
+                            <QualitySettings token=token lang=lang />
+                        })}
                         {move || (settings_tab.get() == "search").then(|| view! {
                             <div class="settings-section">
-                                <h4>"Web search"</h4>
+                                <h4>{labels.tab_search}</h4>
                                 <div class="row">
-                                    <label>"Brave Search API key"</label>
+                                    <label>{labels.brave_key}</label>
                                     <input
-                                        placeholder="leave empty to keep the saved key"
+                                        placeholder=labels.brave_placeholder
                                         prop:value=move || settings_brave.get()
                                         on:input=move |event| settings_brave.set(event_target_value(&event))
                                     />
                                 </div>
                                 <p class="tool">{move || settings_search.get()}</p>
                                 <div class="row">
-                                    <button on:click=move |_| save_search()>"Save key"</button>
-                                    <button on:click=move |_| load_search()>"Refresh"</button>
+                                    <button on:click=move |_| save_search()>{labels.save_key}</button>
+                                    <button on:click=move |_| load_search()>{labels.refresh}</button>
                                 </div>
                             </div>
                         })}
 
                         {move || (settings_tab.get() == "plugins").then(|| view! {
                             <div class="settings-section">
-                                <h4>"Built-in plugins"</h4>
-                                <p class="tool">"Inspect the plugins this deployment ships. Configure or install more on the Plugins page."</p>
+                                <h4>{labels.tab_plugins}</h4>
+                                <p class="tool">{labels.plugins_intro}</p>
                                 <div class="settings-plugin-list">
                                     <For
                                         each=move || installed_plugins.get()
@@ -368,14 +420,14 @@ pub(crate) fn SettingsDialog(
                                                     <Icon name="plugins" />
                                                     <div class="settings-plugin-copy">
                                                         <strong>{name}</strong>
-                                                        <span>{if enabled { "Enabled" } else { "Disabled" }}</span>
+                                                        <span>{if enabled { labels.enabled } else { labels.disabled }}</span>
                                                     </div>
                                                     <button
                                                         class="switch"
                                                         class:on=enabled
                                                         role="switch"
                                                         aria-checked=enabled.to_string()
-                                                        title=if enabled { "Disable plugin" } else { "Enable plugin" }
+                                                        title=if enabled { labels.disable_plugin } else { labels.enable_plugin }
                                                         on:click=move |_| plugin_action(
                                                             "/v1/plugins/toggle",
                                                             serde_json::json!({"name": toggle_name.clone(), "enabled": !enabled}),
@@ -387,11 +439,11 @@ pub(crate) fn SettingsDialog(
                                     />
                                 </div>
                                 <div class="row">
-                                    <button on:click=move |_| { settings_open.set(false); plugins_open.set(true); }>"Open Plugins"</button>
+                                    <button on:click=move |_| { settings_open.set(false); plugins_open.set(true); }>{labels.open_plugins}</button>
                                 </div>
-                                <h4>"Plugin settings"</h4>
-                                <p class="tool">"Generated pages for the settings namespaces plugins expose. A plugin that ships its own page opts out automatically."</p>
-                                <PluginSettings token=token />
+                                <h4>{labels.plugin_settings_title}</h4>
+                                <p class="tool">{labels.plugin_settings_intro}</p>
+                                <PluginSettings token=token lang=lang />
                             </div>
                         })}
                         <SlotRegion
@@ -402,6 +454,7 @@ pub(crate) fn SettingsDialog(
                     </div>
                 </div>
             </dialog>
+            }
         })
     }
 }

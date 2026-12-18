@@ -627,3 +627,141 @@ plugins_live **17** (+1 fallback), workspace **366** passed + 3 ignored.
   `select === true` all render (per-frame filtering, not a single
   owner-renderer); `conversation.chat.node` and the other conversation slots
   await the full chat-view.
+
+## Compat-hardening t8: client runtime (16.12.2026)
+
+### Single shell context
+
+- The shell is the single owner of the shell-context state (theme, `wide`,
+  current session, session list). It broadcasts it to every frame with a
+  `shell-context` message (`version: 1`, `source: "shell"`); the legacy
+  `host-state` name is accepted by the bridge as an alias.
+- The bridge publishes a read-only service `ctx.get('shellContext')`
+  (`getSnapshot`, `subscribe`, no `mutate`) and the `useShellContext(selector)`
+  hook; `ctx.get('sessions')`, `useHostState` and the other host hooks read the
+  same store. Mutations go through `ctx.action` (compose/submit/…) only; there
+  is no independent frame-local copy of the state.
+- Checks: the bridge harness (one `shell-context` update notifies the service
+  and `sessions` exactly once; `version`/`source` and
+  `__DSHR_CLIENT_CONTRACT__` are asserted); `plugin-smoke` — two plugins (the
+  `hooks` React hook and the `regions` service) observe one update from a
+  single source; the official React shell checks its own slots and theme
+  separately.
+- Boundary: iframe isolation cannot share React Context object identity across
+  realms. The shared context is one shell-owned observable delivered over
+  `postMessage`; plugin composition is slots, the chain owner-renderer and
+  ownerProps.
+
+### Route map and owner decision
+
+| Route | What it serves | Status |
+|---|---|---|
+| `/` | Official React shell: `ui-layout`/`ui-sidebar`/`ui-workspace`/`ui-conversation`/`ui-chat` on real sessions plus dshr Settings/Plugins/Market panels (including `#settings`), plugin frames and slots through the official SlotCore (t16); desktop opens the same route | stock (web and desktop, t4 2026-12-17) |
+| `/legacy` | Leptos shell: fallback/compatibility — sessions, chat, composer, approval/question, settings, models, plugins/market, onboarding, plugin frames and the slot bridge (`owner-renderer`, `ownerProps`, store seats, hoc) | fallback |
+| `/next` | the same official shell; `?demo=workspace|tool|layout` are research probe modes | alias/probe |
+| `/conversation-probe?demo=shell` | the full official stack on real sessions (acceptance probe) | acceptance/research route |
+
+- The owner decision of 13.12.2026 (C-full accepted within local owner-scope
+  parity) is recorded in [C-FULL-ACCEPTANCE](../C-FULL-ACCEPTANCE.en.md). t8
+  recorded the route map and review deadline (Q1 2027). Track t4 (2026-12-17,
+  FP-2) moved `/` and desktop to the official React shell: after vendoring the
+  24 feature packages (t2) and closing SlotMap/builtin capture (t3), the stock
+  route mounts the official layout/sidebar/workspace/conversation/chat and the
+  dshr Settings/Plugins/Market panels; Leptos remains the fallback at `/legacy`
+  with its plugin bridge. Regressions in the stock `/` are not allowed.
+
+## t3: SlotMap and builtin capture (2026-12-17)
+
+The client bridge (`crates/cordis/src/client/bridge.js`) publishes the built-in
+chat views as SlotMap entries of the frame (16 `conversation.chat.node` kinds at
+priority 0 and `conversation.chat.reasoning.body` at priority 100), returns them
+from `slots.entries()` in reference shape (`component`/`inject`/`children`,
+live) and lets a plugin shadow the cell with `priority < 0` and capture the
+builtin (proven with `dsh-genui`). `entriesOfSlot()` returns the shadowing heads.
+The shell still renders its own Leptos builtin for unshadowed cells. Details and
+checks — [ADR-042](042-c-full-phase.en.md), section "t3".
+
+## t4: official shell by default (2026-12-17)
+
+`/` and desktop now serve the official React shell; the Leptos shell remains the
+fallback at `/legacy` (see the route map above and [ADR-042](042-c-full-phase.en.md),
+section "t4"). The dshr Settings/Plugins/Market panels are embedded in the
+official shell as its extensions; `#settings` opens Settings. Checks:
+`plugin-smoke` 163/163, `web-e2e` (default `/` section + legacy `/legacy`),
+server HTTP route test.
+
+## t16: plugin frames in the official shell (2026-12-17)
+
+The t4 remainder is closed: external Cordis client halves mount and work in
+the official React shell on `/` and in desktop, not only in the Leptos fallback.
+
+- `crates/server/assets/next/next.js` starts a plugin host after the official
+  packages load: registry frames (`/v1/plugins/{name}/host?...&mode=registry&shell=official`)
+  report slots through the bridge; every registration enters the official
+  SlotCore via `scope.slots.inject`/`register` as a React iframe wrapper
+  (`iframe.dshr-plugin-slot-frame`, sandbox `allow-scripts`).
+- The shell bridge handles `ready`, `slots`, `resize`, `error`, `action`
+  (including owner callbacks), `store` (read/write/remove in
+  `dshr.store.<plugin>.<key>`), `config-form-read`/`config-form-mutate`,
+  `theme` and `shell-context`; host-state carries sessions/theme/`language`,
+  and Settings language changes are broadcast to frames.
+- ownerProps: non-standard render-site props are serialized (functions →
+  `$callback`), small shares travel in the URL `ownerProps`, large ones via a
+  message after `ready`; the bridge remounts its boundary when owner-props
+  arrive so a first render without the share does not stay latched in error.
+  Store seats and the callback bridge work in the official shell.
+- `/slot-catalog.json` serves the generated slot catalog; the shell separates
+  standard props from owner props. Routes `/legacy`, `/next`,
+  `/conversation-probe` and the Settings/Plugins/Market panels are preserved;
+  CSP and the capability policy are unchanged.
+- Checks: `plugin-smoke` — 172/172, including the live external
+  `@smoke/official-probe` (shell.overlay, sidebar.session.action ownerProps,
+  persistent store seat, conversation.chat.turnTail owner callback) and real
+  plugins in official slots; `web-e2e` — 139/139 with the external
+  `@web-e2e/official-probe` in `shell.overlay` on default `/`.
+- The t16 remainder is closed by t18 (2026-12-17): chain election, nested
+  children/anchor slots and builtin capture work in the official shell's plugin
+  host (see the "t18" section); `panel` and dshr-specific slots without an
+  official layout region still do not render there.
+
+## t18: full SlotCore semantics of the plugin host (2026-12-17)
+
+The t16 remainder is closed: chain election, nested child/anchor slots and
+builtin capture work in the official React shell on `/` and in desktop;
+Leptos `/legacy` remains the fallback.
+
+- **Chain.** For a chain slot with plugin candidates a single owner-renderer
+  (`select: () => ({})`) is registered and mounts exactly one candidate frame;
+  candidates are ordered by `priority` → `order` → `plugin` → `id`, as in
+  `/legacy`. The frame's bridge runs its selector; a decline
+  (`chain-unselected`), an error or an ownerProps change advances/restarts the
+  election. With two `select === true` candidates only the first winner
+  renders.
+- **Anchors.** A frame reports `anchor`/`anchor-clear` with a rect and
+  ownerProps; the wrapper mounts child frames in `.dshr-plugin-nested-slot`
+  over the placeholder, forwards ownerProps (including `$callback` markers),
+  and sends `anchor-size` to the parent on a child `resize`. A nested chain
+  uses the same owner-renderer; hoc layers keep `props.children`.
+- **Builtin capture.** A frame captures a built-in entry from its own SlotMap
+  (`slots.entries(...).find(e => e.builtin)`) and renders its component; proven
+  with `dsh-genui` (the `assistant-step` shadow renders the answer in the
+  official shell) and with `official-probe` (captured assistant-step reasoning).
+  For unshadowed cells the official shell still renders its own builtin.
+- **Checks.** `plugin-smoke` — 177/177: chain decline→winner (`chain-a`/`chain-c`
+  not mounted), `x-official.child` and `x-regions.child` anchor frames with
+  ownerProps, builtin capture and `dsh-genui` in official slots; `web-e2e` —
+  142/142: chain, anchor child and capture on default `/`; `conformance` —
+  11/11, install=0/mount=0; `/legacy` and the official panels show no regressions.
+- **Remaining.** A chain slot with plugin candidates renders nothing when every
+  candidate declines (no stock fallback is substituted; in the loaded official
+  shell such slots have no competing stock candidates); `panel`/dshr slots
+  without an official region do not render. Leptos `/legacy` keeps its previous
+  full set.
+
+## t15 (2026-12-18): final refresh
+
+Full parity is closed by t15: every row of [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.en.md)
+is closed or recorded as an owner decision/permanent boundary; the final report
+is [reports/full-parity-final-2026-12-18.en.md](../reports/full-parity-final-2026-12-18.en.md).
+The plugin-host residual boundary (chain without a stock fallback; `panel`/dshr
+slots without an official region) stays accepted; no open code rows remain.

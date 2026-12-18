@@ -79,4 +79,3 @@ pub(crate) fn apply_health(health: HealthResponse, ui: HealthSignals) {
         }
     }
 }
-

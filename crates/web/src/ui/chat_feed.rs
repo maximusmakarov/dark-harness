@@ -2,6 +2,7 @@
 //! per-node rows. Extracted from the shell view tree; the scroll handler, the
 //! empty hero and the slot occurrences are unchanged.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -14,6 +15,7 @@ pub(crate) fn chat_feed(
     rows: impl Fn() -> Vec<ChatRow> + Copy + Send + Sync + 'static,
     current: RwSignal<Option<String>>,
     at_bottom: RwSignal<bool>,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     view! {
             <div
@@ -32,8 +34,8 @@ pub(crate) fn chat_feed(
             >
             {move || current.get().is_none().then(|| view! {
                 <div class="empty-hero">
-                    <h2>"What can I help you with?"</h2>
-                    <p>"Ask anything, or start a new session from the sidebar."</p>
+                    <h2>{move || lang.get().shell_labels().hero_title}</h2>
+                    <p>{move || lang.get().shell_labels().hero_subtitle}</p>
                 </div>
             })}
             <SlotRegion

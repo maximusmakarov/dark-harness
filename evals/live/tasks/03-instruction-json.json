@@ -1,0 +1,21 @@
+{
+  "id": "03-instruction-json",
+  "model": "deepseek-flash",
+  "category": "instruction",
+  "title": "Follow a strict JSON output instruction",
+  "prompt": "Read weather.txt and reply with a single line of JSON only, no markdown fences, with the keys city, temp_c and condition in that order, using the file's values.",
+  "files": {
+    "weather.txt": "city: Lisbon\ntemp_c: 21\ncondition: sunny\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*\\{\\s*\"city\"\\s*:\\s*\"Lisbon\"\\s*,\\s*\"temp_c\"\\s*:\\s*21\\s*,\\s*\"condition\"\\s*:\\s*\"sunny\"\\s*\\}\\s*$"
+    ],
+    "stdout_not_contains": [
+      "```"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

@@ -37,10 +37,14 @@ use windows_sys::Win32::System::Console::{
 use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
+use windows_sys::Win32::System::StationsAndDesktops::{
+    CloseDesktop, CloseWindowStation, CreateDesktopW, CreateWindowStationW,
+    GetProcessWindowStation, SetProcessWindowStation, HDESK, HWINSTA,
+};
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess,
     InitializeProcThreadAttributeList, OpenProcessToken, ResumeThread, UpdateProcThreadAttribute,
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT,
+    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT,
     LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
     PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, STARTF_USESTDHANDLES, STARTUPINFOEXW,
 };
@@ -60,6 +64,112 @@ struct StdioSetup {
     child_handles: Vec<HANDLE>,
     owned_child_handles: Vec<HANDLE>,
     keepalive: Vec<File>,
+}
+
+/// Access rights used only to create/connect the private desktop. The current
+/// user, SYSTEM, Administrators and the exact AppContainer SID are granted
+/// access through the security descriptor built below.
+const WINSTA_ALL_ACCESS: u32 = 0x0000_037F;
+
+/// A private window station and desktop created for one AppContainer launch.
+///
+/// User32/GDI DLL initialization fails with `STATUS_DLL_INIT_FAILED` when the
+/// AppContainer cannot open the inherited window station or desktop. A
+/// private station avoids granting every AppContainer access to `WinSta0`
+/// and disappears when its handles are closed after the child is created.
+struct PrivateDesktop {
+    station: HWINSTA,
+    desktop: HDESK,
+    desktop_path: Vec<u16>,
+}
+
+impl PrivateDesktop {
+    fn create(appcontainer_sid: &str) -> Result<Self, SandboxError> {
+        static NEXT_DESKTOP_ID: AtomicU64 = AtomicU64::new(0);
+        let security = PipeSecurityDescriptor::desktop(appcontainer_sid)?;
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: security.as_ptr(),
+            bInheritHandle: 0,
+        };
+        let sequence = NEXT_DESKTOP_ID.fetch_add(1, Ordering::Relaxed);
+        let station_name = format!("dshr-{}-{sequence}", std::process::id());
+        let station_wide: Vec<u16> = station_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let desktop_wide: Vec<u16> = "Default".encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: both name pointers are NUL-terminated live buffers, the
+        // attributes are initialized, and the returned handles are closed by
+        // Drop (or explicitly on the error paths below).
+        let station = unsafe {
+            CreateWindowStationW(station_wide.as_ptr(), 0, WINSTA_ALL_ACCESS, &attributes)
+        };
+        if station.is_null() {
+            return Err(SandboxError::Io(io::Error::last_os_error()));
+        }
+        let old_station = unsafe { GetProcessWindowStation() };
+        let changed = unsafe { SetProcessWindowStation(station) };
+        if changed == 0 {
+            let error = io::Error::last_os_error();
+            unsafe {
+                let _ = CloseWindowStation(station);
+            }
+            return Err(SandboxError::Io(error));
+        }
+        // SAFETY: the new window station is current for this thread, so the
+        // desktop is created in it; all pointers are valid and null where the
+        // API allows it.
+        let desktop = unsafe {
+            CreateDesktopW(
+                desktop_wide.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                0x1000_0000,
+                &attributes,
+            )
+        };
+        let restore_error = if unsafe { SetProcessWindowStation(old_station) } == 0 {
+            Some(io::Error::last_os_error())
+        } else {
+            None
+        };
+        if desktop.is_null() {
+            let error = io::Error::last_os_error();
+            unsafe {
+                let _ = CloseWindowStation(station);
+            }
+            return Err(SandboxError::Io(error));
+        }
+        if let Some(error) = restore_error {
+            unsafe {
+                let _ = CloseDesktop(desktop);
+                let _ = CloseWindowStation(station);
+            }
+            return Err(SandboxError::Io(error));
+        }
+        let desktop_path = format!("{station_name}\\Default")
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        Ok(Self {
+            station,
+            desktop,
+            desktop_path,
+        })
+    }
+}
+
+impl Drop for PrivateDesktop {
+    fn drop(&mut self) {
+        // SAFETY: both handles were created by CreateWindowStationW /
+        // CreateDesktopW and are closed exactly once.
+        unsafe {
+            let _ = CloseDesktop(self.desktop);
+            let _ = CloseWindowStation(self.station);
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,6 +198,18 @@ impl PipeSecurityDescriptor {
         let user_sid = current_user_sid()?;
         let sddl =
             format!("D:P(A;;GA;;;{user_sid})(A;;GA;;;{appcontainer_sid})S:(ML;;NW;;;S-1-16-0)");
+        Self::from_sddl(&sddl)
+    }
+
+    fn desktop(appcontainer_sid: &str) -> Result<Self, SandboxError> {
+        let user_sid = current_user_sid()?;
+        let sddl = format!(
+            "D:P(A;;GA;;;{user_sid})(A;;GA;;;{appcontainer_sid})(A;;GA;;;SY)(A;;GA;;;BA)S:(ML;;NW;;;LW)"
+        );
+        Self::from_sddl(&sddl)
+    }
+
+    fn from_sddl(sddl: &str) -> Result<Self, SandboxError> {
         let wide: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
         let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         let mut descriptor_len = 0u32;
@@ -265,6 +387,9 @@ fn launch(
     limits: ResourceLimits,
 ) -> Result<SpawnedProcess, SandboxError> {
     let caps = SecurityCaps::from_sddl(appcontainer.profile.sid.as_string())?;
+    // User32/GDI require a window station and desktop accessible to the
+    // AppContainer token; use a private pair instead of widening WinSta0.
+    let private_desktop = PrivateDesktop::create(&appcontainer.profile.sid.as_string())?;
     let mut command_line = command_line.to_vec();
 
     let attribute_count = 2u32;
@@ -339,6 +464,7 @@ fn launch(
     let mut startup = stdio.startup;
     startup.lpAttributeList = attribute_list;
     startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+    startup.StartupInfo.lpDesktop = private_desktop.desktop_path.as_ptr() as *mut u16;
 
     let exe_wide: Vec<u16> = exe
         .to_str()
@@ -353,7 +479,6 @@ fn launch(
     let mut process_information: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
     let creation_flags = EXTENDED_STARTUPINFO_PRESENT
         | CREATE_SUSPENDED
-        | CREATE_NO_WINDOW
         | if env_block.is_some() {
             CREATE_UNICODE_ENVIRONMENT
         } else {
@@ -400,6 +525,11 @@ fn launch(
             message: format!("CreateProcessW failed: {error} ({env_diag})"),
         });
     }
+    // Keep the private window station/desktop alive for the child's whole
+    // lifetime. The helper process exits with the child, so the handles are
+    // released by the OS; closing them here can race with user32.dll loading
+    // in the still-suspended process and brings back STATUS_DLL_INIT_FAILED.
+    std::mem::forget(private_desktop);
 
     let job = Job::new(limits).map_err(|err| {
         terminate_and_reap(process_information.hProcess, process_information.hThread);

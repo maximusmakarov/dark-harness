@@ -325,6 +325,897 @@
   }
   // Official-stack shell probe: ui-layout + ui-conversation + ui-chat render
   // the real conversation surface on top of the shared runtime.
+  /// Official-shell dshr panels (Settings / Plugins / Market, FP-2 t4).
+  /// The official React shell owns layout, sidebar, sessions and chat; these
+  /// dshr-specific workflows are layered on top with the same server APIs the
+  /// Leptos fallback uses.
+  function dshrPanelApi(method, path, body) {
+    var headers = { Authorization: "Bearer " + token };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(path, {
+      method: method,
+      headers: headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (response) {
+      return response.text().then(function (text) {
+        var data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch (ignored) {
+          data = { text: text };
+        }
+        if (!response.ok) {
+          var message =
+            data && (data.error || data.message)
+              ? String(data.error || data.message)
+              : "HTTP " + response.status;
+          throw new Error(message);
+        }
+        return data;
+      });
+    });
+  }
+
+  function OfficialPanels(props) {
+    var panelState = React.useState(null);
+    var panel = panelState[0];
+    var setPanel = panelState[1];
+    var settingsState = React.useState({
+      phase: "idle",
+      error: null,
+      notice: "",
+      saving: false,
+      ui: null,
+      model: null,
+      quality: null,
+      search: null,
+    });
+    var settings = settingsState[0];
+    var setSettings = settingsState[1];
+    var modelDraftState = React.useState(null);
+    var modelDraft = modelDraftState[0];
+    var setModelDraft = modelDraftState[1];
+    var pluginsState = React.useState({
+      phase: "idle",
+      error: null,
+      notice: "",
+      plugins: [],
+      clients: [],
+    });
+    var plugins = pluginsState[0];
+    var setPlugins = pluginsState[1];
+    var marketState = React.useState({
+      phase: "idle",
+      error: null,
+      notice: "",
+      indexes: [],
+      url: "",
+      plugins: [],
+      total: 0,
+      query: "",
+      preview: null,
+    });
+    var market = marketState[0];
+    var setMarket = marketState[1];
+
+    function loadSettings() {
+      setSettings(function (prev) {
+        return Object.assign({}, prev, { phase: "loading", error: null, notice: "" });
+      });
+      Promise.all([
+        dshrPanelApi("GET", "/v1/config/ui"),
+        dshrPanelApi("GET", "/v1/config/model"),
+        dshrPanelApi("GET", "/v1/config/quality"),
+        dshrPanelApi("GET", "/v1/config/search"),
+      ])
+        .then(function (results) {
+          var model = results[1] || {};
+          setSettings({
+            phase: "ready",
+            error: null,
+            notice: "",
+            saving: false,
+            ui: results[0] || {},
+            model: model,
+            quality: results[2] || {},
+            search: results[3] || {},
+          });
+          setModelDraft({
+            provider: model.provider || model.active_provider || "",
+            model: model.model || "",
+          });
+        })
+        .catch(function (error) {
+          setSettings(function (prev) {
+            return Object.assign({}, prev, {
+              phase: "error",
+              error: String((error && error.message) || error),
+            });
+          });
+        });
+    }
+
+    function saveLanguage(language) {
+      var revision = settings.ui && settings.ui.revision;
+      var body = { language: language };
+      if (typeof revision === "number") body.expected_revision = revision;
+      setSettings(function (prev) {
+        return Object.assign({}, prev, { saving: true, error: null, notice: "" });
+      });
+      dshrPanelApi("POST", "/v1/config/ui", body)
+        .then(function (result) {
+          window.__dshrOfficialSettingsSaved = { kind: "language", result: result };
+          try {
+            window.dispatchEvent(new CustomEvent("dshr-language", { detail: { language: language } }));
+          } catch (ignored) {}
+          setSettings(function (prev) {
+            return Object.assign({}, prev, { saving: false, notice: "Language saved" });
+          });
+          loadSettings();
+        })
+        .catch(function (error) {
+          setSettings(function (prev) {
+            return Object.assign({}, prev, {
+              saving: false,
+              error: String((error && error.message) || error),
+              notice: "",
+            });
+          });
+        });
+    }
+
+    function saveModel() {
+      var current = settings.model || {};
+      var provider =
+        (modelDraft && modelDraft.provider) ||
+        current.provider ||
+        current.active_provider ||
+        "";
+      var model = (modelDraft && modelDraft.model) || current.model || "";
+      setSettings(function (prev) {
+        return Object.assign({}, prev, { saving: true, error: null, notice: "" });
+      });
+      dshrPanelApi("POST", "/v1/config/model", { provider: provider, model: model })
+        .then(function (result) {
+          window.__dshrOfficialSettingsSaved = { kind: "model", result: result };
+          setSettings(function (prev) {
+            return Object.assign({}, prev, { saving: false, notice: "Model saved" });
+          });
+          loadSettings();
+        })
+        .catch(function (error) {
+          setSettings(function (prev) {
+            return Object.assign({}, prev, {
+              saving: false,
+              error: String((error && error.message) || error),
+              notice: "",
+            });
+          });
+        });
+    }
+
+    function loadPlugins() {
+      setPlugins(function (prev) {
+        return Object.assign({}, prev, { phase: "loading", error: null, notice: "" });
+      });
+      Promise.all([
+        dshrPanelApi("GET", "/v1/plugins/installed"),
+        dshrPanelApi("GET", "/v1/plugins/status"),
+        dshrPanelApi("GET", "/v1/plugins/clients"),
+      ])
+        .then(function (results) {
+          var installed = (results[0] && results[0].plugins) || [];
+          var status = (results[1] && results[1].plugins) || [];
+          var clients = (results[2] && results[2].clients) || [];
+          var merged = installed.map(function (item) {
+            var live =
+              status.find(function (candidate) {
+                return candidate && candidate.name === item.name;
+              }) || {};
+            return {
+              name: item.name,
+              enabled: item.enabled === true,
+              package: item.package || null,
+              version: item.version || null,
+              running: live.running === true,
+              tools: live.tools || [],
+              error: live.error || null,
+            };
+          });
+          setPlugins({ phase: "ready", error: null, notice: "", plugins: merged, clients: clients });
+        })
+        .catch(function (error) {
+          setPlugins(function (prev) {
+            return Object.assign({}, prev, {
+              phase: "error",
+              error: String((error && error.message) || error),
+            });
+          });
+        });
+    }
+
+    function togglePlugin(name, enabled) {
+      setPlugins(function (prev) {
+        return Object.assign({}, prev, {
+          notice: (enabled ? "Enabling " : "Disabling ") + name + "…",
+          error: null,
+        });
+      });
+      dshrPanelApi("POST", "/v1/plugins/toggle", { name: name, enabled: enabled })
+        .then(function () {
+          loadPlugins();
+        })
+        .catch(function (error) {
+          setPlugins(function (prev) {
+            return Object.assign({}, prev, {
+              error: String((error && error.message) || error),
+              notice: "",
+            });
+          });
+        });
+    }
+
+    function loadMarket(query, url) {
+      setMarket(function (prev) {
+        return Object.assign({}, prev, { phase: "loading", error: null, notice: "" });
+      });
+      dshrPanelApi("GET", "/v1/plugins/market/indexes")
+        .then(function (indexResponse) {
+          var indexes = (indexResponse && indexResponse.indexes) || [];
+          var chosen = url || market.url || "";
+          if (!chosen) {
+            var usable = indexes.find(function (index) {
+              return index && index.url && !index.error;
+            });
+            chosen = usable ? usable.url : (indexes[0] && indexes[0].url) || "";
+          }
+          if (!chosen) {
+            setMarket({
+              phase: "ready",
+              error: null,
+              notice: "No market index configured",
+              indexes: indexes,
+              url: "",
+              plugins: [],
+              total: 0,
+              query: query || "",
+              preview: null,
+            });
+            return null;
+          }
+          var path =
+            "/v1/plugins/market/index?url=" +
+            encodeURIComponent(chosen) +
+            (query ? "&q=" + encodeURIComponent(query) : "");
+          return dshrPanelApi("GET", path).then(function (result) {
+            setMarket({
+              phase: "ready",
+              error: null,
+              notice: "",
+              indexes: indexes,
+              url: chosen,
+              plugins: (result && result.plugins) || [],
+              total: (result && result.total) || 0,
+              query: query || "",
+              preview: null,
+            });
+          });
+        })
+        .catch(function (error) {
+          setMarket(function (prev) {
+            return Object.assign({}, prev, {
+              phase: "error",
+              error: String((error && error.message) || error),
+            });
+          });
+        });
+    }
+
+    function previewMarket(item) {
+      var versionRow = item.defaultVersion || (item.versions && item.versions[0]) || {};
+      var version = versionRow.version || versionRow;
+      if (!version) return;
+      setMarket(function (prev) {
+        return Object.assign({}, prev, { notice: "Preparing preview…", error: null });
+      });
+      dshrPanelApi("POST", "/v1/plugins/market/preview", {
+        url: market.url,
+        name: item.name,
+        version: version,
+      })
+        .then(function (result) {
+          setMarket(function (prev) {
+            return Object.assign({}, prev, {
+              preview: { item: item, version: version, result: result },
+              notice: "",
+            });
+          });
+        })
+        .catch(function (error) {
+          setMarket(function (prev) {
+            return Object.assign({}, prev, {
+              error: String((error && error.message) || error),
+              notice: "",
+            });
+          });
+        });
+    }
+
+    function confirmInstall() {
+      if (!market.preview) return;
+      var preview = market.preview;
+      setMarket(function (prev) {
+        return Object.assign({}, prev, {
+          notice: "Installing " + preview.item.name + "…",
+          error: null,
+        });
+      });
+      dshrPanelApi("POST", "/v1/plugins/market/install", {
+        url: market.url,
+        name: preview.item.name,
+        version: preview.version,
+        confirm: true,
+      })
+        .then(function () {
+          setMarket(function (prev) {
+            return Object.assign({}, prev, {
+              preview: null,
+              notice: "Installed " + preview.item.name,
+            });
+          });
+          loadMarket(market.query, market.url);
+        })
+        .catch(function (error) {
+          setMarket(function (prev) {
+            return Object.assign({}, prev, {
+              error: String((error && error.message) || error),
+              notice: "",
+            });
+          });
+        });
+    }
+
+    function openPanel(name) {
+      setPanel(name);
+      if (name === "settings") loadSettings();
+      else if (name === "plugins") loadPlugins();
+      else if (name === "market") loadMarket(market.query || "", market.url || "");
+    }
+
+    function closePanel() {
+      setPanel(null);
+    }
+
+    React.useEffect(function () {
+      window.__dshrOfficialOpenPanel = openPanel;
+      function onHash() {
+        if (location.hash === "#settings") openPanel("settings");
+      }
+      if (location.hash === "#settings") openPanel("settings");
+      window.addEventListener("hashchange", onHash);
+      return function () {
+        window.removeEventListener("hashchange", onHash);
+      };
+    }, []);
+
+    function section(key, title, children) {
+      return h(
+        "section",
+        { key: key, "data-section": key, style: { marginBottom: "14px" } },
+        h("h3", { style: { fontSize: "13px", margin: "0 0 6px" } }, title),
+        children,
+      );
+    }
+
+    function errorBanner(error) {
+      if (!error) return null;
+      return h(
+        "div",
+        {
+          role: "alert",
+          className: "dshr-official-panel-error",
+          style: { color: "var(--dsw-alias-state-error-primary, #ef4444)", marginBottom: "8px" },
+        },
+        String(error),
+      );
+    }
+
+    function noticeBanner(notice) {
+      if (!notice) return null;
+      return h(
+        "div",
+        {
+          role: "status",
+          className: "dshr-official-panel-notice",
+          style: { color: "var(--dsw-alias-label-secondary, #aaa)", marginBottom: "8px" },
+        },
+        String(notice),
+      );
+    }
+
+    var toolbar = [
+      ["settings", "Settings"],
+      ["plugins", "Plugins"],
+      ["market", "Market"],
+    ].map(function (pair) {
+      return h(
+        "button",
+        {
+          key: pair[0],
+          id: "dshr-open-" + pair[0],
+          type: "button",
+          "data-panel-open": pair[0],
+          onClick: function () {
+            openPanel(pair[0]);
+          },
+          style: {
+            padding: "4px 10px",
+            fontSize: "12px",
+            borderRadius: "999px",
+            border: "1px solid var(--dsw-alias-border-l2, #333)",
+            background: "var(--dsw-alias-bg-l2, #1b1d22)",
+            color: "var(--dsw-alias-label-primary, #eee)",
+            cursor: "pointer",
+          },
+        },
+        pair[1],
+      );
+    });
+
+    var content = null;
+    if (panel === "settings") {
+      var ui = settings.ui || {};
+      var model = settings.model || {};
+      content = h(
+        "div",
+        { id: "dshr-settings-panel" },
+        errorBanner(settings.error),
+        noticeBanner(settings.notice),
+        settings.phase === "loading" && !settings.ui
+          ? h("div", { id: "dshr-settings-loading" }, "Loading settings…")
+          : null,
+        section(
+          "general",
+          "General",
+          h(
+            "div",
+            null,
+            h(
+              "label",
+              { htmlFor: "dshr-settings-language", style: { display: "block", marginBottom: "4px" } },
+              "Language",
+            ),
+            h(
+              "select",
+              {
+                id: "dshr-settings-language",
+                value: ui.language || "en",
+                disabled: settings.saving,
+                onChange: function (event) {
+                  saveLanguage(event.target.value);
+                },
+              },
+              h("option", { value: "en" }, "English"),
+              h("option", { value: "ru" }, "Русский"),
+            ),
+            h(
+              "div",
+              { id: "dshr-settings-language-value", style: { opacity: 0.7, marginTop: "4px" } },
+              "ui.language: " + String(ui.language || ""),
+            ),
+          ),
+        ),
+        section(
+          "models",
+          "Models",
+          h(
+            "div",
+            null,
+            h(
+              "div",
+              { id: "dshr-settings-model-summary" },
+              "Active: " +
+                String(model.active_provider || model.provider || "") +
+                " / " +
+                String(model.model || ""),
+            ),
+            h(
+              "label",
+              { htmlFor: "dshr-settings-provider", style: { display: "block", marginTop: "6px" } },
+              "Provider",
+            ),
+            h(
+              "select",
+              {
+                id: "dshr-settings-provider",
+                value: (modelDraft && modelDraft.provider) || "",
+                onChange: function (event) {
+                  var value = event.target.value;
+                  setModelDraft(function (prev) {
+                    return Object.assign({}, prev || {}, { provider: value });
+                  });
+                },
+              },
+              (model.routes || []).map(function (route) {
+                return h("option", { key: route, value: route }, route);
+              }),
+            ),
+            h(
+              "label",
+              { htmlFor: "dshr-settings-model", style: { display: "block", marginTop: "6px" } },
+              "Model",
+            ),
+            h("input", {
+              id: "dshr-settings-model",
+              value: (modelDraft && modelDraft.model) || "",
+              onChange: function (event) {
+                var value = event.target.value;
+                setModelDraft(function (prev) {
+                  return Object.assign({}, prev || {}, { model: value });
+                });
+              },
+            }),
+            h(
+              "button",
+              {
+                id: "dshr-settings-model-save",
+                type: "button",
+                disabled: settings.saving,
+                onClick: saveModel,
+                style: { marginTop: "6px" },
+              },
+              "Save model",
+            ),
+          ),
+        ),
+        section(
+          "quality",
+          "Quality",
+          h(
+            "pre",
+            {
+              id: "dshr-settings-quality",
+              style: { whiteSpace: "pre-wrap", fontSize: "11px", margin: 0, maxHeight: "160px", overflow: "auto" },
+            },
+            JSON.stringify(settings.quality || {}, null, 2),
+          ),
+        ),
+        section(
+          "search",
+          "Web search",
+          h(
+            "pre",
+            {
+              id: "dshr-settings-search",
+              style: { whiteSpace: "pre-wrap", fontSize: "11px", margin: 0 },
+            },
+            JSON.stringify(settings.search || {}, null, 2),
+          ),
+        ),
+      );
+    } else if (panel === "plugins") {
+      content = h(
+        "div",
+        { id: "dshr-plugins-panel" },
+        errorBanner(plugins.error),
+        noticeBanner(plugins.notice),
+        plugins.phase === "loading" && plugins.plugins.length === 0
+          ? h("div", { id: "dshr-plugins-loading" }, "Loading plugins…")
+          : null,
+        h(
+          "div",
+          { id: "dshr-plugins-list", "data-count": String(plugins.plugins.length) },
+          plugins.plugins.length === 0 && plugins.phase === "ready"
+            ? h("div", { id: "dshr-plugins-empty" }, "No installed plugins")
+            : null,
+          plugins.plugins.map(function (plugin) {
+            return h(
+              "div",
+              {
+                key: plugin.name,
+                "data-plugin-name": plugin.name,
+                "data-plugin-enabled": String(plugin.enabled === true),
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "6px 0",
+                  borderBottom: "1px solid var(--dsw-alias-border-l2, #333)",
+                },
+              },
+              h(
+                "div",
+                { style: { flex: 1 } },
+                h(
+                  "div",
+                  { className: "dshr-plugin-name" },
+                  plugin.name + (plugin.version ? " · " + plugin.version : ""),
+                ),
+                h(
+                  "div",
+                  {
+                    className: "dshr-plugin-meta",
+                    style: { fontSize: "11px", opacity: 0.7 },
+                  },
+                  (plugin.package || "file plugin") +
+                    (plugin.enabled ? " · enabled" : " · disabled") +
+                    (plugin.running ? " · running" : "") +
+                    (plugin.error ? " · " + plugin.error : ""),
+                ),
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  "data-plugin-toggle": plugin.name,
+                  "data-plugin-target": plugin.enabled ? "disabled" : "enabled",
+                  onClick: function () {
+                    togglePlugin(plugin.name, !plugin.enabled);
+                  },
+                },
+                plugin.enabled ? "Disable" : "Enable",
+              ),
+            );
+          }),
+        ),
+        h(
+          "div",
+          { id: "dshr-plugins-clients", style: { marginTop: "8px", fontSize: "11px", opacity: 0.75 } },
+          "Client halves: " +
+            String((plugins.clients || []).length) +
+            ((plugins.clients || []).length
+              ? " (" +
+                plugins.clients
+                  .map(function (half) {
+                    return half.name;
+                  })
+                  .join(", ") +
+                ")"
+              : ""),
+        ),
+      );
+    } else if (panel === "market") {
+      var preview = market.preview;
+      content = h(
+        "div",
+        { id: "dshr-market-panel" },
+        errorBanner(market.error),
+        noticeBanner(market.notice),
+        h(
+          "div",
+          { style: { display: "flex", gap: "6px", marginBottom: "8px" } },
+          h("input", {
+            id: "dshr-market-search",
+            type: "search",
+            placeholder: "Search plugins…",
+            defaultValue: market.query || "",
+            onKeyDown: function (event) {
+              if (event.key === "Enter") {
+                loadMarket(event.currentTarget.value, market.url);
+              }
+            },
+            style: { flex: 1 },
+          }),
+          h(
+            "button",
+            {
+              id: "dshr-market-search-button",
+              type: "button",
+              onClick: function () {
+                var input = document.getElementById("dshr-market-search");
+                loadMarket(input ? input.value : "", market.url);
+              },
+            },
+            "Search",
+          ),
+        ),
+        h(
+          "div",
+          { id: "dshr-market-status", style: { fontSize: "11px", opacity: 0.75, marginBottom: "6px" } },
+          market.phase === "loading"
+            ? "Loading market…"
+            : market.url
+              ? "Index: " + market.url + " · " + String(market.total) + " plugin(s)"
+              : "No index loaded",
+        ),
+        preview
+          ? h(
+              "div",
+              {
+                id: "dshr-market-preview",
+                style: {
+                  border: "1px solid var(--dsw-alias-border-l2, #333)",
+                  borderRadius: "8px",
+                  padding: "8px",
+                  marginBottom: "8px",
+                },
+              },
+              h(
+                "div",
+                { style: { fontWeight: 600 } },
+                "Preview: " + preview.item.name + "@" + String(preview.version),
+              ),
+              h(
+                "pre",
+                { style: { whiteSpace: "pre-wrap", fontSize: "11px", maxHeight: "160px", overflow: "auto" } },
+                JSON.stringify(preview.result, null, 2),
+              ),
+              h(
+                "div",
+                { style: { display: "flex", gap: "6px", marginTop: "6px" } },
+                h(
+                  "button",
+                  { id: "dshr-market-confirm", type: "button", onClick: confirmInstall },
+                  "Confirm install",
+                ),
+                h(
+                  "button",
+                  {
+                    id: "dshr-market-cancel",
+                    type: "button",
+                    onClick: function () {
+                      setMarket(function (prev) {
+                        return Object.assign({}, prev, { preview: null });
+                      });
+                    },
+                  },
+                  "Cancel",
+                ),
+              ),
+            )
+          : null,
+        h(
+          "div",
+          { id: "dshr-market-list" },
+          (market.plugins || []).map(function (item) {
+            var versionRow = item.defaultVersion || (item.versions && item.versions[0]) || {};
+            var version = typeof versionRow === "string" ? versionRow : versionRow.version || "";
+            return h(
+              "div",
+              {
+                key: item.name,
+                "data-market-name": item.name,
+                style: {
+                  padding: "6px 0",
+                  borderBottom: "1px solid var(--dsw-alias-border-l2, #333)",
+                },
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: "8px" } },
+                h(
+                  "div",
+                  { style: { flex: 1 } },
+                  h(
+                    "div",
+                    { style: { fontWeight: 600 } },
+                    (item.title || item.name) + (version ? " · " + version : ""),
+                  ),
+                  h(
+                    "div",
+                    { style: { fontSize: "11px", opacity: 0.75 } },
+                    (item.description || "") + (item.installed ? " · installed" : ""),
+                  ),
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    "data-market-preview": item.name,
+                    onClick: function () {
+                      previewMarket(item);
+                    },
+                  },
+                  "Preview",
+                ),
+              ),
+            );
+          }),
+          market.phase === "ready" && (market.plugins || []).length === 0
+            ? h("div", { id: "dshr-market-empty" }, "No plugins found")
+            : null,
+        ),
+      );
+    }
+
+    return h(
+      "div",
+      {
+        id: "dshr-official-panels-root",
+        style: { position: "fixed", inset: 0, pointerEvents: "none", zIndex: 2147483640 },
+      },
+      h(
+        "div",
+        {
+          id: "dshr-official-toolbar",
+          style: {
+            position: "fixed",
+            top: "10px",
+            right: "12px",
+            display: "flex",
+            gap: "6px",
+            pointerEvents: "auto",
+          },
+        },
+        toolbar,
+      ),
+      panel
+        ? h(
+            "div",
+            {
+              id: "dshr-official-panel-backdrop",
+              style: {
+                position: "fixed",
+                inset: 0,
+                background: "rgba(0,0,0,0.45)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                pointerEvents: "auto",
+              },
+              onClick: function (event) {
+                if (event.target === event.currentTarget) closePanel();
+              },
+            },
+            h(
+              "div",
+              {
+                id: "dshr-official-panel",
+                "data-panel": panel,
+                role: "dialog",
+                "aria-label": panel,
+                style: {
+                  width: "min(860px, 92vw)",
+                  maxHeight: "84vh",
+                  overflow: "auto",
+                  background: "var(--dsw-alias-bg-l1, #16181d)",
+                  color: "var(--dsw-alias-label-primary, #eee)",
+                  border: "1px solid var(--dsw-alias-border-l2, #333)",
+                  borderRadius: "12px",
+                  padding: "14px 16px",
+                  font: "13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+                  boxShadow: "0 18px 48px rgba(0,0,0,0.45)",
+                },
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", marginBottom: "10px" } },
+                h(
+                  "strong",
+                  { style: { flex: 1, fontSize: "15px" } },
+                  panel === "settings" ? "Settings" : panel === "plugins" ? "Plugins" : "Market",
+                ),
+                h(
+                  "button",
+                  {
+                    id: "dshr-panel-close",
+                    type: "button",
+                    "aria-label": "Close",
+                    onClick: closePanel,
+                    style: { fontSize: "18px", lineHeight: 1, padding: "2px 8px", cursor: "pointer" },
+                  },
+                  "×",
+                ),
+              ),
+              content,
+            ),
+          )
+        : null,
+    );
+  }
+
+  function mountOfficialPanels() {
+    var host = document.getElementById("dshr-official-panels");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "dshr-official-panels";
+      document.body.appendChild(host);
+    }
+    var root = ReactDOM.createRoot(host);
+    root.render(h(OfficialPanels, {}));
+    window.__dshrOfficialPanels = root;
+  }
+
   function startOfficialShellProbe(host) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -1289,6 +2180,857 @@
       runtime: {},
     });
     window.__nextShellContext = ctx;
+
+    // -----------------------------------------------------------------------
+    // t16: external Cordis client halves and plugin slots in the official shell.
+    // Registry frames report their registrations over the dshr-client bridge;
+    // each slot is registered in the official SlotCore as an iframe wrapper,
+    // with ownerProps, store seats and callbacks relayed through the bridge.
+    // -----------------------------------------------------------------------
+    var pluginHostStarted = false;
+    var pluginSlotCatalog = null;
+    var pluginHostLanguage = "en";
+    var pluginFrameSeq = 0;
+    var pluginCallbackSeq = 0;
+    var pluginCallbacks = Object.create(null);
+    var pluginFrames = Object.create(null);
+    var pluginSlotDisposers = Object.create(null);
+    var pluginEntriesByPlugin = Object.create(null);
+    var pluginChainSlots = Object.create(null);
+    var pluginHostVersion = 0;
+    var pluginHostListeners = new Set();
+
+    function pluginHostNotify() {
+      pluginHostVersion += 1;
+      pluginHostListeners.forEach(function (listener) {
+        try { listener(); } catch (ignored) {}
+      });
+    }
+    function pluginHostSubscribe(listener) {
+      pluginHostListeners.add(listener);
+      return function () { pluginHostListeners.delete(listener); };
+    }
+    function pluginSortEntries(left, right) {
+      return (left.priority || 0) - (right.priority || 0)
+        || (left.order || 0) - (right.order || 0)
+        || String(left.plugin || "").localeCompare(String(right.plugin || ""))
+        || String(left.id || "").localeCompare(String(right.id || ""));
+    }
+    function pluginEntriesForSlot(slotName, includeChain) {
+      var entries = [];
+      Object.keys(pluginEntriesByPlugin).forEach(function (plugin) {
+        (pluginEntriesByPlugin[plugin] || []).forEach(function (entry) {
+          if (!entry || entry.name !== slotName) return;
+          if (!includeChain && entry.kind === "chain") return;
+          entries.push(entry);
+        });
+      });
+      entries.sort(pluginSortEntries);
+      return entries;
+    }
+    function pluginChainCandidates(slotName) {
+      var entries = [];
+      Object.keys(pluginEntriesByPlugin).forEach(function (plugin) {
+        (pluginEntriesByPlugin[plugin] || []).forEach(function (entry) {
+          if (!entry || entry.kind !== "chain" || entry.name !== slotName) return;
+          entries.push(entry);
+        });
+      });
+      entries.sort(pluginSortEntries);
+      return entries;
+    }
+
+    function pluginTheme() {
+      return document.body && document.body.hasAttribute("data-ds-dark-theme") ? "dark" : "light";
+    }
+    function pluginPostToFrame(frameToken, message) {
+      var meta = pluginFrames[frameToken];
+      if (!meta || !meta.window) return;
+      try {
+        meta.window.postMessage(message, "*");
+      } catch (ignored) {}
+    }
+    function pluginHostState() {
+      var snapshot = environment.sessions && environment.sessions.list
+        ? environment.sessions.list.getSnapshot()
+        : { byId: {}, ids: [] };
+      var sessions = [];
+      (snapshot.ids || []).forEach(function (id) {
+        var session = snapshot.byId && snapshot.byId[id];
+        if (!session) return;
+        sessions.push({
+          id: session.id,
+          title: session.title || session.displayTitle || "",
+          cwd: session.cwd || "",
+          model: session.model || "",
+          status: session.status === "running" ? "busy" : "idle",
+        });
+      });
+      return {
+        version: 1,
+        source: "shell",
+        theme: pluginTheme(),
+        wide: true,
+        language: pluginHostLanguage,
+        session: sessions.length > 0 ? sessions[0] : null,
+        sessions: sessions,
+      };
+    }
+    function broadcastPluginHostState() {
+      var state = pluginHostState();
+      Object.keys(pluginFrames).forEach(function (frameToken) {
+        pluginPostToFrame(frameToken, { v: 1, ns: "dshr-shell", type: "shell-context", context: state });
+      });
+    }
+    function pluginPostAction(frameToken, id, ok, result, error) {
+      pluginPostToFrame(frameToken, {
+        v: 1,
+        ns: "dshr-shell",
+        type: "action-result",
+        id: id,
+        ok: !!ok,
+        result: result,
+        error: error || "",
+      });
+    }
+    function pluginPostStore(frameToken, id, value, error) {
+      pluginPostToFrame(frameToken, {
+        v: 1,
+        ns: "dshr-shell",
+        type: "store-result",
+        id: id,
+        value: value,
+        error: error || "",
+      });
+    }
+    function pluginPostConfig(frameToken, id, snapshot, error) {
+      pluginPostToFrame(frameToken, {
+        v: 1,
+        ns: "dshr-shell",
+        type: "config-form-snapshot",
+        id: id,
+        snapshot: snapshot,
+        error: error || "",
+      });
+    }
+    function pluginStoreName(plugin, key) {
+      plugin = String(plugin || "");
+      key = String(key || "");
+      if (!plugin || !key) return null;
+      if (plugin.length > 128 || key.length > 256) return null;
+      if (/[\u0000-\u001f]/.test(plugin) || /[\u0000-\u001f]/.test(key)) return null;
+      return "dshr.store." + plugin + "." + key;
+    }
+    function pluginStoreHandle(plugin, data) {
+      var id = data.id;
+      var key = data.store_key;
+      var op = data.op;
+      try {
+        var name = pluginStoreName(plugin, key);
+        if (!name) return pluginPostStore(data.frame, id, null, "invalid store key");
+        if (op === "read") return pluginPostStore(data.frame, id, localStorage.getItem(name), "");
+        if (op === "write") {
+          var value = String(data.value == null ? "" : data.value);
+          if (value.length > 1024 * 1024) return pluginPostStore(data.frame, id, null, "store value is too large");
+          localStorage.setItem(name, value);
+          return pluginPostStore(data.frame, id, null, "");
+        }
+        if (op === "remove") {
+          localStorage.removeItem(name);
+          return pluginPostStore(data.frame, id, null, "");
+        }
+        return pluginPostStore(data.frame, id, null, "unsupported store op");
+      } catch (error) {
+        return pluginPostStore(data.frame, id, null, String((error && error.message) || error));
+      }
+    }
+    function pluginConfigForm(plugin, data) {
+      var frameToken = data.frame;
+      var id = data.id;
+      var entry = String(data.entry || "");
+      var url = "/v1/config-forms/" + encodeURIComponent(entry);
+      var headers = { Authorization: "Bearer " + token };
+      if (data.type === "config-form-read") {
+        fetch(url, { headers: headers })
+          .then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.json();
+          })
+          .then(function (snapshot) { pluginPostConfig(frameToken, id, JSON.stringify(snapshot), ""); })
+          .catch(function (error) { pluginPostConfig(frameToken, id, null, String((error && error.message) || error)); });
+        return;
+      }
+      var body = { ops: Array.isArray(data.ops) ? data.ops : [] };
+      if (typeof data.expected_revision === "number") body.expected_revision = Math.trunc(data.expected_revision);
+      fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers), body: JSON.stringify(body) })
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function (snapshot) { pluginPostConfig(frameToken, id, JSON.stringify(snapshot), ""); })
+        .catch(function (error) { pluginPostConfig(frameToken, id, null, String((error && error.message) || error)); });
+    }
+    function pluginHandleAction(plugin, data) {
+      var frameToken = data.frame;
+      var id = data.id;
+      var action = String(data.action || "");
+      var payload = data.payload && typeof data.payload === "object" ? data.payload : {};
+      if (action === "callback") {
+        var callback = pluginCallbacks[payload.name];
+        if (typeof callback !== "function") {
+          pluginPostAction(frameToken, id, false, null, "unknown callback");
+          return;
+        }
+        var args = Array.isArray(payload.args) ? payload.args : [];
+        var result;
+        try {
+          result = callback.apply(null, args);
+        } catch (error) {
+          pluginPostAction(frameToken, id, false, null, String((error && error.message) || error));
+          return;
+        }
+        Promise.resolve(result).then(function (value) {
+          var serialized;
+          try { serialized = JSON.parse(JSON.stringify(value === undefined ? null : value)); } catch (ignored) { serialized = null; }
+          pluginPostAction(frameToken, id, true, serialized, "");
+        }, function (error) {
+          pluginPostAction(frameToken, id, false, null, String((error && error.message) || error));
+        });
+        return;
+      }
+      if (action === "close") return pluginPostAction(frameToken, id, true, null, "");
+      if (action === "reply") return pluginPostAction(frameToken, id, true, null, "");
+      if (action === "notify") return pluginPostAction(frameToken, id, true, null, "");
+      if (action === "reload") {
+        pluginPostAction(frameToken, id, true, null, "");
+        var meta = pluginFrames[frameToken];
+        if (meta && meta.iframe) {
+          var next = meta.iframe.src;
+          meta.iframe.src = "about:blank";
+          setTimeout(function () { if (meta.iframe) meta.iframe.src = next; }, 0);
+        }
+        return;
+      }
+      if (action === "set-theme") {
+        var theme = payload.theme === "light" ? "light" : "dark";
+        if (theme === "dark") document.body.setAttribute("data-ds-dark-theme", "");
+        else document.body.removeAttribute("data-ds-dark-theme");
+        Object.keys(pluginFrames).forEach(function (key) {
+          pluginPostToFrame(key, { v: 1, ns: "dshr-shell", type: "theme", theme: theme });
+        });
+        return pluginPostAction(frameToken, id, true, null, "");
+      }
+      pluginPostAction(frameToken, id, false, null, "action not supported in the official shell: " + action);
+    }
+    function pluginSerializeValue(value, seen, depth) {
+      if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+      if (typeof value === "function") {
+        var callbackName = "official-cb-" + (++pluginCallbackSeq);
+        pluginCallbacks[callbackName] = value;
+        return { $callback: callbackName };
+      }
+      if (value === undefined) return undefined;
+      if (depth > 4) return undefined;
+      if (Array.isArray(value)) {
+        var list = [];
+        value.forEach(function (item) {
+          var next = pluginSerializeValue(item, seen, depth + 1);
+          if (next !== undefined) list.push(next);
+        });
+        return list;
+      }
+      if (typeof value === "object") {
+        if (value.$$typeof) return undefined;
+        if (seen.indexOf(value) >= 0) return undefined;
+        var object = {};
+        Object.keys(value).forEach(function (key) {
+          var next = pluginSerializeValue(value[key], seen.concat([value]), depth + 1);
+          if (next !== undefined) object[key] = next;
+        });
+        return object;
+      }
+      return undefined;
+    }
+    function pluginSerializeOwnerProps(props, slotName) {
+      var spec = pluginSlotCatalog && pluginSlotCatalog.slots ? pluginSlotCatalog.slots[slotName] : null;
+      var standard = Object.create(null);
+      ((spec && spec.std) || []).forEach(function (name) { standard[name] = true; });
+      var owner = {};
+      Object.keys(props || {}).forEach(function (key) {
+        if (key === "children" || key === "t" || key === "ctx" || key === "renderFactorySlot") return;
+        if (standard[key]) return;
+        if (key.indexOf("use") === 0 && typeof props[key] === "function") return;
+        var value = pluginSerializeValue(props[key], [], 0);
+        if (value !== undefined) owner[key] = value;
+      });
+      return owner;
+    }
+    function pluginFrameSrc(plugin, entry, frameToken, ownerJson, context) {
+      var id = entry.id || (plugin + ":" + entry.name);
+      var src = "/v1/plugins/" + encodeURIComponent(plugin) + "/host?token=" + encodeURIComponent(token)
+        + "&theme=" + encodeURIComponent(pluginTheme())
+        + "&frame=" + encodeURIComponent(frameToken)
+        + "&mode=slot&slot=" + encodeURIComponent(entry.name)
+        + "&id=" + encodeURIComponent(id)
+        + "&shell=official&nav=1";
+      if (context) src += "&context=" + encodeURIComponent(context);
+      // Small owner shares travel in the URL so the first render already has
+      // them; large shares (chat nodes) follow through `owner-props`.
+      if (ownerJson && ownerJson.length > 2) {
+        var ownerParam = encodeURIComponent(ownerJson);
+        if (ownerParam.length <= 3800) src += "&ownerProps=" + ownerParam;
+      }
+      return src;
+    }
+
+    // One plugin frame plus the child-slot anchors it reported through
+    // `renderSlot`. Child frames mount over their placeholder inside this
+    // wrapper, exactly like the Leptos fallback's SlotFrame (t18).
+    function pluginFrameView(props) {
+      var React = modules["react"];
+      if (!React || typeof React.createElement !== "function") return null;
+      var plugin = props.plugin;
+      var entry = props.entry;
+      var frameToken = props.frameToken;
+      var ownerJson = props.ownerJson || "{}";
+      var id = entry.id || (plugin + ":" + entry.name);
+      var iframeRef = React.useRef(null);
+      var metaRef = React.useRef(null);
+      var anchorState = React.useState([]);
+      var anchors = anchorState[0];
+      var setAnchors = anchorState[1];
+      if (metaRef.current === null) {
+        metaRef.current = {
+          plugin: plugin,
+          mode: "slot",
+          slot: entry.name,
+          id: id,
+          iframe: null,
+          window: null,
+          ready: false,
+          ownerProps: ownerJson,
+          onChainUnselected: typeof props.onChainUnselected === "function" ? props.onChainUnselected : null,
+          nestedParent: props.nestedParent || null,
+        };
+        pluginFrames[frameToken] = metaRef.current;
+      }
+      var meta = metaRef.current;
+      meta.ownerProps = ownerJson;
+      meta.iframe = iframeRef.current;
+      meta.onChainUnselected = typeof props.onChainUnselected === "function" ? props.onChainUnselected : null;
+      meta.nestedParent = props.nestedParent || null;
+      meta.onAnchor = function (anchor) {
+        if (!anchor || !anchor.id) return;
+        setAnchors(function (list) {
+          var next = list.slice();
+          var index = -1;
+          for (var i = 0; i < next.length; i += 1) {
+            if (next[i].id === anchor.id) { index = i; break; }
+          }
+          if (index >= 0) next[index] = anchor;
+          else next.push(anchor);
+          return next;
+        });
+      };
+      meta.onAnchorClear = function (anchorId) {
+        setAnchors(function (list) {
+          return list.filter(function (item) { return item.id !== anchorId; });
+        });
+      };
+      React.useEffect(function () {
+        return function () {
+          if (pluginFrames[frameToken] === meta) delete pluginFrames[frameToken];
+        };
+      }, []);
+      React.useEffect(function () {
+        if (meta.ready) {
+          pluginPostToFrame(frameToken, { v: 1, ns: "dshr-shell", type: "owner-props", ownerProps: ownerJson });
+        }
+      }, [ownerJson]);
+      var src = pluginFrameSrc(plugin, entry, frameToken, ownerJson, props.context || "");
+      var frame = React.createElement("iframe", {
+        ref: function (element) {
+          iframeRef.current = element;
+          if (metaRef.current) metaRef.current.iframe = element;
+        },
+        src: src,
+        title: "plugin " + plugin + " " + entry.name,
+        sandbox: "allow-scripts",
+        className: "dshr-plugin-slot-frame",
+        "data-dshr-plugin-frame": plugin,
+        "data-plugin": plugin,
+        "data-slot": entry.name,
+        "data-slot-id": id,
+        style: { display: "block", width: "100%", border: "0", minHeight: "24px", background: "transparent" },
+      });
+      if (anchors.length === 0) return frame;
+      var children = [frame];
+      anchors.forEach(function (anchor) {
+        children.push(React.createElement(
+          "div",
+          {
+            key: anchor.id,
+            className: "dshr-plugin-nested-slot",
+            "data-dshr-nested-slot": anchor.slot,
+            "data-dshr-nested-anchor": anchor.id,
+            style: {
+              position: "absolute",
+              left: Math.max(0, anchor.x || 0) + "px",
+              top: Math.max(0, anchor.y || 0) + "px",
+              width: Math.max(anchor.width || 32, 32) + "px",
+              zIndex: 5,
+            },
+          },
+          React.createElement(pluginNestedSeat, {
+            key: anchor.id,
+            slot: anchor.slot,
+            ownerProps: anchor.ownerProps || "{}",
+            parentToken: frameToken,
+            anchorId: anchor.id,
+            context: "{}",
+          }),
+        ));
+      });
+      return React.createElement(
+        "div",
+        { className: "dshr-plugin-slot-host", "data-frame-token": frameToken, style: { position: "relative" } },
+        children,
+      );
+    }
+
+    function pluginNestedSeat(props) {
+      var React = modules["react"];
+      if (!React || typeof React.createElement !== "function") return null;
+      React.useSyncExternalStore(pluginHostSubscribe, function () { return pluginHostVersion; });
+      var entries = pluginEntriesForSlot(props.slot, false);
+      var chain = pluginChainCandidates(props.slot);
+      var seqRef = React.useRef(null);
+      if (seqRef.current === null) seqRef.current = ++pluginFrameSeq;
+      var seq = seqRef.current;
+      var children = entries.map(function (entry, index) {
+        var token = "nested:official:" + seq + ":" + props.slot + ":" + entry.plugin + ":" + (entry.id || "") + ":" + index;
+        return React.createElement(pluginFrameView, {
+          key: token,
+          plugin: entry.plugin,
+          entry: entry,
+          frameToken: token,
+          ownerJson: props.ownerProps || "{}",
+          context: props.context || "{}",
+          nestedParent: { parent: props.parentToken, anchor: props.anchorId },
+        });
+      });
+      if (chain.length > 0) {
+        children.push(React.createElement(pluginChainHost, {
+          key: "chain:" + props.slot,
+          slot: props.slot,
+          ownerJson: props.ownerProps || "{}",
+          context: props.context || "{}",
+          nestedParent: { parent: props.parentToken, anchor: props.anchorId },
+        }));
+      }
+      return React.createElement(React.Fragment, null, children);
+    }
+
+    // Single owner-renderer for a plugin chain slot: one candidate frame at a
+    // time; a candidate whose selector declines (or that crashes) reports
+    // `chain-unselected` and the election advances to the next candidate.
+    function pluginChainHost(props) {
+      var React = modules["react"];
+      if (!React || typeof React.createElement !== "function") return null;
+      React.useSyncExternalStore(pluginHostSubscribe, function () { return pluginHostVersion; });
+      var slotName = props.slot;
+      var candidates = pluginChainCandidates(slotName);
+      var ownerJson = props.ownerJson || "{}";
+      var signature = candidates.map(function (candidate) {
+        return candidate.plugin + ":" + candidate.id;
+      }).join("|") + "|" + ownerJson;
+      var electionPair = React.useState({ signature: "", index: 0 });
+      var election = electionPair[0];
+      var setElection = electionPair[1];
+      var index = election.signature === signature ? election.index : 0;
+      var seqRef = React.useRef(null);
+      if (seqRef.current === null) seqRef.current = ++pluginFrameSeq;
+      var advance = function () {
+        setElection(function (previous) {
+          var base = previous.signature === signature ? previous.index : 0;
+          return { signature: signature, index: base + 1 };
+        });
+      };
+      if (candidates.length === 0 || index >= candidates.length) return null;
+      var candidate = candidates[index];
+      var token = "chain:official:" + seqRef.current + ":" + slotName + ":" + index + ":" + candidate.plugin + ":" + (candidate.id || "");
+      return React.createElement(pluginFrameView, {
+        key: token,
+        plugin: candidate.plugin,
+        entry: candidate,
+        frameToken: token,
+        ownerJson: ownerJson,
+        context: props.context || "",
+        onChainUnselected: advance,
+        nestedParent: props.nestedParent || null,
+      });
+    }
+
+    function pluginChainSlotComponent(slotName) {
+      var React = modules["react"];
+      return function OfficialPluginChainSlot(props) {
+        if (!React || typeof React.createElement !== "function") return null;
+        var ownerInput = {};
+        Object.keys(props || {}).forEach(function (key) {
+          if (key !== "matched") ownerInput[key] = props[key];
+        });
+        var ownerJson = JSON.stringify(pluginSerializeOwnerProps(ownerInput, slotName));
+        return React.createElement(pluginChainHost, {
+          slot: slotName,
+          ownerJson: ownerJson,
+          context: "",
+          nestedParent: null,
+        });
+      };
+    }
+
+    function pluginMakeFrameComponent(plugin, entry) {
+      var React = modules["react"];
+      if (!React || typeof React.createElement !== "function") return function () { return null; };
+      return function OfficialPluginSlotFrame(props) {
+        var tokenRef = React.useRef(null);
+        if (tokenRef.current === null) {
+          tokenRef.current = "slot:official:" + (++pluginFrameSeq) + ":" + plugin + ":" + entry.name;
+        }
+        var frameToken = tokenRef.current;
+        var ownerInput = {};
+        Object.keys(props || {}).forEach(function (key) {
+          if (key !== "matched") ownerInput[key] = props[key];
+        });
+        var ownerJson = JSON.stringify(pluginSerializeOwnerProps(ownerInput, entry.name));
+        var view = React.createElement(pluginFrameView, {
+          key: frameToken,
+          plugin: plugin,
+          entry: entry,
+          frameToken: frameToken,
+          ownerJson: ownerJson,
+          context: "",
+        });
+        // A hoc layer wraps the slot children. The iframe cannot receive the
+        // React subtree, so keep the children mounted after the frame instead
+        // of swallowing the original UI and inner layers.
+        if (entry.kind === "hoc" && props.children !== undefined) {
+          return React.createElement(React.Fragment, null, view, props.children);
+        }
+        return view;
+      };
+    }
+
+    function pluginEnsureChainSlot(scope, slotName) {
+      var candidates = pluginChainCandidates(slotName);
+      var record = pluginChainSlots[slotName];
+      if (candidates.length === 0) {
+        if (record) {
+          try { if (typeof record.dispose === "function") record.dispose(); } catch (ignored) {}
+          delete pluginChainSlots[slotName];
+        }
+        return;
+      }
+      var priority = candidates[0].priority || 0;
+      if (record) {
+        if (record.priority === priority) return;
+        try { if (typeof record.dispose === "function") record.dispose(); } catch (ignored) {}
+        delete pluginChainSlots[slotName];
+      }
+      try {
+        var dispose = scope.slots.inject(slotName, function () {
+          try {
+            return scope.slots.register({
+              name: slotName,
+              id: "dshr-plugin-chain:" + slotName,
+              priority: priority,
+              select: function () { return {}; },
+              registrant: "dshr-plugin-host",
+              module: "dshr-plugin-host",
+            }, pluginChainSlotComponent(slotName));
+          } catch (error) {
+            window.__nextPluginErrors = (window.__nextPluginErrors || []).concat([
+              "plugin chain " + slotName + ": " + String((error && error.message) || error),
+            ]);
+            return function () {};
+          }
+        });
+        pluginChainSlots[slotName] = { dispose: dispose, priority: priority };
+      } catch (error) {
+        window.__nextPluginErrors = (window.__nextPluginErrors || []).concat([
+          "plugin chain " + slotName + ": " + String((error && error.message) || error),
+        ]);
+      }
+    }
+
+    function pluginRegistryOrder(clients) {
+      var order = [];
+      function visit(name) {
+        if (order.indexOf(name) >= 0) return;
+        var half = null;
+        clients.forEach(function (client) { if (client && client.name === name) half = client; });
+        if (half && Array.isArray(half.inject)) half.inject.forEach(visit);
+        if (order.indexOf(name) < 0) order.push(name);
+      }
+      var roots = clients.slice().sort(function (left, right) {
+        var immediate = (right && right.immediately ? 1 : 0) - (left && left.immediately ? 1 : 0);
+        if (immediate !== 0) return immediate;
+        return String((left && left.name) || "").localeCompare(String((right && right.name) || ""));
+      });
+      roots.forEach(function (half) { if (half && half.name) visit(half.name); });
+      return order;
+    }
+    function pluginRegisterSlots(scope, plugin, entries) {
+      (pluginSlotDisposers[plugin] || []).forEach(function (dispose) {
+        try { dispose(); } catch (ignored) {}
+      });
+      pluginSlotDisposers[plugin] = [];
+      pluginEntriesByPlugin[plugin] = entries || [];
+      var touchedChains = {};
+      (entries || []).forEach(function (entry) {
+        if (!entry || typeof entry.name !== "string" || !entry.name) return;
+        if (entry.kind === "chain") {
+          touchedChains[entry.name] = true;
+          return;
+        }
+        var id = entry.id || (plugin + ":" + entry.name);
+        var options = {
+          name: entry.name,
+          id: id,
+          order: typeof entry.order === "number" ? entry.order : 0,
+          priority: typeof entry.priority === "number" ? entry.priority : 0,
+          registrant: plugin,
+          module: plugin,
+        };
+        if (entry.key !== undefined && entry.key !== null) options.key = entry.key;
+        try {
+          var dispose = scope.slots.inject(entry.name, function () {
+            try {
+              return scope.slots.register(options, pluginMakeFrameComponent(plugin, entry));
+            } catch (error) {
+              var message = plugin + " " + entry.name + ": " + String((error && error.message) || error);
+              window.__nextPluginErrors = (window.__nextPluginErrors || []).concat([message]);
+              return function () {};
+            }
+          });
+          pluginSlotDisposers[plugin].push(dispose);
+        } catch (error) {
+          window.__nextPluginErrors = (window.__nextPluginErrors || []).concat([
+            plugin + " " + entry.name + ": " + String((error && error.message) || error),
+          ]);
+        }
+      });
+      Object.keys(pluginChainSlots).forEach(function (slotName) {
+        touchedChains[slotName] = true;
+      });
+      Object.keys(touchedChains).forEach(function (slotName) {
+        pluginEnsureChainSlot(scope, slotName);
+      });
+      pluginHostNotify();
+    }
+    function pluginReadSlots(data, plugin) {
+      var list = Array.isArray(data.slots) ? data.slots : [];
+      var entries = [];
+      list.forEach(function (raw) {
+        if (!raw || typeof raw !== "object") return;
+        var name = typeof raw.name === "string" ? raw.name : (typeof raw.slot === "string" ? raw.slot : "");
+        if (!name) return;
+        var entry = {
+          name: name,
+          slot: name,
+          id: typeof raw.id === "string" ? raw.id : "",
+          kind: typeof raw.kind === "string" ? raw.kind : "",
+          title: typeof raw.title === "string" ? raw.title : "",
+          order: typeof raw.order === "number" ? raw.order : 0,
+          priority: typeof raw.priority === "number" ? raw.priority : 0,
+          region: typeof raw.region === "string" ? raw.region : "",
+          children: Array.isArray(raw.children) ? raw.children : [],
+          plugin: plugin,
+        };
+        if (raw.key !== undefined && raw.key !== null && raw.key !== "") entry.key = raw.key;
+        entries.push(entry);
+      });
+      return entries;
+    }
+    function pluginMessage(scope, event) {
+      var data = event.data;
+      if (!data || data.v !== 1 || data.ns !== "dshr-client") return;
+      var frameToken = typeof data.frame === "string" ? data.frame : "";
+      var meta = pluginFrames[frameToken];
+      if (!meta) return;
+      var plugin = typeof data.plugin === "string" && data.plugin ? data.plugin : meta.plugin;
+      var mode = typeof data.mode === "string" ? data.mode : meta.mode;
+      data.frame = frameToken;
+      data.plugin = plugin;
+      data.mode = mode;
+      if (data.type === "ready") {
+        meta.window = event.source;
+        meta.ready = true;
+        pluginPostToFrame(frameToken, { v: 1, ns: "dshr-shell", type: "theme", theme: pluginTheme() });
+        var state = pluginHostState();
+        pluginPostToFrame(frameToken, { v: 1, ns: "dshr-shell", type: "shell-context", context: state });
+        if (meta.mode === "slot" && typeof meta.ownerProps === "string" && meta.ownerProps !== "") {
+          pluginPostToFrame(frameToken, { v: 1, ns: "dshr-shell", type: "owner-props", ownerProps: meta.ownerProps });
+        }
+        return;
+      }
+      if (data.type === "slots") {
+        if (mode === "slot") return;
+        pluginRegisterSlots(scope, plugin, pluginReadSlots(data, plugin));
+        return;
+      }
+      if (data.type === "anchor") {
+        var rect = data.rect && typeof data.rect === "object" ? data.rect : {};
+        if (typeof meta.onAnchor === "function") {
+          meta.onAnchor({
+            id: typeof data.anchor === "string" ? data.anchor : "",
+            host: typeof data.host === "string" ? data.host : "",
+            slot: typeof data.slot === "string" ? data.slot : "",
+            ownerProps: typeof data.ownerProps === "string" ? data.ownerProps : JSON.stringify(data.ownerProps || {}),
+            x: Number(rect.x) || 0,
+            y: Number(rect.y) || 0,
+            width: Number(rect.width) || 0,
+            height: Number(rect.height) || 0,
+          });
+        }
+        return;
+      }
+      if (data.type === "anchor-clear") {
+        if (typeof meta.onAnchorClear === "function") {
+          meta.onAnchorClear(typeof data.anchor === "string" ? data.anchor : "");
+        }
+        return;
+      }
+      if (data.type === "chain-unselected") {
+        if (typeof meta.onChainUnselected === "function") meta.onChainUnselected();
+        return;
+      }
+      if (data.type === "resize") {
+        var height = Number(data.height);
+        if (meta.iframe && Number.isFinite(height) && height > 0) {
+          meta.iframe.style.height = Math.min(Math.max(Math.ceil(height), 24), 1200) + "px";
+        }
+        if (meta.nestedParent && Number.isFinite(height) && height > 0) {
+          pluginPostToFrame(meta.nestedParent.parent, {
+            v: 1,
+            ns: "dshr-shell",
+            type: "anchor-size",
+            anchor: meta.nestedParent.anchor,
+            height: Math.min(Math.max(Math.ceil(height), 24), 12000),
+          });
+        }
+        return;
+      }
+      if (data.type === "theme") return;
+      if (data.type === "error") {
+        window.__nextPluginErrors = (window.__nextPluginErrors || []).concat([
+          plugin + ": " + String(data.message || "plugin error"),
+        ]);
+        if (typeof meta.onChainUnselected === "function") meta.onChainUnselected();
+        return;
+      }
+      if (data.type === "store") {
+        pluginStoreHandle(plugin, data);
+        return;
+      }
+      if (data.type === "config-form-read" || data.type === "config-form-mutate") {
+        pluginConfigForm(plugin, data);
+        return;
+      }
+      if (data.type === "action") {
+        pluginHandleAction(plugin, data);
+        return;
+      }
+      if (data.type === "log") {
+        if (window.console) window.console.info("[dshr-plugin]", plugin, data.message);
+        return;
+      }
+    }
+    function startOfficialPluginHost(scope) {
+      if (pluginHostStarted) return;
+      pluginHostStarted = true;
+      var headers = { Authorization: "Bearer " + token };
+      window.addEventListener("message", function (event) {
+        pluginMessage(scope, event);
+      });
+      window.addEventListener("dshr-language", function (event) {
+        var detail = event && event.detail;
+        var language = typeof detail === "string" ? detail : (detail && detail.language);
+        if (language === "ru" || language === "en") {
+          pluginHostLanguage = language;
+          broadcastPluginHostState();
+        }
+      });
+      if (window.MutationObserver && document.body) {
+        new MutationObserver(function () {
+          var theme = pluginTheme();
+          Object.keys(pluginFrames).forEach(function (frameToken) {
+            pluginPostToFrame(frameToken, { v: 1, ns: "dshr-shell", type: "theme", theme: theme });
+          });
+        }).observe(document.body, { attributes: true, attributeFilter: ["data-ds-dark-theme"] });
+      }
+      var configLanguage = fetch("/v1/config/ui", { headers: headers })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (config) {
+          var language = config && config.language;
+          if (language === "ru" || language === "en") {
+            pluginHostLanguage = language;
+            broadcastPluginHostState();
+          }
+        })
+        .catch(function () {});
+      var catalog = fetch("/slot-catalog.json", { headers: headers })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (value) { pluginSlotCatalog = value; })
+        .catch(function () {});
+      Promise.all([configLanguage, catalog]).then(function () {
+        return fetch("/v1/plugins/clients", { headers: headers });
+      }).then(function (response) { return response.ok ? response.json() : { clients: [] }; })
+        .then(function (payload) {
+          var clients = Array.isArray(payload.clients) ? payload.clients : [];
+          var order = pluginRegistryOrder(clients);
+          var container = document.getElementById("dshr-plugin-registry");
+          if (!container) {
+            container = document.createElement("div");
+            container.id = "dshr-plugin-registry";
+            container.hidden = true;
+            document.body.appendChild(container);
+          }
+          order.forEach(function (name) {
+            var half = null;
+            clients.forEach(function (client) { if (client && client.name === name) half = client; });
+            if (!half) return;
+            var frameToken = "registry:" + name.replace(/[^A-Za-z0-9_.-]/g, "_");
+            var iframe = document.createElement("iframe");
+            iframe.className = "registry-frame";
+            iframe.hidden = true;
+            iframe.setAttribute("sandbox", "allow-scripts");
+            iframe.dataset.frameToken = frameToken;
+            iframe.dataset.plugin = name;
+            iframe.src = "/v1/plugins/" + encodeURIComponent(name) + "/host?token=" + encodeURIComponent(token)
+              + "&theme=" + encodeURIComponent(pluginTheme())
+              + "&frame=" + encodeURIComponent(frameToken)
+              + "&mode=registry&nav=1&shell=official";
+            container.appendChild(iframe);
+            pluginFrames[frameToken] = {
+              plugin: name,
+              mode: "registry",
+              slot: "",
+              id: "",
+              iframe: iframe,
+              window: null,
+              ready: false,
+            };
+          });
+        })
+        .catch(function (error) {
+          window.__nextPluginErrors = (window.__nextPluginErrors || []).concat([
+            "plugin host: " + String((error && error.message) || error),
+          ]);
+        });
+    }
+
+    mountOfficialPanels();
     ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-renderer"]);
     ctx.inject(["slots"], function (scope) {
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-theme"]);
@@ -1369,6 +3111,7 @@
         } catch (error) {
           window.__nextShellPluginsError = String(error && error.stack || error);
         }
+        startOfficialPluginHost(inner);
         var attempts = 0;
         var timer = setInterval(function () {
           attempts += 1;
@@ -1576,7 +3319,7 @@
     var streamStarter = null;
     var afterSessionsChanged = null;
     var statusMap = new Map();
-    var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession };
+    var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession, phase: "ready" };
     var conversation = null;
     var ctx = null;
     var listSource = {
@@ -1610,6 +3353,7 @@
         byId: sessionsById,
         ids: ids,
         projectionsBySession: projectionsBySession,
+        phase: "ready",
       };
       notify(listListeners);
       notify(mainListeners);
@@ -2079,6 +3823,7 @@
         byId: sessionsById,
         ids: ids,
         projectionsBySession: projectionsBySession,
+        phase: "ready",
       };
       statusMap = nextStatus;
       notify(listListeners);
@@ -2807,7 +4552,8 @@
     startWorkspaceProbe(workspaceHost);
     return;
   }
-  if (new URLSearchParams(location.search).get("demo") === "shell") {
+  var defaultDemo = new URLSearchParams(location.search).get("demo");
+  if (!defaultDemo || defaultDemo === "shell") {
     var shellHost = document.createElement("div");
     shellHost.id = "next-official-shell";
     shellHost.style.cssText = "position:fixed;inset:0;background:var(--dsw-alias-bg-base,#111);color:var(--dsw-alias-label-primary,#eee)";

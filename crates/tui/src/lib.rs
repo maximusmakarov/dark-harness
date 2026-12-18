@@ -42,6 +42,7 @@ pub struct TuiOptions {
     pub max_steps: usize,
     pub max_tokens: u32,
     pub output_limit: usize,
+    pub compaction: dshr_compaction::CompactionConfig,
     pub mode: PermissionMode,
     pub lang: Lang,
     pub auto_title: bool,
@@ -357,7 +358,7 @@ fn spawn_agent(
                     max_steps: options.max_steps,
                     max_tokens: options.max_tokens,
                     output_limit: options.output_limit,
-                    compaction: Some(dshr_compaction::CompactionConfig::default()),
+                    compaction: Some(options.compaction),
                     budget: None,
                 },
             );

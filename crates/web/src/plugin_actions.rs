@@ -29,6 +29,7 @@ pub(crate) struct PluginCtx {
     pub(crate) installed_plugins: RwSignal<Vec<InstalledPlugin>>,
     pub(crate) clients: RwSignal<Vec<ClientHalfInfo>>,
     pub(crate) registry_frames: RwSignal<Vec<String>>,
+    pub(crate) lang: RwSignal<dshr_i18n::Lang>,
 }
 
 #[allow(unused_variables)]
@@ -49,26 +50,28 @@ pub(crate) fn reload_plugin(ctx: PluginCtx, bump_frame: impl Fn(&str) + 'static,
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let token_value = token.get_untracked();
-    plugin_status.set(format!("reloading {name}…"));
+    plugin_status.set(lang.get_untracked().plugin_reloading(&name));
     let reloaded = name.clone();
     spawn_local(async move {
         let body = serde_json::json!({"name": name});
         match post_json::<Value>("/v1/plugins/reload", &token_value, &body).await {
             Ok(value) => {
                 let failures = value["errors"].as_array().map_or(0, Vec::len);
+                let language = lang.get_untracked();
                 plugin_status.set(if failures == 0 {
-                    "reloaded".into()
+                    language.plugin_reloaded().to_owned()
                 } else {
-                    format!("reload failed: {value}")
+                    language.plugin_reload_failed(&value.to_string())
                 });
                 if failures == 0 {
                     bump_frame(&reloaded);
                 }
             }
-            Err(error) => plugin_status.set(format!("reload error: {error}")),
+            Err(error) => plugin_status.set(lang.get_untracked().plugin_reload_error(&error)),
         }
         refresh_plugin_views(token_value, live_plugins, clients, registry_frames, slots);
     });
@@ -92,10 +95,11 @@ pub(crate) fn install_package(ctx: PluginCtx, name: String) {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let token_value = token.get_untracked();
-    plugin_status.set(format!("installing {name}…"));
+    plugin_status.set(lang.get_untracked().plugin_installing(&name));
     spawn_local(async move {
         let body = serde_json::json!({"name": name});
         let request = with_auth(
@@ -107,21 +111,26 @@ pub(crate) fn install_package(ctx: PluginCtx, name: String) {
         let result = match request {
             Ok(request) => request.send().await,
             Err(error) => {
-                plugin_status.set(format!("install error: {error}"));
+                plugin_status.set(
+                    lang.get_untracked()
+                        .plugin_install_error(&error.to_string()),
+                );
                 return;
             }
         };
         match result {
             Ok(response) if response.ok() => {
-                plugin_status.set(format!(
-                    "installed {name} — it will appear once the config watcher reloads"
-                ));
+                plugin_status.set(lang.get_untracked().plugin_installed_from_catalog(&name));
                 refresh_plugin_views(token_value, live_plugins, clients, registry_frames, slots);
             }
-            Ok(response) => {
-                plugin_status.set(format!("install failed: HTTP {}", response.status()))
-            }
-            Err(error) => plugin_status.set(format!("install error: {error}")),
+            Ok(response) => plugin_status.set(
+                lang.get_untracked()
+                    .plugin_install_failed_http(response.status()),
+            ),
+            Err(error) => plugin_status.set(
+                lang.get_untracked()
+                    .plugin_install_error(&error.to_string()),
+            ),
         }
     });
 }
@@ -144,10 +153,11 @@ pub(crate) fn show_info(ctx: PluginCtx, name: String) {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let token_value = token.get_untracked();
-    plugin_status.set(format!("loading {name}…"));
+    plugin_status.set(lang.get_untracked().plugin_loading(&name));
     spawn_local(async move {
         let encoded = js_sys::encode_uri_component(&name);
         let url = format!("/v1/plugins/info?name={encoded}");
@@ -159,7 +169,7 @@ pub(crate) fn show_info(ctx: PluginCtx, name: String) {
                 ));
                 plugin_info.set(Some(info));
             }
-            Err(error) => plugin_status.set(format!("info error: {error}")),
+            Err(error) => plugin_status.set(lang.get_untracked().plugin_info_error(&error)),
         }
     });
 }
@@ -182,10 +192,12 @@ pub(crate) fn check_updates(ctx: PluginCtx) {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let token_value = token.get_untracked();
     let status = plugin_status;
+    let lang_signal = lang;
     plugin_updates.set(BTreeMap::new());
     checking_updates.set(true);
     spawn_local(async move {
@@ -208,9 +220,13 @@ pub(crate) fn check_updates(ctx: PluginCtx) {
                     })
                     .collect();
                 plugin_updates.set(found);
-                status.set(format!("checked {checked} plugin update(s)"));
+                status.set(lang_signal.get_untracked().plugin_checked_updates(checked));
             }
-            Err(error) => status.set(format!("update check error: {error}")),
+            Err(error) => status.set(
+                lang_signal
+                    .get_untracked()
+                    .plugin_update_check_error(&error),
+            ),
         }
         checking_updates.set(false);
     });
@@ -234,27 +250,28 @@ pub(crate) fn update_plugin(ctx: PluginCtx, name: String) {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let token_value = token.get_untracked();
-    plugin_status.set(format!("updating {name}…"));
+    plugin_status.set(lang.get_untracked().plugin_updating(&name));
     spawn_local(async move {
         let body = serde_json::json!({"name": name.clone()});
         match post_json::<Value>("/v1/plugins/update", &token_value, &body).await {
             Ok(value) => {
                 let ok = value["ok"].as_bool().unwrap_or(false);
                 let version = value["version"].as_str().unwrap_or_default().to_owned();
+                let language = lang.get_untracked();
                 if ok {
                     plugin_status.set(if version.is_empty() {
-                        format!("updated {name}")
+                        language.plugin_update_done(&name)
                     } else {
-                        format!("updated {name} to v{version}")
+                        language.plugin_update_done_version(&name, &version)
                     });
                 } else {
-                    plugin_status.set(format!(
-                        "update failed: {}",
-                        value["output"].as_str().unwrap_or_default()
-                    ));
+                    plugin_status.set(
+                        language.plugin_update_failed(value["output"].as_str().unwrap_or_default()),
+                    );
                 }
                 plugin_updates.update(|map| {
                     map.remove(&name);
@@ -272,7 +289,7 @@ pub(crate) fn update_plugin(ctx: PluginCtx, name: String) {
                     installed_plugins.set(installed.plugins);
                 }
             }
-            Err(error) => plugin_status.set(format!("update error: {error}")),
+            Err(error) => plugin_status.set(lang.get_untracked().plugin_update_error(&error)),
         }
     });
 }
@@ -295,16 +312,22 @@ pub(crate) fn write_review(ctx: PluginCtx, name: String) {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
-    let rating = js_sys::eval("window.prompt('Rating 1-5', '5')")
+    let language = lang.get_untracked();
+    let rating_prompt = serde_json::to_string(language.plugins_labels().rating_prompt)
+        .unwrap_or_else(|_| "\"Rating 1-5\"".to_owned());
+    let review_prompt = serde_json::to_string(language.plugins_labels().review_prompt)
+        .unwrap_or_else(|_| "\"Review (optional)\"".to_owned());
+    let rating = js_sys::eval(&format!("window.prompt({rating_prompt}, '5')"))
         .ok()
         .and_then(|value| value.as_string())
         .and_then(|value| value.trim().parse::<u8>().ok());
     let Some(rating) = rating.filter(|rating| (1..=5).contains(rating)) else {
         return;
     };
-    let text = js_sys::eval("window.prompt('Review (optional)', '')")
+    let text = js_sys::eval(&format!("window.prompt({review_prompt}, '')"))
         .ok()
         .and_then(|value| value.as_string())
         .unwrap_or_default();
@@ -319,7 +342,7 @@ pub(crate) fn write_review(ctx: PluginCtx, name: String) {
         .body(body.to_string())
         {
             let _ = request.send().await;
-            plugin_status.set("review saved".into());
+            plugin_status.set(lang.get_untracked().plugin_review_saved().into());
         }
     });
 }
@@ -342,10 +365,11 @@ pub(crate) fn plugin_action(ctx: PluginCtx, path: &'static str, body: serde_json
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let token_value = token.get_untracked();
-    plugin_status.set("working…".into());
+    plugin_status.set(lang.get_untracked().plugin_working().into());
     spawn_local(async move {
         let request = with_auth(gloo_net::http::Request::post(path), &token_value)
             .header("Content-Type", "application/json")
@@ -353,7 +377,7 @@ pub(crate) fn plugin_action(ctx: PluginCtx, path: &'static str, body: serde_json
         match request {
             Ok(request) => match request.send().await {
                 Ok(response) if response.ok() => {
-                    plugin_status.set("done".into());
+                    plugin_status.set(lang.get_untracked().plugin_done().into());
                     refresh_plugin_views(
                         token_value.clone(),
                         live_plugins,
@@ -363,11 +387,13 @@ pub(crate) fn plugin_action(ctx: PluginCtx, path: &'static str, body: serde_json
                     );
                 }
                 Ok(response) => {
-                    plugin_status.set(format!("failed: HTTP {}", response.status()));
+                    plugin_status.set(lang.get_untracked().plugin_failed_http(response.status()));
                 }
-                Err(error) => plugin_status.set(format!("failed: {error}")),
+                Err(error) => {
+                    plugin_status.set(lang.get_untracked().plugin_failed(&error.to_string()))
+                }
             },
-            Err(error) => plugin_status.set(format!("failed: {error}")),
+            Err(error) => plugin_status.set(lang.get_untracked().plugin_failed(&error.to_string())),
         }
     });
 }
@@ -390,6 +416,7 @@ pub(crate) fn search_plugins(ctx: PluginCtx) {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     } = ctx;
 
     let query = plugin_query.get_untracked();
@@ -397,7 +424,7 @@ pub(crate) fn search_plugins(ctx: PluginCtx) {
         return;
     }
     let token_value = token.get_untracked();
-    plugin_status.set("searching…".into());
+    plugin_status.set(lang.get_untracked().plugin_searching().into());
     spawn_local(async move {
         let url = format!(
             "/v1/plugins/search?q={}",
@@ -407,9 +434,9 @@ pub(crate) fn search_plugins(ctx: PluginCtx) {
             Ok(data) => {
                 let count = data.packages.len();
                 plugin_hits.set(data.packages);
-                plugin_status.set(format!("{count} package(s)"));
+                plugin_status.set(lang.get_untracked().plugin_packages(count));
             }
-            Err(error) => plugin_status.set(format!("error: {error}")),
+            Err(error) => plugin_status.set(lang.get_untracked().plugin_error(&error)),
         }
     });
 }

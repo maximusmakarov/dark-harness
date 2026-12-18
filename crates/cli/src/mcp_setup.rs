@@ -1,7 +1,50 @@
+use std::path::{Path, PathBuf};
+
 use dshr_config::Config;
 use dshr_llm::LlmProvider;
-use dshr_mcp::{McpServerSpec, connect_server_with_sampling};
+use dshr_mcp::{McpSandbox, McpServerSpec, connect_server_with_sampling};
 use dshr_tools::ToolRegistry;
+
+/// Sandbox policy for one configured stdio server.
+///
+/// The policy is built from `mcp.servers[].sandbox`; `danger-full-access` is
+/// an explicit opt-out. HTTP servers have no local process and ignore it.
+fn sandbox_for(
+    server: &dshr_config::McpServerConfig,
+    workspace: &Path,
+    sandbox_config: &dshr_config::SandboxConfig,
+) -> McpSandbox {
+    let mut readable_roots = Vec::new();
+    // The Windows AppContainer can read only what it is granted. Grant the
+    // executable's directory (PATH entries for a bare command) and a configured
+    // cwd; Unix backends already read the whole disk.
+    let command = Path::new(&server.command);
+    if command.is_absolute() {
+        if let Some(parent) = command.parent() {
+            readable_roots.push(parent.to_path_buf());
+        }
+    } else if let Some(path) = std::env::var_os("PATH") {
+        readable_roots.extend(
+            std::env::split_paths(&path)
+                .filter(|dir| !dir.as_os_str().is_empty())
+                .collect::<Vec<PathBuf>>(),
+        );
+    }
+    if let Some(cwd) = &server.cwd {
+        readable_roots.push(cwd.clone());
+    }
+    let mut policy = sandbox_config.build_policy(
+        server.sandbox.mode,
+        workspace.to_path_buf(),
+        server.sandbox.network,
+    );
+    for root in readable_roots {
+        if !policy.readable_roots.contains(&root) {
+            policy.readable_roots.push(root);
+        }
+    }
+    McpSandbox::Confined(policy)
+}
 
 /// Connects configured MCP servers and registers their namespaced tools.
 ///
@@ -16,7 +59,14 @@ pub async fn register(
         tracing::warn!("safe mode: skipping MCP plugins");
         return;
     }
-    for server in config.mcp.servers.iter().filter(|server| server.enabled) {
+    let enabled = config
+        .mcp
+        .servers
+        .iter()
+        .filter(|server| server.enabled)
+        .collect::<Vec<_>>();
+    let workspace = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    for server in enabled {
         let spec = McpServerSpec {
             name: server.name.clone(),
             command: server.command.clone(),
@@ -31,6 +81,7 @@ pub async fn register(
                 client_secret: oauth.client_secret.clone(),
                 scope: oauth.scope.clone(),
             }),
+            sandbox: sandbox_for(server, &workspace, &config.sandbox),
         };
         match connect_server_with_sampling(spec, sampling.clone()).await {
             Ok((_client, tools)) => {

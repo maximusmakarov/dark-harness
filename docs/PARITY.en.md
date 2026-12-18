@@ -27,16 +27,16 @@ the reference clone of the community plugin `dsh-desktop@233b76c`, the installed
 | Local web port: random/fixed, LAN confirmation | tray Network: local/LAN with a warning, fixed/random port; as in the original — without a separate LAN confirmation dialog | ✅ |
 | Tray: show/hide, profile, terminal, updates, quit; closing the window = hide | tray: show/hide, profiles, browser, terminal, diagnostics, quit; close-to-tray | ⚠️ |
 | Web UI: theme | light/dark via the Theme button, localStorage and `?theme=light`; live theme for iframe plugins | ✅ |
-| Web UI: settings | the Settings screen with a Connection / Models / Web search / Plugins sidebar. Models is a port of the React section: a catalog of 5 providers, a custom provider (id/protocol/base URL/key/models), rows with a key dot and active route, a profile editor and a model list (id, name, context, max output, input types, reasoning levels) in `<home>/models.yaml` with revision-fence; the active model is validated against the list. Model discovery of the endpoint with a picker (`Fetch available models`, checkboxes, filter, Update list) is present; deleting a provider and a model goes through a modal confirmation, and the first-run notice is versioned and acknowledged durably (`welcome_version` in `models.yaml`), with a hint about env keys. Onboarding is moved into the shell (`Onboarding`): welcome → key with an any-usable gate, "Configure later", `ui.credential_onboarding` and suppression on desktop with the `DSHR_DESKTOP` marker; `settings.models.sign-in` is mounted globally. Section slots (`settings.models.provider-card` keyed by route, `settings.models.footer`) are mounted in their own regions. Keys can be saved from Models/onboarding to `<home>/credentials.json` (0600, write-only API, env takes precedence); deleting a profile cleans the derived `<ROUTE>_API_KEY`, custom references are preserved. Reasoning effort goes out in requests: the active model's level (`config.yaml` → `model.reasoning_effort`) is resolved to the provider value from `models.yaml` and passed by both adapters (DeepSeek `output_config.effort`/`thinking`, OpenAI-compatible `reasoning_effort` or `reasoning.effort` by model family), and the Models UI has a level selector with a "Provider default" item; sending is verified by unit tests of request bodies, since cassette replay does not observe the parameter (ADR 043). Per-model `thinkingLevelMap` is ported with upstream semantics (standard levels by default, `minimal`→`low`, `xhigh`/`max` opt-in, `null` = unsupported level). Difference: there are no thinking budgets (`thinkingBudgetTokens`), and when effort is absent the adapter does not send a reasoning parameter (upstream substitutes `high` and always sends `thinking`). All commands (`serve`, `run`, `tui`, `acp`, `schedule`) build the provider with one function (`crates/cli/src/provider_router.rs`): route and model from `config.yaml`, endpoint/key reference/retry from `models.yaml`, the secret from the environment and then `<home>/credentials.json`. The retry policy is edited, stored and executed by the adapters (normal/always, maxRetries, codes, backoff). The Models section is localized ru/en via `ui.language`: the language arrives with `GET /v1/health` (the bundle is static and does not read the config), strings live in `dshr-i18n`, protocol keys/values are not translated. The other web UI screens are still English, so with the default `ru` the Models section is Russian inside an English shell. Connection/Web search/Plugins — as before (`config.yaml`, `/v1/config/search`, `/v1/plugins/*`). Live apply: `dshr serve` rebuilds the provider after a model/profile/key write and after an external file edit (poller `DSHR_SETTINGS_POLL_MS`), the page receives `providers`/`apply_error` via SSE (`/v1/config/providers/events`) and does not reset an open draft; `restart_required` is always false (ADR-044) | ⚠️ |
+| Web UI: settings | the Settings screen with an Account / General / Agent presets / Connection / Quality / Models / Web search / Plugins sidebar. Models is a port of the React section (5 providers, custom provider, models in `<home>/models.yaml` with revision-fence, discovery, live apply/SSE, reasoning effort, onboarding, credentials 0600); Quality — merged config (defaults → bundles → profile → user), `revision` + `expected_revision` (409), live apply; General/Connection — theme, ru/en language, access, server; Plugins — Installed, Built-in, Official bundles and Market (t12). The whole web UI is localized ru/en (shell, Models, Settings/Quality/Plugins/Market); the language switches in Settings → General without a reload | ✅ |
 | Web UI: tool cards and diff | the `tool_start` card shows a summary and a preview of changes (`-old`/`+new` for `edit`, `+` for `write`, the `apply_patch` body), `tool_end` — the result | ✅ |
-| Plugin market | Plugins UI: a catalog with categories and tags, server-side search `?q=`/`?category=`/`?limit=`, a detail card `GET /v1/plugins/catalog/{name}` (rating, review aggregate, installed flag), npm search/info, Install, an installed manager, ratings and reviews with a ★/count aggregate; the shared server-side review database is limited to the user's home | ⚠️ |
+| Plugin market | Plugins UI: Market with format-1 indexes (http(s)/git+https/git+ssh/git+file), preview + confirmation, filters/sorting/pagination/version selection, `engines.dsh` checks, http indexes only by opt-in; Official DSH bundles/recommendations (30 entries, 1 compatible) with explicit marking; installed manager, npm search/info, ratings/reviews in home. There is no official DeepSeek index and no shared reviews database | ⚠️ |
 | Plugins: `dsh plugin --profile add/remove/update`, restart | CLI add/remove/update/list/enable/disable + Web manager (installed, toggle/remove/install) for the active profile | ✅ |
 | Terminal from the tray with private shims | terminal.sh with DSHR_HOME/profile/PATH and the `<home>/bin/dshr` shim | ✅ |
-| Updates: background check, channel, installer, Linux → download page | check, notification, Stable/Beta channels, downloading the macOS zip with SHA256SUMS verification, unpacking/reveal, installation via helper (macOS); no notarization | ⚠️ |
+| Updates: background check, channel, installer, Linux → download page | check (notification), Stable/Beta channels, user-initiated download and install: macOS zip, Windows `setup.exe` (`/S`), Linux `.deb` (`xdg-open`) or portable tar (helper), mandatory `SHA256SUMS`, optional signature `SHA256SUMS.sig`/`DSHR_UPDATE_PUBLIC_KEY`; no auto-replacement; ad-hoc; Developer ID/notarization not planned (B2 removed) | ⚠️ |
 | Recovery/safe mode: plugin management, rollback, switch profile, diagnostics | on startup failure — a recovery window (Retry/Safe mode/Diagnostics/Config/Disable+Enable all plugins/per-plugin Cordis/profiles/Quit); safe mode, last-known-good + Rollback profile | ⚠️ |
 | `--export-diagnostics`: zip with logs, crash dumps, system-info | `--check`, `--export-diagnostics` (zip: logs, config, system-info) | ✅ |
-| Platforms: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz and Windows zip + NSIS installer in release CI | ⚠️ |
-| Auto-update/signature/notarization | ad-hoc by default; Developer ID + notarization not required (owner's decision), tooling retained | ✅ |
+| Platforms: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz and Windows zip + NSIS installer in release CI; Authenticode optionally when secrets are present (B1 removed: not planned, personal use); Developer ID/notarization not planned (B2 removed) | ⚠️ |
+| Auto-update/signature/notarization | stable/beta + macOS/Windows/Linux install (setup.exe/`.deb`/portable tar, user-initiated, SHA256SUMS/signature); ad-hoc by default; Developer ID/notarization not planned (B2 removed; pipeline optional), Windows Authenticode optionally with `WINDOWS_CERTIFICATE` (B1 removed: not planned, personal use); pipelines and dry-runs stay optional | ⚠️ |
 
 ## Official `apps/desktop` (`0.2.2-rc.3`, `39163dd`)
 
@@ -51,12 +51,12 @@ on 16.11.2026.
 | Login-shell environment (`-ilc env -0`, delimiters, timeout) | `login_env.rs`: one run per process, `DSHR_DESKTOP_LOGIN_SHELL_TIMEOUT_MS` (1–2,147,483,647 ms, default 10,000), filter of probe/owned variables | ✅ |
 | Bundled CLI launcher, works while the application is closed | `<home>/bin/dshr` (+`.cmd`), tray "Install CLI command…" → `~/.local/bin/dshr`, a foreign command is not overwritten | ✅ |
 | Welcome: browser sign-in (PKCE) and API-key page | Settings window with **Sign in with DeepSeek** (public OAuth `platform.deepseek.com`, PKCE S256) and a manual token/API key; `desktop.env` 0600 | ✅ |
-| NSIS installer: locales, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, shortcuts, HKCU entry, optional user PATH, the uninstaller leaves `%USERPROFILE%\.dshr` untouched; built by `release.yml` (the `desktop-windows` job), CI runs a silent install/uninstall; there is no uninstall-data dialog and no restart banner, and no Authenticode signature — [WINDOWS.md](WINDOWS.en.md) | ⚠️ |
-| Updates: channels, mandatory-policy, journal, block reuse | Stable/Beta, download with SHA256SUMS, macOS install | ⏸ deferred |
-| Signature: Windows EV, publisher | ad-hoc by default; notarization waived by the owner's decision; Windows signing is not planned (free distribution, personal use) | ⏸ not planned |
+| NSIS installer: locales, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, shortcuts, HKCU entry, optional user PATH, the uninstaller does not touch `%USERPROFILE%\.dshr`; built in `release.yml` (`desktop-windows` job), CI checks silent install/uninstall; no uninstall-data dialog and no restart-banner; Authenticode optional with `WINDOWS_CERTIFICATE`, otherwise SmartScreen warns (B1 removed: not planned) — [WINDOWS.md](WINDOWS.en.md) | ⚠️ |
+| Updates: channels, mandatory-policy, journal, block reuse | Stable/Beta, download with SHA256SUMS, macOS/Windows/Linux install; mandatory policy, journal and block reuse are not ported | ⏸ deferred |
+| Signature: Windows EV, publisher | Windows signing is not planned (owner decision 2026-12-17: SignPath Foundation declined on 2026-12-16, paid subscription/certificate not planned for personal use, unsigned; B1 removed), the pipeline and dry-run (`test-sign-windows.ps1`) stay optional; macOS Developer ID/notarization not planned (ad-hoc, B2 removed) | ⚠️ |
 | Recovery: operation journal, backup patch, diagnostic report | recovery window (profiles, plugins, safe mode), `--export-diagnostics` | ⚠️ |
 | Browser guests and file-drag bridge | CUA via Chrome; drag-and-drop of a folder onto the window | ⚠️ otherwise |
-| Shell i18n (8 languages) and localized native menus | tray and dialogs: ru/en by `DSHR_DESKTOP_LANG` or the system locale, the remaining strings are en; there are no 8 languages | ⚠️ |
+| Shell i18n (8 languages) and localized native menus | ru/en by `DSHR_DESKTOP_LANG` or the system locale on every native surface (tray, Settings, recovery, updates, notifications, errors), plus the whole web UI (shell, Models, Settings/Quality/Plugins/Market); there are no 8 languages | ⚠️ |
 | DevTools, About, native menus | tray: **About dshr** (version/home/profile/platform) and **Developer tools** (Tauri devtools); there are no native menus | ⚠️ |
 
 ## Host and tools
@@ -73,11 +73,11 @@ on 16.11.2026.
 | persistent bash, diff-view | `bash` — a persistent shell on Unix (cwd/env between calls, session isolation); Windows stateless; TUI diff details | ✅ |
 | MCP: stdio/HTTP, tools/resources/prompts/sampling, OAuth refresh, elicitation | elicitation in stdio, HTTP POST-SSE and background GET-SSE | ✅ |
 | ACP v1: sessions, permissions, fs, terminal, image/audio/resource, MCP | present; `session/list`, `session/set_mode`, `session/close`, `session/resume` | ✅ |
-| Plugins: WASM core/component, Ed25519, Cordis sidecar | Cordis: audit-log, fs grants, hot reload (watcher + endpoint) and the client half (an eager registry frame per half + a separate sandboxed iframe per slot, the DSH 0.2.2-rc.2 catalog (since round 91 — 122 slots with `kind`/`scope`/standard-kit) and the legacy `panel`/`message.action` (124 keys in total) distributed across 31 shell regions (C4.2, round 104, added `chat.*` and `composer.chain`), an unknown name — fallback to the panel; protocol v1.2: frame token, `region`, slot mode, `context`; `inject`/`effect` lifecycle, capability assets, host actions, reloading of all frames of a plugin; experimental `dsh.client.runtime` — a half brings its own module table/UI stack, including React; tier B PoC `dsh.client.host_modules` — a half optionally takes React 19.3.1 and the module table from the host as one immutable artifact `/v1/runtime/react-19.3.1.js`; module-table bundles resolve `require` from `window.__DSHR_MODULES__`; C-lite (round 79): with host React, `ctx.slots.register(entry, Component)` is a React component (one React root per frame, re-render on host state, error boundary), props with `useTheme()`/`useSession()`/`useSessions()`/`useHostState()`/`wide`, `ctx.get('sessions')` (a subset of the reference service), then a partial design-system shim `@deepseek-ai/dsh-client-ui-primitives`; round 80: bridge services `ctx.get('slots')` (registry + `entries(key)`), `ctx.get('locale')` and `ctx.inject(deps, callback)` for optional integrations, diagnostics `window.__DSHR_LAST_ERROR__`, conformance n=2 (`@kt11/dsh-deepseek-balance@0.2.1` + `dsh-remote@1.1.2`); round 81: React bridge contract — `React.memo`/`forwardRef` types are accepted, keyed registrations without `id` get a unique id `<slot>:<key>`, `ctx.get('slots').entries(key)` returns `component`/`options`, `ctx.locale.register(ns, dicts)` + `t()` in props, `ctx.interval`/`ctx.timeout` are cleared together with the frame, the primitives shim is extended with `JsonBlock`/`MarkdownText` (7 components in total), conformance n=4 (added to the previous two: `@ruoyang/dsh-plugin-deepseek-balance@1.0.2`, `dsh-genui@0.3.3`); round 82: conformance n=6 — `dsh-session-superagent@0.10.12` commits a composer dock (`conversation.composer.dock`), while the large multi-region `dsh-mnemon@0.5.46` activates, publishes slots and verifies its own shadow registrations via `ctx.slots.subscribe`/`getVersion`/`entriesOfSlot` (the round 81 reference slot surface withstood a real plugin); round 83: conformance n=9 — the ADR-013 §6 target (8–12 real plugins) is reached, added `@99galaxy/dsh-plugin-market@1.2.2` (`sidebar.panellist` → `sidebar.footer` region), `dsh-plugin-codegraph-panel@0.6.5` (`settings.section`; upstream `immediately: true`) and `@goodandready/dsh-plugin-notify@0.4.9` (`plugins.item`/`plugins.row.config` → `plugins.detail` region), all three activate and publish slots without errors, while eval-based bundles (`@michengai/dsh-archive-manager`) require `'unsafe-eval'` in CSP (enabled opt-in with `--allow-unsafe-eval` (off by default)), `@michengai/dsh-skills-manager` fails on initialization — both are outside the set; round 84: **C1** — host HTTP plugin routes work end-to-end (loopback sidecar server with a per-process token, the dshr server's allowlist proxy (exact routes; round 86 added prefix), `connect-src` to the server origin for frames with `host_modules`), the real host half of `@kt11/dsh-deepseek-balance` responds with its JSON through the plugin frame; round 85 — **C2**: the design-system shim grew from 7 to 30+ exports based on actual imports (components `Input`/`Switch`/`Checkbox`/`Tag`/`Pill`/`Menu`/`MenuSurface`/`Modal`/`Toast`/`SegmentedControl`/`SegmentedTabs`/`DisclosureRow`/`PathLabel`/`TextShimmer`, named `Icon*` with Proxy fallback, `writeClipboard`, hooks `useAnchoredPosition`/`useDismissOnOutsidePointer`), conformance **n=11** (`dsh-plugin-debugging@0.8.1`, `dsh-plugin-studio@0.3.1` activate without errors, their settings UI remained inert without the `pluginManager`/settings host services until C1.2); round 86 — **C1 hardening**: prefix routes (`kind: "exact"`/`"prefix"`, exact wins, among prefixes — the longest), per-plugin `routes` in `GET /v1/plugins/status`, filtering of MCP pseudo-tools (`list_resources`/`read_resource`/`list_prompts`/`get_prompt`) from the Cordis plugin tool registry and the loopback-only policy for plugin routes (403 when bound outside loopback without `--allow-lan-plugin-routes`); round 87 — **C1.1**: the sidecar receives DSH-shaped `sessions`/`sessionProjections` from the server's internal snapshot (`/v1/internal/session-snapshot`, token in `<home>/cordis/host.json`, refresh every 5 s), so usage routes of real plugins compute statistics over dshr sessions (projections simplified: `llmMs`=0, no thread history; session contents are deliberately not bridged); round 89 — **C1.2**: seat-`inject` in slot registrations, Cordis generators in `slots.inject`/`ctx.inject`/`ctx.effect` and the `configForms` host service (in-memory writable form in the frame, file form at the host halves), so the settings UI of `dsh-plugin-studio` (real tabs in Settings) and `dsh-plugin-debugging` (a card in Plugins with a working toggle and Save) really renders instead of being silently inert; round 91 — **C1.3**: the slot contract is switched to the generated DSH catalog (122 slots with `kind`/`scope`/framework standard-kit, `window.__DSHR_SLOT_META__`) and the reference `SlotCore` rules — undeclared/keyed/chain/duplicate registrations, shadowing winners, children declarations, deferred inject, standard-kit + `ownerProps`, `ctx.slots.spec(key)`; round 92 — **C1.4**: host services `webServer`/`ctx.baseUrl`/`configForms` according to the reference contract (exact/prefix tables independent, duplicate `(kind, path)` throws, path validation — an absolute pathname without trailing slash/query/hash, `getOrigin()`/`port`/`protocol` return the dshr server origin from the host bridge, `file://` baseUrl, snapshot `{status, value, base, user, revision: number, writable}` with `mutate`/`set`/`unset` and numeric revision-fence; `registerFallback`/`registerUpgrade` are not supported in the sidecar); round 93 — **C2.1**: design-system atoms (`Button`/`Input`/`Switch`/`Checkbox`/`Tag`/`Pill`/`SegmentedControl`/`SegmentedTabs`/`DisclosureRow`/`TextShimmer`/`StateDot`/`PathLabel`/`Toast`/`Modal`/`Menu`/`MenuSurface`/`Tooltip`) and all **204** `Icon*` are ported from the reference sources (`deepseek-ai/deepseek-harness` @ `39163dd`, `packages/client/ui-primitives/src`) onto `--dsw-alias-*` tokens, so `@deepseek-ai/dsh-client-ui-primitives` is a reference port, not an independent shim (the shared runtime artifact at the end of round 93 — 375,894 bytes; round 94 — **C2.2**: full reference port of `Tooltip` (`Tooltip.tsx`: label resolver, `delayMs`/`focusDelayMs`, `openOnClick` pinning, `onlyWhenClipped`/`maxWidth`, portal, nested suppression, `aria-describedby`, pointer-modality, forward ref; `tooltip-placement.ts` — requested side → opposite → perpendicular, viewport clamp, overflow fallback; `input-modality.ts` and `ShortcutKeys` ported and exported), shared runtime artifact — 387,613 bytes; round 95 — **C2.3**: the `Menu`/`MenuItemButton` core is ported from `Menu.tsx`/`MenuRow.tsx` (data/component rows, separators/labels, reserve-icon, selection `check`/`fill`, `danger`/`current`, disabled-reason via the reference `Tooltip`, `ShortcutKeys`, footer group, `children` rows, one-level submenu, keyboard walk, outside/iframe-blur dismissal, `usePointerGrace`, `focusWithoutRing`, portal positioning, dense/compact; `MENU_TRANSITION_MS`/`isMobileDevice` exported), shared runtime artifact — 405,323 bytes; round 96 — **C2.4**: reference submenu page-layout (`menu-submenu-position.ts`: a side card if it fits on the side, otherwise single-page with a non-selecting `data-menu-back` back row, Escape/ArrowLeft with focus on the parent), 200 ms hover grace between cards and `MenuGroup`/`observeStickyMenuGroups` (sticky headers via IntersectionObserver/ResizeObserver), shared runtime artifact — 415,972 bytes; round 97 — **C2.5**: `JsonBlock` ported from the reference (collapsible, `label`/`payload`/`defaultOpen`/`truncatedLabel`, cap 20,000 characters) and `MarkdownText` got the reference props surface plus a dependency-free GFM subset, shared runtime artifact — 424,801 bytes), only the detailed `useMenuSubmenu` focus-transition/page-anchor mechanics remain simplified, while the upstream markdown stack (micromark/mdast, shiki, KaTeX, footnotes, streaming) was not included before C2.7 — round 103 added it as a separate `markdown.js` of 814,222 bytes, shared artifact 1,244,361 bytes); C1 leftovers — SSE/WebSocket/streaming, the lack of authentication on plugin routes (risk reduced by the loopback-only policy); a full design system (C2.1 closed atoms and icons, C2.2 — full Tooltip, C2.3 — the Menu core, C2.4 — submenu page-layout/hover grace/MenuGroup, C2.5 — reference JsonBlock and the GFM subset of MarkdownText, and rounds 98–101 — C2.6 submenu mechanics (side-card/single-page by measured width, `fixed` positioning with flip/clamp, `activeList` for the keyboard, Escape/ArrowLeft to the parent, 200 ms hover grace, `data-menu-back`), C3.1 store-seats (`@deepseek-ai/dsh-client-store` in the module table: `createSnapshotStore`/`defineStore`/`shallowEqual`; `store: handle\|factory`, framework-owned instance per scope-key, `useStore(selector, eq)` + baked `actions`, inject arguments `(sessionId, actions)`), C1.5 fallback routes (`webServer.registerFallback`, one place, proxying non-reserved unmatched paths) and ownerProps plumbing (`?ownerProps={...}` → `frame.ownerProps` → props after store/seat share), shared runtime artifact — 430,139 bytes, while round 102 (C4.1) added the shell chat/turn model (a user message opens a turn, ordinal in `data-turn` and owner share), owner shares of three real render sites (`sidebar.session.action` → `{wide:true}`, `message.action` for user → `{source,kind:"user"}`, `composer.actions` → `ComposerChainProps`) and chain election (`select(ownerProps)` in a chain slot frame: `false` → empty DOM + `chain-unselected`); `hoc` nesting, owner props with functions, per-frame chain filtering and the full chat view were closed in C4.2 (round 104: `renderSlot` anchors, the `$callback` callback bridge, a unified `ChainHost` owner-renderer, turn/node model and conversation slots), and `registerUpgrade` (WebSocket) is supported since C4.2 (exact-path upgrade routes, upgraded connection tunnel); what remains is core renderer semantics — the shell renders two core chat nodes), there is no shell React context and no composition between plugins (chain election and owner shares of three real sites were delivered in C4.1, round 102; store seats are closed in C3.1) — tier C-full, the owner's decision: per [ADR-041](adr/041-c-full-decision.en.md) it is deferred, followed by targeted increments); client-half replica parity 98.1/100 (must 13/13); WASM: hot reload (fingerprint watcher and `/v1/plugins/reload`) | ✅ |
-| Plugin market/ecosystem (fabric/market) | CLI `plugin npm search/info` + the Plugins UI panel; server catalog with categories/tags/search and a package card (`/v1/plugins/catalog*`); installation via CLI/UI; there is no external shared review database | ⚠️ |
+| Plugins: WASM core/component, Ed25519, Cordis sidecar | Cordis: audit-log, fs grants, hot reload (watcher + endpoint); the client half — 38 official ui packages (14 core + 24 feature; React 19.3.1), contract 1.2, shell-context, SlotMap/owner-renderer/store-seats, conformance n=11; host services/config/thread — t5/t6 equivalents; installation — own resolver/CAS/lock, lifecycle policy, native addons opt-in; the remaining 29 reference packages carry owner decisions (28 equivalent-in-shell, 1 external boundary AB-2), `/` and desktop serve the official React shell (t4), Leptos is the `/legacy` fallback | ⚠️ |
+| Plugin market/ecosystem (official bundles, recommendations) | `GET /v1/plugins/official` and `/v1/plugins/recommendations` (30 entries, 1 compatible; re-verified 2026-12-18), compatible entries install via `plugin npm add`, incompatible ones carry reason/missing/owner; web UI Official DSH bundles section shows the owner; reviews are local + peer-to-peer `plugins.review_federation` feeds | ⚠️ |
 | Subagents, teams, workflows, schedules, jobs (durable), LSP, Office, CUA | present | ✅ |
-| Windows sandbox/network | AppContainer enabled by default, fail-closed; CI runs an argv and runtime test of writing inside/outside the workspace | ✅ |
-| i18n ru/en | TUI/CLI, help and runtime messages ru/en; error texts en (as planned), `--json` does not depend on the language | ✅ |
+| Windows sandbox/network | AppContainer by default, fail-closed; network deny-only — owner decision (`--network allow` is rejected, `ensure_network_supported`); CI runs argv/runtime tests and `the_helper_rejects_network_allow` | ✅ |
+| i18n ru/en | TUI/CLI, help and runtime messages ru/en; the whole web UI ru/en (shell, Models, Settings/Quality/Plugins/Market) with live switching; desktop — ru/en; user-facing server errors (HTTP/API, SSE turn errors, plugin/market) are localized ru/en by `ui.language` with stable `code`/`message_key`; `DshrError`/`--json` are English by design | ⚠️ |
 | OTel, SDK, rate-limit, OpenAPI | present | ✅ |
 
 ## Distributions and CI
@@ -92,103 +92,36 @@ on 16.11.2026.
 
 ## Parity priorities
 
-P0 closed: tray/close-to-tray, profiles, fixed port/LAN, folder drag-and-drop,
-diagnostics, `apply_patch`, `ask_user` (including ACP), update channels and installation,
-the recovery window with profiles/plugins, first-run home. On 16.11.2026 the official
-shell's P0 was closed: single-instance lock, login-shell environment and CLI launcher.
-Remaining: updates of the official shell — deferred by the owner's decision;
-Windows signing is not planned (free distribution, personal use), notarization
-is not required (ad-hoc signature).
-P1: plugin market — a catalog with categories/search and a package card is done; a GUI plugin
-manager exists; there is no external (shared) review database — reviews live in home.
-Rounds 127–133 closed desktop self-containment and Settings: embedded
-server by default (attach is an option), DeepSeek browser sign-in, Models/Web search/Plugins sections in the web UI with a sidebar, sign-in cancel/timeout,
-`config.yaml` as the single source of the model. Remaining from this block:
-a real browser confirmation run, a visual check of the sidebar,
-auto-installation of the Node runtime pack (currently the sidecar requires system `node`
-or `dshr runtime install`).
-P2: a run of brew/desktop CI on a tag; **C-full is closed by phase C5 (ADR-042,
-16.11.2026)** — renderer semantics (shadowing by priority, builtin-fallback),
-the live session model (`/v1/sessions/events`, `/v1/internal/session-events`,
-`llmMs`, per-turn history), the `pluginManager` host services and a settings store with
-relay for browser forms; out of scope remained the upstream pnpm manager, the semantics of
-the DSH configuration engine and builtin-capture. Next — React compatibility
-of client plugins
-(regions and the name dictionary — round 76, the `dsh.client.runtime` enabler — round 77,
-the tier B PoC `dsh.client.host_modules` — round 78, C-lite — round 79: with host
-React, `ctx.slots.register(entry, Component)` renders as a React component with
-host hooks (`useTheme`/`useSession`/`useSessions`/`useHostState`/`wide`) and
-`ctx.get('sessions')`, there is a partial design-system shim and the first real
-DSH plugin in conformance; round 80: services `ctx.get('slots')`/`ctx.get('locale')`
-and `ctx.inject`, diagnostics `__DSHR_LAST_ERROR__`, conformance n=2
-(`dsh-remote@1.1.2`); round 81: `React.memo`/`forwardRef` types, keyed ids,
-`ctx.locale.register` + `t()`, `ctx.interval`/`ctx.timeout`, the primitives shim of
-7 components and conformance n=4 (added to the previous two:
-`@ruoyang/dsh-plugin-deepseek-balance@1.0.2`, `dsh-genui@0.3.3`), round 82 —
-conformance n=6 (`dsh-session-superagent@0.10.12` — composer dock,
-`dsh-mnemon@0.5.46` — multi-region and the reference slot surface), round 83 —
-conformance **n=9**: the ADR-013 §6 target (8–12 real plugins) is reached; to
-the previous six were added `@99galaxy/dsh-plugin-market@1.2.2` (sidebar),
-`dsh-plugin-codegraph-panel@0.6.5` (settings panel) and
-`@goodandready/dsh-plugin-notify@0.4.9` (plugins page rows); round 84 —
-**C1**: host HTTP plugin routes work partially (sidecar server +
-allowlist proxy, a `connect-src` origin for opt-in frames, the real host half of
-the balance plugin), with recorded leftovers (services `sessions`/
-`sessionProjections`, streaming, the lack of authentication on plugin routes;
-exact-only and LAN exposure were closed in round 86),
-round 85 — **C2**: the design-system shim grew from 7 to 30+ exports (new
-components, named `Icon*` with Proxy fallback, hooks
-`useAnchoredPosition`/`useDismissOnOutsidePointer`, `writeClipboard`), and
-conformance was brought to **n=11** (`dsh-plugin-debugging@0.8.1`,
-`dsh-plugin-studio@0.3.1` activate without errors, their settings UI remained
-unmounted without the `pluginManager`/settings host services until C1.2), and round
-86 —
-**C1 hardening**: prefix routes (`kind: "exact"`/`"prefix"`, exact
-wins, among prefixes — the longest), per-plugin `routes` in
-`GET /v1/plugins/status`, filtering of MCP pseudo-tools and the loopback-only
-policy for plugin routes with opt-in `--allow-lan-plugin-routes`; round 87 —
-**C1.1**: the `sessions`/`sessionProjections` bridge (DSH-shaped services from
-the server's internal snapshot, latency ≤ 5 s, simplified projections, session
-contents are not bridged) — the usage routes of the real balance plugin compute
-statistics over dshr sessions; round 89 — **C1.2**: seat-`inject`, Cordis
-generators and `configForms` (browser form in-memory, file form at the host halves),
-so the settings UI of `dsh-plugin-studio`/`dsh-plugin-debugging` renders,
-round 91 — **C1.3**: the slot contract per the reference DSH catalog (122 slots with
-kind/scope/standard-kit, the `SlotCore` rules: undeclared/keyed/chain/duplicate,
-shadowing winners, children declarations, deferred inject, standard-kit +
-`ownerProps`); round 92 — **C1.4**: host services `webServer`/`ctx.baseUrl`/`configForms` are aligned with the
-reference contract (exact/prefix route rules and duplicate-throw, dshr server origin, `file://` baseUrl, snapshot
-with a numeric revision and `set`/`unset`; `registerFallback`/`registerUpgrade` are not supported in the sidecar); round 93 — **C2.1**:
-design-system atoms and all 204 icons are ported from the reference sources (`deepseek-ai/deepseek-harness` @ `39163dd`,
-`packages/client/ui-primitives/src`), shared runtime artifact at the end of the round — 375,894 bytes, and round 94 — **C2.2**:
-full reference port of `Tooltip` (placement engine, `ShortcutKeys`, `input-modality`; artifact 387,613 bytes), and round 95
-— **C2.3**: the `Menu`/`MenuItemButton` core per `Menu.tsx`/`MenuRow.tsx` (rows/selection/aria, reserve-icon, disabled-reason
-via Tooltip, `ShortcutKeys`, footer/`children` rows, one-level submenu, keyboard walk, outside/iframe-blur
-dismissal, `usePointerGrace`/`focusWithoutRing`, portal positioning, dense/compact; artifact 405,323 bytes), and
-round 96 — **C2.4**: reference submenu page-layout (a side card if it fits on the side, otherwise single-page with
-a non-selecting `data-menu-back` back row and Escape/ArrowLeft to the parent), 200 ms hover grace between cards and
-`MenuGroup`/`observeStickyMenuGroups` (sticky headers via IntersectionObserver/ResizeObserver; artifact 415,972
-bytes), and round 97 — **C2.5**: reference `JsonBlock` (collapsible, `label`/`payload`/`defaultOpen`/`truncatedLabel`, cap
-20,000 characters with a "truncated" tail, safe `JSON.stringify` with fallback) and `MarkdownText` with the reference props
-surface (`text`/`streaming`/`labels`/`fileMentions`/`pathImages`/`variant`/`omitHtml`/`textInteractionSource`) and
-a dependency-free GFM subset (headings, lists, fenced code, blockquote, hr, inline styles, links/images
-only `http(s)`/`mailto`, raw HTML is not rendered; artifact 424,801 bytes), and rounds 98–101 — C2.6 submenu mechanics
-(side-card/single-page by measured width, `fixed` flip/clamp, `activeList`, Escape/ArrowLeft to the parent, 200 ms
-hover grace), C3.1 store-seats (`@deepseek-ai/dsh-client-store` in the module table, `store: handle|factory`, instance per
-scope-key, `useStore`/`actions`, inject arguments `(sessionId, actions)`), C1.5 fallback routes
-(`webServer.registerFallback`) and ownerProps plumbing (`?ownerProps={...}` → `frame.ownerProps` → props; artifact 1,244,361
-bytes after C2.7 — round 103 added the upstream markdown stack), so what remains is core renderer semantics, while
-`hoc` nesting, `registerUpgrade` (WebSocket), owner props with functions, per-frame chain filtering and the full chat view
-were closed in C4.2 (round 104: anchors/`anchor-size`, exact-path upgrade tunnel, the `$callback` callback bridge, a unified
-`ChainHost` owner-renderer, turn/node model and conversation slots); chain election by `select(ownerProps)` and owner shares
-of three real sites were closed in C4.1, round 102; there is no full React compatibility — the full
-design-system, shell React context and core renderer semantics (SlotMap leftovers
-are closed in C4.2: `hoc` nesting, owner props with functions, a unified owner-renderer
-chain, the full chat view; chain election by `select(ownerProps)` and owner shares
-of three real sites were closed in C4.1, round 102; store seats — in C3.1) await a decision on
-the C-full tier [ADR-040](adr/040-react-client-half.en.md), this is the owner's question, not
-unfinished C-lite work), private terminal
-shims.
+Current as of 2026-12-16 (compat-hardening t2–t14; full register — [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md)).
+
+- **P0/P1 closed:** tray/close-to-tray, profiles, port/LAN, drag-and-drop, diagnostics,
+  `apply_patch`, `ask_user`, stable/beta updates, recovery window, first-run home,
+  single-instance, login-shell env, CLI launcher; plugin market gained format-1
+  indexes (http(s)+git), preview/confirm, filters/sorting/pagination/versions,
+  official bundles/recommendations; Settings → Quality with merged config and
+  revision-fence; ACP compaction; web/desktop in clippy/fmt/CI; ru/en i18n for
+  Settings/Quality/Plugins/Market and native desktop windows; screenshots refreshed.
+- **C-full closed at the local owner-scope parity scope (t8 2026-12-16, t2 2026-12-17):**
+  38 official ui packages (14 core + 24 feature; React 19.3.1), contract 1.2,
+  shell-context v1, SlotMap/owner-renderer/store-seats/`hoc`, the official shell is the stock shell on `/` and in desktop (t4), Leptos is the
+  `/legacy` fallback; conformance n=11. Accepted boundaries: the remaining 29
+  reference packages carry owner decisions (28 equivalent-in-shell, 1 external
+  boundary AB-2), builtin capture is implemented (t3), golden diffs are manual;
+  `crates/server/assets/vendor/decisions.json`.
+- **Host/config/thread:** t5/t6 equivalents (`sandboxPolicy`/`spillStore`/`configEditor`
+  with mutating operations, layers, revisions and profile-document migrations,
+  settings schema/layers/revision/provenance, `pluginManager` BundleInfo, lineage +
+  `turnOutline`, an arbitrary projection-unit registry, persisted cache, event-log/thread
+  RPC and synchronous `onChanged`); boundaries — the pnpm manager, per-agent skills,
+  one module per sidecar in the profile engine.
+- **Plugin installation:** own pnpm-compatible resolver with CAS/lock/offline, npm
+  aliases, `workspace:`, `file:`/`.tgz`, git (including transitive), `build-policy.json`
+  lifecycle policy, native addons opt-in; legacy npm only for URL tarballs and a root
+  `workspace:`.
+- **Remaining/out of scope:** no official DSH index and no central reviews service
+  (peer-to-peer federation is available); Windows/Apple signing not planned (owner decisions), specialized
+  hosts — B7 (closed by VM reports on 2026-12-17); MCP/Cordis sidecar in the platform sandbox by default (t9; residual boundaries — Windows deny-only and t10 read-scope); WASM without key revocation/CT;
+  server error texts are localized ru/en (t7), the plugin-frame locale follows `ui.language` (t12); `DshrError`/`--json` remain English machine formats.
 
 ## Verification (16.11.2026)
 
@@ -362,77 +295,71 @@ shims.
   binding to TLA+ invariants and statuses; coverage baseline —
   `cargo llvm-cov --workspace --summary-only`: 72.9% lines (66.9% functions).
 
-## Result of 101 rounds
+## Result of 101 rounds and state as of 2026-12-18
 
-Closed: desktop (tray, profiles/bundle composition, port/LAN, folder/drag-and-drop,
-terminal with shims, stable/beta updates + installation, the recovery window with profiles
-and plugins, window modes/material, theme), plugins (npm/Cordis install/update/
-enable/disable, Web manager, featured catalog, ratings, Cordis audit/fs grants,
-the client half: regional slot mounting, `dsh.client.runtime`, tier B
-`dsh.client.host_modules` and C-lite — React slot components, bridge services,
-React contract, conformance n=4, round 82 — n=6 (`dsh-session-superagent`,
-`dsh-mnemon`) and round 83 — n=9: the ADR-013 §6 target (8–12 real plugins)
-is reached (`dsh-plugin-market`, `dsh-plugin-codegraph-panel`,
-`dsh-plugin-notify`), round 84 — C1: host HTTP plugin routes work
-(loopback sidecar server, allowlist proxy, a `connect-src` origin for opt-in
-frames) with recorded leftovers, round 85 — C2: the design-system shim grew from 7 to
-30+ exports based on actual imports, conformance n=11
-(`dsh-plugin-debugging`, `dsh-plugin-studio` — activation without errors, their
-settings UI was inert without host services), round 86 — C1 hardening:
-prefix routes, per-plugin `routes` in `GET /v1/plugins/status`, filtering
-of MCP pseudo-tools and loopback-only policy for plugin routes with opt-in
-`--allow-lan-plugin-routes`, round 87 — C1.1: the `sessions`/`sessionProjections` bridge
-from the server's internal snapshot (the usage routes of the real balance plugin compute
-statistics over dshr sessions; latency ≤ 5 s, projections simplified, session
-contents are not bridged), round 89 — C1.2: seat-`inject`, Cordis generators and
-`configForms`, so the settings UI of `dsh-plugin-studio` (tabs in Settings) and
-`dsh-plugin-debugging` (a card in Plugins with a toggle and Save) now
-really renders (browser `configForms` in-memory, the semantics of
-the DSH configuration is not reproduced), round 91 — C1.3: the slot contract per
-the reference DSH catalog (122 slots with kind/scope/standard-kit; the
-`SlotCore` rules — undeclared/keyed/chain/duplicate, shadowing winners,
-children declarations, deferred inject, standard-kit + `ownerProps`), round 92 —
-C1.4: host services `webServer`/`ctx.baseUrl`/`configForms` per
-the reference contract (exact/prefix route rules and origin accessors,
-`file://` baseUrl, snapshot with a numeric revision and `set`/`unset`), round 93 —
-C2.1: design-system atoms and all 204 icons ported from the reference sources
-(`deepseek-ai/deepseek-harness` @ `39163dd`, `packages/client/ui-primitives/src`)
-onto `--dsw-alias-*` tokens, so the primitives shim became a reference port (the shared
-runtime artifact at the end of the round — 375,894 bytes); round 94 — C2.2: the full
-reference port of `Tooltip` (placement engine, `ShortcutKeys`, `input-modality`;
-artifact 387,613 bytes), and round 95 — C2.3: the `Menu`/`MenuItemButton` core per
-`Menu.tsx`/`MenuRow.tsx` (rows/selection/aria, reserve-icon, disabled-reason
-via Tooltip, `ShortcutKeys`, footer/`children` rows, one-level submenu,
-keyboard walk, outside/iframe-blur dismissal, `usePointerGrace`/
-`focusWithoutRing`, portal positioning, dense/compact; artifact
-405,323 bytes), and round 96 — C2.4: reference submenu page-layout
-(`menu-submenu-position.ts`: a side card or single-page with a non-selecting
-back-row `data-menu-back`, Escape/ArrowLeft to the parent), 200 ms hover grace
-between cards and `MenuGroup`/`observeStickyMenuGroups` (sticky headers
-via IntersectionObserver/ResizeObserver; artifact 415,972 bytes), and round 97
-(C2.5) — reference `JsonBlock` (collapsible, cap 20,000 characters) and
-the API-compatible dependency-free GFM subset `MarkdownText` with
-the reference props surface (artifact 424,801 bytes), and rounds 98–101 —
-C2.6 submenu mechanics (side-card/single-page, `fixed` flip/clamp, `activeList`,
-Escape/ArrowLeft, 200 ms hover grace), C3.1 store-seats
-(`@deepseek-ai/dsh-client-store` in the module table, `useStore`/`actions`,
-inject arguments `(sessionId, actions)`) and C1.5 fallback routes
-(`webServer.registerFallback`) plus ownerProps plumbing (after C2.7, round 103 — upstream markdown stack: `markdown.js` of 814,222 bytes, shared artifact 1,244,361 bytes), so what remains is core renderer semantics (`registerUpgrade` and ownerProps from real
-shell sites; C-full — the owner's decision), host (`ask_user` in
-TUI/Web/ACP, `apply_patch`,
-LLM titles everywhere, elicitation stdio/HTTP/GET-SSE, DSH import, persistent bash,
-TUI diff), distributions (deterministic archives, reproducible binary, bottles,
-DMG, Linux/Windows desktop jobs, notarization tooling).
+Rounds 1–101 (historical context) closed desktop, plugins, host, distributions and
+the client bridge; recent changes and the current state are in [ROUNDS.md](ROUNDS.en.md),
+[TECH-DEBT.md](TECH-DEBT.en.md) and [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md).
+
+State as of 2026-12-18 (compat-hardening and full-parity-hardening t2–t18, documentation t15):
+
+- plugin market: format-1 indexes (http(s)+git+https/git+ssh/git+file), preview +
+  confirmation, filters/sorting/pagination/versions/`engines.dsh`; official
+  bundles/recommendations (30, 1 compatible); 22 Market checks in web-e2e;
+- client runtime: C-full closed at the local owner-scope parity scope (38 official
+  ui packages: 14 core + 24 feature, React 19.3.1, contract 1.2, shell-context,
+  SlotMap/owner-renderer, conformance n=11; the official React shell is the stock
+  shell on `/` and in desktop (t4), plugin frames/slots (t16), chain/anchor/builtin
+  capture (t18); Leptos is the `/legacy` fallback; accepted boundaries — 29 reference
+  packages with owner decisions, manual golden diff);
+- host/config/thread: t5/t6 equivalents with boundaries (see TECH-DEBT/COMPATIBILITY-GAPS);
+- installation: own pnpm-compatible resolver/CAS/lock, npm aliases,
+  `workspace:`/`file:`/`link:`/`.tgz`/git and transitive git dependencies,
+  lifecycle policy (opt-in), native addons opt-in; the upstream pnpm manager is
+  not ported (CLI equivalent);
+- platforms/signing: Windows network deny-only, Linux ABI v3 (+ `ioctl` on ABI v5+),
+  read scope is `protected` by default (t10, confirmed by t14), Windows Authenticode not planned (B1 removed), macOS ad-hoc (Developer ID/
+  notarization not planned, B2 removed), Windows GUI smoke automated (VM report),
+  specialized hosts (B7 closed by VM reports);
+- quality: merged config, revision-fence, ACP compaction;
+- i18n: ru/en for Settings/Quality/Plugins/Market and desktop windows, screenshots
+  refreshed; the web shell is fully ru/en (ShellLabels, live switch).
+
+Out of scope/accepted boundaries: upstream pnpm, per-agent
+skills, the
+native OS picker, `dsh.client.external`, WASM key
+revocation/CT, residual MCP/Cordis sandbox boundaries (read-scope t10, Windows deny-only, B8 — QEMU/TCG Windows Cordis stand), 29 official bundles
+with `owner` and plugin-host residual boundaries (t18). The full list with owners is in [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) and [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md);
+the final report is [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
 
 ## Known blockers
 
-- **GHCR bottles:** closed at `v0.1.0` — tap `maximusmakarov/homebrew-dshr`
-  with a formula, `brew fetch` pulls the bottle from GHCR anonymously, the index contains all
-  four platforms. `brew trust maximusmakarov/dshr` is required (Homebrew 7).
-- **Windows sandbox:** a real Windows host is needed; locally only
-  compilation is checked, the ignored test is moved to Windows CI.
-- **Notarization:** not required — the product is for personal use, an ad-hoc signature is sufficient; the tooling remains.
-- **Desktop CI/brew:** release jobs run only on a tag; Linux/Windows
-  desktop build and packaging were separately verified in Actions, locally — a dry-run.
+- **B1 — Windows Authenticode:** removed by the owner decision of 2026-12-17:
+  SignPath Foundation declined the application on 2026-12-16 (insufficient public
+  visibility); a paid subscription/certificate is not planned for personal use;
+  artifacts stay unsigned and SmartScreen warns — verify integrity via `SHA256SUMS`,
+  provenance or a source build. The pipeline (`WINDOWS_CERTIFICATE`/password,
+  `sign-windows.ps1`, `package-windows.ps1`, `release.yml`, `test-sign-windows.ps1`
+  dry-run) stays optional ([SIGNING.md](SIGNING.en.md), [WINDOWS.md](WINDOWS.en.md)).
+- **B2 — Apple Developer ID/notarization:** removed by the owner decision of
+  2026-12-17: Developer ID/notarization are not planned, the product is for
+  personal use with an ad-hoc signature; the pipeline (`APPLE_*`/`DSHR_CODESIGN_IDENTITY`,
+  `notarize-app.sh --dry-run`, `test-signing.sh` in macOS CI) stays optional in
+  case the decision changes.
+- **B3 — Windows GUI stand:** closed 2026-12-17: `scripts/windows-gui-smoke.ps1`
+  (WebView2/CDP), CI job `windows-gui`, Windows 11 VM report
+  (`docs/reports/windows-gui-smoke-2026-12-17.json`, 7/7); tray icon and visual
+  details remain a manual checklist in WINDOWS.md.
+- **B4 — central market reviews database:** closed by federation on 2026-12-17:
+  `GET /v1/plugins/reviews/federation` + `plugins.review_federation.sources`
+  (peer-to-peer, no central service).
+- **B7 — specialized OS hosts:** closed 2026-12-17: Windows live verification
+  (AppContainer, network, read-only) — `docs/reports/windows-live-2026-12-17.json`;
+  Linux ABI v5 `ioctl` verified on a Linux 7.0.0 VM (Landlock ABI v8, test
+  `landlock_v5_denies_ioctl_on_device_outside_workspace`); on ABI v3/v4 `ioctl`
+  remains a documented boundary (see TECH-DEBT).
+- **GHCR bottles:** closed at `v0.1.0` — tap `maximusmakarov/homebrew-dshr`, bottles from
+  GHCR anonymously; `brew trust maximusmakarov/dshr` is required (Homebrew 7).
+- **Desktop CI/brew:** release jobs run only on a tag; locally — a dry run.
 
-Every slice: code + test/build + an update of this matrix.
+The full register with criteria and row links is [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md).

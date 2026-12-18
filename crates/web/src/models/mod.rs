@@ -100,8 +100,9 @@ pub(crate) async fn send_with_status(
     let text = response.text().await.unwrap_or_default();
     let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if !(200..300).contains(&status) {
-        let message = value["error"]
+        let message = value["message"]
             .as_str()
+            .or_else(|| value["error"].as_str())
             .map(str::to_owned)
             .unwrap_or_else(|| format!("HTTP {status}"));
         return Err(HttpFailure { status, message });

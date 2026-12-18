@@ -8,6 +8,15 @@ fn binary() -> &'static str {
 }
 
 fn run(mode: &str, workspace: &Path, command: &str) -> std::process::Output {
+    run_with_read_scope(mode, workspace, "protected", command)
+}
+
+fn run_with_read_scope(
+    mode: &str,
+    workspace: &Path,
+    read_scope: &str,
+    command: &str,
+) -> std::process::Output {
     Command::new(binary())
         .env("DSHR_SANDBOX_SETUP_TIMEOUT_SECS", "300")
         .args([
@@ -16,6 +25,8 @@ fn run(mode: &str, workspace: &Path, command: &str) -> std::process::Output {
             mode,
             "--workspace",
             &workspace.display().to_string(),
+            "--read-scope",
+            read_scope,
             "--",
             "cmd",
             "/C",
@@ -23,6 +34,57 @@ fn run(mode: &str, workspace: &Path, command: &str) -> std::process::Output {
         ])
         .output()
         .expect("sandbox exec")
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn appcontainer_protected_read_scope_denies_workspace_secrets() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let workspace = dir.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    std::fs::write(workspace.join(".env"), "SECRET=1\n").expect(".env");
+    std::fs::write(workspace.join("ok.txt"), "ok\n").expect("ok");
+
+    let output = run(
+        "workspace-write",
+        &workspace,
+        "type .env > env_read.txt 2>nul & type ok.txt > ok_read.txt",
+    );
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !std::fs::read_to_string(workspace.join("env_read.txt"))
+            .unwrap_or_default()
+            .contains("SECRET"),
+        "the protected read scope allowed reading workspace .env"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("ok_read.txt"))
+            .expect("ok_read")
+            .trim(),
+        "ok"
+    );
+
+    let output = run_with_read_scope(
+        "workspace-write",
+        &workspace,
+        "unrestricted",
+        "type .env > env_unrestricted.txt",
+    );
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("env_unrestricted.txt"))
+            .expect("env_unrestricted")
+            .trim(),
+        "SECRET=1"
+    );
 }
 
 #[test]

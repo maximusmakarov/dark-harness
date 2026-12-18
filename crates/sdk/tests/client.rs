@@ -35,6 +35,7 @@ async fn sdk_creates_and_runs_a_session() {
             internal_token: None,
             wasm: None,
             language: "ru".into(),
+            sandbox: Default::default(),
         },
         Arc::new(ScriptedProvider::new(
             "test-model",

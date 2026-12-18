@@ -2,7 +2,7 @@
 
 # Dark Harness — независимая Rust-реализация концепции DeepSeek Harness
 
-**Статус (14.12.2026):** версия 0.3.0 — релиз прод-готовности; M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), desktop-оболочка самодостаточна. Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
+**Статус (18.12.2026):** версия 0.3.0 + полный паритет (full-parity-hardening t2–t18); M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), client runtime закрыт в объёме local owner-scope parity (все 24 feature ui-пакета вендорены, официальный React-shell — штатный на `/` и в desktop), desktop-оболочка самодостаточна; свободная матрица — [docs/FULL-PARITY-PLAN.md](docs/FULL-PARITY-PLAN.md), разрывы, доказательства и внешние блокеры — [docs/COMPATIBILITY-GAPS.md](docs/COMPATIBILITY-GAPS.md), итоговый отчёт — [docs/reports/full-parity-final-2026-12-18.md](docs/reports/full-parity-final-2026-12-18.md). Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
 **Проект:** Dark Harness (публичное имя с 15.12.2026). CLI/бинарь `dshr`, крейты `dshr-*`, переменные `DSHR_*` и `~/.dshr` сохранены как исторические технические идентификаторы — см. [ATTRIBUTION](docs/ATTRIBUTION.md) и [LIMITATIONS §6](docs/LIMITATIONS.md#6-юридические-и-брендовые-ограничения).
 **Референс:** текущий аудит — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,
@@ -20,7 +20,7 @@
 
 M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees, schedules, LSP. Песочница: macOS Seatbelt и Linux Landlock + seccomp; Windows — AppContainer по умолчанию, fail-closed при недоступности.
 
-- **Ядро:** workspace `core`/`config`/`cli`, слои конфигурации, `dshr doctor`, CI на macOS/Ubuntu/Windows, ADR-001…051.
+- **Ядро:** workspace `core`/`config`/`cli`, слои конфигурации, `dshr doctor`, CI на macOS/Ubuntu/Windows, ADR-000…052.
 - **LLM:** DeepSeek Anthropic Messages и OpenAI-совместимый адаптеры, SSE-декодер, retry/backoff, отмена, кассеты и replay, живой smoke.
 - **Сессии:** append-only JSONL, восстановление после оборванного хвоста, `derive_messages()`, resume, fork/rewind/title/search; опциональный FTS5-индекс.
 - **Контекст:** детерминированный промпт, `AGENTS.md`, skills, compaction с событием журнала.
@@ -38,9 +38,10 @@ M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees,
 Settings в веб-UI, провайдер и модель из `config.yaml`; детали —
 [docs/DESKTOP.md](docs/DESKTOP.md). Cordis-плагины — sidecar-рантайм, клиентские
 половины в слотах, conformance **n=11**; контракт — [docs/PLUGINS.md](docs/PLUGINS.md).
-C-full (раунды 106–114) закрыт, его границы — [ADR-042](docs/adr/042-c-full-phase.md).
-Остаток и отложенное (C-full, F4/F15, дифференциальные обновления desktop —
-решения владельца); Windows-сборки поддерживают Authenticode-подпись при заданных секретах (без них остаются неподписанными);
+C-full закрыт в объёме local owner-scope parity (раунды 106–114, t8 16.12.2026, t2–t4 17.12.2026: 38 официальных ui-пакетов — 14 ядра и 24 feature, React 19.3.1, контракт 1.2, shell-context, SlotMap/owner-renderer/store-seats, официальный React-shell по умолчанию на `/` и в desktop (Leptos — fallback `/legacy`), conformance n=11); решения и границы — [ADR-042](docs/adr/042-c-full-phase.md) и [COMPATIBILITY-GAPS](docs/COMPATIBILITY-GAPS.md).
+Актуальные скриншоты UI (Settings, Connection, Quality, Market, Plugins) и
+матрица 1440×900/1280×800 dark/light — [docs/screenshots/ui/README.md](docs/screenshots/ui/README.md).
+Открытых строк кода нет; внешний остаток один — B8 (полный Cordis-sidecar в Windows AppContainer на QEMU/TCG VM: штатный 30-с MCP timeout, прямой Node/Cordis запуск проверен). Windows Authenticode не планируется (SignPath Foundation отклонил заявку 16.12.2026; личное использование, без подписи), Apple Developer ID не планируется (личное использование/ad-hoc), дифференциальные обновления desktop — решение владельца; Windows GUI-smoke, федеративные отзывы и специализированные ОС-стенды закрыты 17.12.2026; опциональный пайплайн Windows Authenticode остаётся при появлении секретов;
 Windows-песочница закрыта раундами 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 
@@ -57,7 +58,7 @@ DSH — это **не модель**, а обвязка вокруг модел�
 - **Один статический бинарь** вместо Electron + Node + pnpm; нет обязательного GUI.
 - **TUI и headless — равноправные поверхности**, Web/Desktop — опция.
 - **WASM-плагины** с capability-моделью для недоверенного и переносимого кода.
-- **Совместимость с npm/Cordis-плагинами DSH** ([ADR-013](docs/adr/013-cordis-compat.md)): настоящий `cordis` в sidecar-рантайме, capability-шина для `fs`/`net`/`exec`, hot reload; клиентская половина — eager registry-кадр + отдельный iframe на слот, каталог DSH (122 слота с kind/scope/standard-kit плюс legacy `panel`/`message.action`), экспериментальные `dsh.client.runtime` и `dsh.client.host_modules`, C-lite с React-слотами и портированным из reference design-system (атомы, 204 иконки, полный `Tooltip`/`Menu`, GFM-markdown). Контракт, сервисы и conformance — [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Совместимость с npm/Cordis-плагинами DSH** ([ADR-013](docs/adr/013-cordis-compat.md)): настоящий `cordis` в sidecar-рантайме, capability-шина для `fs`/`net`/`exec`, hot reload, собственный npm-резолвер с CAS/lock и lifecycle-политикой; клиентская половина — 38 официальных вендоренных ui-пакетов (14 ядра + все 24 feature; React 19.3.1), контракт `1.2` (`/v1/health.client_contract`), shell-context v1, каталог DSH (122 слота с kind/scope/standard-kit плюс legacy `panel`/`message.action`), SlotMap/owner-renderer/store-seats; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 external-boundary AB-2), `/` и desktop — официальный React-shell (t4), Leptos — fallback `/legacy`. Контракт, сервисы и conformance — [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Нативная песочница** и event-sourced журнал — часть ядра, а не обёртки.
 
 ```text
@@ -118,6 +119,7 @@ DSH — это **не модель**, а обвязка вокруг модел�
 | [docs/WINDOWS.md](docs/WINDOWS.md) | NSIS-установщик Windows: установка, проверка, сборка из исходников | Для пользователей Windows |
 | [docs/RELEASE.md](docs/RELEASE.md) | Архивы, SHA256SUMS, Ed25519-подпись, provenance | Для релизов |
 | [docs/CONFIG.md](docs/CONFIG.md) | Слои и `ui.language` | Для настройки |
+| [docs/QUALITY.md](docs/QUALITY.md) | Качество ответов из коробки: дефолты, что нужно от проекта, как мерить | Перед настройкой и тюнингом |
 | [docs/DESKTOP.md](docs/DESKTOP.md) | Tauri, трей, профили, PWA, диагностика | Для desktop |
 | [docs/PARITY.md](docs/PARITY.md) | Матрица паритета с DSH Desktop | Для планирования паритета |
 | [docs/LSP.md](docs/LSP.md) | Конфиг LSP, инструменты, ограничения | Для навигации по коду |
@@ -263,7 +265,7 @@ crates/office         docx/xlsx/pptx
 crates/browser        headless Chrome CUA
 crates/lsp            LSP-клиент и инструменты навигации
 crates/tui            ratatui terminal UI
-crates/web            Leptos CSR web UI (trunk)
+crates/web            Leptos CSR web UI — fallback `/legacy` (trunk); official React shell assets — crates/server/assets/next
 crates/desktop        Tauri v2 desktop shell over dshr serve
 crates/cordis         JS/npm plugin sidecar (Cordis prototype)
 crates/cli            run, tui, prompt, sessions, doctor, config show
@@ -295,11 +297,11 @@ Markdown, копирование сообщения, палитра `Cmd/Ctrl+K`
 ([RELEASE §Tap](docs/RELEASE.md#tap)).
 
 **Осталось (решения владельца / принятые границы, не открытый долг):**
-1. Cordis-совместимость: runtime pack, npm-резолвер/CAS и шим закрыты — плагины с host- и client-половинами работают, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); остаток — C-full (полный design-system/SlotMap/React-контекст) и сервисы, которым нужен отдельный host-контракт (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
+1. Cordis-совместимость: runtime pack, собственный pnpm-совместимый резолвер/CAS/lock, lifecycle-политика (только opt-in), native addons opt-in, мутирующий `configEditor` (слои/ревизии/миграции), thread/projections и client runtime (C-full в объёме local owner-scope parity; 38 официальных ui-пакетов, официальный React-shell по умолчанию) закрыты — conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.md)); принятые границы — pnpm-менеджер upstream (CLI-эквивалент), per-agent skills, client-only сервисы (`attachments`/`inputTriggers`/`directoryPicker`/`connection`), 29 reference-пакетов с решениями владельца, golden-diff — ручной; официального индекса DeepSeek нет, HTTP/lifecycle только opt-in, подпись B1/B2 не планируется — [docs/COMPATIBILITY-GAPS.md](docs/COMPATIBILITY-GAPS.md), [docs/FULL-PARITY-PLAN.md](docs/FULL-PARITY-PLAN.md) и [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 2. Desktop: трей и автообновление ✅ раунд 199 (бандл `.app` собирается); NSIS-установщик для Windows собирается в релизе и описан в [docs/WINDOWS.md](docs/WINDOWS.md); Windows-сборки подписываются Authenticode при заданных секретах; дифференциальные обновления отложены владельцем.
 3. Windows: AppContainer закрыт и проверен на реальной Windows 11 VM (раунды 342–346); прямой запуск на очень большом дереве остаётся документированной границей — поддерживаемый путь `dshr sandbox create`.
 4. `web_fetch`-дистилляция — гипотеза с гейтом в Deferred, не долг: переоткрывать только по `scripts/web-fetch-distill-gate.py` на реальном трафике.
 
-Открытых строк в [TECH-DEBT](docs/TECH-DEBT.md) нет.
+Открытых строк кода в [TECH-DEBT](docs/TECH-DEBT.md) нет; внешних блокеров нет — решения B1/B2 и закрытия B3/B4/B7 в [COMPATIBILITY-GAPS](docs/COMPATIBILITY-GAPS.md).
 
 Критерии выхода — [docs/PLAN.md §5](docs/PLAN.md#5-фазы), задачи — [docs/ROADMAP.md](docs/ROADMAP.md).

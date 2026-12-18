@@ -77,7 +77,7 @@ impl OpenAiProvider {
         Self::new(OpenAiConfig {
             base_url,
             model,
-            max_tokens: max_tokens.unwrap_or(2048).max(1),
+            max_tokens: max_tokens.unwrap_or(4096).max(1),
             api_key,
             retry: RetryPlan::default(),
             reasoning_effort: None,

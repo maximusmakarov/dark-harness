@@ -9,7 +9,7 @@ gaps that were deliberately not included in it.
 
 The rule is unchanged: every slice is code + tests + an entry in
 [ROUNDS](ROUNDS.en.md) + a rebuilt `dist`, with green `fmt`/`clippy`/web/server/
-e2e. External blockers (Apple Developer ID) do not count as "done" and remain
+e2e. Apple Developer ID/notarization are not planned (owner decision 2026-12-17, personal use); B2 is removed and is not a blocker. Remaining
 recorded as a blocker.
 
 ## P1 — next functional layer
@@ -35,7 +35,7 @@ recorded as a blocker.
 
 | No. | Task | Status | DoD |
 |---|---|---|---|
-| P0.1 | **Updater** | ✅ round 199 | Stable/Beta channel, Check/Download/Install in Settings → Updates (desktop) and in the tray; SHA256SUMS, a helper that replaces `.app`; status in `<home>/desktop-update-state.json`, a read-only mirror in web General (`/v1/desktop/update`); errors are typed (`network`/`disk`/`checksum`/`asset`/`install`/`other`), and disk is checked before download. Boundaries: installation is macOS `.app`, without notarization. |
+| P0.1 | **Updater** | ✅ round 199; t11 (2026-12-17) | Stable/Beta channel, Check/Download/Install in Settings → Updates (desktop) and in the tray; shared `SHA256SUMS` and built-in SHA-256, optional signature/`DSHR_UPDATE_PUBLIC_KEY`; macOS replaces the `.app`, Windows runs `setup.exe /S`, Linux opens the `.deb` via `xdg-open` or replaces the portable tar; status in `<home>/desktop-update-state.json`, a read-only mirror in web General (`/v1/desktop/update`); errors are typed (`network`/`disk`/`checksum`/`signature`/`asset`/`install`/`other`), and disk is checked before download; the background check only notifies. Boundaries — [LIMITATIONS.md](LIMITATIONS.en.md) §2.9. |
 | P0.2 | **Notarization** | ❌ not required | Owner decision: the product is for personal use and ships with an ad-hoc signature. The tooling (`scripts/notarize-app.sh`) remains in case the decision changes. |
 
 ## Order

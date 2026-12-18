@@ -1,5 +1,6 @@
 //! Renaming and deleting sessions from the sidebar.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -14,6 +15,7 @@ use serde_json::Value;
 pub(crate) struct EditCtx {
     pub(crate) current: RwSignal<Option<String>>,
     pub(crate) delete_target: RwSignal<Option<String>>,
+    pub(crate) lang: RwSignal<Lang>,
     pub(crate) nodes: RwSignal<Vec<ChatNode>>,
     pub(crate) queue: RwSignal<Vec<crate::ui::events::QueuedTurn>>,
     pub(crate) rename_target: RwSignal<Option<(String, String)>>,
@@ -29,6 +31,7 @@ pub(crate) fn perform_rename(ctx: EditCtx) {
     let EditCtx {
         current,
         delete_target,
+        lang,
         nodes,
         queue,
         rename_target,
@@ -61,9 +64,9 @@ pub(crate) fn perform_rename(ctx: EditCtx) {
                         session.title = Some(title.clone());
                     }
                 });
-                status.set(format!("renamed: {title}"));
+                status.set(lang.get_untracked().session_renamed(&title));
             }
-            Err(error) => status.set(format!("rename error: {error}")),
+            Err(error) => status.set(lang.get_untracked().rename_error(&error)),
         }
     });
 }
@@ -73,6 +76,7 @@ pub(crate) fn rename_session(ctx: EditCtx, id: String, title_now: String) {
     let EditCtx {
         current,
         delete_target,
+        lang,
         nodes,
         queue,
         rename_target,
@@ -91,6 +95,7 @@ pub(crate) fn perform_delete(ctx: EditCtx, id: String) {
     let EditCtx {
         current,
         delete_target,
+        lang,
         nodes,
         queue,
         rename_target,
@@ -112,10 +117,15 @@ pub(crate) fn perform_delete(ctx: EditCtx, id: String) {
                     queue.set(Vec::new());
                     usage.set(UsageView::default());
                 }
-                status.set("session deleted".into());
+                status.set(
+                    lang.get_untracked()
+                        .shell_labels()
+                        .session_deleted
+                        .to_owned(),
+                );
                 sessions.update(|list| list.retain(|session| session.id != id));
             }
-            Err(error) => status.set(format!("delete error: {error}")),
+            Err(error) => status.set(lang.get_untracked().delete_error(&error)),
         }
     });
 }
@@ -125,6 +135,7 @@ pub(crate) fn delete_session(ctx: EditCtx, id: String) {
     let EditCtx {
         current,
         delete_target,
+        lang,
         nodes,
         queue,
         rename_target,

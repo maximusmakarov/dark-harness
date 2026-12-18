@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use dshr_mcp::{McpBackend, McpServerSpec, connect_server};
+use dshr_sandbox::{NetworkMode, ReadScope, SandboxMode, SandboxPolicy};
 use dshr_tools::{Tool, ToolCtx, ToolError, ToolOutcome};
 use serde_json::Value;
 use thiserror::Error;
@@ -48,6 +49,37 @@ pub enum CordisError {
     Settings(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CordisSandbox {
+    /// Run the Node sidecar behind the platform sandbox. The sidecar gets the
+    /// workspace and its write grants as writable roots plus the harness
+    /// `<home>/cordis` state directory; `<home>/runtimes` and the package are
+    /// readable on read-restricting backends.
+    Confined {
+        mode: SandboxMode,
+        network: NetworkMode,
+        read_scope: ReadScope,
+        denied_read_paths: Vec<PathBuf>,
+        denied_read_names: Vec<String>,
+        allow_read_roots: Vec<PathBuf>,
+    },
+    /// Explicit opt-out: the sidecar runs as an ordinary process and warns.
+    Unconfined,
+}
+
+impl Default for CordisSandbox {
+    fn default() -> Self {
+        Self::Confined {
+            mode: SandboxMode::WorkspaceWrite,
+            network: NetworkMode::platform_default(),
+            read_scope: ReadScope::Protected,
+            denied_read_paths: Vec::new(),
+            denied_read_names: Vec::new(),
+            allow_read_roots: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CordisPluginSpec {
     pub name: String,
@@ -55,6 +87,8 @@ pub struct CordisPluginSpec {
     pub root: PathBuf,
     pub env: BTreeMap<String, String>,
     pub grants: dshr_config::CordisGrants,
+    /// Platform sandbox policy for the sidecar process.
+    pub sandbox: CordisSandbox,
 }
 
 impl CordisPluginSpec {
@@ -259,15 +293,37 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
         "DSHR_HOST_BRIDGE".into(),
         home.join("cordis").join("host.json").display().to_string(),
     );
+    // t5: the row id the configEditor profile engine addresses for this
+    // sidecar (`plugins.cordis[].name` in dshr config).
+    env.insert("DSHR_CORDIS_ENTRY_ID".into(), spec.name.clone());
+    let native_addons_allowed = env
+        .get("DSHR_ALLOW_NATIVE_ADDONS")
+        .is_some_and(|value| matches!(value.as_str(), "1" | "true" | "yes"))
+        || std::env::var("DSHR_ALLOW_NATIVE_ADDONS")
+            .is_ok_and(|value| matches!(value.as_str(), "1" | "true" | "yes"));
+    if native_addons_allowed {
+        tracing::warn!(
+            plugin = %spec.name,
+            "DSHR_ALLOW_NATIVE_ADDONS is enabled: the sidecar may load native .node/N-API addons with user privileges"
+        );
+    }
+    let mut node_args = Vec::new();
+    if !native_addons_allowed {
+        node_args.push("--no-addons".to_owned());
+    }
+    node_args.push(bootstrap.display().to_string());
+    node_args.push(entry.display().to_string());
+    let sandbox = sidecar_sandbox(&spec, home, &node);
     let server = McpServerSpec {
         name: format!("cordis-{}", spec.name),
         command: node,
-        args: vec![bootstrap.display().to_string(), entry.display().to_string()],
+        args: node_args,
         env,
         cwd: Some(spec.root.clone()),
         url: None,
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox,
     };
     let (backend, tools) = connect_server(server)
         .await
@@ -324,6 +380,77 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
         })
         .collect();
     Ok(CordisConnection { backend, tools })
+}
+
+/// Builds the MCP sandbox policy for one sidecar.
+///
+/// `writable_roots` includes the plugin's write grants and `<home>/cordis`
+/// (bootstrap state: config forms, settings, compat shims). `readable_roots`
+/// matter on Windows AppContainer; Unix backends already read the whole disk.
+#[must_use]
+pub fn sidecar_sandbox(spec: &CordisPluginSpec, home: &Path, node: &str) -> dshr_mcp::McpSandbox {
+    let (mode, network, read_scope, denied_read_paths, denied_read_names, allow_read_roots) =
+        match &spec.sandbox {
+            CordisSandbox::Confined {
+                mode,
+                network,
+                read_scope,
+                denied_read_paths,
+                denied_read_names,
+                allow_read_roots,
+            } => (
+                *mode,
+                *network,
+                *read_scope,
+                denied_read_paths.clone(),
+                denied_read_names.clone(),
+                allow_read_roots.clone(),
+            ),
+            CordisSandbox::Unconfined => return dshr_mcp::McpSandbox::Unconfined,
+        };
+    let mut policy = SandboxPolicy {
+        mode,
+        workspace: spec.root.clone(),
+        network,
+        writable_roots: Vec::new(),
+        readable_roots: Vec::new(),
+        read_scope,
+        denied_read_paths,
+        denied_read_names,
+    };
+    for root in allow_read_roots {
+        policy.readable_roots.push(root);
+    }
+    for path in &spec.grants.write {
+        policy.writable_roots.push(resolve_root(&spec.root, path));
+    }
+    let cordis_home = home.join("cordis");
+    policy.writable_roots.push(cordis_home.clone());
+    for path in &spec.grants.read {
+        policy.readable_roots.push(resolve_root(&spec.root, path));
+    }
+    let node_path = Path::new(node);
+    let resolved_node = if node_path.is_absolute() {
+        Some(node_path.to_path_buf())
+    } else {
+        std::fs::canonicalize(node).ok()
+    };
+    if let Some(node) = resolved_node
+        && let Some(parent) = node.parent()
+    {
+        policy.readable_roots.push(parent.to_path_buf());
+    }
+    policy.readable_roots.push(home.join("runtimes"));
+    policy.readable_roots.push(spec.package_dir());
+    dshr_mcp::McpSandbox::Confined(policy)
+}
+
+fn resolve_root(root: &Path, path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    }
 }
 
 #[must_use]
@@ -405,6 +532,7 @@ impl Tool for CordisTool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dshr_mcp::McpSandbox;
 
     struct MockTool;
 
@@ -456,5 +584,75 @@ mod tests {
         assert!(audit.contains("\"plugin\":\"demo\""), "{audit}");
         assert!(audit.contains("\"tool\":\"echo\""), "{audit}");
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn sidecar_sandbox_is_confined_by_default_with_required_roots() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("ws");
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::create_dir_all(&home).expect("home");
+        let spec = CordisPluginSpec {
+            name: "demo".into(),
+            entry: PathBuf::from("plugin.mjs"),
+            root: root.clone(),
+            env: BTreeMap::new(),
+            grants: CordisGrants {
+                read: vec![PathBuf::from("shared-read")],
+                write: vec![PathBuf::from("granted-write")],
+            },
+            sandbox: CordisSandbox::default(),
+        };
+        let McpSandbox::Confined(policy) = sidecar_sandbox(&spec, &home, "/opt/node/bin/node")
+        else {
+            panic!("default sidecar policy must be confined");
+        };
+        assert_eq!(policy.mode, SandboxMode::WorkspaceWrite);
+        assert_eq!(policy.workspace, root);
+        assert!(
+            policy.writable_roots.contains(&root.join("granted-write")),
+            "{:?}",
+            policy.writable_roots
+        );
+        assert!(
+            policy.writable_roots.contains(&home.join("cordis")),
+            "{:?}",
+            policy.writable_roots
+        );
+        assert!(
+            policy.readable_roots.contains(&root.join("shared-read")),
+            "{:?}",
+            policy.readable_roots
+        );
+        assert!(
+            policy.readable_roots.contains(&home.join("runtimes")),
+            "{:?}",
+            policy.readable_roots
+        );
+        assert!(
+            policy
+                .readable_roots
+                .contains(&PathBuf::from("/opt/node/bin")),
+            "{:?}",
+            policy.readable_roots
+        );
+    }
+
+    #[test]
+    fn sidecar_sandbox_unconfined_requires_the_explicit_variant() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let spec = CordisPluginSpec {
+            name: "demo".into(),
+            entry: PathBuf::from("plugin.mjs"),
+            root: dir.path().to_path_buf(),
+            env: BTreeMap::new(),
+            grants: CordisGrants::default(),
+            sandbox: CordisSandbox::Unconfined,
+        };
+        assert!(matches!(
+            sidecar_sandbox(&spec, dir.path(), "node"),
+            McpSandbox::Unconfined
+        ));
     }
 }

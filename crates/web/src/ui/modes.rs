@@ -4,35 +4,14 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PresetOption {
     pub(crate) key: &'static str,
-    pub(crate) label: &'static str,
-    pub(crate) role: &'static str,
-    pub(crate) description: &'static str,
 }
 
 pub(crate) const PRESET_OPTIONS: [PresetOption; 4] = [
-    PresetOption {
-        key: "plan",
-        label: "Plan",
-        role: "Planner",
-        description: "Read-only analysis; no edits, patches or shell commands.",
-    },
-    PresetOption {
-        key: "coding",
-        label: "Coding",
-        role: "Engineer",
-        description: "Edit the workspace and run commands with approvals.",
-    },
-    PresetOption {
-        key: "question",
-        label: "Question",
-        role: "Researcher",
-        description: "Answer questions from read-only inspection.",
-    },
+    PresetOption { key: "plan" },
+    PresetOption { key: "coding" },
+    PresetOption { key: "question" },
     PresetOption {
         key: "orchestration",
-        label: "Orchestration",
-        role: "Orchestrator",
-        description: "Decompose work and delegate; no direct edits or shell.",
     },
 ];
 
@@ -43,23 +22,16 @@ pub(crate) fn preset_options(query: &str) -> Vec<PresetOption> {
         .filter(|option| {
             query.is_empty()
                 || option.key.starts_with(&query)
-                || option.label.to_lowercase().starts_with(&query)
+                || dshr_i18n::Lang::Ru
+                    .preset_label(option.key)
+                    .to_lowercase()
+                    .starts_with(&query)
+                || dshr_i18n::Lang::En
+                    .preset_label(option.key)
+                    .to_lowercase()
+                    .starts_with(&query)
         })
         .collect()
-}
-
-pub(crate) fn preset_label(key: &str) -> &'static str {
-    PRESET_OPTIONS
-        .iter()
-        .find(|option| option.key == key)
-        .map_or("Coding", |option| option.label)
-}
-
-pub(crate) fn preset_role(key: &str) -> &'static str {
-    PRESET_OPTIONS
-        .iter()
-        .find(|option| option.key == key)
-        .map_or("Engineer", |option| option.role)
 }
 
 pub(crate) fn preset_icon(key: &str) -> &'static str {
@@ -90,44 +62,27 @@ pub(crate) fn initial_preset() -> String {
 #[derive(Clone, Copy)]
 pub(crate) struct AccessOption {
     pub(crate) key: &'static str,
-    pub(crate) label: &'static str,
-    pub(crate) description: &'static str,
     pub(crate) experimental: bool,
 }
 
 pub(crate) const ACCESS_OPTIONS: [AccessOption; 4] = [
     AccessOption {
         key: "read_only",
-        label: "Read only",
-        description: "Inspect files; edits and shell are denied.",
         experimental: false,
     },
     AccessOption {
         key: "workspace_write",
-        label: "Workspace write",
-        description: "Edit inside the workspace; shell asks for approval.",
         experimental: false,
     },
     AccessOption {
         key: "danger_full",
-        label: "Full access",
-        description: "All tools and shell without approval.",
         experimental: false,
     },
     AccessOption {
         key: "auto_review",
-        label: "Auto review",
-        description: "Experimental automatic approval review.",
         experimental: true,
     },
 ];
-
-pub(crate) fn access_label(key: &str) -> &'static str {
-    ACCESS_OPTIONS
-        .iter()
-        .find(|option| option.key == key)
-        .map_or("Workspace write", |option| option.label)
-}
 
 pub(crate) fn access_available(server: &str, key: &str) -> bool {
     match key {
@@ -143,7 +98,13 @@ pub(crate) fn access_available(server: &str, key: &str) -> bool {
 
 /// Enter submits when the setting is on; Ctrl/Cmd+Enter always submits so
 /// turning the setting off never removes the keyboard shortcut.
-pub(crate) fn sends_on_enter(enabled: bool, shift: bool, meta: bool, ctrl: bool, composing: bool) -> bool {
+pub(crate) fn sends_on_enter(
+    enabled: bool,
+    shift: bool,
+    meta: bool,
+    ctrl: bool,
+    composing: bool,
+) -> bool {
     !shift && !composing && (enabled || meta || ctrl)
 }
 
@@ -162,4 +123,3 @@ pub(crate) fn store_access(value: &str) {
         let _ = storage.set_item("dshr-access", value);
     }
 }
-

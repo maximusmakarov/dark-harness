@@ -38,8 +38,8 @@
     },
     "/v1/config/ui": {
       "get": {
-        "summary": "Read ui.language, ui.credential_onboarding and ui.default_preset",
-        "responses": {"200": {"description": "UI settings"}}
+        "summary": "Read ui.language, ui.credential_onboarding, ui.default_preset, ui.enter_to_send and the config revision",
+        "responses": {"200": {"description": "UI settings with revision"}}
       },
       "post": {
         "summary": "Write ui.language, ui.credential_onboarding and/or ui.default_preset",
@@ -49,16 +49,175 @@
             "language": {"type": "string", "enum": ["en", "ru"]},
             "credential_onboarding": {"type": "boolean"},
             "default_preset": {"type": "string", "enum": ["plan", "coding", "question", "orchestration"]},
-            "enter_to_send": {"type": "boolean"}
+            "enter_to_send": {"type": "boolean"},
+            "expected_revision": {"type": "integer", "minimum": 0}
           }}}}
         },
-        "responses": {"200": {"description": "Stored UI settings"}, "400": {"description": "Invalid language/preset or empty body"}}
+        "responses": {
+          "200": {"description": "Stored UI settings with the new revision"},
+          "400": {"description": "Invalid language/preset or empty body"},
+          "409": {"description": "Stale config revision (another Quality/UI write moved it)"}
+        }
+      }
+    },
+    "/v1/config/quality": {
+      "get": {
+        "summary": "Read effective merged limits, config revision, reasoning effort source, AGENTS.md and skills",
+        "responses": {"200": {"description": "Quality settings summary with revision"}}
+      },
+      "post": {
+        "summary": "Write agent limits/compaction and tools.output_limit_chars to config.yaml",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "properties": {
+            "max_steps": {"type": "integer", "minimum": 1, "maximum": 200},
+            "max_tokens": {"type": "integer", "minimum": 1, "maximum": 1000000},
+            "output_limit_chars": {"type": "integer", "minimum": 1024, "maximum": 1000000},
+            "compaction_threshold_tokens": {"type": "integer", "minimum": 1000, "maximum": 1000000},
+            "compaction_keep_last_turns": {"type": "integer", "minimum": 1, "maximum": 100},
+            "compaction_max_summary_tokens": {"type": "integer", "minimum": 64, "maximum": 16384},
+            "reset": {"type": "boolean"},
+            "expected_revision": {"type": "integer", "minimum": 0}
+          }}}}
+        },
+        "responses": {
+          "200": {"description": "Updated quality settings summary with the new revision"},
+          "400": {"description": "Invalid range or empty body"},
+          "409": {"description": "Stale config revision (another Quality/UI write moved it)"}
+        }
+      }
+    },
+    "/v1/plugins/official": {
+      "get": {
+        "summary": "List official DSH optional/on-demand/connector bundles with dshr compatibility and install targets",
+        "responses": {
+          "200": {"description": "source, runtime_version, entries (package, kind, localized title/description, experimental/hidden, compatible/installable/installed/recommended, reason, missing, install) and the recommendation subset"}
+        }
+      }
+    },
+    "/v1/plugins/official/install": {
+      "post": {
+        "summary": "Install a compatible official DSH bundle through the npm plugin installer",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {
+            "name": {"type": "string", "description": "Official bundle package name from /v1/plugins/official"}
+          }}}}
+        },
+        "responses": {
+          "200": {"description": "ok/output/package/specs/compatible"},
+          "400": {"description": "Incompatible official bundle with reason and missing capabilities, or no install target"},
+          "404": {"description": "Not an official DSH bundle"}
+        }
+      }
+    },
+    "/v1/plugins/recommendations": {
+      "get": {
+        "summary": "List the DSH recommendation subset (shipped optional bundles and official connectors) with compatibility",
+        "responses": {"200": {"description": "source, runtime_version and recommendations with the same marking as /v1/plugins/official"}}
+      }
+    },
+    "/v1/plugins/market/indexes": {
+      "get": {
+        "summary": "List configured DSH format-1 plugin market index sources",
+        "responses": {"200": {"description": "Source URLs with title, description, plugin count, insecure flag and error, plus allow_insecure_market_indexes"}}
+      },
+      "put": {
+        "summary": "Replace the configured plugin market index sources",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["indexes"], "properties": {
+            "indexes": {"type": "array", "items": {"type": "string"}}
+          }}}}
+        },
+        "responses": {"200": {"description": "Canonical stored source list"}, "400": {"description": "Invalid, duplicate, credential-bearing, or plain-http URL without plugins.allow_insecure_market_indexes: true; git+https, git+ssh and git+file addresses are accepted"}}
+      }
+    },
+    "/v1/plugins/market/index": {
+      "get": {
+        "summary": "Search one configured format-1 plugin market index",
+        "parameters": [
+          {"name": "url", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "schema": {"type": "string"}},
+          {"name": "text", "in": "query", "schema": {"type": "string"}, "description": "Search text (alias q); all words must match fields or declared taxonomy titles"},
+          {"name": "category", "in": "query", "schema": {"type": "string"}},
+          {"name": "label", "in": "query", "schema": {"type": "string"}},
+          {"name": "labels", "in": "query", "schema": {"type": "string"}, "description": "Comma-separated label ids; all must match"},
+          {"name": "sort", "in": "query", "schema": {"type": "string"}, "description": "index (default), relevance, published, a declared sortKeys id, or key:<id>"},
+          {"name": "direction", "in": "query", "schema": {"type": "string", "enum": ["asc", "desc"]}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "refresh", "in": "query", "schema": {"type": "boolean"}}
+        ],
+        "responses": {"200": {"description": "Index metadata records, total/offset/limit/nextOffset, and matching plugins with normalized metadata, install targets and engines.dsh compatibility per version; defaultVersion is the highest compatible version or null"}, "400": {"description": "Invalid index URL, limit or direction"}, "404": {"description": "Index is not a configured source"}}
+      }
+    },
+    "/v1/plugins/market/preview": {
+      "post": {
+        "summary": "Describe the exact install target and lifecycle-script warning before installing",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["url", "name", "version"], "properties": {
+            "url": {"type": "string"},
+            "name": {"type": "string"},
+            "version": {"type": "string"}
+          }}}}
+        },
+        "responses": {
+          "200": {"description": "name/version/source/spec/npm_spec/registry/commit, engines, compatibility, requires_confirmation, lifecycle_scripts and warning"},
+          "404": {"description": "Plugin or version is not listed in the index"}
+        }
+      }
+    },
+    "/v1/plugins/market/install": {
+      "post": {
+        "summary": "Install one exact version listed by a configured plugin market index after explicit confirmation",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["url", "name", "version", "confirm"], "properties": {
+            "url": {"type": "string"},
+            "name": {"type": "string"},
+            "version": {"type": "string"},
+            "confirm": {"type": "boolean", "description": "Explicit confirmation of the previewed target; required"},
+            "allow_lifecycle_scripts": {"type": "boolean", "description": "Opt-in to npm lifecycle scripts; blocked by default (npm_config_ignore_scripts=1)"}
+          }}}}
+        },
+        "responses": {
+          "200": {"description": "Install result with ok/output/spec, lifecycle_scripts state and confirmation fields"},
+          "400": {"description": "Missing confirm: true, incompatible engines.dsh range, or invalid request"},
+          "404": {"description": "Plugin or version is not listed in the index"}
+        }
       }
     },
     "/v1/desktop/update": {
       "get": {
         "summary": "Read-only mirror of the desktop shell's updater state",
         "responses": {"200": {"description": "available/channel/status"}}
+      }
+    },
+    "/v1/plugins/reviews": {
+      "get": {
+        "summary": "Local reviews plus federated peer feeds",
+        "parameters": [{"name": "name", "in": "query", "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "Review lists with per-review source (local or feed URL) and federation source status"}}
+      }
+    },
+    "/v1/plugins/review": {
+      "post": {
+        "summary": "Add a local review (rating 1..5, text <= 2000 chars)",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["name", "rating"], "properties": {
+            "name": {"type": "string"}, "rating": {"type": "integer", "minimum": 1, "maximum": 5}, "text": {"type": "string"}
+          }}}}
+        },
+        "responses": {"200": {"description": "{ok, average, count} for the local review"}}
+      }
+    },
+    "/v1/plugins/reviews/federation": {
+      "get": {
+        "summary": "Read-only export of this instance's local reviews for peer federation",
+        "responses": {"200": {"description": "dshr.plugin-reviews.v1 document"}}
       }
     },
     "/v1/plugins/installed": {

@@ -7,6 +7,10 @@ Creates a session, opens `/conversation-probe?demo=shell`, submits a prompt
 through the official composer, approves the card and waits for the final
 text in the chat snapshot.
 
+Chrome is required; the script skips with exit code 0 when it is missing,
+printing the reason and the check groups that did not run. Set
+`DSHR_REQUIRE_LIVE=1` to turn a skip into a failure (CI does this).
+
 Usage:
     python3 scripts/shell-approval-e2e.py [--binary target/debug/dshr]
 """
@@ -61,8 +65,14 @@ def main() -> int:
     smoke = load_smoke()
     chrome = smoke.chrome_binary()
     if chrome is None:
-        print("chrome is not installed; skipping shell approval e2e")
-        return 0
+        return smoke.report_skip(
+            "chrome was not found (set CHROME)",
+            (
+                "official shell composer submits a prompt",
+                "official shell renders and resolves the approval card",
+                "chat snapshot shows the final answer",
+            ),
+        )
     binary = (ROOT / args.binary).resolve()
     root = Path(tempfile.mkdtemp(prefix="dshr-shell-approval-"))
     home = root / "home"

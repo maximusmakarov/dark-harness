@@ -20,6 +20,7 @@ async fn connects_lists_and_calls_tools() {
         url: None,
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox: dshr_mcp::McpSandbox::Unconfined,
     };
     let (_client, tools) = connect_server(spec).await.expect("connect");
     assert_eq!(tools.len(), 6);
@@ -65,6 +66,7 @@ async fn connects_lists_and_calls_tools() {
         url: None,
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox: dshr_mcp::McpSandbox::Unconfined,
     };
     let (backend, _tools) = connect_server_with_sampling(spec, Some(provider))
         .await
@@ -101,6 +103,7 @@ async fn answers_stdio_elicitation_through_the_prompt() {
         url: None,
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox: dshr_mcp::McpSandbox::Unconfined,
     };
     let (_client, tools) = connect_server(spec).await.expect("connect");
     let elicit = tools

@@ -2,6 +2,33 @@
 
 # UI screenshot baselines
 
+## Актуальная матрица (16.12.2026)
+
+Снято `python3 scripts/web-e2e.py --screenshots <dir>` (детерминированный
+loopback-индекс маркета, английский UI из `ui.language: en`). Для каждого
+экрана — 1440×900 и 1280×800, тёмная и светлая темы:
+
+- `dshr-settings-{1440,1280}-{dark,light}.png` — Settings → **General**:
+  тема, язык (`ui.language`), credential onboarding, Enter-to-send,
+  desktop update.
+- `dshr-connection-{1440,1280}-{dark,light}.png` — Settings → **Connection**:
+  server summary, project folder, credentials и режим сервера.
+- `dshr-quality-{1440,1280}-{dark,light}.png` — Settings → **Quality**:
+  эффективная модель/reasoning effort, лимиты `agent.*`, компакция,
+  найденные `AGENTS.md` и skills, Save / Reset to defaults.
+- `dshr-market-{1440,1280}-{dark,light}.png` — Plugins → **Market**: источник
+  индекса, поиск, фильтры категорий и меток, сортировка, постраничный вывод,
+  выбор версии и предупреждение об http-индексе.
+- `dshr-market-confirm-1440-dark.png` — диалог подтверждения установки из
+  Market: пакет, версия, источник, спецификация, реестр, коммит,
+  предупреждение о lifecycle-скриптах и opt-in checkbox.
+
+Матрица пересобирается вместе с `web-e2e`; в CI скриншоты не сравниваются
+пиксельно, но `web-e2e` проверяет геометрию/состояния, а `check-doc-pairs` —
+наличие пары RU/EN.
+
+## Более ранние baseline-ы
+
 `dshr-shell-1440-dark.png` — baseline после Phase 1/2 (DSH-токены,
 AppFrame-сетка, sidebar, icons). Снято при 1440×900 с пустой сессией, тёмная
 тема.
@@ -11,11 +38,9 @@ AppFrame-сетка, sidebar, icons). Снято при 1440×900 с пусто�
 `dshr-chat-1440-dark.png` — Phase 3 start: markdown-ответ (heading, bold,
 inline code, list), composer-карточка, turn-мета в шапке.
 
-`dshr-settings-1440-dark.png` — DSH-style settings shell: 800×800, rail 188px,
-иконки разделов, header-close.
-
 `dshr-settings-builtin-plugins-1440-dark.png` — Built-in plugins section с
-тумблерами установленных плагинов.
+тумблерами установленных плагинов и сгенерированной страницей настроек
+плагина.
 
 `dshr-settings-models-1440-dark.png` — Models внутри нового overlay.
 

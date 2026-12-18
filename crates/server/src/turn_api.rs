@@ -22,7 +22,7 @@ use dshr_agent::{
     Reviewer, SubagentRunner, SubagentTool, TurnPreset,
 };
 use dshr_llm::{ContentBlock, LlmProvider};
-use dshr_sandbox::{NetworkMode, Sandbox, SandboxMode, SandboxPolicy};
+use dshr_sandbox::{NetworkMode, Sandbox, SandboxMode};
 use dshr_session_jsonl::SessionStore;
 use dshr_tools::{BashTool, ToolRegistry};
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
+use crate::errors;
 use crate::sessions_api;
 use crate::turn_runtime::{
     BroadcastObserver, FileReviewAudit, HttpApprover, LlmReviewer, Runtime, ServerEvent,
@@ -95,11 +96,11 @@ fn tools_for_access(
         SandboxMode::WorkspaceWrite
     };
     let tools = state.tools.filtered(&[], &["bash".to_owned()]);
-    let sandbox = Arc::new(Sandbox::platform(SandboxPolicy {
-        mode: sandbox_mode,
-        workspace: workspace.to_path_buf(),
-        network: NetworkMode::Deny,
-    }));
+    let sandbox = Arc::new(Sandbox::platform(state.config.sandbox.build_policy(
+        sandbox_mode,
+        workspace.to_path_buf(),
+        NetworkMode::Deny,
+    )));
     tools.register(BashTool::new(Some(sandbox)));
     Arc::new(tools)
 }
@@ -113,16 +114,30 @@ struct ServerSubagentRunner {
     store: Arc<SessionStore>,
     policy: ApprovalPolicy,
     config: AgentConfig,
+    /// Parent session for the thread history of this delegated child.
+    parent_session: Option<dshr_core::SessionId>,
 }
 
 #[async_trait::async_trait]
 impl SubagentRunner for ServerSubagentRunner {
     async fn run(&self, prompt: String, cancel: CancellationToken) -> Result<String, String> {
         let cwd = self.policy.workspace.display().to_string();
-        let session = self
-            .store
-            .create(self.provider.name(), self.provider.model(), &cwd)
-            .map_err(|error| error.to_string())?;
+        let session = match self.parent_session.as_ref() {
+            Some(parent) => self
+                .store
+                .create_child(
+                    self.provider.name(),
+                    self.provider.model(),
+                    &cwd,
+                    parent,
+                    "subagent",
+                )
+                .map_err(|error| error.to_string())?,
+            None => self
+                .store
+                .create(self.provider.name(), self.provider.model(), &cwd)
+                .map_err(|error| error.to_string())?,
+        };
         let mut agent = Agent::new(
             Arc::clone(&self.provider),
             Arc::clone(&self.tools),
@@ -724,12 +739,17 @@ pub(crate) async fn start_turn(
         || state.config.system_prompt.clone(),
         |role| format!("{}\n\n{}", state.config.system_prompt, role.system_prompt()),
     );
+    let quality = crate::settings_api::effective_quality(&state);
     let agent_config = AgentConfig {
         system_prompt,
-        max_steps: state.config.max_steps,
-        max_tokens: state.config.max_tokens,
-        output_limit: state.config.output_limit,
-        compaction: Some(dshr_compaction::CompactionConfig::default()),
+        max_steps: quality.max_steps,
+        max_tokens: quality.max_tokens,
+        output_limit: quality.output_limit_chars,
+        compaction: Some(dshr_compaction::CompactionConfig {
+            threshold_tokens: quality.compaction.threshold_tokens,
+            keep_last_turns: quality.compaction.keep_last_turns,
+            max_summary_tokens: quality.compaction.max_summary_tokens,
+        }),
         budget: None,
     };
     let base_tools = tools_for_access(&state, access, &workspace);
@@ -755,6 +775,7 @@ pub(crate) async fn start_turn(
             store: Arc::clone(&state.store),
             policy: child_policy,
             config: child_config,
+            parent_session: Some(session.header.id.clone()),
         });
         let parent_tools = base_tools.filtered(&[], &["subagent".to_string()]);
         parent_tools.register(SubagentTool::new(runner));
@@ -782,6 +803,7 @@ pub(crate) async fn start_turn(
     let turn_state = state.clone();
     let runtime = Arc::clone(&runtime);
     let agents = Arc::clone(&state.agents);
+    let language = errors::request_language(&state);
     tokio::spawn(async move {
         // Publish the running agent so plugin host halves see the tree grow and
         // shrink; the guard removes it when the turn ends.
@@ -822,8 +844,11 @@ pub(crate) async fn start_turn(
                 });
             }
             Err(error) => {
+                let text = errors::agent_turn_error(language, &error);
                 let _ = tx.send(ServerEvent::Error {
-                    message: error.to_string(),
+                    code: text.code.to_owned(),
+                    message_key: text.key.to_owned(),
+                    message: text.message,
                 });
             }
         }
@@ -884,6 +909,112 @@ pub(crate) async fn rpc(
                 })
                 .map(|session| json!({"session": session.header}))
         }
+        "session.events" => {
+            let Some(id) = request.params["id"].as_str() else {
+                return rpc_error(request.id, -32602, "params.id is required");
+            };
+            let from_seq = match request.params.get("from_seq") {
+                None | Some(Value::Null) => 0,
+                Some(value) => match value.as_u64() {
+                    Some(seq) => seq,
+                    None => {
+                        return rpc_error(request.id, -32602, "params.from_seq must be a number");
+                    }
+                },
+            };
+            let to_seq = match request.params.get("to_seq") {
+                None | Some(Value::Null) => u64::MAX,
+                Some(value) => match value.as_u64() {
+                    Some(seq) => seq,
+                    None => {
+                        return rpc_error(request.id, -32602, "params.to_seq must be a number");
+                    }
+                },
+            };
+            state.store.open(id).map(|session| {
+                let events: Vec<Value> = sessions_api::redacted_event_log(&session)
+                    .into_iter()
+                    .filter(|event| {
+                        let seq = event["seq"].as_u64().unwrap_or(0);
+                        seq >= from_seq && seq < to_seq
+                    })
+                    .collect();
+                json!({
+                    "session": session.header,
+                    "events": events,
+                    "last_seq": session.events.last().map_or(-1_i64, |event| i64::try_from(event.seq()).unwrap_or(i64::MAX)),
+                    "event_count": session.events.len(),
+                })
+            })
+        }
+        "session.thread" => {
+            let Some(id) = request.params["id"].as_str() else {
+                return rpc_error(request.id, -32602, "params.id is required");
+            };
+            sessions_api::session_thread(&state.store, id)
+        }
+        "session.fork" => {
+            let Some(id) = request.params["id"].as_str() else {
+                return rpc_error(request.id, -32602, "params.id is required");
+            };
+            let at = match request.params.get("at") {
+                None | Some(Value::Null) => None,
+                Some(value) => match value.as_u64() {
+                    Some(seq) => Some(seq),
+                    None => {
+                        return rpc_error(request.id, -32602, "params.at must be a number");
+                    }
+                },
+            };
+            let origin = match request.params.get("origin") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(origin)) if origin == "side" || origin == "rewind" => {
+                    Some(origin.as_str())
+                }
+                Some(_) => {
+                    return rpc_error(
+                        request.id,
+                        -32602,
+                        "params.origin must be 'side' or 'rewind'",
+                    );
+                }
+            };
+            state
+                .store
+                .fork_with_origin(id, at, origin)
+                .map(|session| json!({"session": session.header, "source": id}))
+        }
+        "session.rewind" => {
+            let Some(id) = request.params["id"].as_str() else {
+                return rpc_error(request.id, -32602, "params.id is required");
+            };
+            let Some(keep_turns) = request.params["keep_turns"].as_u64() else {
+                return rpc_error(
+                    request.id,
+                    -32602,
+                    "params.keep_turns must be a non-negative number",
+                );
+            };
+            let keep_turns = usize::try_from(keep_turns).unwrap_or(usize::MAX);
+            match state.store.open(id) {
+                Ok(session) => {
+                    let boundary = session
+                        .events
+                        .iter()
+                        .filter_map(|event| match event {
+                            dshr_session::SessionEvent::TurnStart { seq, .. } => Some(*seq),
+                            _ => None,
+                        })
+                        .nth(keep_turns);
+                    let cutoff = boundary.map(|seq| seq.saturating_sub(1));
+                    state
+                        .store
+                        .fork_with_origin(id, cutoff, Some("rewind"))
+                        .map(|child| json!({"session": child.header, "source": id}))
+                }
+                Err(error) => Err(error),
+            }
+        }
         _ => {
             return rpc_error(
                 request.id,
@@ -901,10 +1032,12 @@ pub(crate) async fn rpc(
 }
 
 fn rpc_error(id: Value, code: i64, message: &str) -> Response {
+    let language = errors::current_language();
+    let error = errors::rpc_error_body(language, code, message);
     Json(json!({
         "jsonrpc": "2.0",
         "id": id,
-        "error": {"code": code, "message": message}
+        "error": error
     }))
     .into_response()
 }

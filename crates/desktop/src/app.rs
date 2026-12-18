@@ -40,6 +40,7 @@ pub(crate) fn run() {
     // The home must exist before the lock; first-run detection stays here so a
     // lock file cannot make an empty home look initialized.
     let first_run = ensure_home(&home);
+    migrate_provider_selection(&home);
     let _instance = match instance::InstanceLock::acquire_within(&home, Duration::from_secs(3)) {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
@@ -137,7 +138,7 @@ pub(crate) fn run() {
                 (server_base(&url), settings.token.unwrap_or_default(), None)
             };
             if first_run {
-                notify("dshr", "First run: home initialized");
+                notify("dshr", tr("First run: home initialized"));
             }
             app.manage(DesktopState {
                 server: Mutex::new(child),
@@ -177,6 +178,21 @@ pub(crate) fn run() {
                     builder = builder.transparent(true);
                 }
             }
+            // Windows GUI smoke (B3) and diagnostics can pass WebView2 flags
+            // such as --remote-debugging-port through this env var. The base
+            // wry args stay present because additional_browser_args replaces
+            // the default list.
+            #[cfg(target_os = "windows")]
+            {
+                if let Ok(extra) = std::env::var("DSHR_DESKTOP_WEBVIEW_ARGS") {
+                    let extra = extra.trim();
+                    if !extra.is_empty() {
+                        builder = builder.additional_browser_args(&format!(
+                            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {extra}"
+                        ));
+                    }
+                }
+            }
             let window = builder.build()?;
             let handle = app.handle().clone();
             window.on_window_event(move |event| {
@@ -201,8 +217,32 @@ pub(crate) fn run() {
                 }
             }
 
-            tray::build_tray(app, &home, &profile)?;
+            tray::build_tray(app.handle(), &home, &profile)?;
             let _ = window;
+            // Native surfaces follow `ui.language` (t12/FP-13): the tray is
+            // rebuilt live when the config changes, while the system locale and
+            // `DSHR_DESKTOP_LANG` remain overrides in `ui_lang()`. Windows that
+            // are opened afterwards (Settings/recovery) use the new language.
+            let language_handle = app.handle().clone();
+            let language_home = home.clone();
+            let language_profile = profile.clone();
+            std::thread::spawn(move || {
+                let mut current = i18n::ui_lang();
+                loop {
+                    std::thread::sleep(Duration::from_millis(1000));
+                    let next = i18n::ui_lang();
+                    if next == current {
+                        continue;
+                    }
+                    current = next;
+                    language_handle.remove_tray_by_id("dshr");
+                    if let Err(error) =
+                        tray::build_tray(&language_handle, &language_home, &language_profile)
+                    {
+                        eprintln!("dshr-desktop: tray language refresh: {error}");
+                    }
+                }
+            });
             let pending_home = home.clone();
             let pending_handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -222,7 +262,7 @@ pub(crate) fn run() {
                 if let Ok(Some(release)) = check_for_updates(load_update_channel(&channel_home)) {
                     notify(
                         "dshr update available",
-                        &format!("{} is available", release.version),
+                        &update_available_notification(ui_lang(), &release.version),
                     );
                 }
             });

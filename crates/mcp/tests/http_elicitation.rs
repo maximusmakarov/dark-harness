@@ -117,6 +117,7 @@ async fn answers_background_get_sse_elicitation() {
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox: dshr_mcp::McpSandbox::Unconfined,
     };
     let (_backend, tools) = connect_server(spec).await.expect("connect");
     let wait = tools

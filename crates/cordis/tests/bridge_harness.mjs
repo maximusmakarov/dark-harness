@@ -493,6 +493,70 @@ async function registryScenario() {
       && activateAction.payload.id === "s2",
     activateAction,
   );
+  // CF-2 single shell context: one read-only service/hook store fed by the
+  // shell's `shell-context` message, observed by every consumer in the frame.
+  const shellContext = dshr.get("shellContext");
+  check(
+    "ctx.get exposes the read-only shellContext service",
+    Boolean(shellContext)
+      && typeof shellContext.getSnapshot === "function"
+      && typeof shellContext.subscribe === "function"
+      && typeof shellContext.mutate === "undefined",
+    shellContext,
+  );
+  check(
+    "shellContext carries the version and source of the single shell state",
+    shellContext.getSnapshot().version === 1
+      && shellContext.getSnapshot().source === "shell"
+      && shellContext.getSnapshot().theme === "light",
+    shellContext.getSnapshot(),
+  );
+  let contextNotifications = 0;
+  const unsubscribeContext = shellContext.subscribe(function () {
+    contextNotifications += 1;
+  });
+  page.deliver({
+    v: 1,
+    ns: "dshr-shell",
+    type: "shell-context",
+    context: {
+      version: 1,
+      source: "shell",
+      theme: "dark",
+      wide: true,
+      session: { id: "s2", title: "Session two" },
+      sessions: [{ id: "s2" }, { id: "s1" }],
+    },
+  });
+  check(
+    "a single shell-context message updates every consumer once",
+    contextNotifications === 1
+      && shellContext.getSnapshot().theme === "dark"
+      && shellContext.getSnapshot().session.id === "s2"
+      && sessions.currentProvideInfo.getSnapshot().id === "s2"
+      && sessions.list()[0].id === "s2",
+    { contextNotifications, snapshot: shellContext.getSnapshot(), sessions: sessions.list() },
+  );
+  unsubscribeContext();
+  page.deliver({
+    v: 1,
+    ns: "dshr-shell",
+    type: "shell-context",
+    context: { theme: "light", sessions: [{ id: "s1" }, { id: "s2" }] },
+  });
+  check(
+    "an unsubscribed shellContext listener is not notified",
+    contextNotifications === 1,
+    contextNotifications,
+  );
+  check(
+    "the bridge publishes the versioned client contract",
+    Boolean(page.window.__DSHR_CLIENT_CONTRACT__)
+      && page.window.__DSHR_CLIENT_CONTRACT__.bridge === "1.2"
+      && page.window.__DSHR_CLIENT_CONTRACT__.shellContext === 1
+      && dshr.contract.shellContext === 1,
+    page.window.__DSHR_CLIENT_CONTRACT__,
+  );
   check("unknown services stay undefined", dshr.get("nope") === undefined, dshr.get("nope"));
   const workspace = dshr.get("uiWorkspace");
   check(
@@ -572,11 +636,182 @@ async function registryScenario() {
       .some((entry) => entry.id === "surface-entry" && Boolean(entry.options)),
     dshr.slots.entriesOfSlot("sidebar.footer.action"),
   );
+  // CF-3 builtin-capture probe (t3): the shell's built-in chat views are
+  // ordinary SlotMap entries at priority 0 (plus the reasoning body at
+  // priority 100). `entries()` exposes them so a plugin can shadow and capture
+  // the built-in component; `entriesOfSlot()` returns only the heads.
+  const builtinNodes = dshr.slots.entries("conversation.chat.node");
+  const builtinAssistant = builtinNodes.filter(
+    (entry) => entry.builtin === true && entry.options.key === "assistant-step",
+  );
+  check(
+    "builtin-capture: slots.entries exposes the built-in assistant-step entry",
+    builtinNodes.filter((entry) => entry.builtin === true).length === 16
+      && builtinAssistant.length === 1
+      && typeof builtinAssistant[0].component === "function"
+      && typeof builtinAssistant[0].inject === "function"
+      && builtinAssistant[0].options.priority === 0
+      && builtinAssistant[0].children !== undefined
+      && builtinAssistant[0].children["conversation.chat.reasoning.body"] !== undefined,
+    builtinNodes.map((entry) => [entry.id, entry.options.key, entry.builtin]),
+  );
+  let defaultPriorityConflict = "";
+  try {
+    dshr.slots.register(
+      {
+        name: "conversation.chat.node",
+        id: "probe-default",
+        key: "assistant-step",
+        title: "Default priority probe",
+      },
+      render,
+    );
+  } catch (error) {
+    defaultPriorityConflict = error && error.message ? error.message : String(error);
+  }
+  check(
+    "builtin-capture: a default-priority registration conflicts with the built-in cell",
+    defaultPriorityConflict.includes("priority 0") && defaultPriorityConflict.includes("builtin"),
+    defaultPriorityConflict,
+  );
+  dshr.slots.register(
+    {
+      name: "conversation.chat.node",
+      id: "probe-node",
+      key: "assistant-step",
+      title: "Probe node",
+      priority: -1,
+    },
+    render,
+  );
+  const nodeEntries = dshr.slots.entries("conversation.chat.node");
+  const builtinAfterShadow = nodeEntries.find(
+    (entry) => entry.builtin === true && entry.options.key === "assistant-step",
+  );
+  const pluginAfterShadow = nodeEntries.find((entry) => entry.id === "probe-node");
+  check(
+    "builtin-capture: entries() keeps the captured built-in next to the shadowing registration",
+    nodeEntries.filter((entry) => entry.builtin === true).length === 16
+      && builtinAfterShadow !== undefined
+      && pluginAfterShadow !== undefined
+      && pluginAfterShadow.options.priority === -1
+      && pluginAfterShadow.component === render
+      && nodeEntries.every((entry) => entry.id === "probe-node" || entry.builtin === true),
+    nodeEntries.map((entry) => [entry.id, entry.options.priority, entry.builtin]),
+  );
+  const nodeHeads = dshr.slots.entriesOfSlot("conversation.chat.node");
+  const assistantHead = nodeHeads.find((entry) => entry.options.key === "assistant-step");
+  check(
+    "builtin-capture: entriesOfSlot returns the shadowing head per keyed cell",
+    nodeHeads.length === 16
+      && assistantHead !== undefined
+      && assistantHead.id === "probe-node"
+      && assistantHead.builtin !== true
+      && nodeHeads.filter((entry) => entry.builtin === true).length === 15,
+    nodeHeads.map((entry) => [entry.id, entry.options.key, entry.builtin]),
+  );
+  // dsh-genui borrows the built-in reasoning-body child table onto its shadow
+  // entry; entries() returns live entry views so renderSlot authorizes it.
+  pluginAfterShadow.children = {
+    "conversation.chat.reasoning.body": { kind: "single", scope: "session" },
+  };
+  const refreshedPlugin = dshr.slots
+    .entries("conversation.chat.node")
+    .find((entry) => entry.id === "probe-node");
+  check(
+    "builtin-capture: entries() returns live entries whose children mutation sticks",
+    refreshedPlugin.children !== undefined
+      && refreshedPlugin.children["conversation.chat.reasoning.body"] !== undefined,
+    refreshedPlugin.children,
+  );
+  const reasoningEntries = dshr.slots.entries("conversation.chat.reasoning.body");
+  check(
+    "builtin-capture: the reasoning body built-in entry is exposed at priority 100",
+    reasoningEntries.length === 1
+      && reasoningEntries[0].builtin === true
+      && reasoningEntries[0].options.priority === 100
+      && typeof reasoningEntries[0].component === "function",
+    reasoningEntries.map((entry) => [entry.id, entry.options.priority, entry.builtin]),
+  );
+  const wireSlots = (page.messages("slots").pop() || { slots: [] }).slots;
+  check(
+    "builtin-capture: built-in entries are never reported to the shell as plugin slots",
+    wireSlots.some((slot) => slot.id === "probe-node")
+      && wireSlots.every((slot) => !String(slot.id).includes("builtin")),
+    wireSlots.map((slot) => slot.id),
+  );
   dshr.locale.register("probe", { en: { hi: "Hi {name}" } });
   check(
     "ctx.locale.bind returns a working t()",
     dshr.locale.bind("probe")("hi", { name: "dshr" }) === "Hi dshr",
     dshr.locale.bind("probe")("hi", { name: "dshr" }),
+  );
+  // t12: plugin-frame locale follows the shell's active ui.language, with
+  // English as the fallback for missing keys / before the first context.
+  let localeNotifications = 0;
+  const unsubscribeLocale = dshr.locale.subscribe(function () {
+    localeNotifications += 1;
+  });
+  check(
+    "ctx.locale.subscribe seeds the active snapshot and notifies",
+    localeNotifications === 1 && locale.getSnapshot().active === "en",
+    { localeNotifications, snapshot: locale.getSnapshot() },
+  );
+  dshr.locale.register("probe", {
+    en: { hi: "Hi {name}", onlyEnglish: "English only" },
+    ru: { hi: "Привет {name}" },
+  });
+  check(
+    "ctx.locale.register notifies subscribers with the active snapshot",
+    localeNotifications >= 2,
+    localeNotifications,
+  );
+  page.deliver({
+    v: 1,
+    ns: "dshr-shell",
+    type: "shell-context",
+    context: { version: 1, source: "shell", language: "ru" },
+  });
+  check(
+    "shell-context language switches the plugin-frame locale to Russian",
+    locale.getSnapshot().active === "ru"
+      && locale.getSnapshot().locale === "ru"
+      && shellContext.getSnapshot().language === "ru",
+    { locale: locale.getSnapshot(), context: shellContext.getSnapshot() },
+  );
+  check(
+    "locale subscribers are notified on the language change",
+    localeNotifications >= 3,
+    localeNotifications,
+  );
+  check(
+    "ctx.locale.bind translates in the active language",
+    dshr.locale.bind("probe")("hi", { name: "dshr" }) === "Привет dshr",
+    dshr.locale.bind("probe")("hi", { name: "dshr" }),
+  );
+  check(
+    "missing keys in the active language fall back to English",
+    dshr.locale.bind("probe")("onlyEnglish") === "English only",
+    dshr.locale.bind("probe")("onlyEnglish"),
+  );
+  page.deliver({
+    v: 1,
+    ns: "dshr-shell",
+    type: "shell-context",
+    context: { version: 1, source: "shell", language: "en" },
+  });
+  check(
+    "switching back restores the English locale live",
+    locale.getSnapshot().active === "en"
+      && dshr.locale.bind("probe")("hi", { name: "x" }) === "Hi x",
+    locale.getSnapshot(),
+  );
+  unsubscribeLocale();
+  dshr.locale.register("plain", { greeting: "Plain dictionary" });
+  check(
+    "plain dictionary tables keep translating",
+    dshr.locale.bind("plain")("greeting") === "Plain dictionary",
+    dshr.locale.bind("plain")("greeting"),
   );
 
   dshr.__fail(new Error("diagnostic probe"));

@@ -2,6 +2,8 @@
 
 use leptos::prelude::*;
 
+use dshr_i18n::Lang;
+
 use crate::ui::api::PackageHit;
 use crate::ui::icons::Icon;
 
@@ -13,12 +15,14 @@ pub(crate) fn PackageCard(
     on_install: Callback<String>,
     on_info: Callback<String>,
     on_review: Callback<String>,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let name = package.name.clone();
     let install_name = name.clone();
     let info_name = name.clone();
     let review_name = name.clone();
     let category = package.category.clone();
+    let labels = lang.get().plugins_labels();
     view! {
         <article class="plugin-card">
             <div class="plugin-card-head">
@@ -33,9 +37,9 @@ pub(crate) fn PackageCard(
                 <span class="plugin-rating">{format!("★ {average:.1} ({count})")}</span>
             </div>
             <div class="plugin-card-actions">
-                <button class="primary" on:click=move |_| on_install.run(install_name.clone())>"Install"</button>
-                <button on:click=move |_| on_info.run(info_name.clone())>"Info"</button>
-                <button on:click=move |_| on_review.run(review_name.clone())>"Review"</button>
+                <button class="primary" on:click=move |_| on_install.run(install_name.clone())>{labels.install}</button>
+                <button on:click=move |_| on_info.run(info_name.clone())>{labels.info}</button>
+                <button on:click=move |_| on_review.run(review_name.clone())>{labels.review}</button>
             </div>
         </article>
     }

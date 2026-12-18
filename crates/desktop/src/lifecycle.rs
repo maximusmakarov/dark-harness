@@ -68,18 +68,8 @@ pub(crate) fn start_server(
     if safe_mode {
         arguments.push("--safe-mode".to_owned());
     }
-    // The desktop Settings page owns the route/model choice for the embedded
-    // server, so it passes them as flags; credentials ride in the environment.
-    if let Some(provider) = provider {
-        if let Some(route) = &provider.provider {
-            arguments.push("--provider".to_owned());
-            arguments.push(route.clone());
-        }
-        if let Some(model) = &provider.model {
-            arguments.push("--model".to_owned());
-            arguments.push(model.clone());
-        }
-    }
+    // The active route and model live in `config.yaml` (shared with the web
+    // Models page); only credentials ride in the environment.
     if let Some(provider) = provider {
         command.envs(&provider.env);
     }

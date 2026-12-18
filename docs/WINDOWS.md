@@ -147,11 +147,91 @@ makensis /DVERSION=<version> /DSOURCE=$stage /DOUT=dist packaging\windows\dshr.n
 - Authenticode-подпись exe и установщика включается секретами
   `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`. Без них SmartScreen
   предупреждает о неизвестном издателе при первом запуске; целостность
-  проверяйте по `SHA256SUMS`/provenance или собирайте из исходников.
-- Нет автообновления: новый релиз ставится поверх старого установщиком.
+  проверяйте по `SHA256SUMS`/provenance или собирайте из исходников. Текущий
+  статус, чек-лист включения и dry-run — [SIGNING.md](SIGNING.md).
+- Автоматической замены нет: фоновая проверка только уведомляет. В desktop
+  (трей/Settings → Updates) пользователь вручную скачивает `dshr-<version>-setup.exe`
+  и запускает установку; перед этим сверяются `SHA256SUMS` (и `SHA256SUMS.sig`,
+  если есть; ключ `DSHR_UPDATE_PUBLIC_KEY` закрепляет Ed25519-ключ). Helper ждёт
+  выхода приложения, запускает установщик с `/S` (per-user) и открывает
+  `%LOCALAPPDATA%\dshr\dshr-desktop.exe`; подробности — [DESKTOP.md](DESKTOP.md).
 - Установка только per-user; варианта «для всех пользователей» с правами
   администратора и установки в `Program Files` нет.
-- Автоматическая проверка в CI ограничена: сборка установщика, PE-заголовок и
-  тихая установка/удаление с проверкой файлов, ярлыков, реестра и PATH. Само
-  окно desktop-приложения на Windows в CI не запускается (см.
-  [LIMITATIONS.md](LIMITATIONS.md)).
+- Автоматическая проверка в CI: сборка установщика, PE-заголовок, тихая
+  установка/удаление с проверкой файлов, ярлыков, реестра и PATH, а также
+  GUI-smoke окна через WebView2/CDP (`windows-gui`). Иконка трея и визуальные
+  детали остаются ручным чек-листом (см. [LIMITATIONS.md](LIMITATIONS.md)).
+
+## Песочница (AppContainer)
+
+- AppContainer включён по умолчанию. Запись внутри workspace разрешена, вне —
+  `Access is denied`; `read-only` запрещает запись; сеть закрыта.
+- **Сеть только deny (решение владельца 16.12.2026).** `--network allow`
+  отклоняется fail-closed до построения контейнера (`network access is not
+  supported ...`, exit 125): AppContainer создаётся без capability
+  `internetClient`. `dshr doctor` печатает `appcontainer (network: deny-only;
+  --network allow is rejected)`. Общая проверка `ensure_network_supported`
+  покрыта host-тестом, отказ helper'а — `the_helper_rejects_network_allow` в
+  Windows-CI. Включение allow возможно только после проверки на Windows-хосте
+  и отдельного решения.
+- **Стоимость ACL (принятая граница).** Setup — 0.2–0.4 с на пустом workspace и
+  ~1.2–1.7 мс/файл на наследуемом ACL. Для реальных репозиториев используйте
+  `dshr sandbox create <repo>` (клон или копия без `target/`/`node_modules/`) и
+  запускайте сессию в нём. Воспроизводимый замер:
+  `pwsh -File scripts\bench-windows-sandbox.ps1 -Files 0` и `-Files 2000`.
+- Read-scope — весь диск, как и на других ОС: см.
+  [LIMITATIONS.md](LIMITATIONS.md) §2.3.
+- `start /b` может унаследовать консольные handles и дописать строку в пайп;
+  для фоновых задач используйте `jobs` или редирект в файл (маркер и следующий
+  вызов при этом не ломаются, см.
+  `windows_tests::background_output_does_not_leak_into_the_next_call`).
+
+Живая проверка HEAD-сборки на Windows 11 VM (17.12.2026): [windows-live-2026-12-17.json](reports/windows-live-2026-12-17.json) — `doctor` печатает `appcontainer (network: deny-only; --network allow is rejected)`, запись внутри workspace разрешена, вне — `Access is denied`, сеть при `deny` не резолвится, `--network allow` отклоняется с exit 125, read-only запрещает запись. GNU-сборка использовалась как верификационная; релиз собирается MSVC.
+
+## Node runtime pack
+
+Cordis-sidecar сам обеспечивает Node и на Windows: `ensure_node` скачивает
+запиненный Node **24.21.0** (`win-x64.zip`/`win-arm64.zip`, sha256 из
+`crates/cordis/src/runtime/mod.rs`), распаковывает его в
+`<home>/runtimes/node/24.21.0` и берёт `node.exe` из корня пака. Порядок выбора:
+`DSHR_NODE` → установленный pack → `node` из PATH. `DSHR_RUNTIME_AUTO=0`
+отключает авто-скачивание; при отсутствии `curl`, сети или ошибке скачивания
+sidecar предупреждает и откатывается на системный `node`. Без Node и без сети
+sidecar не стартует и предлагает установить pack вручную:
+`dshr runtime install node@24.21.0 --from <zip> --sha256 <hex>`. Пины обеих
+Windows-платформ проверяет тест `pinned_node_covers_desktop_platforms`.
+
+## Автоматический GUI-smoke (B3 / PL-8)
+
+`scripts\windows-gui-smoke.ps1` запускает `dshr serve` во временном home,
+`dshr-desktop.exe` в attach-режиме с `DSHR_DESKTOP_WEBVIEW_ARGS=--remote-debugging-port=…`
+и через CDP проверяет: процесс окна и WebView2 (видимость/размер окна),
+загрузку Web UI (`New session`, hero), открытие Settings и Plugins, создание
+сессии через UI, повторный запуск окна. Отчёт пишется в JSON
+(`-ReportPath`), а логи/артефакты остаются рядом.
+
+CI-джоба `windows-gui` (`.github/workflows/ci.yml`) собирает `dshr.exe` и
+`dshr-desktop.exe` и запускает скрипт на `windows-latest` с загрузкой отчёта.
+Записанный отчёт с локальной Windows 11 VM (`.vm/`, GNU-сборка как
+верификационный носитель): [windows-gui-smoke-2026-12-17.json](reports/windows-gui-smoke-2026-12-17.json)
+— 7/7 проверок (окно `1028×749`, `visibility=visible`, Web UI, Settings,
+Plugins, сессия `count=1`, relaunch).
+
+Иконка в трее и визуальное качество по-прежнему проверяются вручную на
+Windows-хосте/VM:
+
+1. Установите релизный `dshr-<version>-setup.exe` (или соберите
+   `scripts\package-windows.ps1` и запустите `dshr-desktop.exe`).
+2. Убедитесь, что установлен WebView2 Runtime; запустите `dshr` из меню
+   «Пуск».
+3. Проверьте: иконка и меню в трее, отправка сообщения с реальной моделью,
+   закрытие/повторный запуск, визуальные детали окна (тема/масштаб).
+4. Приложите версию Windows, версию `dshr`, коммит, результат и скриншот в
+   релизный issue/PR.
+
+## Подпись
+
+Текущий статус и чек-лист включения: [SIGNING.md](SIGNING.md). Пайплайн
+подписывает и проверяет подпись при наличии секретов; без них сборка остаётся
+неподписанной (SmartScreen предупреждает). Dry-run пути подписи —
+`scripts/test-sign-windows.ps1` в Windows-CI.

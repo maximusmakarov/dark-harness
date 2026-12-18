@@ -82,6 +82,57 @@ pub const HOST_MODULES: [&str; 7] = [
     "@deepseek-ai/dsh-client-store",
 ];
 
+/// Version of the `dsh.client.runtime` / `dsh.client.host_modules` contracts
+/// (the bridge protocol v1.2 plus the module-table rules). Both branches are
+/// supported and versioned together; a client half selects one by declaring
+/// `dsh.client.runtime` or `dsh.client.host_modules` in its manifest.
+pub const CLIENT_CONTRACT_VERSION: &str = "1.2";
+
+/// Major of [`CLIENT_CONTRACT_VERSION`] (frames negotiate on the major).
+pub const CLIENT_CONTRACT_MAJOR: u32 = 1;
+
+/// Maximum size of a plugin-shipped runtime script (`dsh.client.runtime`) or
+/// of a client bundle. Enforced at discovery and again when the host page is
+/// served, so an oversized artifact never reaches the frame.
+pub const CLIENT_RUNTIME_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// SHA-256 of `bytes` as lowercase hex. Used for the versioned client
+/// contract: discovery publishes the digest of the plugin runtime it will
+/// actually inline, and the server exposes the digest of the shared host
+/// runtime artifact so the two sides can be compared.
+#[must_use]
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+    let mut out = String::with_capacity(digest.as_ref().len() * 2);
+    for byte in digest.as_ref() {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// Versioned description of the client-half contract, published by `/v1/health`
+/// and documented in `docs/PLUGINS.md`. The `branches` field is the source of
+/// truth for the deprecation plan: the plugin-shipped runtime and the shared
+/// host module table are both active; neither is scheduled for removal before
+/// a major contract bump (`CLIENT_CONTRACT_MAJOR`).
+#[must_use]
+pub fn client_contract() -> serde_json::Value {
+    serde_json::json!({
+        "version": CLIENT_CONTRACT_VERSION,
+        "major": CLIENT_CONTRACT_MAJOR,
+        "bridge_protocol": "1.2",
+        "host_runtime_version": HOST_RUNTIME_VERSION,
+        "host_modules": HOST_MODULES,
+        "runtime_max_bytes": CLIENT_RUNTIME_MAX_BYTES,
+        "branches": {
+            "plugin_runtime": "active",
+            "host_modules": "active",
+        },
+        "signature": "package-integrity",
+    })
+}
+
 /// URL of the shared host runtime, relative to the server origin.
 #[must_use]
 pub fn host_runtime_url() -> String {
@@ -134,6 +185,7 @@ mod tests {
             root: dir.to_path_buf(),
             env: Default::default(),
             grants: CordisGrants::default(),
+            sandbox: crate::CordisSandbox::Unconfined,
         }
     }
 
@@ -166,9 +218,64 @@ mod tests {
         );
         let half = discover_client_half(&spec).expect("client half");
         assert_eq!(half.runtime.as_deref(), Some("runtime/modules.js"));
+        assert_eq!(
+            half.runtime_bytes,
+            Some(b"window.__DSHR_MODULES__ = {};".len() as u64)
+        );
+        assert_eq!(
+            half.runtime_sha256.as_deref(),
+            Some(sha256_hex(b"window.__DSHR_MODULES__ = {};").as_str())
+        );
         let runtime = half.runtime_path.as_ref().expect("runtime path");
         assert!(runtime.ends_with("runtime/modules.js"), "{runtime:?}");
         assert!(runtime.is_absolute(), "{runtime:?}");
+    }
+
+    #[test]
+    fn rejects_the_unsupported_external_modules_contract() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let spec = package(
+            dir.path(),
+            r#"{"name":"demo","dsh":{"client":{"platform":"web","entry":"client.js","external":["react"]}}}"#,
+            &[("client.js", "export default 1;")],
+        );
+        let error = discover_client_half(&spec).expect_err("external rejected");
+        assert!(
+            matches!(error, ClientHalfError::Invalid(_, ref message) if message.contains("dsh.client.external is not supported")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn rejects_an_oversized_plugin_runtime_at_discovery() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let too_large = "x".repeat(CLIENT_RUNTIME_MAX_BYTES + 1);
+        let spec = package(
+            dir.path(),
+            r#"{"name":"demo","dsh":{"client":{"platform":"web","entry":"client.js","runtime":"runtime.js"}}}"#,
+            &[
+                ("client.js", "export default 1;"),
+                ("runtime.js", &too_large),
+            ],
+        );
+        let error = discover_client_half(&spec).expect_err("oversized runtime rejected");
+        assert!(
+            matches!(error, ClientHalfError::Invalid(_, ref message) if message.contains("larger than")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_client_contract_is_versioned_and_lists_both_branches() {
+        let contract = client_contract();
+        assert_eq!(contract["major"], CLIENT_CONTRACT_MAJOR);
+        assert_eq!(contract["version"], CLIENT_CONTRACT_VERSION);
+        assert_eq!(contract["bridge_protocol"], "1.2");
+        assert_eq!(contract["host_runtime_version"], HOST_RUNTIME_VERSION);
+        assert_eq!(contract["branches"]["plugin_runtime"], "active");
+        assert_eq!(contract["branches"]["host_modules"], "active");
+        assert_eq!(contract["runtime_max_bytes"], CLIENT_RUNTIME_MAX_BYTES);
+        assert_eq!(sha256_hex(b"abc").len(), 64);
     }
 
     #[test]
@@ -291,6 +398,7 @@ mod tests {
             root: empty.path().to_path_buf(),
             env: Default::default(),
             grants: CordisGrants::default(),
+            sandbox: crate::CordisSandbox::Unconfined,
         };
         assert!(matches!(
             discover_client_half(&spec),
@@ -324,6 +432,8 @@ mod host_page_tests {
             entry: "dist/client.js".into(),
             bundle: BundleMode::Inline,
             runtime: None,
+            runtime_bytes: None,
+            runtime_sha256: None,
             runtime_path: None,
             host_modules: Vec::new(),
             path: PathBuf::from("/tmp/client.js"),
@@ -616,6 +726,7 @@ mod bundle_mode_tests {
             root: dir.to_path_buf(),
             env: Default::default(),
             grants: crate::CordisGrants::default(),
+            sandbox: crate::CordisSandbox::Unconfined,
         }
     }
 

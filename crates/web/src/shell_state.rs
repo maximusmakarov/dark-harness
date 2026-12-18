@@ -15,6 +15,7 @@ pub(crate) struct StateCtx {
     pub(crate) access: RwSignal<String>,
     pub(crate) busy: RwSignal<bool>,
     pub(crate) current: RwSignal<Option<String>>,
+    pub(crate) lang: RwSignal<dshr_i18n::Lang>,
     pub(crate) preset: RwSignal<String>,
     pub(crate) sessions: RwSignal<Vec<SessionSummary>>,
     pub(crate) theme: RwSignal<String>,
@@ -28,6 +29,7 @@ pub(crate) fn session_entries(ctx: StateCtx) -> Vec<HostSession> {
         access,
         busy,
         current,
+        lang,
         preset,
         sessions,
         theme,
@@ -56,6 +58,7 @@ pub(crate) fn broadcast(ctx: StateCtx) {
         access,
         busy,
         current,
+        lang,
         preset,
         sessions,
         theme,
@@ -74,6 +77,7 @@ pub(crate) fn broadcast(ctx: StateCtx) {
         status,
         &entries,
         wide,
+        lang.get_untracked().code(),
     );
 }
 
@@ -83,6 +87,7 @@ pub(crate) fn save_permission(ctx: StateCtx) {
         access,
         busy,
         current,
+        lang,
         preset,
         sessions,
         theme,

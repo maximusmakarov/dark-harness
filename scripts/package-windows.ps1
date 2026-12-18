@@ -28,6 +28,13 @@ $targetDir = Join-Path $root 'target'
 $releaseDir = Join-Path $targetDir 'release'
 $distDir = Join-Path $root 'dist'
 
+if ($env:WINDOWS_CERTIFICATE -and -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+    throw 'WINDOWS_CERTIFICATE is set but WINDOWS_CERTIFICATE_PASSWORD is missing'
+}
+if ($env:WINDOWS_CERTIFICATE_PASSWORD -and -not $env:WINDOWS_CERTIFICATE) {
+    throw 'WINDOWS_CERTIFICATE_PASSWORD is set but WINDOWS_CERTIFICATE is missing'
+}
+
 if (-not $Version) {
     $line = Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version = "([^"]+)"' |
         Select-Object -First 1

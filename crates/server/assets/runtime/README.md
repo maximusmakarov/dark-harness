@@ -84,8 +84,11 @@ The served artifact is built by `runtime_body` in
 (`@deepseek-ai/dsh-client-ui-react`, including React/ReactDOM/jsx-runtime),
 `vendor-ui-loader.js`, `ui-slots`, `ui-renderer`, `ui-primitives` and
 `vendor-ui-activate.js`; the `/next` shell adds `ui-layout`, `ui-session`,
-`ui-sidebar`, `ui-context-menu`, `ui-theme`, `ui-shortcuts`, `ui-responsive`
-and `ui-workspace` (plus conversation/chat for the probe). The legacy
+`ui-sidebar`, `ui-context-menu`, `ui-theme`, `ui-shortcuts`, `ui-responsive`,
+`ui-workspace`, the official conversation/chat stack and the 24 vendored
+feature `ui-*` packages. The feature bundles only register themselves
+in the vendor registry; the shell materializes an entry when it mounts that
+plugin. The legacy
 `react-18.3.1.*`, `primitives.js` and `markdown.js` files remain in
 `assets/runtime` for checksum/compatibility history only and are not
 concatenated by the current server.

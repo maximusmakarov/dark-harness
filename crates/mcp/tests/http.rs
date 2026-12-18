@@ -92,6 +92,7 @@ async fn http_client_initializes_calls_tools_and_reads_resources() {
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox: dshr_mcp::McpSandbox::Unconfined,
     };
     let (backend, tools) = connect_server(spec).await.expect("connect");
     assert_eq!(tools.len(), 5);

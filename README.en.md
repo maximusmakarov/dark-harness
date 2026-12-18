@@ -2,7 +2,7 @@
 
 # Dark Harness — an independent Rust implementation of the DeepSeek Harness concept
 
-**Status (14.12.2026):** version 0.3.0 — the production-readiness release; M0–M7 are closed, parity with DSH 0.2.2-rc.3 in the main scenarios; Cordis plugins work through the sidecar and shim (conformance n=11 — ADR-013 §6 goal 8–12), the desktop shell is self-sufficient. Documentation is bilingual: Russian `*.md` and English `*.en.md` sit side by side, with a language switcher at the top of every file. What is open and why — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md); subsystem parity — [docs/PARITY.md](docs/PARITY.en.md).
+**Status (2026-12-18):** version 0.3.0 + full parity (full-parity-hardening t2–t18); M0–M7 are closed, parity with DSH 0.2.2-rc.3 in the main scenarios; Cordis plugins work through the sidecar and shim (conformance n=11 — ADR-013 §6 goal 8–12), the client runtime is closed at the local owner-scope parity scope (all 24 feature ui packages are vendored, the official React shell is the stock shell on `/` and in desktop), the desktop shell is self-sufficient; the free-standing matrix is [docs/FULL-PARITY-PLAN.en.md](docs/FULL-PARITY-PLAN.en.md), gaps, evidence and external blockers — [docs/COMPATIBILITY-GAPS.en.md](docs/COMPATIBILITY-GAPS.en.md), the final report — [docs/reports/full-parity-final-2026-12-18.en.md](docs/reports/full-parity-final-2026-12-18.en.md). Documentation is bilingual: Russian `*.md` and English `*.en.md` sit side by side, with a language switcher at the top of every file. What is open and why — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md); subsystem parity — [docs/PARITY.md](docs/PARITY.en.md).
 **Project:** Dark Harness (public name since 15.12.2026). The CLI/binary `dshr`, `dshr-*` crates, `DSHR_*` variables and `~/.dshr` remain historical technical identifiers — see [ATTRIBUTION](docs/ATTRIBUTION.en.md) and [LIMITATIONS §6](docs/LIMITATIONS.en.md#6-legal-and-brand-constraints).
 **Reference:** current audit — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,
@@ -20,7 +20,7 @@
 
 M0–M6 (core) are complete; M7 — workflows, agent teams, worktrees, schedules, LSP. Sandbox: macOS Seatbelt and Linux Landlock + seccomp; Windows — AppContainer by default, fails closed when unavailable.
 
-- **Core:** workspace `core`/`config`/`cli`, configuration layers, `dshr doctor`, CI on macOS/Ubuntu/Windows, ADR-001…051.
+- **Core:** workspace `core`/`config`/`cli`, configuration layers, `dshr doctor`, CI on macOS/Ubuntu/Windows, ADR-000…052.
 - **LLM:** DeepSeek Anthropic Messages and OpenAI-compatible adapters, SSE decoder, retry/backoff, cancellation, cassettes and replay, live smoke.
 - **Sessions:** append-only JSONL, recovery after a torn tail, `derive_messages()`, resume, fork/rewind/title/search; optional FTS5 index.
 - **Context:** deterministic prompt, `AGENTS.md`, skills, compaction with a journal event.
@@ -38,9 +38,10 @@ Tests: workspace nextest set on macOS/Ubuntu/Windows, separate desktop and web t
 Settings in the web UI, provider and model from `config.yaml`; details —
 [docs/DESKTOP.md](docs/DESKTOP.en.md). Cordis plugins — sidecar runtime, client
 halves in slots, conformance **n=11**; contract — [docs/PLUGINS.md](docs/PLUGINS.en.md).
-C-full (rounds 106–114) is closed, its boundaries — [ADR-042](docs/adr/042-c-full-phase.en.md).
-Remaining and deferred items (C-full, F4/F15, desktop differential updates —
-owner decisions); Windows builds support Authenticode signing when release secrets are configured (otherwise they remain unsigned);
+C-full is closed at the local owner-scope parity scope (rounds 106–114, t8 2026-12-16, t2–t4 2026-12-17: 38 official ui packages — 14 core and 24 feature, React 19.3.1, contract 1.2, shell-context, SlotMap/owner-renderer/store-seats, the official React shell by default on `/` and in desktop (Leptos is the `/legacy` fallback), conformance n=11); decisions and boundaries — [ADR-042](docs/adr/042-c-full-phase.en.md) and [COMPATIBILITY-GAPS](docs/COMPATIBILITY-GAPS.en.md).
+Current UI screenshots (Settings, Connection, Quality, Market, Plugins) and the
+1440×900/1280×800 dark/light matrix — [docs/screenshots/ui/README.en.md](docs/screenshots/ui/README.en.md).
+No code rows remain open; one external remainder remains — B8 (full Cordis sidecar in Windows AppContainer on a QEMU/TCG VM: standard 30 s MCP timeout, direct Node/Cordis startup verified). Windows Authenticode is not planned (SignPath Foundation declined on 2026-12-16; personal use, unsigned), Apple Developer ID is not planned (personal use/ad-hoc), desktop differential updates — owner decision; Windows GUI smoke, federated reviews and specialized OS stands were closed on 2026-12-17; the optional Windows Authenticode pipeline remains if secrets appear;
 the Windows sandbox was closed by rounds 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md).
 
@@ -57,7 +58,7 @@ Key differences from the reference:
 - **One static binary** instead of Electron + Node + pnpm; no mandatory GUI.
 - **TUI and headless are first-class surfaces**, Web/Desktop is an option.
 - **WASM plugins** with a capability model for untrusted and portable code.
-- **Compatibility with npm/Cordis DSH plugins** ([ADR-013](docs/adr/013-cordis-compat.en.md)): real `cordis` in a sidecar runtime, capability bus for `fs`/`net`/`exec`, hot reload; the client half — an eager registry frame + a separate iframe per slot, the DSH catalog (122 slots with kind/scope/standard-kit plus legacy `panel`/`message.action`), experimental `dsh.client.runtime` and `dsh.client.host_modules`, C-lite with React slots and a design-system ported from the reference (atoms, 204 icons, full `Tooltip`/`Menu`, GFM markdown). Contract, services and conformance — [docs/PLUGINS.md](docs/PLUGINS.en.md).
+- **Compatibility with npm/Cordis DSH plugins** ([ADR-013](docs/adr/013-cordis-compat.en.md)): real `cordis` in a sidecar runtime, capability bus for `fs`/`net`/`exec`, hot reload, own npm resolver with CAS/lock and lifecycle policy; the client half — 38 official vendored ui packages (14 core + all 24 feature; React 19.3.1), contract `1.2` (`/v1/health.client_contract`), shell-context v1, the DSH catalog (122 slots with kind/scope/standard-kit plus legacy `panel`/`message.action`), SlotMap/owner-renderer/store-seats; the remaining 29 reference packages carry owner decisions (28 equivalent-in-shell, 1 external boundary AB-2), `/` and desktop serve the official React shell (t4), Leptos is the `/legacy` fallback. Contract, services and conformance — [docs/PLUGINS.md](docs/PLUGINS.en.md).
 - **Native sandbox** and an event-sourced journal are part of the core, not wrappers.
 
 ```text
@@ -118,6 +119,7 @@ Recommendation: **go through T1 → T2**, T3 — as needed. Full “everything a
 | [docs/WINDOWS.md](docs/WINDOWS.en.md) | Windows NSIS installer: installation, verification, building from source | For Windows users |
 | [docs/RELEASE.md](docs/RELEASE.en.md) | Archives, SHA256SUMS, Ed25519 signature, provenance | For releases |
 | [docs/CONFIG.md](docs/CONFIG.en.md) | Layers and `ui.language` | For configuration |
+| [docs/QUALITY.md](docs/QUALITY.en.md) | Answer quality out of the box: defaults, what the project must add, how to measure | Before configuring and tuning |
 | [docs/DESKTOP.md](docs/DESKTOP.en.md) | Tauri, tray, profiles, PWA, diagnostics | For desktop |
 | [docs/PARITY.md](docs/PARITY.en.md) | Parity matrix with DSH Desktop | For parity planning |
 | [docs/LSP.md](docs/LSP.en.md) | LSP config, tools, limitations | For code navigation |
@@ -263,7 +265,7 @@ crates/office         docx/xlsx/pptx
 crates/browser        headless Chrome CUA
 crates/lsp            LSP-клиент и инструменты навигации
 crates/tui            ratatui terminal UI
-crates/web            Leptos CSR web UI (trunk)
+crates/web            Leptos CSR web UI — `/legacy` fallback (trunk); official React shell assets — crates/server/assets/next
 crates/desktop        Tauri v2 desktop shell over dshr serve
 crates/cordis         JS/npm plugin sidecar (Cordis prototype)
 crates/cli            run, tui, prompt, sessions, doctor, config show
@@ -295,11 +297,11 @@ Closed in round 116: the first release `v0.1.0` and the GHCR tap — bottles in 
 ([RELEASE §Tap](docs/RELEASE.en.md#tap)).
 
 **Remaining (owner decisions / accepted boundaries, not open debt):**
-1. Cordis compatibility: runtime pack, npm resolver/CAS and shim are closed — plugins with host and client halves work, conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.en.md)); remaining — C-full (full design-system/SlotMap/React context) and services that need a separate host contract (`attachments`/`inputTriggers`/`sandboxPolicy`) — [docs/TECH-DEBT.md](docs/TECH-DEBT.en.md).
+1. Cordis compatibility: the runtime pack, own pnpm-compatible resolver/CAS/lock, lifecycle policy (opt-in only), native addons opt-in, the mutating `configEditor` (layers/revisions/migrations), thread/projections and the client runtime (C-full at local owner-scope parity; 38 official ui packages, the official React shell by default) are closed — conformance n=11 ([CONFORMANCE](docs/CONFORMANCE.en.md)); accepted boundaries — the upstream pnpm manager (CLI equivalent), per-agent skills, client-only services (`attachments`/`inputTriggers`/`directoryPicker`/`connection`), 29 reference packages with owner decisions, manual golden diff; no official DeepSeek index, HTTP/lifecycle opt-in only, signing B1/B2 not planned — [docs/COMPATIBILITY-GAPS.en.md](docs/COMPATIBILITY-GAPS.en.md), [docs/FULL-PARITY-PLAN.en.md](docs/FULL-PARITY-PLAN.en.md) and [docs/TECH-DEBT.en.md](docs/TECH-DEBT.en.md).
 2. Desktop: tray and auto-update ✅ round 199 (the `.app` bundle builds); the Windows NSIS installer is built by the release pipeline and documented in [docs/WINDOWS.md](docs/WINDOWS.en.md); Windows builds are Authenticode-signed when release secrets are configured; differential updates are deferred by the owner.
 3. Windows: AppContainer is closed and verified on a real Windows 11 VM (rounds 342–346); direct launch on a very large tree remains a documented boundary — the supported path is `dshr sandbox create`.
 4. `web_fetch` distillation — a hypothesis with a gate in Deferred, not debt: reopen only via `scripts/web-fetch-distill-gate.py` on real traffic.
 
-There are no open rows in [TECH-DEBT](docs/TECH-DEBT.en.md).
+There are no open code rows in [TECH-DEBT](docs/TECH-DEBT.en.md); no external blockers remain — B1/B2 decisions and B3/B4/B7 closures are in [COMPATIBILITY-GAPS](docs/COMPATIBILITY-GAPS.en.md).
 
 Exit criteria — [docs/PLAN.md §5](docs/PLAN.en.md#5-phases), tasks — [docs/ROADMAP.md](docs/ROADMAP.en.md).

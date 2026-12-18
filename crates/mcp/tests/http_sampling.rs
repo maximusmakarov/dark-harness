@@ -113,6 +113,7 @@ async fn http_server_can_request_sampling() {
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
         oauth: None,
+        sandbox: dshr_mcp::McpSandbox::Unconfined,
     };
     let _ = connect_server_with_sampling(spec, Some(provider))
         .await

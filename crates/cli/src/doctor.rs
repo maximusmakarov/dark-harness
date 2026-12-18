@@ -90,10 +90,15 @@ fn sandbox_status() -> String {
         env::current_dir().unwrap_or_default(),
     ));
     let name = sandbox.backend_name();
+    let network = if sandbox.network_allow_supported() {
+        "network: allow|deny"
+    } else {
+        "network: deny-only; --network allow is rejected"
+    };
     if sandbox.backend_available() {
-        return name.to_owned();
+        return format!("{name} ({network})");
     }
-    format!("{name} (unavailable)")
+    format!("{name} (unavailable; {network})")
 }
 
 fn print_human(report: &Report) {

@@ -13,7 +13,7 @@
 | `SHA256SUMS.sig` | Ed25519-подпись `SHA256SUMS` (при наличии ключа) |
 | `SHA256SUMS.pub` | публичный ключ подписи |
 | `dshr.rb` | бинарная Homebrew-формула с закреплёнными `sha256` |
-| `dshr-<version>-macos.zip` | `.app` (ad-hoc или Developer ID + notarization) |
+| `dshr-<version>-macos.zip` | `.app` (ad-hoc; Developer ID/notarization не планируются) |
 | `dshr-<version>.dmg` | установочный DMG (`.app` + Applications) |
 | `dshr--<version>.<tag>.bottle.tar.gz` | Homebrew bottle для macOS/Linux (GitHub Releases) |
 | `dshr-<version>-linux-desktop.tar.gz` | `dshr` + `dshr-desktop` (WebKitGTK build) |
@@ -30,6 +30,27 @@ MSVC-бинарь линкуется с динамическим VC runtime, а 
 VC++ 2015-2022 загрузчик завершает процесс без единого байта вывода. Упаковка
 падает, если DLL нет, и CI проверяет её внутри tar/zip — это доказано на
 Windows 11 VM (загружается копия из каталога приложения, а не системная).
+
+## Обновление desktop (Windows/Linux)
+
+Встроенный updater (`crates/desktop/src/updates.rs`) проверяет GitHub Release и
+только уведомляет о новой версии; скачивание и установка — отдельные действия
+пользователя в трее/Settings. Для Windows он выбирает `dshr-<version>-setup.exe`:
+после выхода приложения helper запускает установщик с `/S` (per-user) и открывает
+`%LOCALAPPDATA%\dshr\dshr-desktop.exe`. Для Linux системная установка
+(`/usr/...`, `/opt/...` или каталог только для чтения) получает
+`dshr_<version>_amd64.deb` и открывает его через `xdg-open`; portable-установка
+получает `dshr-<version>-linux-desktop.tar.gz`, а helper после выхода приложения
+заменяет `dshr-desktop` и `dshr` рядом с текущим бинарём и перезапускает его.
+macOS по-прежнему заменяет `.app`.
+
+Перед скачиванием updater требует `SHA256SUMS` и сверяет выбранный ассет
+встроенным SHA-256. Если в релизе есть `SHA256SUMS.sig`, он проверяется по
+`SHA256SUMS.pub`; переменная `DSHR_UPDATE_PUBLIC_KEY` (32-байтный hex) делает
+подпись обязательной и закрепляет ключ. Неподписанные релизы допустимы по
+решению владельца, но без закреплённого ключа подпись из того же релиза — это
+проверка согласованности, а не аутентификация. Ассеты desktop должны входить в
+`SHA256SUMS` и публиковаться в том же GitHub Release.
 
 ## Проверка
 
@@ -174,11 +195,18 @@ Windows-ресурс использует `crates/desktop/icons/icon.ico`, `wind
 Секреты `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`, `DSHR_CODESIGN_IDENTITY` включают импорт
 сертификата, Developer ID-подпись и `notarytool submit --wait` + staple.
-Без них `.app` подписывается ad-hoc. Для Windows те же секреты
+Без них `.app` подписывается ad-hoc. Частичная конфигурация секретов — ошибка
+шага «check signing inputs», а не тихий ad-hoc. Для Windows секреты
 `WINDOWS_CERTIFICATE` (base64 `.pfx`), `WINDOWS_CERTIFICATE_PASSWORD` включают
 Authenticode-подпись `dshr.exe`, `dshr-desktop.exe` и NSIS-установщика. Без
 секретов сборка остаётся ad-hoc/неподписанной; целостность всегда проверяется
-через `SHA256SUMS`, provenance и сборку из исходников.
+через `SHA256SUMS`, provenance и сборку из исходников. Пайплайн подписи проверяем
+без внешних секретов: `scripts/test-signing.sh` (macOS-CI) и
+`scripts/test-sign-windows.ps1` (Windows-CI) — dry-run с временным
+сертификатом (опционально); опциональные чек-листы Windows/Apple (подписи не планируются — решения владельца, B1/B2 сняты) — в
+[SIGNING.md](SIGNING.md). После появления секретов `workflow_dispatch`-dry-run
+на коммите-кандидате проверяет подпись (`Get-AuthenticodeSignature`/`codesign`)
+до выпуска тега.
 
 ## Воспроизводимость
 
@@ -204,11 +232,15 @@ CI использует эти переменные; `cross`-сборка Linux 
   в этом документе после первого подписанного релиза; пока секрет
   `DSHR_RELEASE_KEY` может быть не задан и `.sig` отсутствует — это видно в
   списке ассетов и не маскируется.
-- macOS-приложение подписывается Developer ID и нотаризуется при заданных
-  секретах; без них `.app` ad-hoc. Windows-бинари и NSIS-инсталлятор
+- macOS-приложение подписывается ad-hoc; Developer ID/notarization не
+  планируются (решение владельца 17.12.2026), пайплайн с `APPLE_*` остаётся
+  опциональным на случай смены решения. Windows-бинари и NSIS-инсталлятор
   подписываются Authenticode при `WINDOWS_CERTIFICATE`; без секретов
-  SmartScreen предупреждает о неизвестном издателе. Сборка установщика из
-  исходников описана в [WINDOWS.md](WINDOWS.md).
+  SmartScreen предупреждает о неизвестном издателе. Решение владельца (15.12.2026):
+  платный сертификат не покупается, macOS — ad-hoc; SignPath Foundation отклонил
+  заявку 16.12.2026, Windows-подпись не планируется (B1 снят). Сборка
+  установщика из исходников описана в [WINDOWS.md](WINDOWS.md), порядок
+  включения подписи — в [SIGNING.md](SIGNING.md).
 
 ## Windows installer
 
@@ -264,5 +296,5 @@ Homebrew tap обновлён автоматически workflow `sync-formula.
 Windows AppContainer включён по умолчанию; Windows Authenticode-подпись
 поддерживается пайплайном, но без сертификата (`WINDOWS_CERTIFICATE`) установщик
 и exe остаются неподписанными. Платная Apple-подпись/notarization не
-используется — ad-hoc; для бесплатной Windows-подписи планируется заявка в
-SignPath Foundation.
+используется — ad-hoc; SignPath Foundation отклонил заявку 16.12.2026, Windows-
+подпись не планируется (личное использование, B1 снят).

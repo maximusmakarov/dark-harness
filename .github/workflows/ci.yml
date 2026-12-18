@@ -107,6 +107,21 @@ jobs:
             aarch64_linux /tmp/bottles/dshr--0.0.0.aarch64_linux.bottle.tar.gz
           scripts/test-sync-homebrew-tap.sh
 
+      # The macOS release signs ad-hoc (owner decision) but the Developer ID /
+      # notarization path must stay exercisable when a certificate appears.
+      - name: signing tooling dry-run (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: scripts/test-signing.sh
+
+      # Authenticode signing stays in the release pipeline while secrets are
+      # absent; this dry-run signs a system PE with a throwaway certificate so
+      # the branch is covered by CI on windows-latest.
+      - name: windows signing dry-run
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/test-sign-windows.ps1
+
       # AppContainer is the default, but the setup used to spend 17-38 s granting an
       # inheritable read/execute ACE over C:\Windows; round 344 removed that
       # baseline grant and the workspace walk, so the Windows host gate is now
@@ -144,9 +159,65 @@ jobs:
           set -o pipefail
           cargo nextest run -p dshr-browser -p dshr-lsp -p dshr-sandbox --no-fail-fast 2>&1 | tee live.log
       - run: cargo test --workspace --doc
+      - name: web ui clippy and fmt (macOS)
+        if: matrix.os == 'macos-15-intel'
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo fmt --manifest-path crates/web/Cargo.toml -- --check
+          CARGO_INCREMENTAL=0 cargo clippy --manifest-path crates/web/Cargo.toml --all-targets --locked -- -D warnings 2>&1 | tee web-ui-clippy.log
       - name: desktop check
         if: matrix.os == 'macos-15-intel'
-        run: cargo test --manifest-path crates/desktop/Cargo.toml --locked
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo fmt --manifest-path crates/desktop/Cargo.toml -- --check
+          CARGO_INCREMENTAL=0 cargo clippy --manifest-path crates/desktop/Cargo.toml --all-targets --locked -- -D warnings 2>&1 | tee desktop-clippy.log
+          CARGO_INCREMENTAL=0 cargo test --manifest-path crates/desktop/Cargo.toml --locked
+
+  windows-gui:
+    name: windows gui smoke
+    runs-on: windows-latest
+    # The recorded stand is the local Windows 11 VM (docs/reports); a hosted
+    # runner may lack an interactive desktop for WebView2, so this job uploads
+    # diagnostics without blocking the rest of CI until it is verified there.
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build dshr and desktop
+        shell: bash
+        run: |
+          cargo build -p dshr-cli
+          cargo build --manifest-path crates/desktop/Cargo.toml --target-dir target
+      - name: windows gui smoke (WebView2 + CDP)
+        shell: pwsh
+        run: |
+          pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/windows-gui-smoke.ps1 `
+            -ServerExe target/debug/dshr.exe `
+            -DesktopExe target/debug/dshr-desktop.exe `
+            -ReportPath target/windows-gui-smoke/report.json `
+            -KeepArtifacts
+      - name: publish windows gui smoke diagnostic
+        if: always()
+        shell: bash
+        run: |
+          if [ -f target/windows-gui-smoke/report.json ]; then
+            {
+              echo "## Windows GUI smoke"
+              echo '```json'
+              cat target/windows-gui-smoke/report.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-gui-smoke
+          path: target/windows-gui-smoke/
+          if-no-files-found: ignore
 
   evals:
     name: evals
@@ -188,11 +259,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
+          components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # crates/web is excluded from the root workspace, so neither the workspace
       # test run nor nextest reaches it. The crate's bundle is compiled into the
-      # server with include_bytes!, so gate the host tests and the wasm build here.
+      # server with include_bytes!, so gate fmt, clippy, host tests and the wasm
+      # build here (the test job covers web fmt/clippy on macOS too).
+      - name: web ui clippy and fmt
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo fmt --manifest-path crates/web/Cargo.toml -- --check
+          CARGO_INCREMENTAL=0 cargo clippy --manifest-path crates/web/Cargo.toml --all-targets --locked -- -D warnings 2>&1 | tee web-ui-clippy.log
       - name: web ui host tests
         shell: bash
         run: |
@@ -209,7 +288,7 @@ jobs:
         run: |
           {
             echo "## Web UI gate failed"
-            for log in web-ui-test.log web-ui-wasm.log; do
+            for log in web-ui-clippy.log web-ui-test.log web-ui-wasm.log; do
               [ -f "$log" ] || continue
               echo "### $log"
               echo '```'
@@ -222,6 +301,7 @@ jobs:
         with:
           name: web-ui-logs
           path: |
+            web-ui-clippy.log
             web-ui-test.log
             web-ui-wasm.log
 

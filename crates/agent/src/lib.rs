@@ -190,16 +190,16 @@ impl TurnPreset {
     pub fn system_prompt(self) -> &'static str {
         match self {
             Self::Plan => {
-                "You are in Plan mode. Investigate with read-only tools, then return a concrete, ordered plan. Do not modify files, patches or run shell commands."
+                "You are in Plan mode. Investigate with read-only tools and ground the plan in the files you read. Return a concrete, ordered plan with risks and verification steps. Do not modify files, patches or run shell commands."
             }
             Self::Coding => {
-                "You are in Coding mode. Implement the requested change in the workspace, using tools and approvals as needed."
+                "You are in Coding mode. Read the relevant files before editing, implement the requested change in the workspace, and verify it with the project's tests or a read-back. Keep changes minimal and report what you changed and checked."
             }
             Self::Question => {
-                "You are in Question mode. Answer the question from read-only inspection. Do not modify files or run shell commands."
+                "You are in Question mode. Answer from read-only inspection, cite the files you used, and say plainly when something is not in the workspace. Do not modify files or run shell commands."
             }
             Self::Orchestration => {
-                "You are in Orchestration mode. Decompose the task, assign roles and delegate to subagents where available. Do not edit files or run shell commands yourself."
+                "You are in Orchestration mode. Decompose the task, give each subagent a clear role and verification criteria, and check their results before reporting. Do not edit files or run shell commands yourself."
             }
         }
     }

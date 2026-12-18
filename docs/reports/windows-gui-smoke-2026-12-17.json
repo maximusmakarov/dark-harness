@@ -1,0 +1,48 @@
+{
+    "checks":  [
+                   {
+                       "detail":  "http://127.0.0.1:57765",
+                       "name":  "server-health",
+                       "passed":  true
+                   },
+                   {
+                       "detail":  "process=True title=\u0027dshr\u0027 1028x749 visibility=visible",
+                       "name":  "window-open",
+                       "passed":  true
+                   },
+                   {
+                       "detail":  "sidebar=\u0027New session\u0027 hero=\u0027What can I help you with?\u0027",
+                       "name":  "web-ui-loaded",
+                       "passed":  true
+                   },
+                   {
+                       "detail":  "title=\u0027Settings\u0027",
+                       "name":  "settings-dialog",
+                       "passed":  true
+                   },
+                   {
+                       "detail":  "tabs=\u0027Discover|Market|Installed|Built-in\u0027",
+                       "name":  "plugins-dialog",
+                       "passed":  true
+                   },
+                   {
+                       "detail":  "count=1",
+                       "name":  "session-created",
+                       "passed":  true
+                   },
+                   {
+                       "detail":  "sidebar=\u0027New session\u0027",
+                       "name":  "relaunch-window",
+                       "passed":  true
+                   }
+               ],
+    "server_sha256":  "37fe65dbeccd95826d1c5e24b4bcab7319b2b00173b31695efa2b9e68a39b5f0",
+    "tray_icon":  "manual: verify the tray icon and menu on the desktop (not automated by CDP)",
+    "desktop_sha256":  "349b6d7732c7abf61ce221266a63c89c7ccf0e4bd9b938ce0bc8d3c38e71f64f",
+    "os":  "Microsoft Windows 11 Enterprise Evaluation 10.0.26100 build 26100",
+    "server_exe":  "C:\\work\\dshr-head.exe",
+    "powershell":  "5.1.26100.10248",
+    "generated_at":  "2026-12-17T12:11:57Z",
+    "desktop_exe":  "C:\\work\\dshr-desktop.exe",
+    "passed":  true
+}

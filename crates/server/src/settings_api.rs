@@ -5,11 +5,10 @@
 //! shared file helpers live here too, because every other module reads the same
 //! document through `read_user_config`.
 
-use std::path::PathBuf;
-
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use dshr_agent::TurnPreset;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -26,33 +25,123 @@ const PROVIDER_ROUTES: [&str; 6] = [
     "routerai",
 ];
 
-fn user_config_path(home: &std::path::Path) -> PathBuf {
-    home.join("config.yaml")
-}
-
 pub(crate) fn read_user_config(home: &std::path::Path) -> Value {
-    std::fs::read_to_string(user_config_path(home))
-        .ok()
-        .and_then(|text| serde_saphyr::from_str::<Value>(&text).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}))
+    dshr_config::read_user_config(home)
 }
 
 fn write_user_config(home: &std::path::Path, value: &Value) -> std::io::Result<()> {
+    dshr_config::write_user_config(home, value)
+}
+
+/// File holding the revision of the user config layer written through the
+/// Quality/UI API. `config.yaml` itself is schema-checked with
+/// `deny_unknown_fields`, so the counter lives next to it.
+const CONFIG_REVISION_FILE: &str = "config.revision";
+
+fn config_revision_path(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(CONFIG_REVISION_FILE)
+}
+
+/// Current revision of the user config layer (0 before the first fenced write).
+#[must_use]
+pub(crate) fn read_config_revision(home: &std::path::Path) -> u64 {
+    std::fs::read_to_string(config_revision_path(home))
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+fn write_config_revision(home: &std::path::Path, revision: u64) -> std::io::Result<()> {
     std::fs::create_dir_all(home)?;
-    let path = user_config_path(home);
-    let text =
-        serde_saphyr::to_string(value).map_err(|error| std::io::Error::other(error.to_string()))?;
-    // Write through a sibling temp file so a reader never sees a partial config.
-    let temp = path.with_extension("yaml.tmp");
-    std::fs::write(&temp, text)?;
+    let path = config_revision_path(home);
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, format!("{revision}\n"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o600))?;
+        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
     }
-    std::fs::rename(&temp, &path)?;
+    std::fs::rename(&temporary, &path)?;
     Ok(())
+}
+
+/// Error reply for the fenced Quality/UI config writes: a stale revision is
+/// `409 {error, revision}` so the shell can reload and retry.
+pub(crate) struct SettingsError {
+    status: StatusCode,
+    message: String,
+    revision: Option<u64>,
+}
+
+impl SettingsError {
+    fn conflict(expected: u64, actual: u64) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message: format!(
+                "settings changed elsewhere (expected revision {expected}, stored {actual})"
+            ),
+            revision: Some(actual),
+        }
+    }
+
+    fn internal(error: impl std::fmt::Display) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: format!("write user config: {error}"),
+            revision: None,
+        }
+    }
+}
+
+impl From<StatusCode> for SettingsError {
+    fn from(status: StatusCode) -> Self {
+        Self {
+            status,
+            message: status
+                .canonical_reason()
+                .unwrap_or("request failed")
+                .to_owned(),
+            revision: None,
+        }
+    }
+}
+
+impl IntoResponse for SettingsError {
+    fn into_response(self) -> Response {
+        let mut body = json!({ "error": self.message });
+        if let Some(revision) = self.revision {
+            body["revision"] = json!(revision);
+        }
+        (self.status, Json(body)).into_response()
+    }
+}
+
+/// Writes the user layer under the revision fence and bumps the revision.
+///
+/// The caller holds `state.settings_lock()`, so the read-modify-write and the
+/// bump are serialized inside the server process. A stale `expected` is
+/// refused before any file is touched.
+fn save_user_config_fenced(
+    home: &std::path::Path,
+    config: &Value,
+    expected: Option<u64>,
+) -> Result<u64, SettingsError> {
+    let current = read_config_revision(home);
+    if let Some(expected) = expected
+        && expected != current
+    {
+        return Err(SettingsError::conflict(expected, current));
+    }
+    write_user_config(home, config).map_err(SettingsError::internal)?;
+    let next = current.saturating_add(1);
+    write_config_revision(home, next).map_err(SettingsError::internal)?;
+    Ok(next)
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub(crate) struct RevisionQuery {
+    #[serde(default)]
+    expected_revision: Option<u64>,
 }
 
 fn valid_model(value: &str) -> bool {
@@ -137,7 +226,8 @@ pub(crate) struct ModelConfigRequest {
     model: String,
     #[serde(default)]
     base_url: Option<String>,
-    /// Selected reasoning level, or absent/empty for the provider's default.
+    /// Selected reasoning level, or absent/empty for the harness default
+    /// (high on DeepSeek, the provider default on models without levels).
     #[serde(default)]
     reasoning_effort: Option<String>,
 }
@@ -321,22 +411,61 @@ pub(crate) struct UiConfigRequest {
     credential_onboarding: Option<bool>,
     default_preset: Option<String>,
     enter_to_send: Option<bool>,
+    #[serde(default)]
+    expected_revision: Option<u64>,
 }
 
-/// The General and Agent-presets sections read `ui.*` from the user layer; the
-/// reply mirrors the same defaults the rest of the server applies.
+/// Effective `ui.*` values from the merged config (defaults → profile →
+/// bundles → user → patches). Shared by `GET /v1/config/ui` and `/v1/health`
+/// so both surfaces report the same values, including profile/bundle layers.
+pub(crate) struct EffectiveUi {
+    pub language: String,
+    pub credential_onboarding: bool,
+    pub default_preset: String,
+    pub enter_to_send: bool,
+}
+
+pub(crate) fn effective_ui(state: &AppState) -> EffectiveUi {
+    let merged = dshr_config::ConfigLoader::new(&state.config.home, &state.config.profile)
+        .load()
+        .ok()
+        .map(|loaded| loaded.config);
+    if let Some(config) = merged {
+        return EffectiveUi {
+            language: config.ui.language,
+            credential_onboarding: config.ui.credential_onboarding,
+            default_preset: config.ui.default_preset,
+            enter_to_send: config.ui.enter_to_send,
+        };
+    }
+    let user = read_user_config(&state.config.home);
+    let ui = &user["ui"];
+    EffectiveUi {
+        language: ui["language"]
+            .as_str()
+            .unwrap_or(&state.config.language)
+            .to_owned(),
+        credential_onboarding: ui["credential_onboarding"].as_bool().unwrap_or(true),
+        default_preset: ui["default_preset"].as_str().unwrap_or("coding").to_owned(),
+        enter_to_send: ui["enter_to_send"].as_bool().unwrap_or(true),
+    }
+}
+
+/// The General and Agent-presets sections read `ui.*` from the merged config;
+/// the reply mirrors the same defaults the rest of the server applies and
+/// carries the revision fence.
 pub(crate) async fn get_ui_config(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
     authorize(&state, &headers, None)?;
-    let config = read_user_config(&state.config.home);
-    let ui = &config["ui"];
+    let ui = effective_ui(&state);
     Ok(Json(json!({
-        "language": ui["language"].as_str().unwrap_or(&state.config.language),
-        "credential_onboarding": ui["credential_onboarding"].as_bool().unwrap_or(true),
-        "default_preset": ui["default_preset"].as_str().unwrap_or("coding"),
-        "enter_to_send": ui["enter_to_send"].as_bool().unwrap_or(true),
+        "revision": read_config_revision(&state.config.home),
+        "language": ui.language,
+        "credential_onboarding": ui.credential_onboarding,
+        "default_preset": ui.default_preset,
+        "enter_to_send": ui.enter_to_send,
     })))
 }
 
@@ -346,16 +475,18 @@ pub(crate) async fn get_ui_config(
 pub(crate) async fn set_ui_config(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<RevisionQuery>,
     Json(body): Json<UiConfigRequest>,
-) -> Result<Json<Value>, StatusCode> {
+) -> Result<Json<Value>, SettingsError> {
     authorize(&state, &headers, None)?;
     if body.language.is_none()
         && body.credential_onboarding.is_none()
         && body.default_preset.is_none()
         && body.enter_to_send.is_none()
     {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST.into());
     }
+    let expected_revision = body.expected_revision.or(query.expected_revision);
     // Settings writes are read-modify-write; share the model settings lock so
     // two tabs cannot drop each other's fields.
     let _guard = state.settings_lock().await;
@@ -363,29 +494,18 @@ pub(crate) async fn set_ui_config(
     if !config.is_object() {
         config = json!({});
     }
-    let current = config["ui"]["language"]
-        .as_str()
-        .unwrap_or(&state.config.language)
-        .to_owned();
-    let current_preset = config["ui"]["default_preset"]
-        .as_str()
-        .unwrap_or("coding")
-        .to_owned();
     let ui = config
         .as_object_mut()
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
         .entry("ui")
         .or_insert_with(|| json!({}));
     let ui = ui.as_object_mut().ok_or(StatusCode::BAD_REQUEST)?;
-    let mut language = current;
-    let mut default_preset = current_preset;
     if let Some(value) = body.language {
         let value = value.trim().to_ascii_lowercase();
         if value != "en" && value != "ru" {
-            return Err(StatusCode::BAD_REQUEST);
+            return Err(StatusCode::BAD_REQUEST.into());
         }
         ui.insert("language".into(), json!(value));
-        language = value;
     }
     if let Some(flag) = body.credential_onboarding {
         ui.insert("credential_onboarding".into(), json!(flag));
@@ -396,14 +516,14 @@ pub(crate) async fn set_ui_config(
     if let Some(value) = body.default_preset {
         let preset = TurnPreset::from_key(value.trim()).ok_or(StatusCode::BAD_REQUEST)?;
         ui.insert("default_preset".into(), json!(preset.key()));
-        default_preset = preset.key().to_owned();
     }
-    write_user_config(&state.config.home, &config)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let revision = save_user_config_fenced(&state.config.home, &config, expected_revision)?;
+    let effective = effective_ui(&state);
     Ok(Json(json!({
         "ok": true,
-        "language": language,
-        "default_preset": default_preset,
+        "revision": revision,
+        "language": effective.language,
+        "default_preset": effective.default_preset,
     })))
 }
 
@@ -429,4 +549,278 @@ pub(crate) async fn desktop_update(
         "channel": channel,
         "status": status,
     })))
+}
+
+/// Runtime limits the server applies to the next turn.
+///
+/// Resolved from the same merged configuration the CLI uses (defaults →
+/// profile → bundles → user → patches), with explicit `serve` flags on top;
+/// the user layer is therefore live without a restart and profile/bundle
+/// values no longer diverge between CLI and server.
+pub(crate) struct EffectiveQuality {
+    pub(crate) max_steps: usize,
+    pub(crate) max_tokens: u32,
+    pub(crate) output_limit_chars: usize,
+    pub(crate) compaction: dshr_config::CompactionSettings,
+}
+
+pub(crate) fn effective_quality(state: &AppState) -> EffectiveQuality {
+    let merged = dshr_config::ConfigLoader::new(&state.config.home, &state.config.profile)
+        .load()
+        .ok()
+        .map(|loaded| loaded.config);
+    let overrides = state.quality_overrides();
+    let max_steps = overrides
+        .max_steps
+        .or_else(|| merged.as_ref().and_then(|config| config.agent.max_steps))
+        .unwrap_or(state.config.max_steps)
+        .max(1);
+    let max_tokens = overrides
+        .max_tokens
+        .or_else(|| merged.as_ref().and_then(|config| config.agent.max_tokens))
+        .unwrap_or(state.config.max_tokens)
+        .max(1);
+    let output_limit_chars = merged.as_ref().map_or(state.config.output_limit, |config| {
+        config.tools.output_limit_chars
+    });
+    let compaction = merged
+        .as_ref()
+        .map_or_else(dshr_config::CompactionSettings::default, |config| {
+            config.agent.compaction.clone()
+        });
+    EffectiveQuality {
+        max_steps,
+        max_tokens,
+        output_limit_chars,
+        compaction,
+    }
+}
+
+fn quality_payload(state: &AppState) -> Value {
+    let quality = effective_quality(state);
+    let (route, model, base_url, configured_effort) = models_api::active_model(state);
+    let document = dshr_config::ModelsDocument::load_lenient(&state.config.home)
+        .ok()
+        .map(|(document, _warnings)| document);
+    let choices: Vec<String> = document
+        .as_ref()
+        .and_then(|document| document.resolve(&route, base_url.as_deref()))
+        .and_then(|resolved| {
+            resolved
+                .models
+                .iter()
+                .find(|entry| entry.id == model)
+                .cloned()
+        })
+        .map(|entry| {
+            entry
+                .reasoning_levels()
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let user = read_user_config(&state.config.home);
+    let raw_effort = user
+        .get("model")
+        .and_then(|value| value.get("reasoning_effort"));
+    let (effective_effort, effort_source) = match raw_effort.and_then(Value::as_str) {
+        Some(value) if value.trim().is_empty() => (None, "provider-default"),
+        Some(value) => (Some(value.trim().to_owned()), "config"),
+        None => {
+            if configured_effort.is_some() || choices.iter().any(|level| level == "high") {
+                let level = configured_effort
+                    .clone()
+                    .unwrap_or_else(|| "high".to_owned());
+                (Some(level), "default")
+            } else {
+                (None, "provider-default")
+            }
+        }
+    };
+    let agents: Vec<Value> =
+        dshr_prompt::discover_agents_files(&state.config.workspace, &state.config.home)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|file| json!({"path": file.path.display().to_string()}))
+            .collect();
+    let registry = dshr_skills::SkillRegistry::discover(&[
+        state.config.home.join("skills"),
+        state.config.workspace.join(".dshr/skills"),
+    ]);
+    let skills: Vec<Value> = registry
+        .catalog()
+        .into_iter()
+        .map(|(name, description)| {
+            let path = registry
+                .get(&name)
+                .map(|skill| skill.path.display().to_string())
+                .unwrap_or_default();
+            json!({"name": name, "description": description, "path": path})
+        })
+        .collect();
+    let defaults = dshr_config::CompactionSettings::default();
+    json!({
+        "revision": read_config_revision(&state.config.home),
+        "model": model,
+        "provider": route,
+        "max_steps": quality.max_steps,
+        "max_tokens": quality.max_tokens,
+        "output_limit_chars": quality.output_limit_chars,
+        "compaction": {
+            "threshold_tokens": quality.compaction.threshold_tokens,
+            "keep_last_turns": quality.compaction.keep_last_turns,
+            "max_summary_tokens": quality.compaction.max_summary_tokens,
+        },
+        "defaults": {
+            "max_steps": state.config.max_steps,
+            "max_tokens": state.config.max_tokens,
+            "output_limit_chars": state.config.output_limit,
+            "compaction": {
+                "threshold_tokens": defaults.threshold_tokens,
+                "keep_last_turns": defaults.keep_last_turns,
+                "max_summary_tokens": defaults.max_summary_tokens,
+            },
+        },
+        "reasoning_effort": {
+            "level": effective_effort,
+            "source": effort_source,
+            "choices": choices,
+        },
+        "instructions": {
+            "agents": agents,
+            "skills": skills,
+        },
+    })
+}
+
+pub(crate) async fn get_quality_config(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, StatusCode> {
+    authorize(&state, &headers, None)?;
+    Ok(Json(quality_payload(&state)))
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub(crate) struct QualityConfigRequest {
+    #[serde(default)]
+    max_steps: Option<u64>,
+    #[serde(default)]
+    max_tokens: Option<u64>,
+    #[serde(default)]
+    output_limit_chars: Option<u64>,
+    #[serde(default)]
+    compaction_threshold_tokens: Option<u64>,
+    #[serde(default)]
+    compaction_keep_last_turns: Option<u64>,
+    #[serde(default)]
+    compaction_max_summary_tokens: Option<u64>,
+    #[serde(default)]
+    reset: bool,
+    #[serde(default)]
+    expected_revision: Option<u64>,
+}
+
+fn in_range(value: Option<u64>, low: u64, high: u64) -> Result<Option<u64>, StatusCode> {
+    match value {
+        Some(value) if (low..=high).contains(&value) => Ok(Some(value)),
+        Some(_) => Err(StatusCode::BAD_REQUEST),
+        None => Ok(None),
+    }
+}
+
+pub(crate) async fn set_quality_config(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<RevisionQuery>,
+    Json(body): Json<QualityConfigRequest>,
+) -> Result<Json<Value>, SettingsError> {
+    authorize(&state, &headers, None)?;
+    let _guard = state.settings_lock().await;
+    let max_steps = in_range(body.max_steps, 1, 200)?;
+    let max_tokens = in_range(body.max_tokens, 1, 1_000_000)?;
+    let output_limit = in_range(body.output_limit_chars, 1024, 1_000_000)?;
+    let threshold = in_range(body.compaction_threshold_tokens, 1_000, 1_000_000)?;
+    let keep_turns = in_range(body.compaction_keep_last_turns, 1, 100)?;
+    let summary_tokens = in_range(body.compaction_max_summary_tokens, 64, 16_384)?;
+    if !body.reset
+        && max_steps.is_none()
+        && max_tokens.is_none()
+        && output_limit.is_none()
+        && threshold.is_none()
+        && keep_turns.is_none()
+        && summary_tokens.is_none()
+    {
+        return Err(StatusCode::BAD_REQUEST.into());
+    }
+    let expected_revision = body.expected_revision.or(query.expected_revision);
+    let mut config = read_user_config(&state.config.home);
+    if !config.is_object() {
+        config = json!({});
+    }
+    let root = config
+        .as_object_mut()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    if body.reset {
+        if let Some(agent) = root.get_mut("agent").and_then(Value::as_object_mut) {
+            agent.remove("max_steps");
+            agent.remove("max_tokens");
+            agent.remove("compaction");
+        }
+        if root
+            .get("agent")
+            .and_then(Value::as_object)
+            .is_some_and(serde_json::Map::is_empty)
+        {
+            root.remove("agent");
+        }
+        if let Some(tools) = root.get_mut("tools").and_then(Value::as_object_mut) {
+            tools.remove("output_limit_chars");
+        }
+        if root
+            .get("tools")
+            .and_then(Value::as_object)
+            .is_some_and(serde_json::Map::is_empty)
+        {
+            root.remove("tools");
+        }
+    } else {
+        let agent = root
+            .entry("agent")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        if let Some(value) = max_steps {
+            agent.insert("max_steps".into(), json!(value));
+        }
+        if let Some(value) = max_tokens {
+            agent.insert("max_tokens".into(), json!(value));
+        }
+        if threshold.is_some() || keep_turns.is_some() || summary_tokens.is_some() {
+            let compaction = agent
+                .entry("compaction")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+                .ok_or(StatusCode::BAD_REQUEST)?;
+            if let Some(value) = threshold {
+                compaction.insert("threshold_tokens".into(), json!(value));
+            }
+            if let Some(value) = keep_turns {
+                compaction.insert("keep_last_turns".into(), json!(value));
+            }
+            if let Some(value) = summary_tokens {
+                compaction.insert("max_summary_tokens".into(), json!(value));
+            }
+        }
+        if let Some(value) = output_limit {
+            root.entry("tools")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+                .ok_or(StatusCode::BAD_REQUEST)?
+                .insert("output_limit_chars".into(), json!(value));
+        }
+    }
+    save_user_config_fenced(&state.config.home, &config, expected_revision)?;
+    Ok(Json(quality_payload(&state)))
 }

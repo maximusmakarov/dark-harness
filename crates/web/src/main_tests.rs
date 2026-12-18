@@ -54,6 +54,32 @@ mod session_feed_tests {
         assert!(parse_session_feed(r#"{"type":"resync"}"#).is_none());
         assert!(parse_session_feed("not json").is_none());
     }
+
+    #[test]
+    fn probe_mounted_model_updates_from_session_events() {
+        // The sidebar's mounted model starts from the snapshot and then follows
+        // the server event stream: a brand-new session appears without a
+        // reload, an existing session is replaced in place, and `resync` is
+        // ignored because the shell rehydrates from the snapshot instead.
+        let mut mounted = vec![summary("ses_old", "2026-11-16T09:00:00Z", 0)];
+        let created = r#"{"type":"session","session":{"id":"ses_new","created_at":"2026-11-16T10:00:00Z","model":"m","turns":0}}"#;
+        let event = parse_session_feed(created).expect("created event");
+        merge_session_summary(&mut mounted, event);
+        assert_eq!(
+            mounted.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            vec!["ses_new", "ses_old"]
+        );
+
+        let updated = r#"{"type":"session","session":{"id":"ses_old","created_at":"2026-11-16T09:00:00Z","model":"m","turns":4}}"#;
+        merge_session_summary(
+            &mut mounted,
+            parse_session_feed(updated).expect("updated event"),
+        );
+        assert_eq!(mounted.len(), 2);
+        assert_eq!(mounted[1].id, "ses_old");
+        assert_eq!(mounted[1].turns, 4);
+        assert!(parse_session_feed(r#"{"type":"resync"}"#).is_none());
+    }
 }
 
 #[cfg(test)]

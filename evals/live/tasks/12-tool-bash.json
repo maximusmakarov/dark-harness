@@ -1,0 +1,22 @@
+{
+  "id": "12-tool-bash",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use bash to create a log file",
+  "prompt": "Use bash to create build.log containing ok, then reply with the path only.",
+  "files": {},
+  "expect": {
+    "stdout_matches": [
+      "^\\s*(?:\\S*/)?build\\.log\\s*$"
+    ],
+    "files_contain": {
+      "build.log": "ok"
+    },
+    "tools_used": [
+      "bash"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

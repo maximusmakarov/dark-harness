@@ -1,57 +1,87 @@
 //! Windows: launch the target inside an AppContainer via sandboxrs-windows.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use dshr_sandbox::{SandboxMode, SandboxPolicy, denied_read_matches, ensure_network_supported};
 use sandboxrs_windows::{Sandbox, Stdio};
 
 pub fn execute(
-    mode: &str,
-    workspace: &Path,
-    network: &str,
+    policy: &SandboxPolicy,
     program: OsString,
     args: Vec<OsString>,
 ) -> Result<ExitCode, String> {
-    if network == "allow" {
-        // AppContainer runs without the internetClient capability, so there is
-        // no way to grant network access; fail closed instead of pretending.
-        return Err(
-            "network access is not supported by the Windows AppContainer sandbox".to_owned(),
-        );
-    }
+    // AppContainer runs without the internetClient capability, so there is no
+    // way to grant network access; fail closed instead of pretending. The
+    // shared check lives in `dshr-sandbox` and is unit-tested on every host.
+    ensure_network_supported("appcontainer", policy.network).map_err(|error| error.to_string())?;
     let timeout = std::env::var("DSHR_SANDBOX_SETUP_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(300);
-    let workspace = workspace.to_path_buf();
-    let mode = mode.to_owned();
+    let policy = policy.clone();
     crate::sandbox_exec::run_with_timeout(std::time::Duration::from_secs(timeout), move || {
-        execute_inner(&mode, &workspace, &program, &args)
+        execute_inner(&policy, &program, &args)
     })
 }
 
 fn execute_inner(
-    mode: &str,
-    workspace: &Path,
+    policy: &SandboxPolicy,
     program: &OsString,
     args: &[OsString],
 ) -> Result<ExitCode, String> {
-    let base = if mode == "read-only" {
+    let workspace = policy.workspace.as_path();
+    let read_only = policy.mode == SandboxMode::ReadOnly;
+    let base = if read_only {
         let base = std::env::temp_dir().join(format!("dshr-readonly-{}", std::process::id()));
         std::fs::create_dir_all(&base).map_err(|error| error.to_string())?;
         base
     } else {
         workspace.to_path_buf()
     };
+    // `0` means no timeout: long-lived service processes (MCP servers, the
+    // Cordis sidecar) must outlive a single shell command.
     let process_timeout = std::env::var("DSHR_SANDBOX_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(3600);
-    let mut builder =
-        Sandbox::builder(&base).timeout(std::time::Duration::from_secs(process_timeout));
-    if mode == "read-only" {
+    let mut builder = Sandbox::builder(&base);
+    if process_timeout > 0 {
+        builder = builder.timeout(std::time::Duration::from_secs(process_timeout));
+    }
+    if read_only {
         builder = builder.read_only(workspace);
+    }
+    // Extra writable roots are grants for workspace-write mode only; a
+    // read-only policy grants nothing beyond the required sinks.
+    let writable_roots = if read_only {
+        Vec::new()
+    } else {
+        policy
+            .writable_roots
+            .iter()
+            .filter(|root| root.exists() && !root.starts_with(workspace))
+            .collect::<Vec<_>>()
+    };
+    // Extra readable roots matter on AppContainer, which can read only what it
+    // was granted (unlike Unix backends, whose read scope is the whole disk).
+    // Roots inside the workspace or a writable root are already covered; a
+    // duplicate read-only rule for them would make the policy conflict and
+    // fail closed.
+    for root in &policy.readable_roots {
+        if root.exists()
+            && !root.starts_with(workspace)
+            && !writable_roots
+                .iter()
+                .any(|allowed| root.starts_with(allowed.as_path()))
+        {
+            builder = builder.read_only(root);
+        }
+    }
+    for root in writable_roots {
+        builder = builder.read_write(root);
     }
     // A persistent shell needs a private scratch directory for its per-command
     // script/output files; the parent passes the path and the mode is unchanged
@@ -63,9 +93,41 @@ fn execute_inner(
     // and the numbers decide whether a persistent helper is paying off.
     let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
     let started = std::time::Instant::now();
+    let mut metadata_roots = vec![workspace.to_path_buf(), base.clone()];
+    metadata_roots.extend(policy.writable_roots.iter().cloned());
+    metadata_roots.extend(policy.readable_roots.iter().cloned());
+    if let Some(dir) = std::env::var_os("DSHR_SANDBOX_RW_DIR").filter(|dir| !dir.is_empty()) {
+        metadata_roots.push(PathBuf::from(dir));
+    }
     let sandbox = builder.build().map_err(|error| error.to_string())?;
+    grant_ancestor_metadata(&metadata_roots);
     if timing {
         eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
+    }
+    // AppContainer tokens include the user's `Users`/`Authenticated Users`
+    // groups, so a file in the workspace inherits read access from the parent
+    // directory regardless of a deny ACE for the package SID. Secret files
+    // inside the granted roots therefore lose inheritance and group access;
+    // the owning user, Administrators and SYSTEM keep full control.
+    let mut hardened: Vec<PathBuf> = Vec::new();
+    if policy.read_scope.is_protected() {
+        let user_sid = current_user_sid()?;
+        let mut roots = vec![policy.workspace.clone()];
+        roots.extend(policy.writable_roots.iter().cloned());
+        for root in &policy.readable_roots {
+            let lower = root.to_string_lossy().to_lowercase();
+            if lower.contains("\\windows\\")
+                || lower.contains("\\program files")
+                || lower.contains("\\program files (x86)")
+            {
+                continue;
+            }
+            roots.push(root.clone());
+        }
+        for path in denied_read_matches(policy, &roots) {
+            protect_secret_path(&path, &user_sid)?;
+            hardened.push(path);
+        }
     }
 
     // `inherit` is used by the persistent bash shell: the helper is only a
@@ -78,20 +140,40 @@ fn execute_inner(
         (Stdio::Null, Stdio::Piped, Stdio::Piped)
     };
     let started = std::time::Instant::now();
-    let mut child = sandbox
+    // A stdio server may run from a configured cwd different from the policy
+    // workspace; the helper is the process that sets the child directory on
+    // Windows, so the parent passes it explicitly.
+    let cwd = std::env::var_os("DSHR_SANDBOX_CWD")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| workspace.to_path_buf());
+    let mut child = match sandbox
         .command(program)
         .args(args)
-        .current_dir(workspace)
+        .current_dir(&cwd)
         .stdin(stdio.0)
         .stdout(stdio.1)
         .stderr(stdio.2)
         .spawn()
-        .map_err(|error| error.to_string())?;
+    {
+        Ok(child) => child,
+        Err(error) => {
+            restore_secret_inheritance(&hardened);
+            return Err(error.to_string());
+        }
+    };
     if timing {
         eprintln!("dshr sandbox timing: spawn {:?}", started.elapsed());
     }
     if inherited {
-        let status = child.wait().map_err(|error| error.to_string())?;
+        let status = match child.wait() {
+            Ok(status) => status,
+            Err(error) => {
+                restore_secret_inheritance(&hardened);
+                return Err(error.to_string());
+            }
+        };
+        restore_secret_inheritance(&hardened);
         if timing {
             eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
         }
@@ -102,6 +184,7 @@ fn execute_inner(
     let output = child
         .wait_with_output()
         .map_err(|error| error.to_string())?;
+    restore_secret_inheritance(&hardened);
     if timing {
         eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
     }
@@ -114,4 +197,118 @@ fn execute_inner(
         .map_err(|error| error.to_string())?;
     let code = output.status.code().unwrap_or(1);
     Ok(ExitCode::from((code & 0xff) as u8))
+}
+
+/// Node's module resolution (and cmd/PowerShell path handling) lstat every
+/// parent directory up to the drive root. An AppContainer token cannot read
+/// attributes outside its granted roots, so `realpathSync` fails with EPERM on
+/// `C:\` before the script starts. Grant a non-inheritable SYNCHRONIZE |
+/// FILE_READ_ATTRIBUTES ACE to `ALL RESTRICTED APPLICATION PACKAGES` on each
+/// ancestor directory: metadata/traversal only, no listing or file reads. The
+/// well-known SID keeps the ACE idempotent across runs; best effort because an
+/// ancestor may be owned by an administrator. We call icacls here instead of
+/// SetNamedSecurityInfoW, which re-walks the whole tree (C:\ would hang).
+fn grant_ancestor_metadata(roots: &[PathBuf]) {
+    let mut ancestors: BTreeSet<PathBuf> = BTreeSet::new();
+    for root in roots {
+        let mut current = root.as_path();
+        while let Some(parent) = current.parent() {
+            if parent.as_os_str().is_empty() {
+                break;
+            }
+            if parent.is_dir() {
+                ancestors.insert(parent.to_path_buf());
+            }
+            if parent.parent().is_none() {
+                break;
+            }
+            current = parent;
+        }
+    }
+    for ancestor in ancestors {
+        let system_root = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let icacls = system_root.join("System32").join("icacls.exe");
+        let result = std::process::Command::new(&icacls)
+            .arg(&ancestor)
+            .args(["/grant", "*S-1-15-2-2:(S,RA)"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .output();
+        match result {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => eprintln!(
+                "dshr sandbox: ancestor metadata {}: {}",
+                ancestor.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+            Err(error) => eprintln!(
+                "dshr sandbox: ancestor metadata {}: {error}",
+                ancestor.display()
+            ),
+        }
+    }
+}
+
+fn current_user_sid() -> Result<String, String> {
+    let output = std::process::Command::new("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .output()
+        .map_err(|error| format!("resolve current user SID: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "resolve current user SID: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .split(',')
+        .map(|part| part.trim().trim_matches('"'))
+        .find(|part| part.starts_with("S-1-5-"))
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| "resolve current user SID: no SID in whoami output".to_owned())
+}
+
+fn run_icacls(path: &Path, args: &[String]) -> Result<(), String> {
+    let output = std::process::Command::new("icacls")
+        .arg(path)
+        .args(args)
+        .output()
+        .map_err(|error| format!("icacls {}: {error}", path.display()))?;
+    if !output.status.success() {
+        return Err(format!(
+            "icacls {} {:?}: {}",
+            path.display(),
+            args,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+/// Re-enables inheritance on hardened secret files after the confined process
+/// exits. The parent's ACL (including the current sandbox grant and the normal
+/// group access) then applies again, so a later `unrestricted` run can read
+/// the file and the user's ACL is not permanently rewritten.
+fn restore_secret_inheritance(paths: &[PathBuf]) {
+    for path in paths {
+        let _ = std::process::Command::new("icacls")
+            .arg(path)
+            .arg("/inheritance:e")
+            .output();
+    }
+}
+
+fn protect_secret_path(path: &Path, user_sid: &str) -> Result<(), String> {
+    let suffix = if path.is_dir() { "(OI)(CI)(F)" } else { "(F)" };
+    run_icacls(path, &["/inheritance:r".to_owned()])?;
+    for principal in [user_sid, "S-1-5-32-544", "S-1-5-18"] {
+        run_icacls(
+            path,
+            &["/grant:r".to_owned(), format!("*{principal}:{suffix}")],
+        )?;
+    }
+    Ok(())
 }

@@ -4,6 +4,7 @@
 //! Extracted from the shell root; the two side effects it triggers (host-state
 //! broadcast and panel opening) arrive as closures.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -16,6 +17,7 @@ use crate::ui::slots::*;
 pub(crate) struct RefreshCtx {
     pub(crate) token: RwSignal<String>,
     pub(crate) status: RwSignal<String>,
+    pub(crate) lang: RwSignal<Lang>,
     pub(crate) sessions: RwSignal<Vec<SessionSummary>>,
     pub(crate) active_model: RwSignal<ActiveModel>,
     pub(crate) providers: RwSignal<Vec<ProviderInfo>>,
@@ -41,6 +43,7 @@ pub(crate) fn refresh(
     let RefreshCtx {
         token,
         status,
+        lang,
         sessions,
         active_model,
         providers,
@@ -61,7 +64,6 @@ pub(crate) fn refresh(
     if !value.is_empty() {
         store_token(&value);
     }
-    let status = status;
     spawn_local(async move {
         match get_json::<SessionsResponse>("/v1/sessions", &value).await {
             Ok(data) => {
@@ -109,11 +111,14 @@ pub(crate) fn refresh(
                 }
                 match get_json::<ToolsResponse>("/v1/tools", &value).await {
                     Ok(list) => tools.set(list.tools),
-                    Err(error) => plugin_status.set(format!("tools: {error}")),
+                    Err(error) => {
+                        let language = lang.get_untracked();
+                        plugin_status.set(format!("{}: {error}", language.shell_labels().tools));
+                    }
                 }
-                status.set("connected".into());
+                status.set(lang.get_untracked().shell_labels().connected.to_owned());
             }
-            Err(error) => status.set(format!("error: {error}")),
+            Err(error) => status.set(lang.get_untracked().error_status(&error)),
         }
     });
 }

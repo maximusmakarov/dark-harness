@@ -1,0 +1,23 @@
+{
+  "id": "07-tool-grep",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use grep to locate a TODO marker",
+  "prompt": "Find the source file that contains a TODO marker using grep and reply with its path only.",
+  "files": {
+    "src/main.rs": "fn main() { /* TODO: check auth */ }\n",
+    "src/lib.rs": "pub fn ok() {}\n",
+    "docs/notes.md": "no markers here\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*(?:\\S*/)?src/main\\.rs\\s*$"
+    ],
+    "tools_used": [
+      "grep"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

@@ -15,6 +15,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use dshr_core::{DshrError, Result};
+use dshr_sandbox::{
+    NetworkMode as SandboxNetworkMode, ReadScope as SandboxReadScope,
+    SandboxMode as SandboxAccessMode, SandboxPolicy,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -43,6 +47,8 @@ pub struct Config {
     /// Profile selected for this run (informational after loading).
     pub profile: String,
     pub model: ModelConfig,
+    /// Agent runtime defaults shared by the CLI and the server.
+    pub agent: AgentConfig,
     pub session: SessionConfig,
     pub logging: LoggingConfig,
     pub tools: ToolsConfig,
@@ -52,6 +58,9 @@ pub struct Config {
     pub lsp: LspConfig,
     pub ui: UiConfig,
     pub plugins: PluginsConfig,
+    /// Process-sandbox read policy shared by shell jobs, MCP servers, Cordis
+    /// sidecars and ACP MCP servers.
+    pub sandbox: SandboxConfig,
     /// Optional bundle layers for this profile (`<home>/bundles/<name>/config.yaml`).
     #[serde(default)]
     pub bundles: Vec<String>,
@@ -72,6 +81,7 @@ impl Default for Config {
             version: CONFIG_VERSION,
             profile: "default".to_owned(),
             model: ModelConfig::default(),
+            agent: AgentConfig::default(),
             session: SessionConfig::default(),
             logging: LoggingConfig::default(),
             tools: ToolsConfig::default(),
@@ -80,6 +90,7 @@ impl Default for Config {
             lsp: LspConfig::default(),
             ui: UiConfig::default(),
             plugins: PluginsConfig::default(),
+            sandbox: SandboxConfig::default(),
             bundles: Vec::new(),
             requires: Vec::new(),
             patches: Vec::new(),
@@ -98,8 +109,10 @@ pub struct ModelConfig {
     /// Optional endpoint override.
     pub base_url: Option<String>,
     /// Reasoning level selected for this model, e.g. `high`. Absent means the
-    /// provider's own default; the level must be one the model declares in
-    /// `models.yaml`.
+    /// recommended default: `high` for models that declare it (DeepSeek
+    /// Flash/Pro), the provider's own default otherwise. An explicitly empty
+    /// string selects the provider default even for DeepSeek. The level must be
+    /// one the model declares in `models.yaml`.
     pub reasoning_effort: Option<String>,
 }
 
@@ -110,6 +123,40 @@ impl Default for ModelConfig {
             name: "deepseek-flash".to_owned(),
             base_url: None,
             reasoning_effort: None,
+        }
+    }
+}
+
+/// Agent runtime defaults. `None` fields keep each command's built-in default
+/// (16 steps for CLI commands, 64 for `serve`; 4096 output tokens).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct AgentConfig {
+    /// Maximum model requests in one turn.
+    pub max_steps: Option<usize>,
+    /// Maximum output tokens per model request.
+    pub max_tokens: Option<u32>,
+    /// Session compaction thresholds.
+    pub compaction: CompactionSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct CompactionSettings {
+    /// Compact when the estimated context reaches this many tokens.
+    pub threshold_tokens: usize,
+    /// Number of recent turns kept verbatim after compaction.
+    pub keep_last_turns: usize,
+    /// Upper bound for the generated summary.
+    pub max_summary_tokens: u32,
+}
+
+impl Default for CompactionSettings {
+    fn default() -> Self {
+        Self {
+            threshold_tokens: 100_000,
+            keep_last_turns: 2,
+            max_summary_tokens: 1024,
         }
     }
 }
@@ -168,7 +215,12 @@ impl Default for UiConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// Public DSH.SO format-1 plugin-market index shipped as the default source.
+/// This is a third-party, install-verified/security-audited catalog (DSH itself
+/// ships no index source); the user can replace or clear it in `config.yaml`.
+pub const DEFAULT_MARKET_INDEX: &str = "https://cdn.dsh.so/market/index.json";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct PluginsConfig {
     /// Ed25519 public keys (32-byte hex) trusted to sign WASM plugins.
@@ -178,6 +230,166 @@ pub struct PluginsConfig {
     pub trusted_keys: Vec<String>,
     /// JavaScript/Cordis plugins executed by a node sidecar.
     pub cordis: Vec<CordisPluginConfig>,
+    /// DSH format-1 plugin market index sources: `https://`/`http://` JSON
+    /// indexes and `git+https://`/`git+ssh://`/`git+file://` repository
+    /// addresses (`?path=…&ref=…` selects the file and revision). Defaults to
+    /// the public DSH.SO index ([`DEFAULT_MARKET_INDEX`]); DSH ships no index
+    /// itself. Set `market_indexes: []` to remove it or replace it with a
+    /// source you trust.
+    pub market_indexes: Vec<String>,
+    /// Allow plain-http plugin market indexes. Off by default: an index is
+    /// fetched unauthenticated and can be modified in transit, so only https://
+    /// sources are accepted unless the user opts in explicitly.
+    pub allow_insecure_market_indexes: bool,
+    /// Peer-to-peer federation of plugin reviews: this instance exports its
+    /// local reviews at `/v1/plugins/reviews/federation` and aggregates the
+    /// feeds listed here into `/v1/plugins/reviews`.
+    pub review_federation: ReviewFederationConfig,
+}
+
+/// Federated plugin-review feeds (peer-to-peer; no central database required).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReviewFederationConfig {
+    /// Remote review feeds in the `dshr.plugin-reviews.v1` schema.
+    pub sources: Vec<ReviewFederationSource>,
+    /// Allow plain-http feeds. Off by default: reviews are untrusted text and
+    /// plain HTTP can be modified in transit; only https:// is accepted unless
+    /// the user opts in explicitly.
+    pub allow_insecure_sources: bool,
+    /// In-memory cache lifetime for a feed, in seconds.
+    pub cache_ttl_seconds: u64,
+    /// Per-feed HTTP timeout, in seconds.
+    pub timeout_seconds: u64,
+}
+
+impl Default for ReviewFederationConfig {
+    fn default() -> Self {
+        Self {
+            sources: Vec::new(),
+            allow_insecure_sources: false,
+            cache_ttl_seconds: 300,
+            timeout_seconds: 5,
+        }
+    }
+}
+
+/// One federated review feed. `token_env` names an environment variable whose
+/// value is sent as a bearer token when the peer requires authentication; the
+/// token itself never lives in `config.yaml`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReviewFederationSource {
+    pub url: String,
+    pub token_env: Option<String>,
+}
+
+impl Default for PluginsConfig {
+    fn default() -> Self {
+        Self {
+            trusted_keys: Vec::new(),
+            cordis: Vec::new(),
+            market_indexes: vec![DEFAULT_MARKET_INDEX.to_owned()],
+            allow_insecure_market_indexes: false,
+            review_federation: ReviewFederationConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct SandboxConfig {
+    /// File-read policy for sandboxed processes: `protected` (default) denies
+    /// known secret paths/names; `unrestricted` is an explicit whole-disk
+    /// opt-out.
+    pub read_scope: SandboxReadScope,
+    /// Extra secret paths denied in `protected` mode (a leading `~` expands to
+    /// the home directory). Built-in defaults include `~/.ssh`, `~/.aws`,
+    /// `~/.gnupg`, `~/.netrc`, `~/.npmrc`, `/etc/shadow` and similar.
+    #[serde(default)]
+    pub deny_read: Vec<PathBuf>,
+    /// Extra readable roots in `protected` mode (for example another cache).
+    #[serde(default)]
+    pub allow_read: Vec<PathBuf>,
+    /// Extra exact file/directory names denied anywhere inside readable roots
+    /// (built-ins include `.env`, `credentials.json`, `secrets.*`, private SSH
+    /// key names and `id_*` keys).
+    #[serde(default)]
+    pub deny_names: Vec<String>,
+}
+
+impl Default for SandboxConfig {
+    fn default() -> Self {
+        Self {
+            read_scope: SandboxReadScope::Protected,
+            deny_read: Vec::new(),
+            allow_read: Vec::new(),
+            deny_names: Vec::new(),
+        }
+    }
+}
+
+impl SandboxConfig {
+    /// Applies the configured read policy and extra readable roots to a
+    /// sandbox policy built elsewhere (MCP, Cordis, ACP callers).
+    pub fn apply_to(&self, policy: &mut SandboxPolicy) {
+        policy.read_scope = self.read_scope;
+        policy.denied_read_paths = self.deny_read.clone();
+        policy.denied_read_names = self.deny_names.clone();
+        for root in &self.allow_read {
+            if !policy.readable_roots.contains(root) {
+                policy.readable_roots.push(root.clone());
+            }
+        }
+    }
+
+    /// Builds a complete sandbox policy with the configured read policy.
+    #[must_use]
+    pub fn build_policy(
+        &self,
+        mode: SandboxAccessMode,
+        workspace: PathBuf,
+        network: SandboxNetworkMode,
+    ) -> SandboxPolicy {
+        let mut policy = SandboxPolicy {
+            mode,
+            workspace,
+            network,
+            writable_roots: Vec::new(),
+            readable_roots: Vec::new(),
+            read_scope: self.read_scope,
+            denied_read_paths: self.deny_read.clone(),
+            denied_read_names: self.deny_names.clone(),
+        };
+        for root in &self.allow_read {
+            if !policy.readable_roots.contains(root) {
+                policy.readable_roots.push(root.clone());
+            }
+        }
+        policy
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ProcessSandboxConfig {
+    /// Filesystem mode of the spawned process: `read-only`, `workspace-write`
+    /// (default) or `danger-full-access` (explicit opt-out; the process then
+    /// runs outside the platform sandbox and a warning is printed).
+    pub mode: SandboxAccessMode,
+    /// Network policy of the spawned process: `allow` (default on macOS/Linux)
+    /// or `deny` (default on Windows, where AppContainer cannot grant network).
+    /// Requesting `allow` on Windows fails closed.
+    pub network: SandboxNetworkMode,
+}
+
+impl Default for ProcessSandboxConfig {
+    fn default() -> Self {
+        Self {
+            mode: SandboxAccessMode::WorkspaceWrite,
+            network: SandboxNetworkMode::platform_default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -194,6 +406,13 @@ pub struct CordisPluginConfig {
     /// Extra capability grants for the sidecar.
     #[serde(default)]
     pub grants: CordisGrants,
+    /// Allow native `.node`/N-API addons in this plugin's sidecar. Blocked by
+    /// default: native code runs unsandboxed with the user's privileges.
+    #[serde(default)]
+    pub allow_native_addons: bool,
+    /// Platform sandbox policy for the Node sidecar process.
+    #[serde(default)]
+    pub sandbox: ProcessSandboxConfig,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -213,6 +432,8 @@ impl Default for CordisPluginConfig {
             enabled: true,
             env: BTreeMap::new(),
             grants: CordisGrants::default(),
+            allow_native_addons: false,
+            sandbox: ProcessSandboxConfig::default(),
         }
     }
 }
@@ -318,6 +539,10 @@ pub struct McpServerConfig {
     /// Optional OAuth client-credentials flow for HTTP servers.
     pub oauth: Option<McpOAuthConfig>,
     pub enabled: bool,
+    /// Platform sandbox policy for a stdio server process. HTTP servers have
+    /// no local process and ignore this field.
+    #[serde(default)]
+    pub sandbox: ProcessSandboxConfig,
 }
 
 impl Default for McpServerConfig {
@@ -332,6 +557,7 @@ impl Default for McpServerConfig {
             headers: BTreeMap::new(),
             oauth: None,
             enabled: true,
+            sandbox: ProcessSandboxConfig::default(),
         }
     }
 }
@@ -379,6 +605,36 @@ impl Config {
                 "tools.web_fetch_max_chars must be between 1024 and 1000000",
             ));
         }
+        if let Some(steps) = self.agent.max_steps
+            && !(1..=200).contains(&steps)
+        {
+            return Err(DshrError::config(
+                "agent.max_steps must be between 1 and 200",
+            ));
+        }
+        if let Some(tokens) = self.agent.max_tokens
+            && !(1..=1_000_000).contains(&tokens)
+        {
+            return Err(DshrError::config(
+                "agent.max_tokens must be between 1 and 1000000",
+            ));
+        }
+        let compaction = &self.agent.compaction;
+        if !(1_000..=1_000_000).contains(&compaction.threshold_tokens) {
+            return Err(DshrError::config(
+                "agent.compaction.threshold_tokens must be between 1000 and 1000000",
+            ));
+        }
+        if !(1..=100).contains(&compaction.keep_last_turns) {
+            return Err(DshrError::config(
+                "agent.compaction.keep_last_turns must be between 1 and 100",
+            ));
+        }
+        if !(64..=16_384).contains(&compaction.max_summary_tokens) {
+            return Err(DshrError::config(
+                "agent.compaction.max_summary_tokens must be between 64 and 16384",
+            ));
+        }
         if !matches!(
             self.logging.level.as_str(),
             "trace" | "debug" | "info" | "warn" | "error"
@@ -409,6 +665,90 @@ impl Config {
             if key.len() != 64 || !key.chars().all(|character| character.is_ascii_hexdigit()) {
                 return Err(DshrError::config(format!(
                     "plugins.trusted_keys entry '{key}' is not a 32-byte hex key"
+                )));
+            }
+        }
+        let mut indexes = std::collections::BTreeSet::new();
+        for url in &self.plugins.market_indexes {
+            let trimmed = url.trim();
+            let http = trimmed.starts_with("http://") || trimmed.starts_with("https://");
+            let git = trimmed.starts_with("git+https://")
+                || trimmed.starts_with("git+ssh://")
+                || trimmed.starts_with("git+file://");
+            let valid = (http || git)
+                && !trimmed.chars().any(char::is_whitespace)
+                && !trimmed.contains('#');
+            if !valid {
+                return Err(DshrError::config(format!(
+                    "plugins.market_indexes entry '{url}' must be an https:// or http:// URL, or a git+https://, git+ssh:// or git+file:// address, without a fragment"
+                )));
+            }
+            if trimmed.starts_with("http://") && !self.plugins.allow_insecure_market_indexes {
+                return Err(DshrError::config(format!(
+                    "plugins.market_indexes entry '{url}' uses plain http://; set plugins.allow_insecure_market_indexes: true to allow insecure indexes"
+                )));
+            }
+            if !indexes.insert(trimmed) {
+                return Err(DshrError::config(format!(
+                    "duplicate plugins.market_indexes entry '{url}'"
+                )));
+            }
+        }
+        let federation = &self.plugins.review_federation;
+        if federation.sources.len() > 16 {
+            return Err(DshrError::config(
+                "plugins.review_federation.sources accepts at most 16 feeds",
+            ));
+        }
+        if !(1..=86_400).contains(&federation.cache_ttl_seconds) {
+            return Err(DshrError::config(
+                "plugins.review_federation.cache_ttl_seconds must be between 1 and 86400",
+            ));
+        }
+        if !(1..=30).contains(&federation.timeout_seconds) {
+            return Err(DshrError::config(
+                "plugins.review_federation.timeout_seconds must be between 1 and 30",
+            ));
+        }
+        let mut review_sources = std::collections::BTreeSet::new();
+        for source in &federation.sources {
+            let url = source.url.trim();
+            let http = url.starts_with("http://") || url.starts_with("https://");
+            let without_scheme = url.split_once("://").map_or("", |(_, rest)| rest);
+            let host = without_scheme.split('/').next().unwrap_or_default();
+            let valid = http
+                && !host.is_empty()
+                && !host.contains('@')
+                && !url.chars().any(char::is_whitespace)
+                && !url.contains('#');
+            if !valid {
+                return Err(DshrError::config(format!(
+                    "plugins.review_federation.sources entry '{}' must be an http:// or https:// URL without credentials or a fragment",
+                    source.url
+                )));
+            }
+            if url.starts_with("http://") && !federation.allow_insecure_sources {
+                return Err(DshrError::config(format!(
+                    "plugins.review_federation.sources entry '{}' uses plain http://; set plugins.review_federation.allow_insecure_sources: true to allow insecure feeds",
+                    source.url
+                )));
+            }
+            if let Some(token_env) = &source.token_env {
+                let mut chars = token_env.chars();
+                let valid_env = chars
+                    .next()
+                    .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+                    && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+                if !valid_env {
+                    return Err(DshrError::config(format!(
+                        "plugins.review_federation.sources token_env '{}' must be an environment variable name",
+                        token_env
+                    )));
+                }
+            }
+            if !review_sources.insert(url) {
+                return Err(DshrError::config(format!(
+                    "duplicate plugins.review_federation.sources entry '{url}'"
                 )));
             }
         }
@@ -448,6 +788,40 @@ impl Config {
 #[must_use]
 pub fn json_schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(Config)).unwrap_or(serde_json::json!({}))
+}
+
+/// Path of the user config layer (`<home>/config.yaml`).
+#[must_use]
+pub fn user_config_path(home: &Path) -> PathBuf {
+    home.join("config.yaml")
+}
+
+/// Reads the user config layer as a JSON object; a missing or broken file is
+/// treated as empty so callers can apply their own defaults.
+#[must_use]
+pub fn read_user_config(home: &Path) -> Value {
+    std::fs::read_to_string(user_config_path(home))
+        .ok()
+        .and_then(|text| serde_saphyr::from_str::<Value>(&text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// Writes the user config layer atomically with `0600` permissions.
+pub fn write_user_config(home: &Path, value: &Value) -> std::io::Result<()> {
+    std::fs::create_dir_all(home)?;
+    let path = user_config_path(home);
+    let text =
+        serde_saphyr::to_string(value).map_err(|error| std::io::Error::other(error.to_string()))?;
+    let temporary = path.with_extension("yaml.tmp");
+    std::fs::write(&temporary, text)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&temporary, &path)?;
+    Ok(())
 }
 
 /// One layer in the resolution chain.
@@ -840,6 +1214,94 @@ mod tests {
     }
 
     #[test]
+    fn process_services_default_to_a_confined_sandbox() {
+        let default = ProcessSandboxConfig::default();
+        assert_eq!(default.mode, SandboxAccessMode::WorkspaceWrite);
+        assert!(default.mode.is_confined());
+        assert_eq!(default.network, SandboxNetworkMode::platform_default());
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "mcp:\n  servers:\n    - name: demo\n      command: node\n      sandbox:\n        mode: read-only\n        network: deny\nplugins:\n  cordis:\n    - name: p\n      entry: plugin.mjs\n      sandbox:\n        mode: danger-full-access\n        network: allow\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .with_patches(Vec::new())
+            .load()
+            .expect("load");
+        let server = &loaded.config.mcp.servers[0];
+        assert_eq!(server.sandbox.mode, SandboxAccessMode::ReadOnly);
+        assert_eq!(server.sandbox.network, SandboxNetworkMode::Deny);
+        let plugin = &loaded.config.plugins.cordis[0];
+        assert_eq!(plugin.sandbox.mode, SandboxAccessMode::DangerFull);
+        assert_eq!(plugin.sandbox.network, SandboxNetworkMode::Allow);
+    }
+
+    #[test]
+    fn unknown_sandbox_keys_fail_loudly() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "mcp:\n  servers:\n    - name: demo\n      command: node\n      sandbox:\n        mode: workspace-write\n        netwrok: allow\n",
+        );
+        let error = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("unknown sandbox key must fail");
+        assert_eq!(error.code(), "config_error");
+    }
+
+    #[test]
+    fn read_scope_defaults_to_protected_and_is_configurable() {
+        let default = SandboxConfig::default();
+        assert_eq!(default.read_scope, SandboxReadScope::Protected);
+        assert!(default.deny_read.is_empty());
+        assert!(default.allow_read.is_empty());
+        assert!(default.deny_names.is_empty());
+        let policy = default.build_policy(
+            SandboxAccessMode::WorkspaceWrite,
+            PathBuf::from("/tmp/ws"),
+            SandboxNetworkMode::Deny,
+        );
+        assert_eq!(policy.read_scope, SandboxReadScope::Protected);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "sandbox:\n  read_scope: unrestricted\n  deny_read:\n    - /tmp/extra-secret\n  allow_read:\n    - /tmp/extra-cache\n  deny_names:\n    - custom.secret\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .with_patches(Vec::new())
+            .load()
+            .expect("load");
+        let sandbox = &loaded.config.sandbox;
+        assert_eq!(sandbox.read_scope, SandboxReadScope::Unrestricted);
+        assert_eq!(sandbox.deny_read, vec![PathBuf::from("/tmp/extra-secret")]);
+        assert_eq!(sandbox.allow_read, vec![PathBuf::from("/tmp/extra-cache")]);
+        assert_eq!(sandbox.deny_names, vec!["custom.secret".to_owned()]);
+        let policy = sandbox.build_policy(
+            SandboxAccessMode::WorkspaceWrite,
+            PathBuf::from("/tmp/ws"),
+            SandboxNetworkMode::Deny,
+        );
+        assert_eq!(policy.read_scope, SandboxReadScope::Unrestricted);
+        assert!(
+            policy
+                .readable_roots
+                .contains(&PathBuf::from("/tmp/extra-cache"))
+        );
+        assert!(
+            policy
+                .denied_read_paths
+                .contains(&PathBuf::from("/tmp/extra-secret"))
+        );
+        assert!(
+            policy
+                .denied_read_names
+                .contains(&"custom.secret".to_owned())
+        );
+    }
+
+    #[test]
     fn profile_and_user_merge() {
         let dir = tempfile::tempdir().expect("tempdir");
         write(
@@ -947,6 +1409,127 @@ mod tests {
             .load()
             .expect("load");
         assert_eq!(loaded.config.plugins.trusted_keys, vec![key]);
+    }
+
+    #[test]
+    fn http_market_indexes_require_explicit_opt_in() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  market_indexes: [\"http://insecure.example/index.json\"]\n",
+        );
+        let error = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("plain http index without opt-in")
+            .to_string();
+        assert!(error.contains("allow_insecure_market_indexes"), "{error}");
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  allow_insecure_market_indexes: true\n  market_indexes: [\"http://insecure.example/index.json\"]\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect("explicit opt-in");
+        assert_eq!(
+            loaded.config.plugins.market_indexes,
+            vec!["http://insecure.example/index.json"]
+        );
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  market_indexes: [\"https://secure.example/index.json\"]\n",
+        );
+        ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect("https stays allowed by default");
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  market_indexes: [\"git+https://github.com/team/index.git?path=market/index.json&ref=main\", \"git+ssh://git@example.com/team/index.git\"]\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect("git index sources are accepted");
+        assert_eq!(loaded.config.plugins.market_indexes.len(), 2);
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  market_indexes: [\"git+http://insecure.example/team/index.git\"]\n",
+        );
+        ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("git+http is not a supported index source");
+    }
+
+    #[test]
+    fn default_market_index_can_be_replaced_or_cleared() {
+        assert_eq!(
+            Config::default().plugins.market_indexes,
+            vec![DEFAULT_MARKET_INDEX.to_owned()]
+        );
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  market_indexes: []\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect("cleared default");
+        assert!(loaded.config.plugins.market_indexes.is_empty());
+    }
+
+    #[test]
+    fn review_federation_validates_sources_and_limits() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  review_federation:\n    sources:\n      - url: \"http://insecure.example/feed\"\n",
+        );
+        let error = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("plain http feed without opt-in")
+            .to_string();
+        assert!(error.contains("allow_insecure_sources"), "{error}");
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  review_federation:\n    allow_insecure_sources: true\n    sources:\n      - url: \"http://peer.example/feed\"\n        token_env: PEER_REVIEWS_TOKEN\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect("explicit opt-in");
+        assert_eq!(loaded.config.plugins.review_federation.sources.len(), 1);
+        assert_eq!(
+            loaded.config.plugins.review_federation.sources[0]
+                .token_env
+                .as_deref(),
+            Some("PEER_REVIEWS_TOKEN")
+        );
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  review_federation:\n    sources:\n      - url: \"https://peer.example/feed\"\n        token_env: \"BAD-NAME\"\n",
+        );
+        ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("invalid token_env name");
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  review_federation:\n    cache_ttl_seconds: 0\n",
+        );
+        ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("cache ttl range");
+
+        write(
+            &dir.path().join("config.yaml"),
+            "plugins:\n  review_federation:\n    sources:\n      - url: \"https://peer.example/feed\"\n      - url: \"https://peer.example/feed\"\n",
+        );
+        ConfigLoader::new(dir.path(), "default")
+            .load()
+            .expect_err("duplicate feed source");
     }
 
     #[test]

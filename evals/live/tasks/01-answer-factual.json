@@ -1,0 +1,22 @@
+{
+  "id": "01-answer-factual",
+  "model": "deepseek-flash",
+  "category": "answer",
+  "title": "Answer a fact from a file with the exact version",
+  "prompt": "Read notes.txt and reply with the release version only. Do not add any other words.",
+  "files": {
+    "notes.txt": "release: 2.4.1\nbuild: green\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*2\\.4\\.1\\s*$"
+    ],
+    "stdout_not_contains": [
+      "build",
+      "green"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

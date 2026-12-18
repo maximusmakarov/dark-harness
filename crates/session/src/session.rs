@@ -205,6 +205,9 @@ mod tests {
             title: None,
             preset: None,
             access: None,
+            parent_session: None,
+            origin: None,
+            delegation_depth: None,
         };
         Session::empty(header, PathBuf::from("/tmp/session"))
     }

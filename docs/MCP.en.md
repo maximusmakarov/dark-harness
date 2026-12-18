@@ -64,4 +64,57 @@ HTTP sampling works via GET-SSE outside a client call; stdio — while waiting f
 - GET-SSE is used for HTTP sampling; other server-notifications are ignored.
 - Prompts are supported for stdio and HTTP.
 - The HTTP session lives in the client's memory; a reconnect is a new `initialize`.
-- MCP servers run as ordinary processes/connections without their own sandbox.
+
+## Sandbox
+
+stdio servers run in the platform sandbox (Seatbelt/Landlock/AppContainer) by
+default. The policy is configured per server:
+
+```yaml
+mcp:
+  servers:
+    - name: filesystem
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+      sandbox:
+        mode: workspace-write   # read-only | workspace-write | danger-full-access
+        network: allow          # default: allow on macOS/Linux, deny on Windows
+```
+
+- `workspace-write` (default) allows writes to the workspace, temp and granted
+  roots; `read-only` forbids writes; `danger-full-access` is an explicit
+  opt-out: the server runs outside the sandbox and prints a warning.
+- `network` defaults to `allow` on macOS/Linux and `deny` on Windows
+  (AppContainer cannot grant network). An explicit `network: allow` on Windows
+  is rejected fail-closed with a warning; the policy never weakens silently.
+- If the backend is unavailable (an old Linux kernel without Landlock, no
+  `sandbox-exec`), the server does not start: a warning is printed and the MCP
+  server is skipped. `sandbox.mode: danger-full-access` is the only explicit
+  way to disable the sandbox.
+- The HTTP transport is a remote endpoint; there is no local process to
+  confine, and `sandbox` is ignored for it.
+- On Windows AppContainer can read only the granted roots, so dshr grants
+  read-only access to the command's directory (or `PATH` directories for a bare
+  command), the configured `cwd` and the workspace. On macOS/Linux the t10 read
+  policy applies: `sandbox.read_scope: protected` by default denies secret
+  paths/names (`.env`, `credentials.json`, `~/.ssh`, …) while keeping system
+  directories, caches and the workspace; `sandbox.allow_read`/`deny_read`/
+  `deny_names` configure the set, `unrestricted` is an explicit opt-out
+  ([LIMITATIONS](LIMITATIONS.en.md) §2.3).
+- On the verified Windows 11 24H2 VM t17 fixed launching user-installed Node
+  24.21.0: the helper creates a private window station/desktop for user32/GDI and
+  adds `ALL RESTRICTED APPLICATION PACKAGES:(S,RA)` on ancestor directories
+  (Node `realpath` lstats up to `C:\\`). Node and the Cordis sidecar start with
+  the default policy; the real Cordis `plugin.mjs` was verified with equivalent
+  ACEs (marker `DENIED`, tool `cordis__probe__probe`), while the full integrated
+  run with helper-added ACEs did not complete because the VM was unstable.
+  Batch shims (`npx.cmd`) were not checked separately — the explicit
+  `sandbox.mode: danger-full-access` opt-out remains on refusal, and there is no
+  silent unconfined launch ([report](reports/mcp-cordis-sandbox-2026-12-17.en.md)).
+- MCP servers remain trusted user code (OR-4): the sandbox limits the blast
+  radius, it does not make an untrusted server safe. `dshr plugin add` prints
+  the selected policy, and an explicit warning on opt-out or an unavailable
+  backend.
+- ACP applies the same policy by default to stdio servers passed by the editor;
+  an embedding host may pass `Unconfined` explicitly only when it provides
+  isolation itself.

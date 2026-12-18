@@ -15,7 +15,7 @@ use dshr_i18n::current;
 use dshr_llm::LlmProvider;
 use dshr_llm_mock::RecordingProvider;
 use dshr_prompt::PromptContext;
-use dshr_sandbox::{NetworkMode as SandboxNetwork, Sandbox, SandboxMode, SandboxPolicy};
+use dshr_sandbox::{NetworkMode as SandboxNetwork, Sandbox, SandboxMode};
 use dshr_session_jsonl::SessionStore;
 use dshr_skills::SkillRegistry;
 use dshr_tools::{BashTool, ToolOutcome, ToolRegistry};
@@ -51,13 +51,13 @@ pub struct RunArgs {
     #[arg(long)]
     pub json: bool,
 
-    /// Maximum output tokens per model request
-    #[arg(long, default_value_t = 2048)]
-    pub max_tokens: u32,
+    /// Maximum output tokens per model request (default: agent.max_tokens or 4096)
+    #[arg(long)]
+    pub max_tokens: Option<u32>,
 
-    /// Maximum model requests in one turn
-    #[arg(long, default_value_t = 8)]
-    pub max_steps: usize,
+    /// Maximum model requests in one turn (default: agent.max_steps or 16)
+    #[arg(long)]
+    pub max_steps: Option<usize>,
 
     /// Maximum tokens across this turn and delegated agents (0 = unlimited)
     #[arg(long, default_value_t = 0)]
@@ -78,7 +78,8 @@ pub struct RunArgs {
 
 pub async fn execute(loader: &ConfigLoader, args: &RunArgs) -> Result<u8> {
     let config = loader.load()?.config;
-    let provider = build_provider(args, &config, loader.home())?;
+    let limits = crate::agent_limits::resolve(&config, args.max_steps, args.max_tokens, 16);
+    let provider = build_provider(args, &config, loader.home(), limits.max_tokens)?;
     let recorder = args
         .record
         .as_ref()
@@ -157,15 +158,15 @@ pub async fn execute(loader: &ConfigLoader, args: &RunArgs) -> Result<u8> {
     )?;
     crate::cordis_setup::register(&tools, &config, loader.home()).await;
     crate::lsp_setup::register(&mut tools, &config, std::path::PathBuf::from(&cwd));
-    let sandbox = Arc::new(Sandbox::platform(SandboxPolicy {
-        mode: if args.danger {
+    let sandbox = Arc::new(Sandbox::platform(config.sandbox.build_policy(
+        if args.danger {
             SandboxMode::DangerFull
         } else {
             SandboxMode::WorkspaceWrite
         },
-        workspace: std::path::PathBuf::from(&cwd),
-        network: SandboxNetwork::Deny,
-    }));
+        std::path::PathBuf::from(&cwd),
+        SandboxNetwork::Deny,
+    )));
     tools.register(BashTool::new(Some(Arc::clone(&sandbox))));
     let jobs = Arc::new(dshr_jobs::JobManager::with_state(
         Some(sandbox),
@@ -205,23 +206,25 @@ pub async fn execute(loader: &ConfigLoader, args: &RunArgs) -> Result<u8> {
     );
     let agent_config = AgentConfig {
         system_prompt,
-        max_steps: args.max_steps.max(1),
-        max_tokens: args.max_tokens,
+        max_steps: limits.max_steps,
+        max_tokens: limits.max_tokens,
         output_limit: config.tools.output_limit_chars,
-        compaction: Some(dshr_compaction::CompactionConfig::default()),
+        compaction: Some(limits.compaction),
         budget: (args.max_total_tokens > 0).then(|| Arc::new(Budget::new(args.max_total_tokens))),
     };
     let base_tools = Arc::new(tools);
     let child_tools = Arc::clone(&base_tools);
     let parent_tools = (*base_tools).clone();
-    let runner: Arc<dyn SubagentRunner> =
-        Arc::new(crate::subagent_runner::AgentSubagentRunner::new(
+    let runner: Arc<dyn SubagentRunner> = Arc::new(
+        crate::subagent_runner::AgentSubagentRunner::new(
             Arc::clone(&provider),
             child_tools,
             Arc::clone(&store),
             policy.clone(),
             agent_config.clone(),
-        ));
+        )
+        .with_parent(session.header.id.clone()),
+    );
     parent_tools.register(SubagentTool::new(Arc::clone(&runner)));
     parent_tools.register(dshr_workflow::WorkflowTool::new(
         Arc::clone(&runner),
@@ -354,13 +357,14 @@ fn build_provider(
     args: &RunArgs,
     config: &Config,
     home: &std::path::Path,
+    max_tokens: u32,
 ) -> Result<Arc<dyn LlmProvider>> {
     provider_router::build(
         &provider_router::Request {
             cassette: args.cassette.as_deref(),
             provider: args.provider.as_deref(),
             model: args.model.as_deref(),
-            max_tokens: Some(args.max_tokens),
+            max_tokens: Some(max_tokens),
         },
         config,
         home,

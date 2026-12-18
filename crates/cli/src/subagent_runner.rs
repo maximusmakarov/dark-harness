@@ -16,6 +16,7 @@ pub struct AgentSubagentRunner {
     store: Arc<SessionStore>,
     policy: ApprovalPolicy,
     config: AgentConfig,
+    parent_session: Option<dshr_core::SessionId>,
 }
 
 impl AgentSubagentRunner {
@@ -33,7 +34,15 @@ impl AgentSubagentRunner {
             store,
             policy,
             config,
+            parent_session: None,
         }
+    }
+
+    /// Links delegated child sessions to the session that spawned them.
+    #[must_use]
+    pub fn with_parent(mut self, parent_session: dshr_core::SessionId) -> Self {
+        self.parent_session = Some(parent_session);
+        self
     }
 }
 
@@ -41,10 +50,22 @@ impl AgentSubagentRunner {
 impl SubagentRunner for AgentSubagentRunner {
     async fn run(&self, prompt: String, cancel: CancellationToken) -> Result<String, String> {
         let cwd = self.policy.workspace.display().to_string();
-        let session = self
-            .store
-            .create(self.provider.name(), self.provider.model(), &cwd)
-            .map_err(|error| error.to_string())?;
+        let session = match self.parent_session.as_ref() {
+            Some(parent) => self
+                .store
+                .create_child(
+                    self.provider.name(),
+                    self.provider.model(),
+                    &cwd,
+                    parent,
+                    "subagent",
+                )
+                .map_err(|error| error.to_string())?,
+            None => self
+                .store
+                .create(self.provider.name(), self.provider.model(), &cwd)
+                .map_err(|error| error.to_string())?,
+        };
         let mut agent = Agent::new(
             Arc::clone(&self.provider),
             Arc::clone(&self.tools),

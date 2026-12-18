@@ -4,6 +4,7 @@
 //! snapshot from [`UiState`] through context and take only their own index/turn
 //! as props, so moving them changes no slot, class or behaviour.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -16,7 +17,12 @@ use crate::ui::slots::{ClientSlot, SlotRegion, slot_token};
 use crate::ui::state::UiState;
 
 /// Copies one chat node's text and reports the outcome in the status line.
-fn copy_node_text(nodes: RwSignal<Vec<ChatNode>>, index: usize, status: RwSignal<String>) {
+fn copy_node_text(
+    nodes: RwSignal<Vec<ChatNode>>,
+    index: usize,
+    status: RwSignal<String>,
+    lang: RwSignal<Lang>,
+) {
     let text = nodes
         .get_untracked()
         .get(index)
@@ -30,9 +36,10 @@ fn copy_node_text(nodes: RwSignal<Vec<ChatNode>>, index: usize, status: RwSignal
     };
     let promise = window.navigator().clipboard().write_text(&text);
     spawn_local(async move {
+        let labels = lang.get_untracked().shell_labels();
         match wasm_bindgen_futures::JsFuture::from(promise).await {
-            Ok(_) => status.set("copied".into()),
-            Err(_) => status.set("copy failed".into()),
+            Ok(_) => status.set(labels.copied.into()),
+            Err(_) => status.set(labels.copy_failed.into()),
         }
     });
 }
@@ -111,7 +118,9 @@ fn chat_node_owner(node: &ChatNode) -> String {
 /// forwarded owner callback the plugin can invoke.
 #[component]
 fn ToolCallCard(call: ToolCallView, occurrence: String) -> impl IntoView {
-    let status = match call.ok {
+    let ui = expect_context::<UiState>();
+    let ok = call.ok;
+    let status = match ok {
         Some(true) => "ok",
         Some(false) => "error",
         None => "running",
@@ -143,9 +152,16 @@ fn ToolCallCard(call: ToolCallView, occurrence: String) -> impl IntoView {
     let call_id = call.id.clone();
     view! {
         <details class="tool-card" data-call=call_id data-status=status>
-            <summary class="tool-head" title="Show tool details">
+            <summary class="tool-head" title=move || ui.lang.get().shell_labels().show_tool_details>
                 <strong>{name}</strong>
-                <span class="tool-status">{status}</span>
+                <span class="tool-status">{move || {
+                    let labels = ui.lang.get().shell_labels();
+                    match ok {
+                        Some(true) => labels.tool_ok,
+                        Some(false) => labels.tool_error,
+                        None => labels.tool_running,
+                    }
+                }}</span>
             </summary>
             <div class="tool-body">
                 {(!summary_lines.is_empty()).then(|| view! {
@@ -212,7 +228,7 @@ fn ChatReasoning(
     view! {
         <Show when=move || !reasoning().trim().is_empty()>
             <details class="reasoning">
-                <summary>"Reasoning"</summary>
+                <summary>{move || ui.lang.get().shell_labels().reasoning}</summary>
                 <SlotRegion
                     region="chat.reasoning"
                     occurrence=occurrence.clone()
@@ -260,7 +276,7 @@ fn ChatProcess(
     let summary = move || {
         let mut parts = Vec::new();
         if !reasoning().trim().is_empty() {
-            parts.push("Reasoning".to_owned());
+            parts.push(ui.lang.get().shell_labels().reasoning.to_owned());
         }
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for call in calls() {
@@ -579,8 +595,8 @@ pub(crate) fn ChatNodeRow(index: usize) -> impl IntoView {
             }}
             <button
                 class="message-copy"
-                title="Copy message text"
-                on:click=move |_| copy_node_text(ui.nodes, index, ui.status)
+                title=move || ui.lang.get().shell_labels().copy_message
+                on:click=move |_| copy_node_text(ui.nodes, index, ui.status, ui.lang)
             ><Icon name="copy" /></button>
         </div>
     }
@@ -590,6 +606,7 @@ pub(crate) fn ChatNodeRow(index: usize) -> impl IntoView {
 /// actions seat, mounted once per finished turn (reference `TurnTailNodeView`).
 #[component]
 pub(crate) fn ChatTurnTail(turn: usize, seq: usize, message_id: String) -> impl IntoView {
+    let ui = expect_context::<UiState>();
     let owner = serde_json::json!({
         "turn": turn,
         "seq": seq,
@@ -598,7 +615,6 @@ pub(crate) fn ChatTurnTail(turn: usize, seq: usize, message_id: String) -> impl 
     .to_string();
     let actions_owner = serde_json::json!({"messageId": message_id}).to_string();
     let context = serde_json::json!({"turn": turn, "seq": seq}).to_string();
-    let jump_label = format!("Turn {}", turn + 1);
     view! {
         <div class="turn-tail" data-turn-tail=turn.to_string()>
             <button
@@ -612,7 +628,7 @@ pub(crate) fn ChatTurnTail(turn: usize, seq: usize, message_id: String) -> impl 
                         element.scroll_into_view();
                     }
                 }
-            >{jump_label}</button>
+            >{move || ui.lang.get().turn_jump(turn + 1)}</button>
             <SlotRegion
                 region="chat.turnTail"
                 occurrence=format!("tail-{turn}")

@@ -91,10 +91,7 @@ pub(crate) fn events_url(path: &str, token: &str) -> String {
     if token.trim().is_empty() {
         path.to_owned()
     } else {
-        format!(
-            "{path}?token={}",
-            js_sys::encode_uri_component(token)
-        )
+        format!("{path}?token={}", js_sys::encode_uri_component(token))
     }
 }
 
@@ -194,17 +191,34 @@ pub(crate) fn with_auth(request: RequestBuilder, token: &str) -> RequestBuilder 
     }
 }
 
+/// Turn a failed HTTP response into the user-facing message from the server's
+/// localized `message` field (falling back to the stable English `error`, then
+/// the status line).
+async fn response_error(response: gloo_net::http::Response) -> String {
+    let status = response.status();
+    let status_text = response.status_text();
+    let body = response.text().await.unwrap_or_default();
+    if let Ok(value) = serde_json::from_str::<Value>(&body) {
+        if let Some(message) = value["message"]
+            .as_str()
+            .filter(|message| !message.is_empty())
+        {
+            return message.to_owned();
+        }
+        if let Some(error) = value["error"].as_str().filter(|error| !error.is_empty()) {
+            return error.to_owned();
+        }
+    }
+    format!("HTTP {status}: {status_text}")
+}
+
 pub(crate) async fn get_json<T: DeserializeOwned>(path: &str, token: &str) -> Result<T, String> {
     let response = with_auth(Request::get(path), token)
         .send()
         .await
         .map_err(|error| error.to_string())?;
     if !response.ok() {
-        return Err(format!(
-            "HTTP {}: {}",
-            response.status(),
-            response.status_text()
-        ));
+        return Err(response_error(response).await);
     }
     response
         .json::<T>()
@@ -225,11 +239,7 @@ pub(crate) async fn post_json<T: DeserializeOwned>(
         .await
         .map_err(|error| error.to_string())?;
     if !response.ok() {
-        return Err(format!(
-            "HTTP {}: {}",
-            response.status(),
-            response.status_text()
-        ));
+        return Err(response_error(response).await);
     }
     response
         .json::<T>()
@@ -250,11 +260,7 @@ pub(crate) async fn put_json<T: DeserializeOwned>(
         .await
         .map_err(|error| error.to_string())?;
     if !response.ok() {
-        return Err(format!(
-            "HTTP {}: {}",
-            response.status(),
-            response.status_text()
-        ));
+        return Err(response_error(response).await);
     }
     response
         .json::<T>()
@@ -275,11 +281,7 @@ pub(crate) async fn patch_json<T: DeserializeOwned>(
         .await
         .map_err(|error| error.to_string())?;
     if !response.ok() {
-        return Err(format!(
-            "HTTP {}: {}",
-            response.status(),
-            response.status_text()
-        ));
+        return Err(response_error(response).await);
     }
     response
         .json::<T>()
@@ -293,15 +295,10 @@ pub(crate) async fn delete_request(path: &str, token: &str) -> Result<(), String
         .await
         .map_err(|error| error.to_string())?;
     if !response.ok() {
-        return Err(format!(
-            "HTTP {}: {}",
-            response.status(),
-            response.status_text()
-        ));
+        return Err(response_error(response).await);
     }
     Ok(())
 }
-
 
 const WORKSPACES_KEY: &str = "dshr.workspaces";
 const ACTIVE_WORKSPACE_KEY: &str = "dshr.workspace";

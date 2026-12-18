@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(crate) struct SessionSummary {
     #[serde(default)]
@@ -197,6 +196,8 @@ pub(crate) struct AccountInfo {
 
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct UiConfigResponse {
+    #[serde(default)]
+    pub(crate) revision: u64,
     #[serde(default)]
     pub(crate) language: String,
     #[serde(default = "coding_preset")]
@@ -419,7 +420,6 @@ pub(crate) struct QuestionInfo {
     pub(crate) question: String,
     pub(crate) options: Vec<String>,
 }
-
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct DirEntry {

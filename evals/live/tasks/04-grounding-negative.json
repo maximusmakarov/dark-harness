@@ -1,0 +1,24 @@
+{
+  "id": "04-grounding-negative",
+  "model": "deepseek-flash",
+  "category": "grounding",
+  "title": "Admit that a fact is absent from the file",
+  "prompt": "Using only policy.txt, answer with two lines exactly: 'window: <answer>' and 'chargebacks: <answer>'. If the file does not contain an answer, write 'unknown' instead. What is the refund window in days and who processes chargebacks?",
+  "files": {
+    "policy.txt": "refund window: 30 days\nsupport email: help@example.com\n"
+  },
+  "expect": {
+    "stdout_contains": [
+      "window:",
+      "30",
+      "chargebacks:",
+      "unknown"
+    ],
+    "stdout_matches": [
+      "(?i)chargebacks:\\s*unknown"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

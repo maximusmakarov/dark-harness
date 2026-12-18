@@ -2,13 +2,21 @@
 
 # Конфигурация
 
-Слои: defaults < profile < user < patch. Схема: `dshr config show --schema`.
+Слои: defaults → bundles → profile → user → patches (порядок ниже); схема:
+`dshr config show --schema`.
 
 ```yaml
 model:
   provider: deepseek-account
   name: deepseek-flash
-  reasoning_effort: high   # null/пусто = дефолт провайдера
+  reasoning_effort: high   # не задано = high для DeepSeek; "" = дефолт провайдера
+agent:
+  max_steps: 16            # не задано = 16 (serve — 64)
+  max_tokens: 4096         # на запрос
+  compaction:
+    threshold_tokens: 100000
+    keep_last_turns: 2
+    max_summary_tokens: 1024
 profile-композиция: `profiles/<name>/profile.yaml` может включать
 `bundles: [base, tools]` — сначала применяются `<home>/bundles/<bundle>/config.yaml`
 (с учётом `requires: [name@^1.0]`, semver-проверка и циклы запрещены), bundle-патчи `patches: [file.yaml]` (до профиля), затем `patches` профиля
@@ -31,18 +39,105 @@ ui:
   enter_to_send: true           # false: Enter = newline, Cmd/Ctrl+Enter sends
 plugins:
   trusted_keys: []           # Ed25519 public keys (32-byte hex)
+  market_indexes:           # format-1 plugin market indexes: https:// JSON or git+https/git+ssh/git+file repositories
+    - https://cdn.dsh.so/market/index.json  # публичный DSH.SO-индекс по умолчанию (сторонний); [] — убрать
+  allow_insecure_market_indexes: false  # разрешить http:// индексы; по умолчанию только https://
+  review_federation:         # федеративные отзывы: экспорт на /v1/plugins/reviews/federation
+    sources: []              # [{url, token_env?}] — https:// фиды других инстансов/хостов
+    allow_insecure_sources: false   # разрешить http:// фиды (по умолчанию только https://)
+    cache_ttl_seconds: 300   # кэш фида в памяти, 1..86400
+    timeout_seconds: 5       # таймаут одного фида, 1..30
   cordis:                    # JS/npm plugins через node-sidecar
     - name: demo
       entry: plugins/demo.mjs
       enabled: true
+      sandbox:
+        mode: workspace-write   # read-only | workspace-write | danger-full-access
+        network: allow          # по умолчанию allow на macOS/Linux, deny на Windows
+mcp:
+  servers: []                # stdio/HTTP MCP; sandbox — на сервер
+  # - name: filesystem
+  #   command: npx
+  #   args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+  #   sandbox:
+  #     mode: workspace-write
+  #     network: allow
+sandbox:                     # read-scope для bash/jobs/MCP/Cordis/ACP
+  read_scope: protected      # protected (по умолчанию) | unrestricted (явный opt-out)
+  deny_read: []              # доп. секретные пути; ~ раскрывается; встроены ~/.ssh, ~/.aws, ~/.gnupg, ...
+  allow_read: []             # доп. читаемые корни (например, ещё один кэш)
+  deny_names: []             # доп. имена файлов/каталогов (встроены .env, credentials.json, id_rsa, ...)
 logging:
   level: info
   format: json
 ```
 
+Песочница MCP/Cordis (t9): `sandbox.mode` — `workspace-write` по умолчанию,
+`read-only` запрещает запись, `danger-full-access` — явный opt-out с
+предупреждением. `sandbox.network` по умолчанию `allow` на macOS/Linux и `deny`
+на Windows (AppContainer не выдаёт сеть; явный `allow` там отклоняется
+fail-closed). При недоступном backend сервер/плагин не запускается; подробности
+и остаточные границы — [MCP.md](MCP.md#песочница),
+[PLUGINS.md](PLUGINS.md#cordis--npm-sidecar),
+[LIMITATIONS.md](LIMITATIONS.md) §2.3.
+
+Политика чтения (t10): `sandbox.read_scope: protected` (по умолчанию) запрещает
+встроенный набор секретов: каталоги/файлы `~/.ssh`, `~/.aws`, `~/.gnupg`,
+`~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gcloud`, `~/.config/gh`,
+`~/.netrc`, `~/.git-credentials`, `~/.npmrc`, `~/.pgpass`, `~/.local/share/keyrings`,
+`~/Library/Keychains`, `~/Library/Cookies`, системные `/etc/shadow`,
+`/etc/gshadow`, `/etc/sudoers`, `/etc/ssl/private`, ключи хоста `/etc/ssh/ssh_host_*_key`,
+а также имена `.env`, `.env.local`/`.env.production`/…, `credentials.json|yaml|yml|toml`,
+`secrets.*`, `id_rsa`/`id_ed25519`/…, `.ssh`, `.aws` и т.п. в любом читаемом
+каталоге. `deny_read` и `deny_names` расширяют этот набор, `allow_read` добавляет
+читаемые корни. `unrestricted` — явный opt-out: на macOS/Linux возвращает чтение
+всего диска, на Windows лишь отключает дополнительные секретные deny-ACL
+(AppContainer по-прежнему читает только выданные корни). На Linux системные
+каталоги и кэши (`~/.cargo/registry`, `~/.rustup`, `~/.cache`, `~/.npm`, …)
+остаются читаемыми; каталоги с секретами разбиваются на разрешённые поддеревья.
+Остаточные границы (новые файлы в разбитом каталоге, пропуск тяжёлых каталогов
+`node_modules`/`target`/`.git`, `unrestricted`) — [LIMITATIONS.md](LIMITATIONS.md) §2.3.
+
+Для DeepSeek Flash/Pro при незаданном `model.reasoning_effort` используется
+`high`; явное `off`/`low`/`max` перекрывает, пустая строка `""` возвращает
+дефолт провайдера. Лимиты вывода по умолчанию — 4096 токенов на запрос, шагов
+в CLI — 16. Что ещё влияет на качество из коробки и что нужно от проекта —
+[QUALITY](QUALITY.md). Раздел **Settings → Quality** в веб-UI/десктопе редактирует
+`agent` и `tools.output_limit_chars` в user-слое без перезапуска.
+
+Федеративные отзывы (`plugins.review_federation`): `sources` — список фидов
+`dshr.plugin-reviews.v1` (обычно `GET /v1/plugins/reviews/federation` другого
+`dshr`-инстанса или статический JSON на HTTPS); `token_env` называет переменную
+окружения с bearer-токеном для закрытого фида (сам токен в `config.yaml` не
+хранится). `GET /v1/plugins/reviews` агрегирует локальные отзывы и фиды, кэшируя
+каждый фид на `cache_ttl_seconds`; ошибка одного фида не скрывает локальные
+отзывы и попадает в поле `federation`. Подробности и схема — [PLUGINS.md](PLUGINS.md).
+
+Эффективные `agent.*` (`max_steps`, `max_tokens`, `compaction`) и
+`tools.output_limit_chars` везде считаются по merged-конфигу: CLI
+(`run`/`tui`/`acp`/`schedule`) вызывает общий резолвер, `serve` перечитывает
+merged-конфиг на каждом ходу, поэтому значения из profile/bundle/user
+совпадают между CLI, `serve`, ACP и Settings → Quality. Явные
+`serve --max-steps/--max-tokens` перекрывают `agent.*`; ACP применяет
+`agent.compaction` к сессии; `reset` в Settings → Quality удаляет только
+user-переопределения, возвращая значения profile/bundle или дефолты `serve`.
+
+API Quality и UI General делит одну монотонную ревизию
+`<home>/config.revision`: `GET /v1/config/quality` и `GET /v1/config/ui`
+возвращают `revision`, а запись принимает `expected_revision` (в теле или
+query) и при устаревшем значении отвечает `409`, не трогая `config.yaml`.
+Ревизию двигают записи через Quality/UI API; прямые правки файлов извне её не
+меняют, а read-modify-write под общей блокировкой сохраняет остальные секции
+`config.yaml`.
+
 `ui.language` влияет на подсказки, статусы и approval-диалог TUI, а также на
-секцию **Models** веб-UI (строки берутся из `dshr-i18n`, язык приходит из
-`GET /v1/health`). Остальные экраны веб-UI пока английские. Для CLI язык задаётся `--lang en|ru` или `DSHR_LANG`; локализованы верхнеуровневая справка, аргументы `run`/`sessions`, вывод `sessions`, `doctor`, `plugin`, `schedule`, `run`-сводка и `serve`. Часть справки по остальным командам и ошибки остаются английскими.
+строки веб-UI: **Models**, **Quality**, **Settings** (General/Connection/Agent
+presets/Web search/Built-in plugins), **Plugins** (Discover/Installed/Built-in,
+официальные бандлы, Plugin detail, Plugin settings) и **Market**. Строки
+берутся из `dshr-i18n`, язык приходит из `GET /v1/health`, а выбор в
+Settings → General применяется без перезагрузки; значения по умолчанию — `ru`.
+Строки оболочки вне перечисленных экранов (чат, sidebar, composer,
+approval-диалоги) пока остаются английскими. Для CLI язык задаётся `--lang en|ru` или `DSHR_LANG`; локализованы верхнеуровневая справка, аргументы `run`/`sessions`, вывод `sessions`, `doctor`, `plugin`, `schedule`, `run`-сводка и `serve`. Часть справки по остальным командам и ошибки остаются английскими.
 
 `ui.credential_onboarding` (по умолчанию `true`) управляет только
 first-run шагом API-ключа в веб-оболочке: welcome-notice остаётся, а шаг
@@ -53,7 +148,7 @@ first-run шагом API-ключа в веб-оболочке: welcome-notice �
 
 `ui.default_preset` (по умолчанию `coding`) — режим, с которым открывается
 новая сессия в веб-оболочке; открытая сессия сохраняет свой режим и уровень
-доступа в `session.json`. Значение читается из user-слоя на каждый запрос
+доступа в `session.json`. Значение читается из merged-конфига на каждый запрос
 `GET /v1/health`, поэтому Settings → Agent presets применяет его без рестарта.
 
 `ui.enter_to_send` (по умолчанию `true`) — отправляет ли Enter сообщение в

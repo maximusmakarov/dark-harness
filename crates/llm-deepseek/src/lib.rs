@@ -108,7 +108,7 @@ impl DeepSeekProvider {
             .or_else(|| std::env::var("DEEPSEEK_MODEL").ok())
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_MODEL.to_owned());
-        let max_tokens = max_tokens.unwrap_or(2048).max(1);
+        let max_tokens = max_tokens.unwrap_or(4096).max(1);
 
         let api_key = std::env::var("DEEPSEEK_API_KEY")
             .ok()

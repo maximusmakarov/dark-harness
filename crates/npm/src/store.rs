@@ -47,6 +47,7 @@ impl Store {
         client: &reqwest::Client,
         name: &str,
         meta: &VersionMeta,
+        offline: bool,
     ) -> Result<PathBuf> {
         let digest = expected_digest(meta)?;
         let key = digest.key();
@@ -70,6 +71,13 @@ impl Store {
             .join("tarballs")
             .join(format!("{key}.tgz"));
         if !tarball.is_file() {
+            if offline {
+                return Err(DshrError::not_found(format!(
+                    "npm: {name}@{} is not in the offline store (missing {}); run once online first",
+                    meta.version,
+                    tarball.display()
+                )));
+            }
             let bytes = download(client, meta, name).await?;
             digest.verify(&bytes, name, &meta.version.to_string())?;
             if let Some(parent) = tarball.parent() {
@@ -84,6 +92,60 @@ impl Store {
         let bytes = fs::read(&tarball)?;
         digest.verify(&bytes, name, &meta.version.to_string())?;
 
+        self.unpack(&tarball, &key, name, &meta.version.to_string())
+    }
+
+    /// Adds a local tarball (`file:./pkg.tgz`) to the store, keyed by the
+    /// SHA-512 of its bytes. Returns `(integrity, unpacked directory)`.
+    pub fn ensure_local_tarball(&self, archive: &Path, name: &str) -> Result<(String, PathBuf)> {
+        let bytes = fs::read(archive).map_err(|error| {
+            DshrError::config(format!(
+                "npm: cannot read local tarball {}: {error}",
+                archive.display()
+            ))
+        })?;
+        if bytes.len() as u64 > MAX_TARBALL_BYTES {
+            return Err(DshrError::invalid_input(format!(
+                "npm: {} exceeds {MAX_TARBALL_BYTES} bytes",
+                archive.display()
+            )));
+        }
+        let digest = Digest::Sha512(digest::digest(&digest::SHA512, &bytes).as_ref().to_vec());
+        let key = digest.key();
+        let package_dir = self.package_dir(&key);
+        if package_dir.is_dir() && package_dir.join("package.json").is_file() {
+            return Ok((key, package_dir));
+        }
+        if package_dir.is_dir() {
+            fs::remove_dir_all(&package_dir)?;
+        }
+        let tarball = self
+            .root
+            .join("cache")
+            .join("tarballs")
+            .join(format!("{key}.tgz"));
+        if !tarball.is_file() {
+            if let Some(parent) = tarball.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let staging = tarball.with_extension("tgz.part");
+            let mut file = File::create(&staging)?;
+            file.write_all(&bytes)?;
+            drop(file);
+            fs::rename(&staging, &tarball)?;
+        }
+        let unpacked = self.unpack(&tarball, &key, name, &key)?;
+        Ok((key, unpacked))
+    }
+
+    fn unpack(&self, tarball: &Path, key: &str, name: &str, version: &str) -> Result<PathBuf> {
+        let package_dir = self.package_dir(key);
+        if package_dir.is_dir() && package_dir.join("package.json").is_file() {
+            return Ok(package_dir);
+        }
+        if package_dir.is_dir() {
+            fs::remove_dir_all(&package_dir)?;
+        }
         let cas = self.root.join("cas");
         fs::create_dir_all(&cas)?;
         let staging = cas.join(format!(".tmp-{}-{}", std::process::id(), key));
@@ -96,11 +158,11 @@ impl Store {
         })?;
         let guard = Cleanup(staging.clone());
         let _ = &guard;
-        extract(&tarball, &staging)?;
+        extract(tarball, &staging)?;
         if !staging.join("package.json").is_file() {
             return Err(DshrError::invalid_input(format!(
                 "npm: {name}@{} has no package.json",
-                meta.version
+                version
             )));
         }
         match fs::rename(&staging, &package_dir) {

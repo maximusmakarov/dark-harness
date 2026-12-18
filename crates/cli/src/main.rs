@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod acp_cmd;
+mod agent_limits;
 mod cli_i18n;
 mod config_cmd;
 mod cordis_setup;

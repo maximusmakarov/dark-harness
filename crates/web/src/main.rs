@@ -1,11 +1,14 @@
 mod approval_flow;
 mod chat_area;
 mod models;
+mod official_bundles;
 mod onboarding;
 mod palette;
 mod panels;
 mod plugin_actions;
+mod plugin_market_index;
 mod plugins_dialog;
+mod quality_settings;
 mod send_turn;
 mod session_edit;
 mod session_new;
@@ -206,10 +209,14 @@ fn App() -> impl IntoView {
     // opens the tool call that a plugin asked about.
     let file_preview = RwSignal::new(None::<FilePreview>);
     let call_inspector = RwSignal::new(None::<Value>);
+    // Labels mount before any fetch resolves, so Russian is the initial guess
+    // and the first health reply corrects it. Mirrors `ui.language`'s default.
+    let lang = RwSignal::new(dshr_i18n::Lang::Ru);
     let panels_ctx = panels::PanelsCtx {
         active_slot,
         call_inspector,
         file_preview,
+        lang,
         nodes,
         panel_error,
         panel_plugin,
@@ -237,9 +244,6 @@ fn App() -> impl IntoView {
 
     let close_panel = move || panels::close_panel(panels_ctx);
     let version = RwSignal::new(String::new());
-    // Labels mount before any fetch resolves, so Russian is the initial guess
-    // and the first health reply corrects it. Mirrors `ui.language`'s default.
-    let lang = RwSignal::new(dshr_i18n::Lang::Ru);
     let account = RwSignal::new(AccountInfo::default());
     let health_signals = HealthSignals {
         version,
@@ -316,25 +320,28 @@ fn App() -> impl IntoView {
         spawn_local(async move {
             match get_json::<SearchConfigResponse>("/v1/config/search", &value).await {
                 Ok(config) => {
+                    let language = lang.get_untracked();
                     let source = if config.env_override {
                         "env".to_owned()
                     } else if config.source.is_empty() {
-                        "не задан".to_owned()
+                        language.settings_search_not_set().to_owned()
                     } else {
                         config.source.clone()
                     };
                     settings_search.set(if config.configured {
                         let base = if config.base_url.is_empty() {
-                            String::new()
+                            format!(" {}", config.api_key_masked)
                         } else {
-                            format!(" · {}", config.base_url)
+                            format!(" {} · {}", config.api_key_masked, config.base_url)
                         };
-                        format!("configured ({source}) {}{base}", config.api_key_masked)
+                        language.settings_search_configured(&source, &base)
                     } else {
-                        "Brave Search key не задан: web_search вернёт ошибку".to_owned()
+                        language.settings_search_missing().to_owned()
                     });
                 }
-                Err(error) => settings_search.set(format!("error: {error}")),
+                Err(error) => {
+                    settings_search.set(lang.get_untracked().settings_status_error(&error))
+                }
             }
         });
     };
@@ -397,6 +404,7 @@ fn App() -> impl IntoView {
         nested,
         nodes,
         status,
+        lang,
     });
     Effect::new(move |_| {
         let _ = nodes.get();
@@ -408,6 +416,7 @@ fn App() -> impl IntoView {
         access,
         busy,
         current,
+        lang,
         preset,
         sessions,
         theme,
@@ -416,6 +425,12 @@ fn App() -> impl IntoView {
     };
     let broadcast_host_state = move || shell_state::broadcast(state_ctx);
     let save_permission = move || shell_state::save_permission(state_ctx);
+    // Push the active `ui.language` to plugin frames whenever it changes (the
+    // Settings select and the initial health handshake both update `lang`).
+    Effect::new(move |_| {
+        let _ = lang.get();
+        broadcast_host_state();
+    });
     {
         let token_value = token.get_untracked();
         spawn_local(async move {
@@ -430,6 +445,7 @@ fn App() -> impl IntoView {
             sessions_sync::RefreshCtx {
                 token,
                 status,
+                lang,
                 sessions,
                 active_model,
                 providers,
@@ -511,6 +527,7 @@ fn App() -> impl IntoView {
                 attachments,
                 busy,
                 current,
+                lang,
                 nodes,
                 preset,
                 prompt,
@@ -540,6 +557,7 @@ fn App() -> impl IntoView {
                 busy,
                 creating_session,
                 current,
+                lang,
                 next_cwd,
                 nodes,
                 prompt,
@@ -570,6 +588,7 @@ fn App() -> impl IntoView {
         folder_path,
         folder_error,
         folder_prompt,
+        lang,
     };
     let expand_tree = move |path: String| workspace_tree::expand_tree(workspace_ctx, path);
     let toggle_tree = move |path: String| workspace_tree::toggle_tree(workspace_ctx, path);
@@ -589,6 +608,7 @@ fn App() -> impl IntoView {
     let edit_ctx = session_edit::EditCtx {
         current,
         delete_target,
+        lang,
         nodes,
         queue,
         rename_target,
@@ -614,6 +634,7 @@ fn App() -> impl IntoView {
                 access,
                 current,
                 creating_session,
+                lang,
                 status,
                 next_cwd,
                 workspace,
@@ -974,7 +995,11 @@ fn App() -> impl IntoView {
                                 source,
                                 &id,
                                 clicked,
-                                if clicked { "" } else { "send button is unavailable" },
+                                if clicked {
+                                    ""
+                                } else {
+                                    "send button is unavailable"
+                                },
                             );
                         }
                         "callback" => {
@@ -1003,7 +1028,7 @@ fn App() -> impl IntoView {
                                     post_action_result(source, &id, true, "");
                                 }
                                 "forkAt" => {
-                                    status.set(format!("fork point {first}"));
+                                    status.set(lang.get_untracked().fork_point(&first));
                                     post_action_result(source, &id, true, "");
                                 }
                                 "loadImage" => {
@@ -1020,7 +1045,10 @@ fn App() -> impl IntoView {
                         "notify" => {
                             let message = field_of(&payload, "message");
                             status.set(if message.is_empty() {
-                                "plugin notification".into()
+                                lang.get_untracked()
+                                    .shell_labels()
+                                    .plugin_notification
+                                    .to_owned()
                             } else {
                                 message
                             });
@@ -1088,6 +1116,7 @@ fn App() -> impl IntoView {
         installed_plugins,
         clients,
         registry_frames,
+        lang,
     };
     let reload_plugin =
         move |name: String| plugin_actions::reload_plugin(plugin_ctx, bump_frame, name);
@@ -1224,6 +1253,7 @@ fn App() -> impl IntoView {
         >
         <Sidebar
             current=current
+            lang=lang
             plugins_open=plugins_open
             recent_workspaces=recent_workspaces
             resize_start_width=resize_start_width
@@ -1250,7 +1280,7 @@ fn App() -> impl IntoView {
         />
             <button
                 class="sidebar-drawer-toggle"
-                title="Open sidebar"
+                title=move || lang.get().shell_labels().open_sidebar
                 on:click=move |_| sidebar_mobile_open.update(|open| *open = !*open)
             ><Icon name="menu" /></button>
         <ChatArea
@@ -1271,6 +1301,7 @@ fn App() -> impl IntoView {
             enter_to_send=enter_to_send
             full_access_ack=full_access_ack
             full_access_confirm=full_access_confirm
+            lang=lang
             nodes=nodes
             prompt=prompt
             preset=preset
@@ -1301,6 +1332,7 @@ fn App() -> impl IntoView {
             approval=approval
             full_access_ack=full_access_ack
             full_access_confirm=full_access_confirm
+            lang=lang
             save_permission=Callback::new(move |_: ()| save_permission())
         />
         <FolderModal
@@ -1312,15 +1344,18 @@ fn App() -> impl IntoView {
             toggle_tree=Callback::new(move |path: String| toggle_tree(path))
             tree_expanded=tree_expanded
             tree_rows=tree_rows
+            lang=lang
         />
         <RenameModal
             perform_rename=Callback::new(move |_: ()| perform_rename())
             rename_target=rename_target
             rename_value=rename_value
+            lang=lang
         />
         <DeleteModal
             delete_target=delete_target
             perform_delete=Callback::new(move |id: String| perform_delete(id))
+            lang=lang
         />
         <SettingsDialog
             settings_open=settings_open
@@ -1355,13 +1390,15 @@ fn App() -> impl IntoView {
             save_language=Callback::new(move |value: String| save_language(value))
             save_search=Callback::new(move |_: ()| save_search())
         />
-        <FilePreviewModal file_preview=file_preview />
-        <CallInspectorModal call_inspector=call_inspector />
+        <FilePreviewModal file_preview=file_preview lang=lang />
+        <CallInspectorModal call_inspector=call_inspector lang=lang />
         <PluginsDialog
             plugins_open=plugins_open
             plugins_tab=plugins_tab
             plugin_query=plugin_query
             plugin_status=plugin_status
+            token=token
+            lang=lang
             plugin_updates=plugin_updates
             installed_plugins=installed_plugins
             live_plugins=live_plugins
@@ -1383,62 +1420,72 @@ fn App() -> impl IntoView {
         <PluginDetailModal
             plugin_info=plugin_info
             install_cb=install_cb
+            lang=lang
         />
         <PanelRegion
             panel=panel_plugin
             active_slot=active_slot
             slots=slots
             error=panel_error
+            lang=lang
         />
-        {move || question.get().map(|info| view! {
-            <dialog open class="question-dialog">
-                <h3>"Question"</h3>
-                <p>{info.question.clone()}</p>
-                <div class="row">
-                    {info.options.iter().map(|option| {
-                        let option = option.clone();
-                        view! {
-                            <button on:click=move |_| answer_question(option.clone())>
-                                {option.clone()}
-                            </button>
-                        }
-                    }).collect_view()}
-                </div>
-                <div class="row">
-                    <input
-                        placeholder="Answer"
-                        prop:value=move || answer.get()
-                        on:input=move |event| answer.set(event_target_value(&event))
-                    />
-                    <button on:click=move |_| answer_question(answer.get_untracked())>
-                        "Send"
-                    </button>
-                </div>
-            </dialog>
-        })}
-        {move || approval.get().map(|info| {
-            let context = serde_json::json!({ "id": info.id }).to_string();
-            view! {
-            <dialog open class="approval-dialog">
-                <h3>"Approval required"</h3>
-                <p>{format!("{}: {}", info.tool, info.summary)}</p>
-                <p>{info.reason}</p>
-                <SlotRegion region="approval.detail" context=context />
-                <div class="row">
-                    <button class="primary" on:click=move |_| resolve(true)>"Allow"</button>
-                    <button on:click=move |_| resolve(false)>"Deny"</button>
-                </div>
-            </dialog>
-        }})}
+        {move || {
+            let labels = lang.get().shell_labels();
+            question.get().map(|info| view! {
+                <dialog open class="question-dialog">
+                    <h3>{labels.question_title}</h3>
+                    <p>{info.question.clone()}</p>
+                    <div class="row">
+                        {info.options.iter().map(|option| {
+                            let option = option.clone();
+                            view! {
+                                <button on:click=move |_| answer_question(option.clone())>
+                                    {option.clone()}
+                                </button>
+                            }
+                        }).collect_view()}
+                    </div>
+                    <div class="row">
+                        <input
+                            placeholder=labels.answer_placeholder
+                            prop:value=move || answer.get()
+                            on:input=move |event| answer.set(event_target_value(&event))
+                        />
+                        <button on:click=move |_| answer_question(answer.get_untracked())>
+                            {labels.send}
+                        </button>
+                    </div>
+                </dialog>
+            })
+        }}
+        {move || {
+            let labels = lang.get().shell_labels();
+            approval.get().map(|info| {
+                let context = serde_json::json!({ "id": info.id }).to_string();
+                view! {
+                <dialog open class="approval-dialog">
+                    <h3>{labels.approval_required}</h3>
+                    <p>{format!("{}: {}", info.tool, info.summary)}</p>
+                    <p>{info.reason}</p>
+                    <SlotRegion region="approval.detail" context=context />
+                    <div class="row">
+                        <button class="primary" on:click=move |_| resolve(true)>{labels.allow}</button>
+                        <button on:click=move |_| resolve(false)>{labels.deny}</button>
+                    </div>
+                </dialog>
+                }
+            })
+        }}
         {move || palette_open.get().then(|| {
+            let labels = lang.get().shell_labels();
             let query = palette_query.get().trim().to_lowercase();
             let mut items: Vec<(String, String, String)> = vec![
-                ("new".into(), "New session".into(), "Action".into()),
-                ("settings".into(), "Settings".into(), "Action".into()),
-                ("plugins".into(), "Plugins".into(), "Action".into()),
-                ("theme".into(), "Toggle theme".into(), "Action".into()),
-                ("sidebar".into(), "Toggle sidebar".into(), "Action".into()),
-                ("export".into(), "Export session as Markdown".into(), "Action".into()),
+                ("new".into(), labels.new_session.into(), labels.palette_action.into()),
+                ("settings".into(), labels.settings.into(), labels.palette_action.into()),
+                ("plugins".into(), labels.plugins.into(), labels.palette_action.into()),
+                ("theme".into(), labels.toggle_theme.into(), labels.palette_action.into()),
+                ("sidebar".into(), labels.toggle_sidebar.into(), labels.palette_action.into()),
+                ("export".into(), labels.export_session_action.into(), labels.palette_action.into()),
             ];
             for session in sessions.get() {
                 let title = session
@@ -1448,7 +1495,7 @@ fn App() -> impl IntoView {
                     .unwrap_or_else(|| {
                         session.id[..session.id.len().min(8)].to_owned()
                     });
-                items.push((format!("session:{}", session.id), title, "Session".into()));
+                items.push((format!("session:{}", session.id), title, labels.palette_session.into()));
             }
             let filtered: Vec<(String, String, String)> = items
                 .into_iter()
@@ -1461,7 +1508,7 @@ fn App() -> impl IntoView {
                     <div class="command-palette" on:click=|event| event.stop_propagation()>
                         <input
                             class="palette-input"
-                            placeholder="Type a command or session…"
+                            placeholder=labels.palette_placeholder
                             autofocus=true
                             prop:value=move || palette_query.get()
                             on:input=move |event| {
@@ -1496,7 +1543,7 @@ fn App() -> impl IntoView {
                         />
                         <div class="palette-list">
                             {if count == 0 {
-                                view! { <p class="palette-empty">"No matching commands"</p> }
+                                view! { <p class="palette-empty">{labels.no_matching_commands}</p> }
                                     .into_any()
                             } else {
                                 filtered
@@ -1526,5 +1573,7 @@ fn App() -> impl IntoView {
     }
 }
 
+#[cfg(test)]
+mod i18n_audit_tests;
 #[cfg(test)]
 mod main_tests;

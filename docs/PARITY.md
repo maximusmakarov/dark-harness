@@ -27,16 +27,16 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | Локальный web-порт: random/фиксированный, LAN-подтверждение | трей Network: local/LAN с предупреждением, фиксированный/случайный порт; как в оригинале — без отдельного LAN-диалога подтверждения | ✅ |
 | Трей: show/hide, profile, terminal, updates, quit; закрытие окна = hide | трей: show/hide, профили, браузер, терминал, диагностика, quit; close-to-tray | ⚠️ |
 | Web UI: тема | light/dark через кнопку Theme, localStorage и `?theme=light`; live-тема для iframe-плагинов | ✅ |
-| Web UI: настройки | экран Settings с сайдбаром Connection / Models / Web search / Plugins. Models — порт React-секции: каталог из 5 провайдеров, кастомный провайдер (id/protocol/base URL/ключ/модели), строки с точкой ключа и активным маршрутом, редактор профиля и список моделей (id, имя, контекст, max output, input-типы, reasoning-уровни) в `<home>/models.yaml` с revision-fence; активная модель проверяется по списку. Discovery моделей endpoint'а с пикером (`Fetch available models`, чекбоксы, filter, Update list) есть; удаление провайдера и модели идёт через модальное подтверждение, а first-run notice версионируется и подтверждается durable (`welcome_version` в `models.yaml`), с подсказкой про env-ключи. Онбординг вынесен в shell (`Onboarding`): welcome → ключ с any-usable гейтом, «Configure later», `ui.credential_onboarding` и подавлением в десктопе маркером `DSHR_DESKTOP`; `settings.models.sign-in` смонтирован глобально. Слоты секции (`settings.models.provider-card` keyed по route, `settings.models.footer`) смонтированы в собственных регионах. Ключи можно сохранять из Models/онбординга в `<home>/credentials.json` (0600, write-only API, env важнее); удаление профиля чистит производный `<ROUTE>_API_KEY`, кастомные reference'ы сохраняются. Reasoning effort уходит в запросах: уровень активной модели (`config.yaml` → `model.reasoning_effort`) резолвится в значение провайдера из `models.yaml` и передаётся обоими адаптерами (DeepSeek `output_config.effort`/`thinking`, OpenAI-compatible `reasoning_effort` или `reasoning.effort` по семейству модели), а в Models UI есть селектор уровня с пунктом «Provider default»; отправка проверяется юнит-тестами тел запросов, т.к. кассетное воспроизведение параметр не наблюдает (ADR 043). Per-model `thinkingLevelMap` перенесён по семантике upstream (стандартные уровни по умолчанию, `minimal`→`low`, `xhigh`/`max` opt-in, `null` = неподдерживаемый уровень). Отличие: бюджетов thinking (`thinkingBudgetTokens`) нет, и при отсутствии effort адаптер не шлёт reasoning-параметр (upstream подставляет `high` и всегда шлёт `thinking`). Все команды (`serve`, `run`, `tui`, `acp`, `schedule`) собирают провайдера одной функцией (`crates/cli/src/provider_router.rs`): маршрут и модель из `config.yaml`, endpoint/ключевой reference/retry из `models.yaml`, секрет из окружения и затем `<home>/credentials.json`. Retry-policy редактируется, хранится и исполняется адаптерами (normal/always, maxRetries, коды, backoff). Секция Models локализована ru/en через `ui.language`: язык приезжает с `GET /v1/health` (бандл статичен и конфиг не читает), строки лежат в `dshr-i18n`, ключи/значения протокола не переводятся. Остальные экраны веб-UI пока английские, поэтому при дефолтном `ru` секция Models русская внутри английской оболочки. Connection/Web search/Plugins — как раньше (`config.yaml`, `/v1/config/search`, `/v1/plugins/*`). Live apply: `dshr serve` пересобирает провайдера после записи модели/профиля/ключа и после внешней правки файлов (поллер `DSHR_SETTINGS_POLL_MS`), страница получает `providers`/`apply_error` по SSE (`/v1/config/providers/events`) и не сбрасывает открытый черновик; `restart_required` всегда false (ADR-044) | ⚠️ |
+| Web UI: настройки | экран Settings с сайдбаром Account / General / Agent presets / Connection / Quality / Models / Web search / Plugins. Models — порт React-секции (5 провайдеров, кастомный провайдер, модели в `<home>/models.yaml` с revision-fence, discovery, live apply/SSE, reasoning effort, onboarding, credentials 0600); Quality — merged-config (defaults → bundles → profile → user), `revision` + `expected_revision` (409), live-применение; General/Connection — тема, язык ru/en, доступ, сервер; Plugins — Installed, Built-in, Official bundles и Market (t12). Весь веб-UI локализован ru/en (shell, Models, Settings/Quality/Plugins/Market), язык переключается в Settings → General без перезагрузки | ✅ |
 | Web UI: карточки инструментов и diff | карточка `tool_start` показывает сводку и превью изменений (`-old`/`+new` для `edit`, `+` для `write`, тело `apply_patch`), `tool_end` — результат | ✅ |
-| Plugin market | Plugins UI: каталог с категориями и тегами, серверный поиск `?q=`/`?category=`/`?limit=`, детальная карточка `GET /v1/plugins/catalog/{name}` (оценка, агрегат отзывов, признак установки), поиск/инфо npm, Install, менеджер установленных, оценки и отзывы с агрегатом ★/count; общая серверная база отзывов ограничена home'ом пользователя | ⚠️ |
+| Plugin market | Plugins UI: Market с format-1 индексами (http(s)/git+https/git+ssh/git+file), preview + подтверждение, фильтры/сортировки/пагинация/выбор версии, проверка `engines.dsh`, http-индексы только по opt-in; Official DSH bundles/recommendations (30 записей, 1 совместимая) с явной маркировкой; установленный менеджер, npm search/info, оценки/отзывы в home. Официального индекса DeepSeek и общей базы отзывов нет | ⚠️ |
 | Плагины: `dsh plugin --profile add/remove/update`, рестарт | CLI add/remove/update/list/enable/disable + Web-менеджер (installed, toggle/remove/install) для активного профиля | ✅ |
 | Терминал из трея с приватными shim'ами | terminal.sh с DSHR_HOME/профилем/PATH и shim `<home>/bin/dshr` | ✅ |
-| Обновления: фоновая проверка, канал, installer, Linux → download page | проверка, уведомление, каналы Stable/Beta, скачивание macOS zip с проверкой SHA256SUMS, распаковка/reveal, установка через helper (macOS); notarization нет | ⚠️ |
+| Обновления: фоновая проверка, канал, installer, Linux → download page | проверка (уведомление), каналы Stable/Beta, пользовательские скачивание и установка: macOS zip, Windows `setup.exe` (`/S`), Linux `.deb` (`xdg-open`) или portable tar (helper), обязательный `SHA256SUMS`, опциональная подпись `SHA256SUMS.sig`/`DSHR_UPDATE_PUBLIC_KEY`; без авто-замены; ad-hoc; Developer ID/notarization не планируются (B2 снят) | ⚠️ |
 | Recovery/safe mode: plugin management, rollback, switch profile, diagnostics | при сбое старта — recovery-окно (Retry/Safe mode/Diagnostics/Config/Disable+Enable всех plugins/по-плагинные Cordis/профили/Quit); safe-mode, last-known-good + Rollback profile | ⚠️ |
 | `--export-diagnostics`: zip с логами, crash dumps, system-info | `--check`, `--export-diagnostics` (zip: логи, конфиг, system-info) | ✅ |
-| Платформы: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz и Windows zip + NSIS-инсталлятор в release CI | ⚠️ |
-| Автообновление/подпись/notarization | ad-hoc по умолчанию; Developer ID + notarization не требуются (решение владельца), тулинг сохранён | ✅ |
+| Платформы: macOS/Windows installer, Linux deb/AppImage/tar.gz | macOS `.app` + DMG, Linux `.deb`/tar.gz и Windows zip + NSIS-инсталлятор в release CI; Authenticode — опционально при наличии секретов (B1 снят: не планируется, личное использование), Developer ID/notarization не планируются (B2 снят) | ⚠️ |
+| Автообновление/подпись/notarization | stable/beta + установка macOS/Windows/Linux (setup.exe/`.deb`/portable tar, пользовательский запуск, SHA256SUMS/подпись); ad-hoc по умолчанию; Developer ID/notarization не планируются (B2 снят; пайплайн опционален), Windows Authenticode — опционально при `WINDOWS_CERTIFICATE` (B1 снят: не планируется, личное использование); пайплайны и dry-run опциональны | ⚠️ |
 
 ## Официальный `apps/desktop` (`0.2.2-rc.3`, `39163dd`)
 
@@ -51,12 +51,12 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | Login-shell environment (`-ilc env -0`, delimiters, таймаут) | `login_env.rs`: один прогон на процесс, `DSHR_DESKTOP_LOGIN_SHELL_TIMEOUT_MS` (1–2 147 483 647 мс, по умолчанию 10 000), фильтр probe/owned-переменных | ✅ |
 | Bundled CLI launcher, работает при закрытом приложении | `<home>/bin/dshr` (+`.cmd`), трей «Install CLI command…» → `~/.local/bin/dshr`, чужая команда не перезаписывается | ✅ |
 | Welcome: browser sign-in (PKCE) и API-key page | окно Settings с **Sign in with DeepSeek** (публичный OAuth `platform.deepseek.com`, PKCE S256) и ручным токеном/API-key; `desktop.env` 0600 | ✅ |
-| NSIS-инсталлятор: локали, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, ярлыки, HKCU-запись, опциональный user PATH, uninstaller не трогает `%USERPROFILE%\.dshr`; собирается в `release.yml` (джоб `desktop-windows`), CI проверяет тихую установку/удаление; uninstall-data-диалога и restart-banner нет, Authenticode-подписи нет — [WINDOWS.md](WINDOWS.md) | ⚠️ |
-| Обновления: каналы, mandatory-policy, журнал, переиспользование блоков | Stable/Beta, скачивание с SHA256SUMS, установка macOS | ⏸ отложено |
-| Подпись: Windows EV, publisher | ad-hoc по умолчанию; notarization снята решением владельца; Windows-подпись не планируется (свободное распространение, личное использование) | ⏸ не планируется |
+| NSIS-инсталлятор: локали, uninstall-data, restart-banner | per-user NSIS (`packaging/windows/dshr.nsi`): ru/en, ярлыки, HKCU-запись, опциональный user PATH, uninstaller не трогает `%USERPROFILE%\.dshr`; собирается в `release.yml` (джоб `desktop-windows`), CI проверяет тихую установку/удаление; uninstall-data-диалога и restart-banner нет; Authenticode опционален при `WINDOWS_CERTIFICATE`, иначе SmartScreen предупреждает (B1 снят: не планируется) — [WINDOWS.md](WINDOWS.md) | ⚠️ |
+| Обновления: каналы, mandatory-policy, журнал, переиспользование блоков | Stable/Beta, скачивание с SHA256SUMS, установка macOS/Windows/Linux; mandatory-policy, журнал и переиспользование блоков не портированы | ⏸ отложено |
+| Подпись: Windows EV, publisher | Windows-подпись не планируется (решение владельца 17.12.2026: SignPath Foundation отклонил заявку 16.12.2026, платная подписка/сертификат — личное использование, без подписи; B1 снят), пайплайн и dry-run (`test-sign-windows.ps1`) остаются опциональными; macOS Developer ID/notarization не планируются (ad-hoc, B2 снят) | ⚠️ |
 | Recovery: журнал операций, backup patch, диагностический отчёт | recovery-окно (профили, плагины, safe mode), `--export-diagnostics` | ⚠️ |
 | Browser guests и file-drag bridge | CUA через Chrome; drag-and-drop папки на окно | ⚠️ иначе |
-| i18n оболочки (8 языков) и локализованные нативные меню | трей и диалоги: ru/en по `DSHR_DESKTOP_LANG` или системной локали, остальные строки en; 8 языков нет | ⚠️ |
+| i18n оболочки (8 языков) и локализованные нативные меню | ru/en по `DSHR_DESKTOP_LANG` или системной локали на всех нативных поверхностях (трей, Settings, recovery, обновления, уведомления, ошибки), плюс весь веб-UI (shell, Models, Settings/Quality/Plugins/Market); 8 языков нет | ⚠️ |
 | DevTools, About, нативные меню | трей: **About dshr** (версия/home/профиль/платформа) и **Developer tools** (Tauri devtools); нативных меню нет | ⚠️ |
 
 ## Host и инструменты
@@ -73,11 +73,11 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | persistent bash, diff-view | `bash` — persistent shell на Unix (cwd/env между вызовами, изоляция сессий); Windows stateless; TUI diff-детали | ✅ |
 | MCP: stdio/HTTP, tools/resources/prompts/sampling, OAuth refresh, elicitation | elicitation в stdio, HTTP POST-SSE и фоновом GET-SSE | ✅ |
 | ACP v1: сессии, permissions, fs, terminal, image/audio/resource, MCP | есть; `session/list`, `session/set_mode`, `session/close`, `session/resume` | ✅ |
-| Плагины: WASM core/component, Ed25519, Cordis-sidecar | Cordis: audit-log, fs-гранты, hot reload (watcher + endpoint) и клиентская половина (eager registry-кадр на каждую половину + отдельный sandboxed iframe на слот, каталог DSH 0.2.2-rc.2 (с раунда 91 — 122 слота с `kind`/`scope`/standard-kit) и legacy `panel`/`message.action` (всего 124 ключа) разложены по 31 региону (C4.2, раунд 104, добавил `chat.*` и `composer.chain`) шелла, незнакомое имя — fallback в панель; протокол v1.2: токен фрейма, `region`, slot-режим, `context`; `inject`/`effect`-lifecycle, capability-ассеты, host-действия, перезагрузка всех фреймов плагина; экспериментальный `dsh.client.runtime` — половина приносит свою модульную таблицу/UI-стек, включая React; PoC тира B `dsh.client.host_modules` — половина опционально берёт React 19.3.1 и таблицу модулей от хоста одним immutable-артефактом `/v1/runtime/react-19.3.1.js`; module-table бандлы резолвят `require` из `window.__DSHR_MODULES__`; C-lite (раунд 79): при host React `ctx.slots.register(entry, Component)` — React-компонент (один React-root на кадр, перерисовка на host-state, error boundary), props с `useTheme()`/`useSession()`/`useSessions()`/`useHostState()`/`wide`, `ctx.get('sessions')` (подмножество референсного сервиса), тогда частичный design-system шим `@deepseek-ai/dsh-client-ui-primitives`; раунд 80: сервисы моста `ctx.get('slots')` (реестр + `entries(key)`), `ctx.get('locale')` и `ctx.inject(deps, callback)` для опциональных интеграций, диагностика `window.__DSHR_LAST_ERROR__`, conformance n=2 (`@kt11/dsh-deepseek-balance@0.2.1` + `dsh-remote@1.1.2`); раунд 81: React-контракт моста — принимаются типы `React.memo`/`forwardRef`, keyed-регистрации без `id` получают уникальный id `<slot>:<key>`, `ctx.get('slots').entries(key)` отдаёт `component`/`options`, `ctx.locale.register(ns, dicts)` + `t()` в props, `ctx.interval`/`ctx.timeout` снимаются вместе с фреймом, primitives шим расширен `JsonBlock`/`MarkdownText` (всего 7 компонентов), conformance n=4 (к прежним двум добавлены `@ruoyang/dsh-plugin-deepseek-balance@1.0.2`, `dsh-genui@0.3.3`); раунд 82: conformance n=6 — `dsh-session-superagent@0.10.12` коммитит composer dock (`conversation.composer.dock`), а крупный multi-region `dsh-mnemon@0.5.46` активируется, публикует слоты и сверяет свои shadow-регистрации через `ctx.slots.subscribe`/`getVersion`/`entriesOfSlot` (референсная поверхность слотов раунда 81 выдержала реальный плагин); раунд 83: conformance n=9 — цель ADR-013 §6 (8–12 реальных плагинов) достигнута, добавлены `@99galaxy/dsh-plugin-market@1.2.2` (`sidebar.panellist` → регион `sidebar.footer`), `dsh-plugin-codegraph-panel@0.6.5` (`settings.section`; upstream `immediately: true`) и `@goodandready/dsh-plugin-notify@0.4.9` (`plugins.item`/`plugins.row.config` → регион `plugins.detail`), все три активируются и публикуют слоты без ошибок, а eval-based бандлы (`@michengai/dsh-archive-manager`) требуют `'unsafe-eval'` в CSP (включается opt-in `--allow-unsafe-eval` (по умолчанию выключен)), `@michengai/dsh-skills-manager` падает на инициализации — оба вне набора; раунд 84: **C1** — host HTTP-маршруты плагинов работают end-to-end (loopback-сервер sidecar с per-process токеном, allowlist-прокси dshr-сервера (exact-маршруты; раунд 86 добавил prefix), `connect-src` на origin сервера для кадров с `host_modules`), реальная host-половина `@kt11/dsh-deepseek-balance` отвечает своим JSON через кадр плагина; раунд 85 — **C2**: design-system шим вырос с 7 до 30+ экспортов по фактическим импортам (компоненты `Input`/`Switch`/`Checkbox`/`Tag`/`Pill`/`Menu`/`MenuSurface`/`Modal`/`Toast`/`SegmentedControl`/`SegmentedTabs`/`DisclosureRow`/`PathLabel`/`TextShimmer`, именованные `Icon*` с Proxy-fallback, `writeClipboard`, хуки `useAnchoredPosition`/`useDismissOnOutsidePointer`), conformance **n=11** (`dsh-plugin-debugging@0.8.1`, `dsh-plugin-studio@0.3.1` активируются без ошибок, их settings-UI оставался инертным без host-сервисов `pluginManager`/settings до C1.2); раунд 86 — **хардненинг C1**: prefix-маршруты (`kind: "exact"`/`"prefix"`, exact выигрывает, среди prefix — самый длинный), per-plugin `routes` в `GET /v1/plugins/status`, фильтр MCP-псевдо-инструментов (`list_resources`/`read_resource`/`list_prompts`/`get_prompt`) из реестра инструментов Cordis-плагина и loopback-only политика plugin-маршрутов (403 при bind вне loopback без `--allow-lan-plugin-routes`); раунд 87 — **C1.1**: sidecar получает DSH-shaped `sessions`/`sessionProjections` из внутреннего снимка сервера (`/v1/internal/session-snapshot`, токен в `<home>/cordis/host.json`, обновление раз в 5 с), поэтому usage-маршруты реальных плагинов считают статистику по сессиям dshr (проекции упрощены: `llmMs`=0, без истории тредов; содержимое сессий намеренно не мостится); раунд 89 — **C1.2**: seat-`inject` в регистрациях слотов, Cordis-генераторы в `slots.inject`/`ctx.inject`/`ctx.effect` и host-сервис `configForms` (in-memory writable-форма в кадре, файловая — у host-половин), поэтому settings-UI `dsh-plugin-studio` (реальные вкладки в Settings) и `dsh-plugin-debugging` (карточка в Plugins с рабочим переключателем и Save) реально рендерится, а не молча инертен; раунд 91 — **C1.3**: слот-контракт переведён на сгенерированный каталог DSH (122 слота с `kind`/`scope`/framework standard-kit, `window.__DSHR_SLOT_META__`) и референсные правила `SlotCore` — undeclared/keyed/chain/duplicate-регистрации, shadowing-winners, children-декларации, deferred inject, standard-kit + `ownerProps`, `ctx.slots.spec(key)`; раунд 92 — **C1.4**: host-сервисы `webServer`/`ctx.baseUrl`/`configForms` по reference-контракту (exact/prefix-таблицы независимы, дубликат `(kind, path)` бросает, path-валидация — абсолютный pathname без trailing slash/query/hash, `getOrigin()`/`port`/`protocol` отдают origin dshr-сервера из host-bridge, `file://`-baseUrl, snapshot `{status, value, base, user, revision: number, writable}` с `mutate`/`set`/`unset` и числовым revision-fence; `registerFallback`/`registerUpgrade` в sidecar не поддержаны); раунд 93 — **C2.1**: атомы design-system (`Button`/`Input`/`Switch`/`Checkbox`/`Tag`/`Pill`/`SegmentedControl`/`SegmentedTabs`/`DisclosureRow`/`TextShimmer`/`StateDot`/`PathLabel`/`Toast`/`Modal`/`Menu`/`MenuSurface`/`Tooltip`) и все **204** `Icon*` портированы из reference-исходников (`deepseek-ai/deepseek-harness` @ `39163dd`, `packages/client/ui-primitives/src`) на `--dsw-alias-*` токенах, поэтому `@deepseek-ai/dsh-client-ui-primitives` — reference-порт, а не независимый шим (общий рантайм-артефакт на конец раунда 93 — 375 894 байта; раунд 94 — **C2.2**: полный reference-порт `Tooltip` (`Tooltip.tsx`: label-резолвер, `delayMs`/`focusDelayMs`, `openOnClick`-pinning, `onlyWhenClipped`/`maxWidth`, portal, nested-suppression, `aria-describedby`, pointer-modality, forward ref; `tooltip-placement.ts` — requested side → opposite → perpendicular, viewport-clamp, overflow-fallback; `input-modality.ts` и `ShortcutKeys` портированы и экспортированы), общий рантайм-артефакт — 387 613 байт; раунд 95 — **C2.3**: ядро `Menu`/`MenuItemButton` портировано по `Menu.tsx`/`MenuRow.tsx` (data/компонентные ряды, separators/labels, reserve-icon, selection `check`/`fill`, `danger`/`current`, disabled-reason через reference `Tooltip`, `ShortcutKeys`, footer-группа, `children`-ряды, one-level submenu, клавиатурный walk, outside/iframe-blur dismissal, `usePointerGrace`, `focusWithoutRing`, portal-позиционирование, dense/compact; `MENU_TRANSITION_MS`/`isMobileDevice` экспортированы), общий рантайм-артефакт — 405 323 байта; раунд 96 — **C2.4**: reference submenu page-layout (`menu-submenu-position.ts`: side-карточка, если помещается сбоку, иначе single-page с non-selecting back-row `data-menu-back`, Escape/ArrowLeft с фокусом на родителе), 200-мс hover grace между карточками и `MenuGroup`/`observeStickyMenuGroups` (sticky-заголовки через IntersectionObserver/ResizeObserver), общий рантайм-артефакт — 415 972 байта; раунд 97 — **C2.5**: `JsonBlock` портирован из reference (collapsible, `label`/`payload`/`defaultOpen`/`truncatedLabel`, cap 20 000 символов) и `MarkdownText` получил reference-поверхность props плюс dependency-free GFM-подмножество, общий рантайм-артефакт — 424 801 байт), упрощённой остаётся только детальная `useMenuSubmenu`-механика focus-transition/page-anchor, а upstream markdown-стек (micromark/mdast, shiki, KaTeX, footnotes, streaming) не входил до C2.7 — раунд 103 добавил его отдельным `markdown.js` на 814 222 байта, общий артефакт 1 244 361 байт); остатки C1 — SSE/WebSocket/стриминг, аутентификация plugin-маршрутов по ADR-052 (риск снижен loopback-only политикой); полного design-system (C2.1 закрыл атомы и иконки, C2.2 — полный Tooltip, C2.3 — ядро Menu, C2.4 — submenu page-layout/hover grace/MenuGroup, C2.5 — reference JsonBlock и GFM-подмножество MarkdownText, а раунды 98–101 — submenu-механику C2.6 (side-card/single-page по измеренной ширине, `fixed`-позиционирование с flip/clamp, `activeList` для клавиатуры, Escape/ArrowLeft на родителя, 200-мс hover grace, `data-menu-back`), store-seats C3.1 (`@deepseek-ai/dsh-client-store` в module-таблице: `createSnapshotStore`/`defineStore`/`shallowEqual`; `store: handle\|factory`, framework-owned instance на scope-key, `useStore(selector, eq)` + baked `actions`, inject-аргументы `(sessionId, actions)`), fallback-маршруты C1.5 (`webServer.registerFallback`, одно место, проксирование не-зарезервированных несовпавших путей) и ownerProps-plumbing (`?ownerProps={...}` → `frame.ownerProps` → props после store/seat share), общий рантайм-артефакт — 430 139 байт, а раунд 102 (C4.1) добавил chat/turn-модель шелла (user-сообщение открывает turn, ordinal в `data-turn` и owner share), owner shares трёх реальных render-сайтов (`sidebar.session.action` → `{wide:true}`, `message.action` для user → `{source,kind:"user"}`, `composer.actions` → `ComposerChainProps`) и chain-элекцию (`select(ownerProps)` в кадре chain-слота: `false` → пустой DOM + `chain-unselected`); `hoc`-вложение, owner props с функциями, per-frame фильтрация цепочек и полный chat-view закрыты в C4.2 (раунд 104: якоря `renderSlot`, callback-мост `$callback`, единый `ChainHost` owner-renderer, turn/node-модель и conversation-слоты), а `registerUpgrade` (WebSocket) поддержан с C4.2 (exact-path upgrade-маршруты, туннель upgraded-соединения); остаётся renderer-семантика ядра — два core-узла чата рендерит шелл), React-контекста шелла и композиции между плагинами нет (chain-элекция и owner shares трёх реальных сайтов поставлены в C4.1, раунд 102; store seats закрыты в C3.1) — тир C-full, решение владельца: по [ADR-041](adr/041-c-full-decision.md) отложен, дальше точечные инкременты); Replica-паритет клиентской половины 98.1/100 (must 13/13); WASM: hot reload (fingerprint watcher и `/v1/plugins/reload`) | ✅ |
-| Плагин-маркет/экосистема (fabric/market) | CLI `plugin npm search/info` + UI-панель Plugins; серверный каталог с категориями/тегами/поиском и карточкой пакета (`/v1/plugins/catalog*`); установка через CLI/UI; внешней общей базы отзывов нет | ⚠️ |
+| Плагины: WASM core/component, Ed25519, Cordis-sidecar | Cordis: audit-log, fs-гранты, hot reload (watcher + endpoint); клиентская половина — 38 официальных ui-пакетов (14 ядра + 24 feature; React 19.3.1), контракт 1.2, shell-context, SlotMap/owner-renderer/store-seats, conformance n=11; host-сервисы/config/thread — эквиваленты t5/t6; установка — собственный резолвер/CAS/lock, lifecycle policy, native addons opt-in; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 external-boundary AB-2), `/` и desktop — официальный React-shell (t4), Leptos — fallback `/legacy` | ⚠️ |
+| Плагин-маркет/экосистема (official bundles, recommendations) | `GET /v1/plugins/official` и `/v1/plugins/recommendations` (30 записей, 1 совместимая; перепроверены 18.12.2026), установка совместимых через `plugin npm add`, несовместимые помечены reason/missing/owner; веб-UI секция Official DSH bundles с владельцем; отзывы — локальные + peer-to-peer федерация (`plugins.review_federation`) | ⚠️ |
 | Субагенты, teams, workflows, schedules, jobs (durable), LSP, Office, CUA | есть | ✅ |
-| Windows sandbox/network | AppContainer включён по умолчанию, fail-closed; CI гоняет argv- и runtime-тест записи внутри/снаружи workspace | ✅ |
-| i18n ru/en | TUI/CLI, справка и рантайм-сообщения ru/en; тексты ошибок en (по плану), `--json` не зависит от языка | ✅ |
+| Windows sandbox/network | AppContainer включён по умолчанию, fail-closed; сеть только deny — решение владельца (`--network allow` отклоняется, `ensure_network_supported`); CI гоняет argv/runtime-тесты и `the_helper_rejects_network_allow` | ✅ |
+| i18n ru/en | TUI/CLI, справка и рантайм-сообщения ru/en; весь веб-UI ru/en (shell, Models, Settings/Quality/Plugins/Market), переключение живьём; desktop — ru/en; пользовательские ошибки сервера (HTTP/API, SSE хода, plugin/market) локализованы ru/en по `ui.language` с `code`/`message_key`; `DshrError`/`--json` — en по дизайну | ⚠️ |
 | OTel, SDK, rate-limit, OpenAPI | есть | ✅ |
 
 ## Дистрибутивы и CI
@@ -92,79 +92,35 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 
 ## Приоритеты паритета
 
-P0 закрыто: трей/close-to-tray, профили, фиксированный порт/LAN, drag-and-drop папки,
-диагностика, `apply_patch`, `ask_user` (включая ACP), каналы и установка обновлений,
-recovery-окно с профилями/плагинами, first-run home. 16.11.2026 закрыт P0
-официальной оболочки: single-instance lock, login-shell environment и CLI-launcher.
-Осталось: обновления официальной оболочки — отложены решением владельца;
-Windows-подпись не планируется (свободное распространение, личное
-использование), notarization не требуется (ad-hoc подпись).
-P1: plugin market — каталог с категориями/поиском и карточкой пакета сделан; GUI-менеджер
-плагинов есть; внешней (общей) базы отзывов нет — отзывы живут в home.
-Раунды 127–133 закрыли самодостаточность десктопа и Settings: встроенный
-сервер по умолчанию (attach — опция), браузерный вход DeepSeek, секции
-Models/Web search/Plugins в веб-UI с сайдбаром, отмена/таймаут входа,
-`config.yaml` как единственный источник модели. Осталось из этого блока:
-реальный прогон подтверждения в браузере, визуальная проверка сайдбара,
-авто-установка Node-runtime pack (сейчас sidecar требует системный `node`
-или `dshr runtime install`).
-P2: прогон brew/desktop CI на теге; **C-full закрыт фазой C5 (ADR-042,
-16.11.2026)** — renderer-семантика (shadowing по priority, builtin-fallback),
-живая модель сессий (`/v1/sessions/events`, `/v1/internal/session-events`,
-`llmMs`, per-turn история), host-сервисы `pluginManager` и settings store с
-relay для browser-форм; вне объёма остались pnpm-менеджер upstream, семантика
-конфигурационного движка DSH и builtin-capture. Далее — React-совместимость
-клиентских плагинов
-(регионы и словарь имён — раунд 76, enabler `dsh.client.runtime` — раунд 77,
-PoC тира B `dsh.client.host_modules` — раунд 78, C-lite — раунд 79: при host
-React `ctx.slots.register(entry, Component)` рендерится как React-компонент с
-host-hooks (`useTheme`/`useSession`/`useSessions`/`useHostState`/`wide`) и
-`ctx.get('sessions')`, есть частичный design-system шим и первый реальный
-DSH-плагин в conformance; раунд 80: сервисы `ctx.get('slots')`/`ctx.get('locale')`
-и `ctx.inject`, диагностика `__DSHR_LAST_ERROR__`, conformance n=2
-(`dsh-remote@1.1.2`); раунд 81: типы `React.memo`/`forwardRef`, keyed-ids,
-`ctx.locale.register` + `t()`, `ctx.interval`/`ctx.timeout`, primitives шим из
-7 компонентов и conformance n=4 (к прежним двум добавлены
-`@ruoyang/dsh-plugin-deepseek-balance@1.0.2`, `dsh-genui@0.3.3`), раунд 82 —
-conformance n=6 (`dsh-session-superagent@0.10.12` — composer dock,
-`dsh-mnemon@0.5.46` — multi-region и референсная поверхность слотов), раунд 83 —
-conformance **n=9**: цель ADR-013 §6 (8–12 реальных плагинов) достигнута, к
-прежним шести добавлены `@99galaxy/dsh-plugin-market@1.2.2` (сайдбар),
-`dsh-plugin-codegraph-panel@0.6.5` (панель настроек) и
-`@goodandready/dsh-plugin-notify@0.4.9` (строки plugins-страницы); раунд 84 —
-**C1**: host HTTP-маршруты плагинов работают частично (sidecar-сервер +
-allowlist-прокси, `connect-src` origin для opt-in кадров, реальная host-половина
-balance-плагина), с записанными остатками (сервисы `sessions`/
-`sessionProjections`, стриминг, аутентификация plugin-маршрутов по ADR-052;
-exact-only и LAN-экспозиция закрыты в раунде 86),
-раунд 85 — **C2**: design-system шим вырос с 7 до 30+ экспортов (новые
-компоненты, именованные `Icon*` с Proxy-fallback, хуки
-`useAnchoredPosition`/`useDismissOnOutsidePointer`, `writeClipboard`), а
-conformance доведён до **n=11** (`dsh-plugin-debugging@0.8.1`,
-`dsh-plugin-studio@0.3.1` активируются без ошибок, их settings-UI оставался
-несмонтированным без host-сервисов `pluginManager`/settings до C1.2), а раунд
-86 —
-**хардненинг C1**: prefix-маршруты (`kind: "exact"`/`"prefix"`, exact
-выигрывает, среди prefix — самый длинный), per-plugin `routes` в
-`GET /v1/plugins/status`, фильтр MCP-псевдо-инструментов и loopback-only
-политика plugin-маршрутов с opt-in `--allow-lan-plugin-routes`; раунд 87 —
-**C1.1**: мост `sessions`/`sessionProjections` (DSH-shaped сервисы из
-внутреннего снимка сервера, задержка ≤ 5 с, упрощённые проекции, содержимое
-сессий не мостится) — usage-маршруты реального balance-плагина считают
-статистику по сессиям dshr; раунд 89 — **C1.2**: seat-`inject`, генераторы
-Cordis и `configForms` (browser-форма in-memory, файловая — у host-половин),
-так что settings-UI `dsh-plugin-studio`/`dsh-plugin-debugging` рендерится,
-раунд 91 — **C1.3**: слот-контракт по референсному каталогу DSH (122 слота с
-kind/scope/standard-kit, правила `SlotCore`: undeclared/keyed/chain/duplicate,
-shadowing-winners, children-декларации, deferred inject, standard-kit +
-`ownerProps`); раунд 92 — **C1.4**: host-сервисы `webServer`/`ctx.baseUrl`/`configForms` выровнены по reference-контракту (правила exact/prefix-маршрутов и duplicate-throw, origin dshr-сервера, `file://`-baseUrl, snapshot с числовой ревизией и `set`/`unset`; `registerFallback`/`registerUpgrade` в sidecar не поддержаны); раунд 93 — **C2.1**: атомы design-system и все 204 иконки портированы из reference-исходников (`deepseek-ai/deepseek-harness` @ `39163dd`, `packages/client/ui-primitives/src`), общий рантайм-артефакт на конец раунда — 375 894 байта, а раунд 94 — **C2.2**: полный reference-порт `Tooltip` (placement-engine, `ShortcutKeys`, `input-modality`; артефакт 387 613 байт), а раунд 95 — **C2.3**: ядро `Menu`/`MenuItemButton` по `Menu.tsx`/`MenuRow.tsx` (ряды/selection/aria, reserve-icon, disabled-reason через Tooltip, `ShortcutKeys`, footer/`children`-ряды, one-level submenu, клавиатурный walk, outside/iframe-blur dismissal, `usePointerGrace`/`focusWithoutRing`, portal-позиционирование, dense/compact; артефакт 405 323 байта), а раунд 96 — **C2.4**: reference submenu page-layout (side-карточка, если помещается сбоку, иначе single-page с non-selecting back-row `data-menu-back` и Escape/ArrowLeft на родителя), 200-мс hover grace между карточками и `MenuGroup`/`observeStickyMenuGroups` (sticky-заголовки через IntersectionObserver/ResizeObserver; артефакт 415 972 байта), а раунд 97 — **C2.5**: reference `JsonBlock` (collapsible, `label`/`payload`/`defaultOpen`/`truncatedLabel`, cap 20 000 символов с хвостом «truncated», безопасный `JSON.stringify` с fallback) и `MarkdownText` с reference-поверхностью props (`text`/`streaming`/`labels`/`fileMentions`/`pathImages`/`variant`/`omitHtml`/`textInteractionSource`) и dependency-free GFM-подмножеством (заголовки, списки, fenced code, blockquote, hr, inline-стили, ссылки/изображения только `http(s)`/`mailto`, raw HTML не рендерится; артефакт 424 801 байт), а раунды 98–101 — C2.6 submenu-механика (side-card/single-page по измеренной ширине, `fixed` flip/clamp, `activeList`, Escape/ArrowLeft на родителя, 200-мс hover grace), C3.1 store-seats (`@deepseek-ai/dsh-client-store` в module-таблице, `store: handle|factory`, instance на scope-key, `useStore`/`actions`, inject-аргументы `(sessionId, actions)`), C1.5 fallback-маршруты (`webServer.registerFallback`) и ownerProps-plumbing (`?ownerProps={...}` → `frame.ownerProps` → props; артефакт 1 244 361 байт после C2.7 — раунд 103 добавил upstream markdown-стек), поэтому остаётся renderer-семантика ядра, а `hoc`-вложение, `registerUpgrade` (WebSocket), owner props с функциями, per-frame фильтрация цепочек и полный chat-view закрыты в C4.2 (раунд 104: якоря/`anchor-size`, exact-path upgrade-туннель, callback-мост `$callback`, единый `ChainHost` owner-renderer, turn/node-модель и conversation-слоты); chain-элекция по `select(ownerProps)` и owner shares трёх реальных сайтов закрыты в C4.1, раунд 102; полной React-совместимости нет — полный
-design-system, React-контекст шелла и renderer-семантика ядра (SlotMap-остатки
-закрыты в C4.2: `hoc`-вложение, owner props с функциями, единый owner-renderer
-chain, полный chat-view; chain-элекция по `select(ownerProps)` и owner shares
-трёх реальных сайтов закрыты в C4.1, раунд 102; store seats — в C3.1) ждут решения по
-тиру C-full [ADR-040](adr/040-react-client-half.md), это вопрос владельца, а не
-незакрытая C-lite-работа), приватные terminal
-shim'ы.
+Актуально на 16.12.2026 (compat-hardening t2–t14; полный реестр — [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md)).
+
+- **P0/P1 закрыты:** трей/close-to-tray, профили, порт/LAN, drag-and-drop, диагностика,
+  `apply_patch`, `ask_user`, обновления stable/beta, recovery-окно, first-run home,
+  single-instance, login-shell env, CLI-launcher; plugin market получил format-1
+  индексы (http(s)+git), preview/confirm, фильтры/сортировки/пагинацию/версии,
+  официальные bundles/recommendations; Settings → Quality с merged-config и
+  revision-fence; ACP compaction; web/desktop в clippy/fmt/CI; i18n ru/en для
+  Settings/Quality/Plugins/Market и нативных окон desktop; скриншоты обновлены.
+- **C-full закрыт в объёме local owner-scope parity (t8 16.12.2026, t2 17.12.2026):**
+  38 официальных ui-пакетов (14 ядра + 24 feature; React 19.3.1), контракт 1.2,
+  shell-context v1, SlotMap/owner-renderer/store-seats/`hoc`, официальный shell — штатный на `/` и в desktop (t4), Leptos — fallback `/legacy`;
+  conformance n=11. Принятые границы: оставшиеся 29 reference-пакетов — решения
+  владельца (28 equivalent-in-shell, 1 external-boundary AB-2),
+  builtin-capture реализован (t3), golden-diff — ручной; `crates/server/assets/vendor/decisions.json`.
+- **Host/config/thread:** эквиваленты t5/t6 (`sandboxPolicy`/`spillStore`/`configEditor`
+  с мутирующими операциями, слоями, ревизиями и миграциями profile-документа,
+  settings schema/layers/revision/provenance, `pluginManager` BundleInfo, lineage +
+  `turnOutline`, произвольный реестр projection units, persisted cache,
+  event-log/thread RPC и синхронный `onChanged`); границы — pnpm-менеджер,
+  per-agent skills, один модуль на sidecar в profile-движке.
+- **Установка плагинов:** собственный pnpm-совместимый резолвер с CAS/lock/offline,
+  npm-алиасами, `workspace:`, `file:`/`.tgz`, git (включая транзитивные), lifecycle
+  policy `build-policy.json`, native addons opt-in; legacy npm — только URL-тарболы
+  и root `workspace:`.
+- **Осталось/вне объёма:** официального индекса DSH и центрального сервиса отзывов
+  нет (есть peer-to-peer федерация); подпись Windows/Apple не планируется (решения владельца), специализированные
+  хосты — B7 (закрыты VM-отчётами 17.12.2026); MCP/Cordis-sidecar в платформенной песочнице по умолчанию (t9; остаточные границы — Windows deny-only и read-scope t10); WASM без отзыва ключей/CT; серверные
+  error-тексты локализованы ru/en (t7), plugin-frame локаль следует `ui.language` (t12); `DshrError`/`--json` — английские машинные форматы.
 
 ## Проверка (16.11.2026)
 
@@ -327,77 +283,70 @@ shim'ы.
   привязкой к инвариантам TLA+ и статусами; baseline покрытия —
   `cargo llvm-cov --workspace --summary-only`: 72.9% строк (66.9% функций).
 
-## Итог 101 раунда
+## Итог 101 раунда и состояние на 18.12.2026
 
-Закрыты: desktop (трей, профили/композиция бандлов, порт/LAN, папка/drag-and-drop,
-терминал с шимами, обновления stable/beta + установка, recovery-окно с профилями
-и плагинами, режимы окна/материал, тема), plugins (npm/Cordis install/update/
-enable/disable, Web-менеджер, featured-каталог, оценки, Cordis audit/fs-гранты,
-клиентская половина: региональный монтаж слотов, `dsh.client.runtime`, тир B
-`dsh.client.host_modules` и C-lite — React-компоненты слотов, сервисы моста,
-React-контракт, conformance n=4, раунд 82 — n=6 (`dsh-session-superagent`,
-`dsh-mnemon`) и раунд 83 — n=9: цель ADR-013 §6 (8–12 реальных плагинов)
-достигнута (`dsh-plugin-market`, `dsh-plugin-codegraph-panel`,
-`dsh-plugin-notify`), раунд 84 — C1: host HTTP-маршруты плагинов работают
-(loopback-сервер sidecar, allowlist-прокси, `connect-src` origin для opt-in
-кадров) с записанными остатками, раунд 85 — C2: design-system шим вырос с 7 до
-30+ экспортов по фактическим импортам, conformance n=11
-(`dsh-plugin-debugging`, `dsh-plugin-studio` — активация без ошибок, их
-settings-UI был инертен без host-сервисов), раунд 86 — хардненинг C1:
-prefix-маршруты, per-plugin `routes` в `GET /v1/plugins/status`, фильтр
-MCP-псевдо-инструментов и loopback-only политика plugin-маршрутов с opt-in
-`--allow-lan-plugin-routes`, раунд 87 — C1.1: мост `sessions`/`sessionProjections`
-из внутреннего снимка сервера (usage-маршруты реального balance-плагина считают
-статистику по сессиям dshr; задержка ≤ 5 с, проекции упрощены, содержимое
-сессий не мостится), раунд 89 — C1.2: seat-`inject`, Cordis-генераторы и
-`configForms`, поэтому settings-UI `dsh-plugin-studio` (вкладки в Settings) и
-`dsh-plugin-debugging` (карточка в Plugins с переключателем и Save) теперь
-реально рендерится (browser-`configForms` in-memory, семантика
-DSH-конфигурации не воспроизведена), раунд 91 — C1.3: слот-контракт по
-референсному каталогу DSH (122 слота с kind/scope/standard-kit; правила
-`SlotCore` — undeclared/keyed/chain/duplicate, shadowing-winners,
-children-декларации, deferred inject, standard-kit + `ownerProps`), раунд 92 —
-C1.4: host-сервисы `webServer`/`ctx.baseUrl`/`configForms` по
-reference-контракту (exact/prefix-правила маршрутов и origin-аксессоры,
-`file://`-baseUrl, snapshot с числовой ревизией и `set`/`unset`), раунд 93 —
-C2.1: атомы design-system и все 204 иконки портированы из reference-исходников
-(`deepseek-ai/deepseek-harness` @ `39163dd`, `packages/client/ui-primitives/src`)
-на `--dsw-alias-*` токенах, поэтому шим примитивов стал reference-портом (общий
-рантайм-артефакт на конец раунда — 375 894 байта); раунд 94 — C2.2: полный
-reference-порт `Tooltip` (placement-engine, `ShortcutKeys`, `input-modality`;
-артефакт 387 613 байт), а раунд 95 — C2.3: ядро `Menu`/`MenuItemButton` по
-`Menu.tsx`/`MenuRow.tsx` (ряды/selection/aria, reserve-icon, disabled-reason
-через Tooltip, `ShortcutKeys`, footer/`children`-ряды, one-level submenu,
-клавиатурный walk, outside/iframe-blur dismissal, `usePointerGrace`/
-`focusWithoutRing`, portal-позиционирование, dense/compact; артефакт
-405 323 байта), а раунд 96 — C2.4: reference submenu page-layout
-(`menu-submenu-position.ts`: side-карточка или single-page с non-selecting
-back-row `data-menu-back`, Escape/ArrowLeft на родителя), 200-мс hover grace
-между карточками и `MenuGroup`/`observeStickyMenuGroups` (sticky-заголовки
-через IntersectionObserver/ResizeObserver; артефакт 415 972 байта), а раунд 97
-(C2.5) — reference `JsonBlock` (collapsible, cap 20 000 символов) и
-API-совместимое dependency-free GFM-подмножество `MarkdownText` с
-reference-поверхностью props (артефакт 424 801 байт), а раунды 98–101 —
-C2.6 submenu-механика (side-card/single-page, `fixed` flip/clamp, `activeList`,
-Escape/ArrowLeft, 200-мс hover grace), C3.1 store-seats
-(`@deepseek-ai/dsh-client-store` в module-таблице, `useStore`/`actions`,
-inject-аргументы `(sessionId, actions)`) и C1.5 fallback-маршруты
-(`webServer.registerFallback`) плюс ownerProps-plumbing (после C2.7, раунд 103 — upstream markdown-стек: `markdown.js` на 814 222 байта, общий артефакт 1 244 361 байт), поэтому остаётся renderer-семантика ядра (`registerUpgrade` и ownerProps от реальных
-shell-сайтов; C-full — решение владельца), host (`ask_user` в
-TUI/Web/ACP, `apply_patch`,
-LLM-заголовки везде, elicitation stdio/HTTP/GET-SSE, DSH import, persistent bash,
-TUI diff), дистрибутивы (детерминированные архивы, reproducible-бинарь, bottles,
-DMG, Linux/Windows desktop-джобы, notarization-тулинг).
+Раунды 1–101 (исторический контекст) закрыли desktop, plugins, host, дистрибутивы и
+client-мост; свежие изменения и текущее состояние — в [ROUNDS.md](ROUNDS.md),
+[TECH-DEBT.md](TECH-DEBT.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md).
+
+Состояние на 18.12.2026 (compat-hardening и full-parity-hardening t2–t18, документация t15):
+
+- plugin market: format-1 индексы (http(s)+git+https/git+ssh/git+file), preview +
+  подтверждение, фильтры/сортировки/пагинация/версии/`engines.dsh`; официальные
+  bundles/recommendations (30, совместима 1); 22 проверки Market в web-e2e;
+- client runtime: C-full закрыт в объёме local owner-scope parity (38 официальных
+  ui-пакетов: 14 ядра + 24 feature, React 19.3.1, контракт 1.2, shell-context,
+  SlotMap/owner-renderer, conformance n=11; официальный React-shell — штатный на
+  `/` и в desktop (t4), plugin-кадры/слоты (t16), chain/anchor/builtin-capture
+  (t18); Leptos — fallback `/legacy`; принятые границы — 29 reference-пакетов
+  с решениями владельца, golden-diff ручной);
+- host/config/thread: эквиваленты t5/t6 с границами (см. TECH-DEBT/COMPATIBILITY-GAPS);
+- установка: собственный pnpm-совместимый резолвер/CAS/lock, npm-алиасы,
+  `workspace:`/`file:`/`link:`/`.tgz`/git и транзитивные git-зависимости,
+  lifecycle policy (opt-in), native addons opt-in; pnpm-менеджер upstream не
+  портирован (CLI-эквивалент);
+- платформы/подпись: Windows network deny-only, Linux ABI v3 (+ `ioctl` на ABI v5+),
+  read-scope t10 (`protected` по умолчанию, подтверждено t14), Windows Authenticode не планируется (B1 снят), macOS ad-hoc (Developer ID/notarization
+  не планируются, B2 снят), Windows GUI-smoke автоматизирован (VM-отчёт), специализированные хосты (B7 закрыт VM-отчётами);
+- quality: merged-config, revision-fence, ACP compaction;
+- i18n: ru/en для Settings/Quality/Plugins/Market и desktop-окон, скриншоты
+  обновлены; shell веб-UI полностью ru/en (ShellLabels, live-переключение).
+
+Вне объёма/принятые границы: pnpm upstream, per-agent
+skills,
+нативный OS-пикер, `dsh.client.external`, отзыв ключей/CT
+WASM, остаточные границы MCP/Cordis-песочницы (read-scope t10, Windows deny-only, B8 — QEMU/TCG стенд Windows Cordis), 29 официальных bundles
+с `owner` и остаточные границы plugin-хоста (t18). Полный список с владельцами — [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md);
+итоговый отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 
 ## Известные блокеры
 
-- **GHCR-бутылки:** закрыто на `v0.1.0` — tap `maximusmakarov/homebrew-dshr`
-  с формулой, `brew fetch` тянет бутылку из GHCR анонимно, индекс содержит все
-  четыре платформы. Требуется `brew trust maximusmakarov/dshr` (Homebrew 7).
-- **Windows sandbox:** нужен реальный Windows-хост; локально проверяется только
-  компиляция, ignored-тест вынесен в Windows CI.
-- **Notarization:** не требуется — продукт для личного использования, ad-hoc подписи достаточно; тулинг остаётся.
-- **Desktop CI/brew:** release-джобы выполняются только на теге; Linux/Windows
-  desktop-сборка и упаковка отдельно проверены в Actions, локально — dry-run.
+- **B1 — Windows Authenticode:** снят решением владельца 17.12.2026: SignPath
+  Foundation отклонил заявку 16.12.2026 (недостаточно публичной узнаваемости),
+  платная подписка/сертификат для личного использования не планируются; артефакты
+  остаются без подписи, SmartScreen предупреждает — целостность проверяется по
+  `SHA256SUMS`, provenance или сборкой из исходников. Пайплайн (`WINDOWS_CERTIFICATE`/
+  пароль, `sign-windows.ps1`, `package-windows.ps1`, `release.yml`, dry-run
+  `test-sign-windows.ps1`) остаётся опциональным ([SIGNING.md](SIGNING.md), [WINDOWS.md](WINDOWS.md)).
+- **B2 — Apple Developer ID/notarization:** снят решением владельца 17.12.2026:
+  Developer ID/notarization не планируются, продукт для личного использования,
+  подпись ad-hoc; пайплайн (`APPLE_*`/`DSHR_CODESIGN_IDENTITY`,
+  `notarize-app.sh --dry-run`, `test-signing.sh` в macOS-CI) остаётся
+  опциональным на случай смены решения.
+- **B3 — Windows GUI-стенд:** закрыт 17.12.2026: `scripts/windows-gui-smoke.ps1`
+  (WebView2/CDP), CI-джоба `windows-gui`, отчёт с Windows 11 VM
+  (`docs/reports/windows-gui-smoke-2026-12-17.json`, 7/7); иконка трея и визуальные
+  детали — ручной чек-лист в WINDOWS.md.
+- **B4 — центральная база отзывов market:** закрыто федерацией 17.12.2026:
+  `GET /v1/plugins/reviews/federation` + `plugins.review_federation.sources`
+  (peer-to-peer, без центрального сервиса).
+- **B7 — специализированные ОС-хосты:** закрыт 17.12.2026: Windows live-проверка
+  (AppContainer, сеть, read-only) — `docs/reports/windows-live-2026-12-17.json`;
+  Linux ABI v5 `ioctl` проверен на Linux 7.0.0 VM (Landlock ABI v8, тест
+  `landlock_v5_denies_ioctl_on_device_outside_workspace`); на ABI v3/v4 `ioctl` —
+  задокументированная граница (см. TECH-DEBT).
+- **GHCR-бутылки:** закрыто на `v0.1.0` — tap `maximusmakarov/homebrew-dshr`, бутылки из
+  GHCR анонимно; требуется `brew trust maximusmakarov/dshr` (Homebrew 7).
+- **Desktop CI/brew:** release-джобы выполняются только на теге; локально — dry-run.
 
-Каждый срез: код + тест/сборка + обновление этой матрицы.
+Полный реестр с критериями и привязкой к строкам — [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md).

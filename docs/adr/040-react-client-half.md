@@ -631,3 +631,140 @@ plugins_live **17** (+1 fallback), workspace **366** passed + 3 ignored.
   `select === true` рендерятся все (per-frame фильтрация, не единый
   owner-renderer); `conversation.chat.node` и остальные conversation-слоты
   ждут полного chat-view.
+
+## Compat-hardening t8: клиентский рантайм (16.12.2026)
+
+### Единый shell-контекст
+
+- Шелл — единственный владелец состояния shell-контекста (тема, `wide`, текущая
+  сессия, список сессий). Он рассылает его всем кадрам сообщением
+  `shell-context` (`version: 1`, `source: "shell"`); legacy-имя `host-state`
+  принимается мостом как алиас.
+- Мост публикует read-only сервис `ctx.get('shellContext')` (`getSnapshot`,
+  `subscribe`, без `mutate`) и хук `useShellContext(selector)`;
+  `ctx.get('sessions')`, `useHostState` и остальные host-hooks читают тот же
+  store. Мутация — только через `ctx.action` (compose/submit/…), локальной
+  независимой копии состояния в кадре нет.
+- Проверки: bridge harness (одно сообщение `shell-context` обновляет сервис и
+  `sessions` ровно один раз, проверяются `version`/`source` и
+  `__DSHR_CLIENT_CONTRACT__`); `plugin-smoke` — два плагина (`hooks`
+  React-хук и `regions` сервис) наблюдают одно обновление из одного источника;
+  официальный React-shell проверяет свои слоты и тему отдельно.
+- Граница: iframe-изоляция не позволяет разделить React Context object
+  identity между реалмами. Общий контекст — единый shell-owned observable,
+  доставляемый `postMessage`; композиция плагинов — слоты, chain
+  owner-renderer и ownerProps.
+
+### Карта маршрутов и решение владельца
+
+| Маршрут | Что отдаёт | Статус |
+|---|---|---|
+| `/` | Официальный React-shell: `ui-layout`/`ui-sidebar`/`ui-workspace`/`ui-conversation`/`ui-chat` на реальных сессиях + панели dshr Settings/Plugins/Market (включая `#settings`), plugin-кадры и слоты через официальный SlotCore (t16); desktop открывает его же | штатный (web и desktop, t4 17.12.2026; plugin-кадры — t16) |
+| `/legacy` | Leptos-шелл: fallback/совместимость — сессии, чат, composer, approval/question, настройки, модели, плагины/маркет, onboarding, плагин-кадры и слот-мост (`owner-renderer`, `ownerProps`, store-seats, hoc) | fallback |
+| `/next` | тот же официальный shell; `?demo=workspace|tool|layout` — исследовательские probe-режимы | alias/probe |
+| `/conversation-probe?demo=shell` | полный официальный стек на реальных сессиях (приёмочный probe) | приёмочный/исследовательский маршрут |
+
+- Решение владельца 13.12.2026 (C-full принят в объёме local owner-scope
+  parity) зафиксировано в [C-FULL-ACCEPTANCE](../C-FULL-ACCEPTANCE.md). t8
+  зафиксировал карту маршрутов и дедлайн пересмотра (Q1 2027). Трек t4
+  (17.12.2026, FP-2) перевёл `/` и desktop на официальный React-shell: после
+  вендоринга 24 feature-пакетов (t2) и закрытия SlotMap/builtin-capture (t3)
+  штатный маршрут монтирует официальные layout/sidebar/workspace/conversation/
+  chat и панели dshr Settings/Plugins/Market; Leptos остаётся fallback на
+  `/legacy` со своим plugin-мостом. Регрессии в штатном `/` не допускаются.
+
+## t3: SlotMap и builtin-capture (17.12.2026)
+
+Клиентский мост (`crates/cordis/src/client/bridge.js`) публикует встроенные
+виды чата как записи SlotMap кадра (16 видов `conversation.chat.node` на
+priority 0 и `conversation.chat.reasoning.body` на priority 100), отдаёт их в
+`slots.entries()` reference-формой (`component`/`inject`/`children`, live) и
+позволяет плагину затенять ячейку с `priority < 0` и захватывать builtin
+(доказано на `dsh-genui`). `entriesOfSlot()` возвращает shadowing-heads.
+Шелл по-прежнему рендерит собственный Leptos-builtin для незатенённых ячеек.
+Детали и проверки — [ADR-042](042-c-full-phase.md), раздел «t3».
+
+## t4: официальный shell по умолчанию (17.12.2026)
+
+`/` и desktop теперь отдают официальный React-shell; Leptos-шелл остаётся
+fallback на `/legacy` (см. карту маршрутов выше и [ADR-042](042-c-full-phase.md),
+раздел «t4»). Панели dshr Settings/Plugins/Market встроены в официальный shell
+как его расширения; `#settings` открывает Settings. Проверки: `plugin-smoke`
+163/163, `web-e2e` (default-раздел `/` + legacy `/legacy`), server http-тест
+маршрутов.
+
+## t16: plugin-кадры в официальном shell (17.12.2026)
+
+Остаток t4 закрыт: внешние Cordis client halves монтируются и работают в
+официальном React shell на `/` и в desktop, а не только в Leptos-fallback.
+
+- `crates/server/assets/next/next.js` запускает plugin host после загрузки
+  официальных пакетов: registry-кадры (`/v1/plugins/{name}/host?...&mode=registry&shell=official`)
+  сообщают слоты через bridge; каждая зарегистрированная запись встаёт в
+  официальный SlotCore (`scope.slots.inject`/`register`) React-обёрткой с
+  iframe (`iframe.dshr-plugin-slot-frame`, sandbox `allow-scripts`).
+- Мост шелла обрабатывает `ready`, `slots`, `resize`, `error`, `action`
+  (включая owner-callback), `store` (read/write/remove в
+  `dshr.store.<plugin>.<key>`), `config-form-read`/`config-form-mutate`,
+  `theme` и `shell-context`; host-state несёт сессии/тему/`language`, а
+  переключение языка в Settings рассылается кадрам.
+- ownerProps: нестандартные props render-сайта сериализуются (функции →
+  `$callback`), малые доли передаются в URL `ownerProps`, большие — сообщением
+  после `ready`; мост перемонтирует boundary при получении owner-props, чтобы
+  первый рендер без доли не залипал в ошибке. store-seats и callback-мост
+  работают в официальном shell.
+- `/slot-catalog.json` отдаёт сгенерированный каталог слотов; shell отделяет
+  стандартные props от owner props. Маршруты `/legacy`, `/next`,
+  `/conversation-probe` и панели Settings/Plugins/Market сохранены; CSP и
+  capability-политика не менялись.
+- Проверки: `plugin-smoke` — 172/172, включая живой внешний
+  `@smoke/official-probe` (shell.overlay, sidebar.session.action ownerProps,
+  store-seat с персистентностью, conversation.chat.turnTail owner-callback) и
+  реальные плагины в official-слотах; `web-e2e` — 139/139 с внешним
+  `@web-e2e/official-probe` в `shell.overlay` на default `/`.
+- Остаток t16 закрыт t18 (17.12.2026): chain-элекция, вложенные
+  children/anchor-слоты и builtin-capture работают в plugin-хосте официального
+  shell (см. раздел «t18»); `panel` и dshr-специфичные слоты без region в
+  официальном layout по-прежнему не рендерятся.
+
+## t18: полная SlotCore-семантика plugin-хоста (17.12.2026)
+
+Остаток t16 закрыт: в официальном React shell на `/` и в desktop работают
+chain-элекция, вложенные child/anchor-слоты и builtin-capture; Leptos `/legacy`
+остаётся fallback.
+
+- **Chain.** Для chain-слота с plugin-кандидатами регистрируется один
+  owner-renderer (`select: () => ({})`), который монтирует ровно один
+  candidate-кадр; кандидаты сортируются по `priority` → `order` →
+  `plugin` → `id`, как в `/legacy`. Селектор выполняет bridge кадра; отказ
+  (`chain-unselected`), ошибка или смена ownerProps продвигают/перезапускают
+  выбор. При двух `select === true` рендерится только первый победитель.
+- **Anchors.** Кадр сообщает `anchor`/`anchor-clear` с rect и ownerProps;
+  обёртка монтирует дочерние кадры в `.dshr-plugin-nested-slot` поверх
+  placeholder-а, передаёт ownerProps (включая `$callback`-маркеры) и по
+  `resize` ребёнка отправляет родителю `anchor-size`. Вложенный chain идёт
+  через тот же owner-renderer; hoc-слои сохраняют `props.children`.
+- **Builtin-capture.** Кадр захватывает built-in запись из своей SlotMap
+  (`slots.entries(...).find(e => e.builtin)`) и рендерит её компонент;
+  проверено на `dsh-genui` (shadow `assistant-step` рендерит ответ в official
+  shell) и на `official-probe` (captured assistant-step reasoning). Для
+  незатенённых ячеек официальный shell рендерит свой builtin, как и раньше.
+- **Проверки.** `plugin-smoke` — 177/177: chain decline→winner
+  (`chain-a`/`chain-c` не смонтированы), `x-official.child` и
+  `x-regions.child` anchor-кадры с ownerProps, builtin-capture и `dsh-genui`
+  в official-слотах; `web-e2e` — 142/142: chain, anchor-child и capture на
+  default `/`; `conformance` — 11/11, install=0/mount=0; `/legacy` и official-панели без
+  регрессий.
+- **Остаток.** Chain-слот с plugin-кандидатами при отказе всех кандидатов
+  рендерит пусто (fallback stock-записи не подставляется; в загруженном
+  official shell такие слоты не имеют конкурентных stock-кандидатов);
+  `panel`/dshr-слоты без official region не рендерятся. Leptos `/legacy`
+  поддерживает прежний полный набор.
+
+## t15 (18.12.2026): финальная актуализация
+
+Полный паритет закрыт t15: все строки [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.md)
+закрыты или зафиксированы как решения владельца/навсегда границы; итоговый
+отчёт — [reports/full-parity-final-2026-12-18.md](../reports/full-parity-final-2026-12-18.md).
+Остаточная граница plugin-хоста (chain без stock fallback; `panel`/dshr-слоты без
+official region) сохранена как принятая; открытых строк кода нет.

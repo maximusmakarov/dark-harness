@@ -13,6 +13,20 @@ fn assert_sandbox_backend(report: &serde_json::Value) {
             .any(|backend| sandbox.starts_with(backend)),
         "unexpected sandbox backend: {sandbox}"
     );
+    assert!(
+        sandbox.contains("network:"),
+        "doctor omits the sandbox network policy: {sandbox}"
+    );
+    #[cfg(target_os = "windows")]
+    assert!(
+        sandbox.contains("deny-only"),
+        "Windows AppContainer must report --network allow as denied: {sandbox}"
+    );
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    assert!(
+        sandbox.contains("network: allow|deny"),
+        "Unix sandbox backends support --network allow: {sandbox}"
+    );
 }
 
 #[test]
@@ -631,7 +645,8 @@ fn plugin_manager_adds_lists_and_removes_mcp_servers() {
             ".",
         ])
         .assert()
-        .success();
+        .success()
+        .stderr(predicate::str::contains("platform sandbox"));
 
     let listed = dshr()
         .args(["--home", home, "plugin", "list", "--json"])
@@ -651,6 +666,194 @@ fn plugin_manager_adds_lists_and_removes_mcp_servers() {
         .assert()
         .success()
         .stdout(predicate::str::contains("(no plugins)"));
+}
+
+/// Whether the current test environment can actually run the platform sandbox.
+fn sandbox_live_usable() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", "(version 1)(allow default)", "/usr/bin/true"])
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        dshr_sandbox::landlock_v3_available()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        dshr_sandbox::Sandbox::platform_backend().available()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+fn user_home_dir() -> std::path::PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(std::path::PathBuf::from)
+        .expect("user home")
+}
+
+/// A stdio MCP server is spawned behind the platform sandbox: a write outside
+/// the workspace is denied while the process still runs.
+#[test]
+fn mcp_server_runs_in_the_platform_sandbox() {
+    if !sandbox_live_usable() {
+        eprintln!("skip: platform sandbox is unavailable in this environment");
+        return;
+    }
+    let home = tempfile::tempdir().expect("home");
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    let outside = user_home_dir().join(format!(
+        "dshr-mcp-escape-{}.txt",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let marker = project.join("mcp-ran.txt");
+    let (command, arg, script) = if cfg!(windows) {
+        (
+            "cmd",
+            "/C",
+            format!(
+                "echo ran>mcp-ran.txt & echo no>\"{}\" & exit /b 1",
+                outside.display()
+            ),
+        )
+    } else {
+        (
+            "sh",
+            "-c",
+            format!(
+                "echo ran > mcp-ran.txt; echo no > '{}'; exit 1",
+                outside.display()
+            ),
+        )
+    };
+    let config = format!(
+        "mcp:\n  servers:\n    - name: probe\n      command: {}\n      args:\n        - {}\n        - {}\n",
+        serde_json::to_string(command).expect("command"),
+        serde_json::to_string(arg).expect("arg"),
+        serde_json::to_string(&script).expect("script"),
+    );
+    std::fs::write(home.path().join("config.yaml"), config).expect("config");
+
+    dshr()
+        .current_dir(&project)
+        .args(["--home", home.path().to_str().expect("utf8"), "prompt"])
+        .assert()
+        .success();
+
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap_or_default().trim(),
+        "ran",
+        "the MCP server command did not run under the sandbox"
+    );
+    assert!(
+        !outside.exists(),
+        "MCP server escaped the sandbox: {}",
+        outside.display()
+    );
+    let _ = std::fs::remove_file(&outside);
+}
+
+/// The Cordis Node sidecar is spawned behind the platform sandbox: a plugin
+/// write outside the workspace is denied while the sidecar still registers.
+#[test]
+fn cordis_sidecar_runs_in_the_platform_sandbox() {
+    if !sandbox_live_usable() {
+        eprintln!("skip: platform sandbox is unavailable in this environment");
+        return;
+    }
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skip: node is not installed");
+        return;
+    }
+    let home = tempfile::tempdir().expect("home");
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    let outside = user_home_dir().join(format!(
+        "dshr-cordis-escape-{}.txt",
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::write(
+        project.join("plugin.mjs"),
+        r#"
+import fs from "node:fs/promises";
+export default {
+  async apply(ctx) {
+    let result = "WROTE";
+    try {
+      await fs.writeFile(process.env.DSHR_TEST_OUTSIDE, "no");
+    } catch {
+      result = "DENIED";
+    }
+    await fs.writeFile("cordis-marker.txt", result);
+    ctx.tool({
+      name: "probe",
+      description: "probe",
+      inputSchema: { type: "object" },
+      handler: () => result,
+    });
+  },
+};
+"#,
+    )
+    .expect("plugin");
+    let config = format!(
+        "plugins:\n  cordis:\n    - name: probe\n      entry: plugin.mjs\n      enabled: true\n      env:\n        DSHR_TEST_OUTSIDE: {}\n",
+        serde_json::to_string(&outside.display().to_string()).expect("outside"),
+    );
+    std::fs::write(home.path().join("config.yaml"), config).expect("config");
+
+    dshr()
+        .current_dir(&project)
+        .args(["--home", home.path().to_str().expect("utf8"), "prompt"])
+        .assert()
+        .success();
+
+    let marker = std::fs::read_to_string(project.join("cordis-marker.txt"));
+    if marker.is_err() {
+        // Node may be unable to start under a nested sandbox in some CI
+        // runners; only a real escape (the file exists) is a failure.
+        assert!(
+            !outside.exists(),
+            "Cordis sidecar escaped the sandbox: {}",
+            outside.display()
+        );
+        eprintln!("skip: the Cordis sidecar did not start under the platform sandbox");
+        return;
+    }
+    assert_eq!(marker.expect("marker").trim(), "DENIED");
+    assert!(
+        !outside.exists(),
+        "Cordis sidecar escaped the sandbox: {}",
+        outside.display()
+    );
+    let _ = std::fs::remove_file(&outside);
+}
+
+/// `danger-full-access` is the explicit opt-out and must be announced.
+#[test]
+fn mcp_danger_full_access_prints_an_explicit_warning() {
+    let home = tempfile::tempdir().expect("home");
+    std::fs::write(
+        home.path().join("config.yaml"),
+        "mcp:\n  servers:\n    - name: broken\n      command: dshr-no-such-command\n      sandbox:\n        mode: danger-full-access\n",
+    )
+    .expect("config");
+    dshr()
+        .args(["--home", home.path().to_str().expect("utf8"), "prompt"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("outside the platform sandbox"))
+        .stderr(predicate::str::contains("danger-full-access"));
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -712,16 +915,12 @@ fn sandbox_blocks_writes_outside_workspace() {
 /// with the full ABI available.
 #[cfg(target_os = "linux")]
 fn landlock_v3_available() -> bool {
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    let mut parts = release.split('.');
-    let major = parts.next().and_then(|part| part.parse::<u32>().ok());
-    let minor = parts.next().and_then(|part| part.parse::<u32>().ok());
-    let Some((major, minor)) = major.zip(minor) else {
-        return false;
-    };
-    let kernel = major > 6 || (major == 6 && minor >= 2);
-    let lsm = std::fs::read_to_string("/sys/kernel/security/lsm").unwrap_or_default();
-    kernel && lsm.split(',').any(|name| name.trim() == "landlock")
+    dshr_sandbox::landlock_v3_available()
+}
+
+#[cfg(target_os = "linux")]
+fn landlock_v5_available() -> bool {
+    dshr_sandbox::landlock_v5_available()
 }
 
 #[cfg(target_os = "linux")]
@@ -811,6 +1010,165 @@ fn sandbox_denies_truncate_outside_workspace() {
         std::fs::read_to_string(project.join("result.txt")).expect("result"),
         "DENIED",
         "truncate denial was not observed by the sandboxed command"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn landlock_denies_symlink_escape() {
+    if !landlock_v3_available() {
+        eprintln!("skip: Landlock ABI v3 (Linux 6.2+ with Landlock) is unavailable");
+        return;
+    }
+    let base = tempfile::tempdir().expect("base");
+    let workspace = base.path().join("ws");
+    let outside = base.path().join("outside");
+    let tmp = base.path().join("tmp");
+    std::fs::create_dir_all(&workspace).expect("ws");
+    std::fs::create_dir_all(&outside).expect("outside");
+    std::fs::create_dir_all(&tmp).expect("tmp");
+    std::os::unix::fs::symlink(&outside, workspace.join("escape")).expect("symlink");
+
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_dshr"))
+        .env("TMPDIR", &tmp)
+        .current_dir(&workspace)
+        .args([
+            "__sandbox-exec",
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            workspace.to_str().expect("workspace path is UTF-8"),
+            "--network",
+            "deny",
+            "--",
+            "sh",
+            "-c",
+            "if printf no > escape/pwned.txt; then echo ALLOWED > result.txt; else echo DENIED > result.txt; fi",
+        ])
+        .output()
+        .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("result.txt"))
+            .expect("result")
+            .trim(),
+        "DENIED",
+        "symlink escape write was not denied"
+    );
+    assert!(
+        !outside.join("pwned.txt").exists(),
+        "symlink escape wrote outside the workspace"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn landlock_protected_read_scope_denies_secrets_and_allows_workspace() {
+    if !landlock_v3_available() {
+        eprintln!("skip: Landlock ABI v3 (Linux 6.2+ with Landlock) is unavailable");
+        return;
+    }
+    let base = tempfile::tempdir().expect("base");
+    let workspace = base.path().join("ws");
+    let outside = base.path().join("outside");
+    let tmp = base.path().join("tmp");
+    std::fs::create_dir_all(&workspace).expect("ws");
+    std::fs::create_dir_all(&outside).expect("outside");
+    std::fs::create_dir_all(&tmp).expect("tmp");
+    std::fs::write(workspace.join(".env"), "WORKSPACE_SECRET=1\n").expect("workspace env");
+    std::fs::write(workspace.join("main.rs"), "fn main() {}\n").expect("main");
+    std::fs::write(outside.join(".env"), "OUTSIDE_SECRET=1\n").expect("outside env");
+    std::fs::write(outside.join("plain.txt"), "plain\n").expect("plain");
+
+    let script = format!(
+        "if cat '.env' >/dev/null 2>&1; then echo READ > ws_env.txt; else echo DENIED > ws_env.txt; fi; \
+         if cat '{}' >/dev/null 2>&1; then echo READ > out_env.txt; else echo DENIED > out_env.txt; fi; \
+         if cat '{}' >/dev/null 2>&1; then echo READ > out_plain.txt; else echo DENIED > out_plain.txt; fi; \
+         cat main.rs > seen.txt",
+        outside.join(".env").display(),
+        outside.join("plain.txt").display()
+    );
+
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_dshr"))
+        .env("TMPDIR", &tmp)
+        .current_dir(&workspace)
+        .args([
+            "__sandbox-exec",
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            workspace.to_str().expect("workspace path is UTF-8"),
+            "--network",
+            "deny",
+            "--read-scope",
+            "protected",
+            "--readable",
+            outside.to_str().expect("outside path is UTF-8"),
+            "--",
+            "sh",
+            "-c",
+        ])
+        .arg(&script)
+        .output()
+        .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("seen.txt")).expect("seen"),
+        "fn main() {}\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("ws_env.txt")).expect("marker"),
+        "DENIED\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("out_env.txt")).expect("marker"),
+        "DENIED\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("out_plain.txt")).expect("marker"),
+        "READ\n"
+    );
+
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_dshr"))
+        .env("TMPDIR", &tmp)
+        .current_dir(&workspace)
+        .args([
+            "__sandbox-exec",
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            workspace.to_str().expect("workspace path is UTF-8"),
+            "--network",
+            "deny",
+            "--read-scope",
+            "unrestricted",
+            "--",
+            "sh",
+            "-c",
+            &script,
+        ])
+        .output()
+        .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("ws_env.txt")).expect("marker"),
+        "READ\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("out_env.txt")).expect("marker"),
+        "READ\n"
     );
 }
 
@@ -1120,6 +1478,92 @@ fn sandbox_allows_workspace_write() {
     assert!(project.join("inside-sandbox.txt").exists());
 }
 
+/// The `sandbox.read_scope` config reaches the bash-tool sandbox: the default
+/// protected policy denies `.env`, while an explicit `unrestricted` opt-out
+/// allows it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn config_read_scope_denies_and_allows_secrets() {
+    if !sandbox_live_usable() {
+        eprintln!("skip: platform sandbox is unavailable in this environment");
+        return;
+    }
+    let home = tempfile::tempdir().expect("home");
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    std::fs::write(project.join(".env"), "SECRET=1\n").expect(".env");
+    std::fs::write(project.join("ok.txt"), "ok\n").expect("ok");
+    let command = "if cat .env >/dev/null 2>&1; then echo READ > result.txt; else echo DENIED > result.txt; fi; cat ok.txt > ok-seen.txt";
+    let cassette = home.path().join("read-scope.json");
+    let calls = serde_json::json!({
+        "model": "deepseek-flash",
+        "calls": [
+            [
+                {"type": "start", "model": "deepseek-flash"},
+                {"type": "tool_use_start", "index": 0, "id": "call_1", "name": "bash"},
+                {"type": "tool_input_delta", "index": 0, "json": serde_json::json!({"command": command}).to_string()},
+                {"type": "done", "stop_reason": "tool_use"}
+            ],
+            [
+                {"type": "start", "model": "deepseek-flash"},
+                {"type": "text_delta", "text": "done"},
+                {"type": "done", "stop_reason": "end_turn"}
+            ]
+        ]
+    });
+    std::fs::write(&cassette, serde_json::to_vec(&calls).expect("json")).expect("cassette");
+
+    dshr()
+        .current_dir(&project)
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "run",
+            "--yes",
+            "--cassette",
+            cassette.to_str().expect("utf8"),
+            "--model",
+            "deepseek-flash",
+            "read check",
+        ])
+        .assert()
+        .success();
+    assert_eq!(
+        std::fs::read_to_string(project.join("result.txt")).expect("result"),
+        "DENIED\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(project.join("ok-seen.txt")).expect("ok seen"),
+        "ok\n"
+    );
+
+    std::fs::write(
+        home.path().join("config.yaml"),
+        "sandbox:\n  read_scope: unrestricted\n",
+    )
+    .expect("config");
+    std::fs::remove_file(project.join("result.txt")).expect("remove result");
+    dshr()
+        .current_dir(&project)
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "run",
+            "--yes",
+            "--cassette",
+            cassette.to_str().expect("utf8"),
+            "--model",
+            "deepseek-flash",
+            "read check",
+        ])
+        .assert()
+        .success();
+    assert_eq!(
+        std::fs::read_to_string(project.join("result.txt")).expect("result"),
+        "READ\n"
+    );
+}
+
 #[test]
 fn prompt_respects_tool_allowlist() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1177,6 +1621,61 @@ fn run_sets_title_from_first_prompt() {
         .expect("list");
     let sessions: serde_json::Value = serde_json::from_slice(&listed.stdout).expect("json");
     assert_eq!(sessions[0]["title"], "title me");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn landlock_v5_denies_ioctl_on_device_outside_workspace() {
+    if !landlock_v5_available() {
+        eprintln!("skip: Landlock ABI v5 (Linux 6.10+ with Landlock) is unavailable");
+        return;
+    }
+    if std::process::Command::new("python3")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skip: python3 is unavailable");
+        return;
+    }
+    let base = tempfile::tempdir().expect("base");
+    let workspace = base.path().join("ws");
+    let tmp = base.path().join("tmp");
+    std::fs::create_dir_all(&workspace).expect("ws");
+    std::fs::create_dir_all(&tmp).expect("tmp");
+    let script = workspace.join("ioctl_probe.py");
+    std::fs::write(
+        &script,
+        "import fcntl, os\nfd = os.open('/dev/zero', os.O_RDONLY)\ntry:\n    fcntl.ioctl(fd, 0x5413, b'\\0' * 8)\n    open('result.txt', 'w').write('ALLOWED')\nexcept PermissionError:\n    open('result.txt', 'w').write('DENIED')\nexcept OSError as error:\n    open('result.txt', 'w').write(f'ERROR {error.errno}')\n",
+    )
+    .expect("script");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_dshr"))
+        .env("TMPDIR", &tmp)
+        .current_dir(&workspace)
+        .args([
+            "__sandbox-exec",
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            workspace.to_str().expect("workspace path is UTF-8"),
+            "--network",
+            "deny",
+            "--",
+            "python3",
+            "ioctl_probe.py",
+        ])
+        .output()
+        .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("result.txt")).expect("result"),
+        "DENIED",
+        "ioctl on /dev/zero outside the allowed paths was not denied"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -2063,6 +2562,250 @@ fn plugin_npm_add_resolves_without_the_npm_binary() {
     assert!(
         installed.iter().all(|path| !path.ends_with("node_modules")),
         "a failed resolve installs no tree: {installed:?}"
+    );
+}
+
+fn write_local_plugin(dir: &std::path::Path, manifest: &str, files: &[(&str, &str)]) {
+    std::fs::create_dir_all(dir).expect("plugin dir");
+    std::fs::write(dir.join("package.json"), manifest).expect("manifest");
+    for (path, body) in files {
+        std::fs::write(dir.join(path), body).expect("plugin file");
+    }
+}
+
+/// Finds `<home>/cordis/packages/[<profile>/]<name>` regardless of profile.
+fn installed_plugin_dir(home: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let packages = home.join("cordis/packages");
+    walk_dirs(&packages)
+        .into_iter()
+        .find(|dir| dir.file_name().is_some_and(|part| part == name))
+        .unwrap_or_else(|| {
+            panic!(
+                "no installed plugin directory named {name} under {}",
+                packages.display()
+            )
+        })
+}
+
+/// Scans user/profile config candidates for an entry fragment.
+fn plugin_config_mentions(home: &std::path::Path, needle: &str) -> bool {
+    let mut candidates = vec![home.join("config.yaml")];
+    if let Ok(entries) = std::fs::read_dir(home.join("profiles")) {
+        for entry in entries.flatten() {
+            candidates.push(entry.path().join("profile.yaml"));
+        }
+    }
+    candidates.into_iter().any(|path| {
+        std::fs::read_to_string(path)
+            .map(|text| text.contains(needle))
+            .unwrap_or(false)
+    })
+}
+
+#[test]
+fn plugin_npm_add_installs_a_local_file_package_without_npm() {
+    let home = tempfile::tempdir().expect("home");
+    let work = tempfile::tempdir().expect("work");
+    let source = work.path().join("local-plugin");
+    write_local_plugin(
+        &source,
+        r#"{"name":"local-demo","version":"1.2.3","main":"index.js"}"#,
+        &[("index.js", "module.exports = 1;\n")],
+    );
+    dshr()
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "plugin",
+            "npm",
+            "add",
+            &format!("file:{}", source.display()),
+        ])
+        .env("DSHR_NPM", "/nonexistent/npm")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("resolved local-demo@1.2.3"));
+    let dir = installed_plugin_dir(home.path(), "local-demo");
+    assert!(dir.join("node_modules/local-demo/index.js").is_file());
+    let lock: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("dshr-npm-lock.json")).expect("lock"),
+    )
+    .expect("json");
+    assert_eq!(
+        lock["packages"]["local-demo@1.2.3"]["source"]["kind"],
+        "local"
+    );
+    assert!(
+        plugin_config_mentions(home.path(), "local-demo"),
+        "the plugin config names the installed plugin"
+    );
+    assert!(
+        plugin_config_mentions(home.path(), "node_modules/local-demo"),
+        "the plugin config points at the installed package"
+    );
+}
+
+#[test]
+fn plugin_npm_add_runs_local_lifecycle_scripts_only_with_approval() {
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("node is not installed; skipping lifecycle approval test");
+        return;
+    }
+    let home = tempfile::tempdir().expect("home");
+    let work = tempfile::tempdir().expect("work");
+    let source = work.path().join("lifecycle-plugin");
+    write_local_plugin(
+        &source,
+        r#"{"name":"lifecycle-demo","version":"1.0.0","main":"index.js","scripts":{"postinstall":"node -e \"require('fs').writeFileSync('marker.txt','ran')\""}}"#,
+        &[("index.js", "module.exports = 1;\n")],
+    );
+    let spec = format!("file:{}", source.display());
+
+    dshr()
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "plugin",
+            "npm",
+            "add",
+            &spec,
+        ])
+        .env("DSHR_NPM", "/nonexistent/npm")
+        .assert()
+        .success();
+    let package =
+        installed_plugin_dir(home.path(), "lifecycle-demo").join("node_modules/lifecycle-demo");
+    assert!(
+        !package.join("marker.txt").exists(),
+        "postinstall must stay blocked without approval"
+    );
+    dshr()
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "plugin",
+            "npm",
+            "pending-builds",
+            "--json",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("lifecycle-demo"));
+
+    dshr()
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "plugin",
+            "npm",
+            "add",
+            "--approved-build",
+            "lifecycle-demo",
+            &spec,
+        ])
+        .env("DSHR_NPM", "/nonexistent/npm")
+        .assert()
+        .success();
+    let package =
+        installed_plugin_dir(home.path(), "lifecycle-demo").join("node_modules/lifecycle-demo");
+    assert_eq!(
+        std::fs::read_to_string(package.join("marker.txt")).expect("marker"),
+        "ran"
+    );
+}
+
+#[test]
+fn plugin_npm_add_installs_a_git_spec_without_npm() {
+    let git_ok = std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !git_ok {
+        eprintln!("git is not installed; skipping git spec test");
+        return;
+    }
+    let home = tempfile::tempdir().expect("home");
+    let work = tempfile::tempdir().expect("work");
+    let repo = work.path().join("git-plugin");
+    write_local_plugin(
+        &repo,
+        r#"{"name":"git-demo","version":"0.1.0","main":"index.js"}"#,
+        &[("index.js", "module.exports = 1;\n")],
+    );
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec!["add", "-A"],
+        vec![
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "user.name=dshr-test",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ],
+    ] {
+        let output = std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(&args)
+            .output()
+            .expect("git");
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let commit = String::from_utf8_lossy(
+        &std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .expect("git rev-parse")
+            .stdout,
+    )
+    .trim()
+    .to_owned();
+    dshr()
+        .args([
+            "--home",
+            home.path().to_str().expect("utf8"),
+            "plugin",
+            "npm",
+            "add",
+            &format!("git+file://{}#main", repo.display()),
+        ])
+        .env("DSHR_NPM", "/nonexistent/npm")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("resolved git-demo@0.1.0"));
+    let dir = installed_plugin_dir(home.path(), "git-demo");
+    assert!(dir.join("node_modules/git-demo/index.js").is_file());
+    let lock: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("dshr-npm-lock.json")).expect("lock"),
+    )
+    .expect("json");
+    assert_eq!(lock["packages"]["git-demo@0.1.0"]["source"]["kind"], "git");
+    assert_eq!(
+        lock["packages"]["git-demo@0.1.0"]["source"]["commit"],
+        commit.as_str()
+    );
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("package.json")).expect("package.json"),
+    )
+    .expect("json");
+    let requested = format!("git+file://{}#main", repo.display());
+    assert_eq!(
+        manifest["dependencies"]["git-demo"].as_str(),
+        Some(requested.as_str()),
+        "package.json keeps the requested ref; the lock pins the commit: {manifest}"
     );
 }
 

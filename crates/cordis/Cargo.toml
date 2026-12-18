@@ -13,6 +13,7 @@ jiff.workspace = true
 flate2.workspace = true
 dshr-core.workspace = true
 dshr-mcp.workspace = true
+dshr-sandbox.workspace = true
 dshr-sign.workspace = true
 dshr-tools.workspace = true
 dshr-config.workspace = true

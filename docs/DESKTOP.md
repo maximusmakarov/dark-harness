@@ -2,11 +2,14 @@
 
 # Desktop
 
-## Текущий вид (08.12.2026)
+## Текущий вид (18.12.2026)
 
 Desktop-оболочка запускает локальный `dshr serve` и открывает тот же Web UI:
-DSH-подобный sidebar, Settings 800×800, Plugins page, composer modes и access
-chip. Окно — 1280×860 (min 720×480); транспорт — тот же HTTP/SSE, без
+DSH-подобный sidebar, Settings с секциями Account/General/Agent presets/Connection/
+Quality/Models/Web search/Plugins (включая Market и Official DSH bundles), Plugins
+page, composer modes и access chip. Весь веб-UI (оболочка, Models,
+Settings/Quality/Plugins/Market, ошибки) и нативные окна локализованы ru/en; язык
+веб-UI переключается в Settings → General без перезагрузки. Окно — 1280×860 (min 720×480); транспорт — тот же HTTP/SSE, без
 нативных API в странице.
 
 ![desktop](screenshots/ui/dshr-desktop-1280-dark.png)
@@ -37,16 +40,18 @@ bearer-токеном, дожидается `/v1/health` и открывает U
 
 | Где | Секции | Куда сохраняется |
 |---|---|---|
-| Окно десктопа (трей → Settings…) — **одна страница в официальном design-system**: карточки-провайдеры с точкой состояния, редактор с API-ключом (маска + показ), base URL, модель и сервер; см. скриншоты ниже | `<home>/desktop.env` (0600) и `<home>/desktop-server.json` (0600) |
-| Веб-UI приложения — экран Settings с **сайдбаром секций** (Connection / Models / Web search / Plugins); открывается кнопкой **Open app settings** в окне десктопа, трей → Settings → Open app settings) | **Connection** (состояние), **Models** (каталог провайдеров, профиль, список моделей, активный маршрут), **Web search** (Brave key), **Plugins** (список Cordis-плагинов с переключателями) | `config.yaml` + `<home>/models.yaml` — через `/v1/config/model`, `/v1/config/providers`, `/v1/config/search`, `/v1/plugins/*` |
+| Окно десктопа (трей → Settings…) — **одна страница в официальном design-system**: карточки-провайдеры с точкой состояния, редактор с API-ключом (маска + показ), base URL, модель и сервер; см. скриншоты ниже | `<home>/desktop.env` (0600) и `<home>/desktop-server.json` (0600) | ✅ |
+| Веб-UI приложения — экран Settings с **сайдбаром секций** (Account / General / Agent presets / Connection / Quality / Models / Web search / Plugins); открывается кнопкой **Open app settings** в окне десктопа, трей → Settings → Open app settings) | **Quality** (лимиты шагов/токенов, output limit, компакция, эффективный reasoning effort, найденные AGENTS.md и skills; применяется со следующего хода), **Agent presets** (пресет по умолчанию), **Models** (каталог провайдеров, профиль, список моделей, активный маршрут), **Web search** (Brave key), **Plugins** (список Cordis-плагинов с переключателями) | `config.yaml` + `<home>/models.yaml` — через `/v1/config/model`, `/v1/config/quality`, `/v1/config/providers`, `/v1/config/search`, `/v1/plugins/*` |
 
 Кнопка **Save and restart** валидирует поля (схема URL, `http(s)`), для attach
 проверяет `/v1/health`, пишет файлы и перезапускает оболочку. Пустое поле токена
 оставляет ранее записанный секрет.
 
 Провайдер и модель больше не передаются флагами `--provider/--model`: их читает
-`config.yaml` (секция `model`), которую редактирует веб-UI **Models**. Окружение
-(`desktop.env`) поставляет только креденшелы.
+`config.yaml` (секция `model`). Нативное окно Settings и веб-UI **Models** пишут
+в один и тот же user-слой `config.yaml`, поэтому выбор не перетирается после
+перезапуска; `desktop.env` хранит только креденшелы, а старые ключи
+`DSHR_DESKTOP_PROVIDER/MODEL` мигрируются в `config.yaml` при старте.
 
 ### Оформление Settings
 
@@ -120,8 +125,9 @@ bearer-токеном, дожидается `/v1/health` и открывает U
 ## Tauri (реализовано)
 
 `crates/desktop` — тонкая Tauri v2-оболочка. Она не добавляет второй протокол и
-не отдаёт нативные API в страницу: открывает Leptos UI в системном webview (в
-локальном режиме — на поднятом ею loopback-сервере). Токен подставляется в URL
+не отдаёт нативные API в страницу: открывает Web UI (официальный React shell на `/`,
+Leptos — fallback `/legacy`) в системном webview (в локальном режиме — на
+поднятом ею loopback-сервере). Токен подставляется в URL
 (`?token=…`) и сохраняется в `localStorage`.
 
 ```sh
@@ -166,8 +172,21 @@ CLI: `<home>/bin/dshr` (и `dshr.cmd` на Windows) — launcher, запуска
 подхватывается. Трей **Install CLI command…** дополнительно линкует его в
 `~/.local/bin/dshr`, не перезаписывая чужую команду.
 
-Язык оболочки: `DSHR_DESKTOP_LANG=ru|en` (по умолчанию — по системной
-локали); переведены пункты трея и диалоги оболочки. В трее есть **About dshr**
+Язык оболочки (FP-13, t12 17.12.2026): `DSHR_DESKTOP_LANG=ru|en` — явный
+override; иначе берётся `ui.language` из `<home>/config.yaml`, а при его
+отсутствии — системная локаль. Переведены пункты трея и все нативные
+поверхности: окно **Settings** (подписи, подсказки, кнопки и ошибки валидации),
+recovery-окно (заголовок, подсказка, кнопки действий, списки профилей и
+плагинов), статусы и сообщения обновлений (проверка, загрузка, установка,
+замена, ошибка GitHub API) и уведомления трея. При смене `ui.language` в
+Settings трей пересобирается в течение ~1 с (живое переключение), новые окна
+Settings/recovery используют новый язык, а уже открытое окно Settings — после
+повторного открытия или перезапуска; `DSHR_DESKTOP_LANG` и системная локаль
+остаются override, неизвестные ключи — на английском. Язык веб-UI задаётся тем
+же `ui.language` в `config.yaml` (Settings → General), применяется сразу без
+перезагрузки; значение по умолчанию — `ru`. Plugin-фреймы получают активный
+язык через host-state (`ctx.locale`/`ctx.get('locale')`: `{active, locale}`
+ru/en, fallback en; `bind`/`t()` переключаются без перезагрузки). В трее есть **About dshr**
 (версия, home, профиль, платформа) и **Developer tools** (Tauri devtools окна).
 
 Трей: Show/Hide, Open in browser, Open terminal, Open config folder, Restart in
@@ -220,20 +239,20 @@ scripts/package-desktop.sh 0.1.0
 ./dist/dshr.app/Contents/MacOS/dshr-desktop --check
 ```
 
-`--check` проверяет запуск sidecar-сервера без окна. Обновления: «Check for updates…» и фоновая проверка GitHub Releases; «Download update…»
-скачивает macOS zip, сверяет SHA256SUMS, распаковывает в `<home>/updates/<version>` и
-показывает в Finder. Трей **Install downloaded update…** (macOS) запускает helper:
-он ждёт выхода приложения, заменяет текущий `.app` и открывает новый. Замена
-пользовательская (кнопка в трее), notarization нет.
+`--check` проверяет запуск sidecar-сервера без окна. Обновления: «Check for updates…» и фоновая проверка GitHub Releases (только уведомление, без скачивания и установки); «Download update…» скачивает платформенный ассет, сверяет `SHA256SUMS` и распаковывает macOS zip / Linux tar в `<home>/updates/<version>` либо сохраняет Windows `setup.exe` / Linux `.deb`. Трей **Install downloaded update…** и кнопка Install в Settings — только пользовательское действие: helper ждёт выхода приложения и затем
+- macOS: заменяет текущий `.app` и открывает новый (ad-hoc; notarization не планируется, решение владельца 17.12.2026);
+- Windows: запускает NSIS `dshr-<version>-setup.exe /S` (per-user) и открывает `%LOCALAPPDATA%\dshr\dshr-desktop.exe`;
+- Linux: для системной установки (`/usr/...`, `/opt/...` или каталог только для чтения) открывает `.deb` через `xdg-open` (пользователь подтверждает установку в пакетном менеджере), для portable-каталога helper заменяет `dshr-desktop` и `dshr` в каталоге текущего бинаря и перезапускает его.
 
-Решение владельца (08.12.2026): notarization не требуется — продукт для личного
+Проверка целостности: `SHA256SUMS` обязателен и сверяется встроенным SHA-256 (без внешних `shasum`/`sha256sum`). Если в релизе есть `SHA256SUMS.sig`, он проверяется по `SHA256SUMS.pub`; ключ `DSHR_UPDATE_PUBLIC_KEY` (32-байтный hex) включает строгий режим — подпись обязательна и должна совпасть с закреплённым ключом. Неподписанные релизы допустимы (решение владельца о Windows/Apple-подписи), но без `DSHR_UPDATE_PUBLIC_KEY` подпись из того же релиза — проверка согласованности, а не аутентификации. `README`/`RELEASE` описывают ключи и подпись.
+
+Решение владельца (08.12.2026, подтверждено 17.12.2026): notarization не требуется — продукт для личного
 использования, ad-hoc подписи достаточно. С раунда 199 то же самое доступно в Settings → **Updates**: канал Stable/Beta,
 Check now / Download / Install и статус (фаза + версия + типизированная ошибка
-`network|disk|checksum|asset|install|other`). Каждый шаг пишет
+`network|disk|checksum|signature|asset|install|other`). Каждый шаг пишет
 `<home>/desktop-update-state.json`, который сервер отдаёт в `/v1/desktop/update`
 (read-only), а веб-UI General показывает строку «Desktop update», когда файл
-существует. Перед скачиванием проверяется свободное место (`df -k`, минимум
-250 МиБ), чтобы полный диск был ошибкой `disk`, а не обрезанным архивом. Recovery-окно
+существует. Перед скачиванием проверяется свободное место (`df -k` на macOS/Linux, PowerShell `Get-PSDrive` на Windows, минимум 250 МиБ), чтобы полный диск был ошибкой `disk`, а не обрезанным архивом. После успешного Install из Settings приложение завершается, чтобы helper мог заменить файлы; при ошибке окно остаётся открытым с типизированным статусом. Recovery-окно
 (Retry/Safe mode/Diagnostics/Config/плагины/профили/Quit) и режимы окна
 (compatibility/extended/enhanced + Material) реализованы; матрица — [PARITY.md](PARITY.md),
 официальный `apps/desktop` 0.2.2-rc.3 — там же.
@@ -241,7 +260,8 @@ Check now / Download / Install и статус (фаза + версия + тип
 ## DMG
 
 `scripts/package-dmg.sh <version>` собирает `dist/dshr-<version>.dmg` из `.app`
-(Applications-ссылка, UDZO); release-workflow добавляет его после notarization.
+(Applications-ссылка, UDZO); release-workflow добавляет его в релиз; нотаризация не планируется
+(решение владельца, B2 снят), пайплайн остаётся опциональным.
 
 ## Linux / Windows
 

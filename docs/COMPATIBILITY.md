@@ -2,53 +2,103 @@
 
 # Совместимость с DSH
 
-Матрица возможностей текущего среза `dshr` (0.3.0) относительно DSH Desktop/CLI.
-Это единственный лист статуса возможностей; техдолг и принятые границы —
-[docs/TECH-DEBT.md](TECH-DEBT.md), паритет — [docs/PARITY.md](PARITY.md),
-детали плагинов — [docs/PLUGINS.md](PLUGINS.md).
+Матрица возможностей текущего среза `dshr` (0.3.0 + full-parity-hardening,
+18.12.2026) относительно DSH Desktop/CLI. Это единственный лист статуса
+возможностей; техдолг и принятые границы — [docs/TECH-DEBT.md](TECH-DEBT.md),
+разрывы, доказательства и внешние блокеры — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.md),
+свободная матрица — [FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.md), паритет —
+[PARITY.md](PARITY.md), детали плагинов — [PLUGINS.md](PLUGINS.md), итоговый
+отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 
 | Область | dshr | Статус |
 |---|---|---|
 | TUI | ratatui, стрим, tool-карточки, approvals | ✅ |
 | Headless | `dshr run`, JSON output, cassettes | ✅ |
-| HTTP/SSE + Web UI | axum, bearer, approvals, JSON-RPC, rate-limit, Leptos CSR | ✅ |
+| HTTP/SSE + Web UI | axum, bearer, approvals, JSON-RPC, rate-limit; официальный React-shell на `/` и в desktop (Leptos — fallback `/legacy`); Settings → Quality/General/Connection/Models/Plugins/Market | ✅ |
 | Rust SDK | typed HTTP/SSE client | ✅ |
-| ACP v1 | initialize/new/load/resume/close/prompt/cancel, permissions, fs, terminal, image/audio/resource, HTTP/stdio MCP | ✅ |
-| Сессии | JSONL, resume, fork/rewind/title/search, LLM-заголовки, FTS5, импорт DSH v4 | ✅ |
-| Промпт/AGENTS/skills/compaction | deterministic, discovery, compaction | ✅ |
+| ACP v1 | initialize/new/load/resume/close/prompt/cancel, permissions, fs, terminal, image/audio/resource, HTTP/stdio MCP; compaction из `config.agent.compaction` | ✅ |
+| Сессии | JSONL, resume, fork/rewind/title/search, LLM-заголовки, FTS5, импорт DSH v4; `parent_session`/`origin`/`delegation_depth` для fork/subagent-потомков | ✅ |
+| Промпт/AGENTS/skills/compaction | deterministic, discovery, compaction; единый merged-config для CLI/ACP/server | ✅ |
 | Инструменты | read/write/edit/apply_patch/glob/grep/bash/todo/ask_user/present | ✅ |
 | MCP | stdio/HTTP tools/resources/prompts/sampling (GET-SSE), elicitation в stdio и HTTP | ✅ |
 | Web | `web_fetch` SSRF, Brave search | ✅ |
 | Jobs | background, output, kill | ✅ |
-| Субагенты/workflows/teams | spawn, DAG, durable board | ✅ |
+| Субагенты/workflows/teams | spawn, DAG, durable board; subagent-сессии связаны lineage-полями и `turn_outline` | ✅ |
 | Расписания | cron, run-due, daemon, lock | ✅ |
 | LSP | hover/definition/references/diagnostics | ✅ |
 | Office | docx/xlsx/pptx read/create | ✅ |
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
-| WASM-плагины | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 при политике подписи | ✅ |
-| npm/Cordis-плагины | sidecar (системный Node или runtime pack), host-половина, клиентская половина в sandboxed iframe; официальный design-system и React 19.3.1 вендорены; conformance n=11 | ⚠️ частично |
-| Host HTTP-маршруты плагинов | exact/prefix/fallback/upgrade; auth-политика reference (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
+| WASM-плагины | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 при политике подписи; нет отзыва ключей/CT-журнала и hot reload — принятая граница (AB-5) | ✅ |
+| npm/Cordis-плагины | sidecar (Node 24.21.0 автоматически или системный), собственный резолвер + CAS/lock, npm-алиасы/workspace-rewrite, lifecycle-политика `build-policy.json`, native addons только по opt-in, hot reload; host-сервисы/config/thread — эквиваленты с границами; design-system — 38 официальных ui-пакетов (14 ядра + 24 feature), React 19.3.1, контракт 1.2, conformance n=11 | ⚠️ частично |
+| Plugin market | format-1 индексы (http(s) + git+https/git+ssh/git+file), preview + подтверждение, фильтры/сортировки/пагинация/версии, проверка `engines.dsh`; официальные bundles/recommendations (30 записей, совместима 1; перепроверены 18.12.2026, у остальных reason/missing/owner); официального индекса DSH нет; отзывы — локальные + peer-to-peer федерация `plugins.review_federation` (без центрального сервиса) | ⚠️ частично |
+| Host HTTP-маршруты плагинов | exact/prefix/fallback/upgrade; стриминг SSE/chunked; auth-политика reference (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
+| Клиентский рантайм DSH (C-full) | закрыт в объёме local owner-scope parity: 38 официальных ui-пакетов (14 ядра + все 24 feature), React 19.3.1, shell-context v1, SlotMap/owner-renderer/store-seats, официальный shell — штатный на `/` и в desktop (t4), Leptos — fallback `/legacy`; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 AB-2), builtin-capture реализован (t3), golden-diff — принятая граница | ⚠️ частично |
 | OTel | OTLP/HTTP traces и metrics, GenAI semconv | ✅ |
-| Песочница | macOS Seatbelt; Linux Landlock ABI v3 + seccomp, fail-closed без ABI v3 | ✅ |
-| Windows sandbox | AppContainer по умолчанию, fail-closed при недоступности; CI-шаг блокирующий | ✅ |
-| Desktop | Tauri v2 (loopback `dshr serve`) + PWA; macOS `.app`/DMG, Linux tar+deb, Windows zip + NSIS installer | ✅ |
-| Дистрибутивы | архивы на 5 таргетов, SHA256SUMS, опциональная Ed25519-подпись, provenance, бинарная формула, bottles в GHCR + tap `homebrew-dshr` | ⚠️ подпись/нотаризация — решение владельца (личное использование) |
-| Windows installer | NSIS per-user установщик `dshr-<version>-setup.exe` в релизе; тихая установка/удаление проверяются в CI; Authenticode-подпись при заданных секретах | ✅ |
-| i18n | TUI/CLI ru/en; веб-UI — секция Models и часть оболочки; остальное на английском | ⚠️ частично |
+| Песочница | macOS Seatbelt; Linux Landlock ABI v3 + seccomp, fail-closed без ABI v3; на ABI v5+ также ограничивается `ioctl`; read-scope — `protected` по умолчанию (t10, п. PL-4), `unrestricted` — явный opt-out | ✅ |
+| Windows sandbox | AppContainer по умолчанию, fail-closed при недоступности; сеть только deny (`--network allow` отклоняется), CI-шаг блокирующий | ✅ |
+| Desktop | Tauri v2 (loopback `dshr serve`) + PWA; macOS `.app`/DMG, Linux tar+deb, Windows zip + NSIS installer; нативные окна ru/en | ✅ |
+| Дистрибутивы | архивы на 5 таргетов, SHA256SUMS, опциональная Ed25519-подпись, provenance, бинарная формула, bottles в GHCR + tap `homebrew-dshr` | ✅ без подписи: Windows Authenticode и Apple notarization не планируются (решения владельца, B1/B2 сняты); целостность — SHA256SUMS/provenance |
+| Windows installer | NSIS per-user установщик `dshr-<version>-setup.exe` в релизе; тихая установка/удаление проверяются в CI; Windows-подпись не планируется (B1 снят), опциональный пайплайн остаётся при появлении секретов | ✅ |
+| i18n | TUI/CLI ru/en; веб-UI полностью ru/en (оболочка, Models, Settings/Quality/Plugins/Market), переключение в Settings → General без перезагрузки; desktop — ru/en по `DSHR_DESKTOP_LANG`/локали; пользовательские ошибки сервера локализованы ru/en по `ui.language` (`message`/`message_key`/`code`, английский `error` сохранён); 8 языков DSH нет; `DshrError`/`--json` — en по дизайну | ⚠️ частично |
 | MCP OAuth | client-credentials + refresh токена | ✅ |
+| Settings → Quality | merged-config (defaults → bundles → profile → user), `revision` + `expected_revision` (409), live-применение со следующего хода; ACP compaction следует конфигу | ✅ |
+| Thread-модель / `sessionProjections` | lineage, `turnOutline`, `sessionStats`/`tokenUsage`, реестр projection units (`register`/`stateOf`/`readerFor`/`dispose`), persisted cache, `checkpoint`/`restore`/`hydrate`, `session.events`/`thread`/`fork`/`rewind` (side/rewind origins, стабильные TurnId), синхронный `onChanged`/`onEventChanged` | ✅ работает |
 
 Обозначения: ✅ есть, ⚠️ есть с границами/частично, ❌ нет или не поставляется.
 
-Проверка локально установленных DSH-плагинов (15.12.2026, arm64 macOS):
-`dshmarket@1.88.1` устанавливается и регистрирует команду `cmd__dshmarket__find-plugin`;
-`@nanmicoder/dsh-agent-teams@0.1.34` и локальный `@local/dsh-session-status` требуют
-host-сервисы (`sessions`, `connection`, полноценный subagent-контракт), которых в dshr
-нет, и пропускаются с предупреждением. Это граница C-full, а не регрессия 0.2.x.
+Проверка реальных плагинов (conformance — [CONFORMANCE.md](CONFORMANCE.md)): набор
+n=11 (`@kt11/dsh-deepseek-balance`, `dsh-remote`, `@ruoyang/dsh-plugin-deepseek-balance`,
+`dsh-genui`, `dsh-session-superagent`, `dsh-mnemon`, `@99galaxy/dsh-plugin-market`,
+`dsh-plugin-codegraph-panel`, `@goodandready/dsh-plugin-notify`,
+`dsh-plugin-debugging`, `dsh-plugin-studio`) проходит в smoke; `dshmarket@1.88.1`
+устанавливается и регистрирует `cmd__dshmarket__find-plugin`;
+`@nanmicoder/dsh-agent-teams@0.1.34` и `@local/dsh-session-status` требуют
+полного набора host-сервисов DSH (в частности `connection` и полноценного
+subagent-контракта), которых в dshr нет, и пропускаются с предупреждением. Это
+граница C-full, а не регрессия 0.2.x.
 
+Известные границы текущего среза (полный реестр с критериями и внешними
+блокерами — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.md)):
 
-Известные границы 0.2.1: клиентская совместимость Cordis-плагинов неполная
-(C-full отложен), часть host-сервисов отсутствует; MCP/sidecar не в песочнице; npm lifecycle-скрипты плагинов не
-глушатся; read-scope песочницы — весь диск; `--allow-unsafe-eval` ослабляет CSP
-opt-in-кадров; Windows AppContainer по умолчанию; крупные деревья на Windows требуют
-`dshr sandbox create`. Подробности — [LIMITATIONS](LIMITATIONS.md) и
-[TECH-DEBT](TECH-DEBT.md).
+- **C-full:** все 24 feature-пакета `@deepseek-ai/dsh-client-ui-*` вендорены (t2,
+  17.12.2026) вместе с 14 пакетами ядра; оставшиеся 29 reference-пакетов —
+  решения владельца в `crates/server/assets/vendor/decisions.json` (28
+  equivalent-in-shell, 1 external-boundary AB-2); `/` и desktop — официальный React-shell (t4),
+  Leptos — fallback `/legacy`; builtin-capture реализован (t3); автоматический
+  golden-diff не поддержан (принятая граница); общего React-контекста между
+  iframe нет (у каждого свой JS-реалм).
+- **Cordis host:** pnpm-менеджер upstream не портирован — установка/удаление идут
+  через CLI-эквивалент; `configEditor` — мутирующий движок профиля (слои, схемы,
+  ревизии, миграции `<home>/cordis/profile.json` v2, revision-fence и lock; sidecar
+  владеет строками своего модуля); per-agent skill-провайдеры не мостятся;
+  `credentials`/`approval` — fail-closed; `worker_threads`/`cluster`/`process.binding`
+  недоступны; `conversation`/`sessionPersistence`/`sessionQuery` — read-only.
+- **Установка:** собственный pnpm-совместимый резолвер ставит registry/алиасы,
+  `workspace:` (локальный монорепозиторий и rewrite), `file:`/`link:`/`portal:`/
+  локальные `.tgz` и git-спеки, включая транзитивные git-зависимости; legacy
+  `npm` fallback — только для `http(s)://…tgz` и root `workspace:`. Lifecycle-скрипты — только после явного одобрения (`build-policy.json`); native
+  addons (`.node`/N-API) заблокированы по умолчанию (`--no-addons`) и требуют
+  `allow_native_addons`/`DSHR_ALLOW_NATIVE_ADDONS=1`.
+- **Thread/projections:** реализован реестр projection units, persisted cache,
+  полный event-log/thread RPC (`side`/`rewind` origins, стабильные TurnId) и
+  синхронный `onChanged`/`onEventChanged` в момент события; полные
+  промпты/сообщения/tool-results не уходят с сервера.
+- **Market:** официального индекса DeepSeek не существует; отзывы — локальные +
+  peer-to-peer федеративные фиды (`plugins.review_federation`, без центрального
+  сервиса); из 30 официальных записей совместима одна; http-индексы — только
+  с `allow_insecure_market_indexes`; git-индексам нужен системный `git`.
+- **Платформы/безопасность:** read-scope песочницы — `protected` по умолчанию
+  (t10: секреты закрыты, кэши/инструменты/workspace читаются; `unrestricted` —
+  явный opt-out); Windows — сеть только deny; Linux требует Landlock ABI v3, на ABI v5+
+  ограничивается `ioctl` (на ABI v3/v4 — граница); Windows desktop-окно проверяется
+  GUI-smoke (`scripts/windows-gui-smoke.ps1`, CI-джоба `windows-gui`, VM-отчёт),
+  трей/визуал — ручной чек-лист; MCP-серверы и Cordis-sidecar в платформенной
+  песочнице по умолчанию (доверенный пользовательский код; остаточные границы —
+  LIMITATIONS §2.3); `dsh.client.external` не поддерживается by design.
+- **Подпись:** Windows Authenticode не планируется (B1 снят, личное использование,
+  без подписи; опциональный пайплайн остаётся); macOS — ad-hoc, Developer
+  ID/notarization не планируются (B2 снят); пайплайны и чек-листы готовы.
+- **i18n:** веб-оболочка полностью ru/en; пользовательские ошибки сервера
+  локализованы ru/en по `ui.language` (HTTP/API, SSE хода, plugin/market;
+  английский `error` и коды стабильны), локаль plugin-фреймов следует
+  `ui.language` (t12); `DshrError`/`ToolError` и `--json` — на английском по дизайну.

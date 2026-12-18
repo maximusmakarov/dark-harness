@@ -4,6 +4,7 @@
 //! Extracted from the shell root; the three side effects it triggers (host-state
 //! broadcast, sidebar refresh and permission save) arrive as closures.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -19,6 +20,7 @@ pub(crate) struct NewCtx {
     pub(crate) busy: RwSignal<bool>,
     pub(crate) creating_session: RwSignal<bool>,
     pub(crate) current: RwSignal<Option<String>>,
+    pub(crate) lang: RwSignal<Lang>,
     pub(crate) next_cwd: RwSignal<Option<String>>,
     pub(crate) nodes: RwSignal<Vec<crate::ui::chat::ChatNode>>,
     pub(crate) prompt: RwSignal<String>,
@@ -47,6 +49,7 @@ pub(crate) fn new(
         busy,
         creating_session,
         current,
+        lang,
         next_cwd,
         nodes,
         prompt,
@@ -70,7 +73,6 @@ pub(crate) fn new(
         .get_untracked()
         .or_else(|| Some(workspace.get_untracked()).filter(|path| !path.is_empty()));
     next_cwd.set(None);
-    let status = status;
     spawn_local(async move {
         match post_json::<NewSessionResponse>(
             "/v1/sessions",
@@ -93,7 +95,7 @@ pub(crate) fn new(
                         }
                     });
                 }
-                status.set(format!("session {id}"));
+                status.set(lang.get_untracked().session_status(&id));
                 // Select the new session immediately: `send` refuses to run
                 // without an active session, and the sidebar entry only
                 // appears after a refresh.
@@ -123,13 +125,14 @@ pub(crate) fn new(
                     question,
                     usage,
                     queue_version,
+                    lang,
                     None,
                 );
                 refresh_sessions();
             }
             Err(error) => {
                 creating_session.set(false);
-                status.set(format!("error: {error}"));
+                status.set(lang.get_untracked().error_status(&error));
             }
         }
     });

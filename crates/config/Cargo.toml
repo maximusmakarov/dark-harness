@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 dshr-core.workspace = true
+dshr-sandbox.workspace = true
 dirs.workspace = true
 schemars.workspace = true
 serde.workspace = true

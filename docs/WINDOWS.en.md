@@ -149,14 +149,96 @@ same path with input checks; CI (`.github/workflows/release.yml`, the
 
 - Authenticode signing of the executables and installer is enabled by the
   `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD` secrets. Without them
-  none is planned: the project is distributed freely for personal use.
-  SmartScreen warns about an unknown publisher on first launch — that is
-  expected; verify integrity via `SHA256SUMS`/provenance or build from source.
-- There is no auto-update: a new release is installed over the old one by the
-  installer.
+  SmartScreen warns about an unknown publisher on first launch; verify
+  integrity via `SHA256SUMS`/provenance or build from source. Current status,
+  the enablement checklist and the dry-run are in [SIGNING.md](SIGNING.en.md).
+- There is no automatic replacement: the background check only notifies. In the
+  desktop app (tray/Settings → Updates) the user manually downloads
+  `dshr-<version>-setup.exe` and starts the installation; `SHA256SUMS` is
+  verified first (plus `SHA256SUMS.sig` when present; `DSHR_UPDATE_PUBLIC_KEY`
+  pins the Ed25519 key). The helper waits for the application to exit, runs the
+  installer with `/S` (per-user) and opens `%LOCALAPPDATA%\dshr\dshr-desktop.exe`;
+  details — [DESKTOP.en.md](DESKTOP.en.md).
 - Installation is per-user only; there is no administrator all-users install
   into `Program Files`.
-- Automated CI coverage is limited: building the installer, checking the PE
-  header, and a silent install/uninstall that verifies files, shortcuts, the
-  registry and PATH. The desktop application window itself is not launched on
-  Windows in CI (see [LIMITATIONS.md](LIMITATIONS.en.md)).
+- Automated CI coverage: building the installer, checking the PE header, a
+  silent install/uninstall that verifies files, shortcuts, the registry and
+  PATH, and a GUI smoke of the desktop window through WebView2/CDP (`windows-gui`).
+  The tray icon and visual details remain a manual checklist (see
+  [LIMITATIONS.md](LIMITATIONS.en.md)).
+
+## Sandbox (AppContainer)
+
+- AppContainer is enabled by default. Writing inside the workspace is allowed,
+  outside — `Access is denied`; `read-only` forbids writes; the network is
+  closed.
+- **Network is deny-only (owner decision 16.12.2026).** `--network allow` is
+  rejected fail-closed before the container is built (`network access is not
+  supported ...`, exit 125): AppContainer is created without the
+  `internetClient` capability. `dshr doctor` prints `appcontainer (network:
+  deny-only; --network allow is rejected)`. The shared
+  `ensure_network_supported` check is covered by a host test, the helper
+  refusal by `the_helper_rejects_network_allow` in Windows CI. Enabling allow
+  requires a Windows-host check and a separate decision.
+- **ACL cost (accepted boundary).** Setup — 0.2–0.4 s on an empty workspace and
+  ~1.2–1.7 ms/file on the inherited ACL. For real repositories use
+  `dshr sandbox create <repo>` (a clone or copy without
+  `target/`/`node_modules/`) and run the session there. Reproducible
+  measurement: `pwsh -File scripts\bench-windows-sandbox.ps1 -Files 0` and
+  `-Files 2000`.
+- Read scope is the whole disk, as on the other OSes: see
+  [LIMITATIONS.md](LIMITATIONS.en.md) §2.3.
+- `start /b` may inherit console handles and append a line to the pipe; for
+  background work use `jobs` or redirect to a file (the marker and the next
+  call stay intact, see
+  `windows_tests::background_output_does_not_leak_into_the_next_call`).
+
+Live verification of a HEAD build on the Windows 11 VM (2026-12-17): [windows-live-2026-12-17.json](reports/windows-live-2026-12-17.json) — `doctor` reports `appcontainer (network: deny-only; --network allow is rejected)`, workspace write allowed, outside `Access is denied`, network deny cannot resolve DNS, `--network allow` is rejected with exit 125, read-only forbids writing. The GNU build was used as a verification vehicle; releases are built with MSVC.
+
+## Node runtime pack
+
+The Cordis sidecar provisions Node on Windows itself: `ensure_node` downloads
+the pinned Node **24.21.0** (`win-x64.zip`/`win-arm64.zip`, sha256 from
+`crates/cordis/src/runtime/mod.rs`), unpacks it into
+`<home>/runtimes/node/24.21.0` and takes `node.exe` from the pack root.
+Selection order: `DSHR_NODE` → installed pack → `node` from PATH.
+`DSHR_RUNTIME_AUTO=0` disables auto-download; without `curl`, a network or a
+download failure the sidecar warns and falls back to the system `node`. Without
+Node and without a network the sidecar does not start and suggests installing
+a pack manually:
+`dshr runtime install node@24.21.0 --from <zip> --sha256 <hex>`. Pins for both
+Windows platforms are checked by `pinned_node_covers_desktop_platforms`.
+
+## Automated GUI smoke (B3 / PL-8)
+
+`scripts\windows-gui-smoke.ps1` starts `dshr serve` in a temporary home and
+`dshr-desktop.exe` in attach mode with
+`DSHR_DESKTOP_WEBVIEW_ARGS=--remote-debugging-port=…`, then verifies through
+CDP: the window process and WebView2 (visibility/size), Web UI load (`New
+session`, hero), Settings and Plugins dialogs, session creation through the UI,
+and relaunch. The report is JSON (`-ReportPath`), with logs kept next to it.
+
+The CI job `windows-gui` (`.github/workflows/ci.yml`) builds `dshr.exe` and
+`dshr-desktop.exe` and runs the script on `windows-latest`, uploading the
+report. The recorded report from the local Windows 11 VM (`.vm/`, GNU build as
+a verification vehicle): [windows-gui-smoke-2026-12-17.json](reports/windows-gui-smoke-2026-12-17.json)
+— 7/7 checks (window `1028×749`, `visibility=visible`, Web UI, Settings,
+Plugins, session `count=1`, relaunch).
+
+The tray icon and visual quality still need a manual check on a Windows
+host/VM:
+
+1. Install the release `dshr-<version>-setup.exe` (or build with
+   `scripts\package-windows.ps1` and run `dshr-desktop.exe`).
+2. Make sure WebView2 Runtime is installed; launch `dshr` from the Start menu.
+3. Check the tray icon and menu, sending a message with a real model,
+   close/relaunch, and visual details (theme/scale).
+4. Attach the Windows version, `dshr` version, commit, result and a screenshot
+   to the release issue/PR.
+
+## Signing
+
+Current status and the enablement checklist: [SIGNING.md](SIGNING.en.md). The
+pipeline signs and verifies the signature when secrets are present; without
+them builds stay unsigned (SmartScreen warns). The signing dry-run is
+`scripts/test-sign-windows.ps1` in Windows CI.

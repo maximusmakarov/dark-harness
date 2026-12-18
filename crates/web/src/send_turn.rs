@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -21,6 +22,7 @@ pub(crate) struct SendCtx {
     pub(crate) access: RwSignal<String>,
     pub(crate) current: RwSignal<Option<String>>,
     pub(crate) creating_session: RwSignal<bool>,
+    pub(crate) lang: RwSignal<Lang>,
     pub(crate) status: RwSignal<String>,
     pub(crate) next_cwd: RwSignal<Option<String>>,
     pub(crate) workspace: RwSignal<String>,
@@ -56,6 +58,7 @@ pub(crate) fn send<B, R, S>(
         access,
         current,
         creating_session,
+        lang,
         status,
         next_cwd,
         workspace,
@@ -86,11 +89,21 @@ pub(crate) fn send<B, R, S>(
     // dispatch this message instead of dropping it with "no session".
     let Some(session) = current.get_untracked() else {
         if creating_session.get_untracked() {
-            status.set("creating session…".into());
+            status.set(
+                lang.get_untracked()
+                    .shell_labels()
+                    .creating_session
+                    .to_owned(),
+            );
             return;
         }
         creating_session.set(true);
-        status.set("creating session…".into());
+        status.set(
+            lang.get_untracked()
+                .shell_labels()
+                .creating_session
+                .to_owned(),
+        );
         spawn_local(async move {
             let cwd = next_cwd
                 .get_untracked()
@@ -146,6 +159,7 @@ pub(crate) fn send<B, R, S>(
                             busy,
                             streaming,
                             status,
+                            lang,
                         },
                     ))));
                     let fire: Rc<dyn Fn()> = Rc::new(move || {
@@ -165,6 +179,7 @@ pub(crate) fn send<B, R, S>(
                         question,
                         usage,
                         queue_version,
+                        lang,
                         Some(Box::new(move || callback())),
                     );
                     refresh_sessions();
@@ -177,7 +192,7 @@ pub(crate) fn send<B, R, S>(
                 }
                 Err(error) => {
                     creating_session.set(false);
-                    status.set(format!("error: {error}"));
+                    status.set(lang.get_untracked().error_status(&error));
                 }
             }
         });
@@ -218,6 +233,7 @@ pub(crate) fn send<B, R, S>(
             busy,
             streaming,
             status,
+            lang,
         },
     );
 }

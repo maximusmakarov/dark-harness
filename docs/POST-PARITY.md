@@ -9,7 +9,7 @@
 
 Правило прежнее: каждый срез — код + тесты + запись в
 [ROUNDS](ROUNDS.md) + пересобранный `dist`, зелёные `fmt`/`clippy`/web/server/
-e2e. Внешние блокеры (Apple Developer ID) не считаются «сделано» и остаются
+e2e. Apple Developer ID/notarization не планируются (решение владельца 17.12.2026, личное использование); B2 снят и не является блокером. Остаются
 записанными как блокер.
 
 ## P1 — следующий функциональный слой
@@ -35,7 +35,7 @@ e2e. Внешние блокеры (Apple Developer ID) не считаются 
 
 | № | Задача | Статус | DoD |
 |---|---|---|---|
-| P0.1 | **Updater** | ✅ раунд 199 | Канал Stable/Beta, Check/Download/Install в Settings → Updates (desktop) и в трее; SHA256SUMS, helper-замена `.app`; статус в `<home>/desktop-update-state.json`, read-only зеркало в веб General (`/v1/desktop/update`); ошибки типизированы (`network`/`disk`/`checksum`/`asset`/`install`/`other`), диск проверяется до скачивания. Границы: установка — macOS `.app`, без notarization. |
+| P0.1 | **Updater** | ✅ раунд 199; t11 (17.12.2026) | Канал Stable/Beta, Check/Download/Install в Settings → Updates (desktop) и в трее; общий `SHA256SUMS` и встроенный SHA-256, опциональная подпись/`DSHR_UPDATE_PUBLIC_KEY`; macOS заменяет `.app`, Windows запускает `setup.exe /S`, Linux открывает `.deb` через `xdg-open` или заменяет portable tar; статус в `<home>/desktop-update-state.json`, read-only зеркало в веб General (`/v1/desktop/update`); ошибки типизированы (`network`/`disk`/`checksum`/`signature`/`asset`/`install`/`other`), диск проверяется до скачивания; фоновый check только уведомляет. Границы — [LIMITATIONS.md](LIMITATIONS.md) §2.9. |
 | P0.2 | **Notarization** | ❌ не требуется | Решение владельца: продукт для личного использования, распространяется ad-hoc-подпись. Тулинг (`scripts/notarize-app.sh`) остаётся на случай смены решения. |
 
 ## Порядок

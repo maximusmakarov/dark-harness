@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use dshr_cordis::client::{FrameMode, FrameSpec, PageRuntime};
 use serde::Deserialize;
@@ -225,7 +225,7 @@ pub(crate) async fn shared_runtime(Path(file): Path<String>) -> Result<Response,
     if file != expected {
         return Err(StatusCode::NOT_FOUND);
     }
-    Ok((
+    let mut response = (
         [
             (
                 header::CONTENT_TYPE,
@@ -241,7 +241,13 @@ pub(crate) async fn shared_runtime(Path(file): Path<String>) -> Result<Response,
         ],
         shared_runtime_body(),
     )
-        .into_response())
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(shared_runtime_sha256()) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("x-dshr-runtime-sha256"), value);
+    }
+    Ok(response)
 }
 
 /// Lazy Shiki language chunks of the vendored official primitives package.
@@ -454,11 +460,21 @@ pub(crate) async fn vendor_ui_asset(Path(path): Path<String>) -> Result<Response
         "vendor/katex/dist/fonts/KaTeX_Typewriter-Regular-7a08883fffc6.woff2" => include_bytes!(
             "../assets/vendor/ui-primitives/assets/vendor/katex/dist/fonts/KaTeX_Typewriter-Regular-7a08883fffc6.woff2"
         ),
+        // Asset of the vendored feature package ui-brand-official; the
+        // activation rewrites its `plugins/.../assets/` reference to this route.
+        "breach-atlas-43c5305a3d4d.webp" => include_bytes!(
+            "../assets/vendor/ui-brand-official/assets/breach-atlas-43c5305a3d4d.webp"
+        ),
         _ => return Err(StatusCode::NOT_FOUND),
+    };
+    let content_type = if path.ends_with(".webp") {
+        "image/webp"
+    } else {
+        "font/woff2"
     };
     Ok((
         [
-            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CONTENT_TYPE, content_type),
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
             (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
@@ -471,13 +487,16 @@ pub(crate) async fn vendor_ui_asset(Path(path): Path<String>) -> Result<Response
 /// The concatenated host runtime. Plugin frames get the base tier (React 19 +
 /// primitives + the official slot registry/renderer); the React shell at
 /// `/next` gets the same base plus the feature `ui-*` packages.
-fn runtime_body(shell: bool, probe: bool) -> Vec<u8> {
+fn runtime_body(shell: bool, _probe: bool) -> Vec<u8> {
     let mut body = Vec::with_capacity(160 * 1024);
     body.extend_from_slice(include_bytes!("../assets/runtime/bootstrap.js"));
     body.push(b'\n');
     body.extend_from_slice(include_bytes!("../assets/vendor/cordis/cordis.js"));
     body.push(b'\n');
-    if probe {
+    // zod is a dependency of two feature packages (ui-creation-recommendations,
+    // ui-trajectory) and of the official conversation/chat stack, so every
+    // shell tier carries it; plugin frames keep the smaller base runtime.
+    if shell {
         body.extend_from_slice(include_bytes!("../assets/vendor/zod/zod.js"));
         body.push(b'\n');
     }
@@ -509,14 +528,39 @@ fn runtime_body(shell: bool, probe: bool) -> Vec<u8> {
             include_bytes!("../assets/vendor/ui-shortcuts/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-responsive/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-workspace/client.js").as_slice(),
+            // The official conversation/chat stack is part of the shell tier:
+            // `/` is the default official shell since t4 (FP-2).
+            include_bytes!("../assets/vendor/ui-conversation/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-chat/client.js").as_slice(),
+            // The 24 official feature ui-* packages vendored from the pinned
+            // reference (FP-1, t2). They register lazily; the shell materializes
+            // an entry only when its plugin is mounted.
+            include_bytes!("../assets/vendor/ui-account-notifications/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-action-cards/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-agent-preset/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-agent-team/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-brand-official/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-connector-account/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-creation-recommendations/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-deliverables/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-entry-customization/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-goal/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-jobs/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-message-feedback/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-model-selection/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-open-in-app/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-permission-presets/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-plan/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-reference/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-schedule/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-secret-mask/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-session-panel/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-skill/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-subagent/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-trajectory/client.js").as_slice(),
+            include_bytes!("../assets/vendor/ui-workflow-run/client.js").as_slice(),
         ] {
             body.extend_from_slice(extra);
-            body.push(b'\n');
-        }
-        if probe {
-            body.extend_from_slice(include_bytes!("../assets/vendor/ui-conversation/client.js"));
-            body.push(b'\n');
-            body.extend_from_slice(include_bytes!("../assets/vendor/ui-chat/client.js"));
             body.push(b'\n');
         }
     }
@@ -555,8 +599,17 @@ pub(crate) async fn probe_runtime() -> Response {
     runtime_response(probe_runtime_body())
 }
 
+/// SHA-256 of the shared host-module runtime artifact served to plugin frames
+/// at `/v1/runtime/react-<ver>.js`. Published by `/v1/health` and returned with
+/// the artifact so a client can verify what it received (CF-4).
+pub(crate) fn shared_runtime_sha256() -> &'static str {
+    static HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HASH.get_or_init(|| dshr_cordis::client::sha256_hex(shared_runtime_body()))
+}
+
 fn runtime_response(body: &'static [u8]) -> Response {
-    (
+    let checksum = dshr_cordis::client::sha256_hex(body);
+    let mut response = (
         [
             (
                 header::CONTENT_TYPE,
@@ -567,7 +620,13 @@ fn runtime_response(body: &'static [u8]) -> Response {
         ],
         body,
     )
-        .into_response()
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&checksum) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("x-dshr-runtime-sha256"), value);
+    }
+    response
 }
 
 /// Short-lived capability for one host frame navigation. The bearer token stays

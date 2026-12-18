@@ -13,7 +13,7 @@ builds five archives, attests them, merges checksums, signs them
 | `SHA256SUMS.sig` | Ed25519 signature of `SHA256SUMS` (if a key is present) |
 | `SHA256SUMS.pub` | public signing key |
 | `dshr.rb` | binary Homebrew formula with pinned `sha256` |
-| `dshr-<version>-macos.zip` | `.app` (ad-hoc or Developer ID + notarization) |
+| `dshr-<version>-macos.zip` | `.app` (ad-hoc; Developer ID/notarization not planned) |
 | `dshr-<version>.dmg` | installer DMG (`.app` + Applications) |
 | `dshr--<version>.<tag>.bottle.tar.gz` | Homebrew bottle for macOS/Linux (GitHub Releases) |
 | `dshr-<version>-linux-desktop.tar.gz` | `dshr` + `dshr-desktop` (WebKitGTK build) |
@@ -30,6 +30,27 @@ the MSVC binary links against the dynamic VC runtime, and on a clean Windows wit
 VC++ 2015-2022 the loader terminates the process without a single byte of output. Packaging
 fails if the DLL is missing, and CI checks it inside the tar/zip — this was proven on a
 Windows 11 VM (the copy from the application directory is loaded, not the system one).
+
+## Desktop update (Windows/Linux)
+
+The built-in updater (`crates/desktop/src/updates.rs`) checks GitHub Releases and
+only notifies about a new version; download and installation are separate user
+actions in the tray/Settings. On Windows it selects `dshr-<version>-setup.exe`:
+after the application exits, the helper runs the installer with `/S` (per-user)
+and opens `%LOCALAPPDATA%\dshr\dshr-desktop.exe`. On Linux a system installation
+(`/usr/...`, `/opt/...` or a read-only directory) gets
+`dshr_<version>_amd64.deb` and opens it via `xdg-open`; a portable installation
+gets `dshr-<version>-linux-desktop.tar.gz`, and the helper replaces
+`dshr-desktop` and `dshr` next to the current binary after exit and restarts it.
+macOS still replaces the `.app`.
+
+Before downloading, the updater requires `SHA256SUMS` and verifies the selected
+asset with the built-in SHA-256. If the release has `SHA256SUMS.sig`, it is
+verified against `SHA256SUMS.pub`; `DSHR_UPDATE_PUBLIC_KEY` (32-byte hex) makes the
+signature mandatory and pins the key. Unsigned releases are allowed by owner
+decision, but without a pinned key the signature from the same release is a
+consistency check, not authenticity. Desktop assets must be listed in
+`SHA256SUMS` and published in the same GitHub Release.
 
 ## Verification
 
@@ -174,11 +195,21 @@ is connected only for macOS.
 Secrets `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`, `DSHR_CODESIGN_IDENTITY` enable certificate import,
 Developer ID signing and `notarytool submit --wait` + staple.
-Without them, `.app` is signed ad-hoc. Owner's decision (08.12.2026):
-notarization is not required for personal use; the tooling is kept in case of
-external distribution. Windows signing is not planned either: the project is
-distributed freely for personal use (15.12.2026), and integrity is verified via
-`SHA256SUMS`, provenance and building from source.
+Without them, `.app` is signed ad-hoc. Partial secret configuration is an error
+of the "check signing inputs" step, not a silent ad-hoc fallback. For Windows
+the `WINDOWS_CERTIFICATE` (base64 `.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`
+secrets enable Authenticode signing of `dshr.exe`, `dshr-desktop.exe` and the
+NSIS installer. Without secrets the build stays ad-hoc/unsigned; integrity is
+always verified via `SHA256SUMS`, provenance and building from source. Owner's
+decision (08.12.2026, 15.12.2026): notarization is not required for personal
+use (ad-hoc), and no paid certificate is bought; SignPath Foundation declined the
+application on 2026-12-16 and Windows signing is not planned (B1 removed). The signing pipeline is
+exercisable without secrets: `scripts/test-signing.sh` (macOS CI) and
+`scripts/test-sign-windows.ps1` (Windows CI) run a dry-run with a throwaway
+certificate (optional); optional Windows/Apple checklists (signing not planned — owner decisions, B1/B2 removed) are in
+[SIGNING.md](SIGNING.en.md). Once the secrets exist, a `workflow_dispatch`
+dry-run on the candidate commit checks the signature
+(`Get-AuthenticodeSignature`/`codesign`) before a tag is pushed.
 
 ## Reproducibility
 
@@ -204,12 +235,13 @@ in paths inside the container.
   in this document after the first signed release; for now the secret
   `DSHR_RELEASE_KEY` may be unset and `.sig` absent — this is visible in the
   asset list and is not masked.
-- Per the owner's decision, the macOS app is signed ad-hoc and not notarized
+- Per the owner's decision, the macOS app is ad-hoc signed; Developer ID/notarization are not planned (2026-12-17), the optional `APPLE_*` pipeline stays for a decision change; it is not notarized
   (personal-use product). Windows binaries and the NSIS installer are not
-  Authenticode-signed and will not be: the project is distributed freely for
-  personal use (decision 15.12.2026), and SmartScreen warns about an unknown
-  publisher. Building the installer from source is described in
-  [WINDOWS.md](WINDOWS.en.md).
+  Authenticode-signed until the certificate secrets exist (the owner does not
+  buy a paid certificate; SignPath Foundation declined on 2026-12-16 and Windows
+  signing is not planned (B1 removed)), and SmartScreen warns about an unknown publisher. Building the
+  installer from source is described in [WINDOWS.md](WINDOWS.en.md); the
+  signing enablement procedure is in [SIGNING.md](SIGNING.en.md).
 
 ## Windows installer
 
@@ -267,4 +299,4 @@ not notarized), plus the GHCR index
 `sync-formula.yml` to 0.3.0. Windows AppContainer is the default; the Windows
 Authenticode pipeline is ready, but without `WINDOWS_CERTIFICATE` the exe and
 installer remain unsigned. Paid Apple signing/notarization is not used (ad-hoc);
-a SignPath Foundation application is planned for free Windows signing.
+SignPath Foundation declined on 2026-12-16; Windows signing is not planned (owner decision).

@@ -1,6 +1,11 @@
 #![forbid(unsafe_code)]
 //! Minimal localization for terminal UI strings.
 
+mod server;
+mod web;
+pub use server::*;
+pub use web::*;
+
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -178,6 +183,53 @@ pub struct ModelsLabels {
     pub credential_body: &'static str,
     pub save_key: &'static str,
     pub configure_later: &'static str,
+}
+
+/// Display labels for the web Plugins → Market tab.
+///
+/// Wire values (`http://`, `asc`, lifecycle-script tokens, error text from the
+/// server) stay in the component; only human-readable labels live here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarketLabels {
+    pub heading: &'static str,
+    pub note: &'static str,
+    pub no_sources: &'static str,
+    pub source_placeholder: &'static str,
+    pub add_source: &'static str,
+    pub remove_source: &'static str,
+    pub search_placeholder: &'static str,
+    pub search: &'static str,
+    pub category: &'static str,
+    pub all_categories: &'static str,
+    pub labels: &'static str,
+    pub sort: &'static str,
+    pub sort_index: &'static str,
+    pub sort_relevance: &'static str,
+    pub sort_published: &'static str,
+    pub direction: &'static str,
+    pub direction_default: &'static str,
+    pub ascending: &'static str,
+    pub descending: &'static str,
+    pub per_page: &'static str,
+    pub previous: &'static str,
+    pub next: &'static str,
+    pub loading: &'static str,
+    pub empty: &'static str,
+    pub installed_tag: &'static str,
+    pub install: &'static str,
+    pub version: &'static str,
+    pub confirm_title: &'static str,
+    pub package: &'static str,
+    pub source: &'static str,
+    pub install_spec: &'static str,
+    pub npm_spec: &'static str,
+    pub registry: &'static str,
+    pub default_registry: &'static str,
+    pub commit: &'static str,
+    pub lifecycle_unknown: &'static str,
+    pub allow_scripts: &'static str,
+    pub confirm_install: &'static str,
+    pub cancel: &'static str,
 }
 
 impl Lang {
@@ -890,7 +942,7 @@ impl Lang {
                 custom_needs_base_url: "кастомному провайдеру нужен базовый URL",
                 custom_needs_model: "кастомному провайдеру нужна хотя бы одна модель",
                 no_active_provider: "Активный провайдер ещё не сохранён; выберите его ниже.",
-                provider_default: "По умолчанию у провайдера",
+                provider_default: "По умолчанию",
                 apply_failed: "настройки сохранены, но применить их в работающем сервере не удалось",
                 loading: "загрузка…",
                 custom_list: "свой список",
@@ -1023,7 +1075,7 @@ impl Lang {
                 custom_needs_base_url: "a custom provider needs a base URL",
                 custom_needs_model: "a custom provider needs at least one model",
                 no_active_provider: "No active provider is persisted yet; choose one below.",
-                provider_default: "Provider default",
+                provider_default: "Default",
                 apply_failed: "the settings were saved but could not be applied to the running server",
                 loading: "loading…",
                 custom_list: "custom list",
@@ -1130,6 +1182,209 @@ impl Lang {
                 save_key: "Save key",
                 configure_later: "Configure later",
             },
+        }
+    }
+
+    /// Display labels for the web Plugins → Market tab.
+    #[must_use]
+    pub fn market_labels(self) -> MarketLabels {
+        match self {
+            Self::Ru => MarketLabels {
+                heading: "Индексы плагин-маркета",
+                note: "DeepSeek Harness не поставляет ни одного источника индекса. Добавьте URL доверенного индекса плагинов формата 1, чтобы просматривать и устанавливать его плагины; заголовки, описания и источники установки задаёт сам индекс.",
+                no_sources: "Нет источников индекса",
+                source_placeholder: "https://example.com/index.json",
+                add_source: "Добавить источник",
+                remove_source: "Удалить",
+                search_placeholder: "Поиск по индексу…",
+                search: "Найти",
+                category: "Категория",
+                all_categories: "Все категории",
+                labels: "Метки",
+                sort: "Сортировка",
+                sort_index: "Порядок индекса",
+                sort_relevance: "Релевантность",
+                sort_published: "Дата публикации",
+                direction: "Направление",
+                direction_default: "По умолчанию",
+                ascending: "По возрастанию",
+                descending: "По убыванию",
+                per_page: "На странице",
+                previous: "← Назад",
+                next: "Вперёд →",
+                loading: "Загрузка…",
+                empty: "Пока нет плагинов маркета. Добавьте источник или измените поиск.",
+                installed_tag: "Установлен",
+                install: "Установить…",
+                version: "Версия",
+                confirm_title: "Подтвердите установку",
+                package: "Пакет",
+                source: "Источник",
+                install_spec: "Спецификация установки",
+                npm_spec: "npm-спецификация",
+                registry: "Реестр",
+                default_registry: "реестр npm по умолчанию",
+                commit: "Коммит",
+                lifecycle_unknown: "Установка может запустить lifecycle-скрипты пакета.",
+                allow_scripts: "Разрешить lifecycle-скрипты npm (preinstall, install, postinstall, prepare)",
+                confirm_install: "Подтвердить установку",
+                cancel: "Отмена",
+            },
+            Self::En => MarketLabels {
+                heading: "Plugin market indexes",
+                note: "DeepSeek Harness ships no index source. Add a format-1 plugin index URL you trust to browse and install its plugins; the index chooses the titles, descriptions and install sources it lists.",
+                no_sources: "No index sources",
+                source_placeholder: "https://example.com/index.json",
+                add_source: "Add source",
+                remove_source: "Remove",
+                search_placeholder: "Search this index…",
+                search: "Search",
+                category: "Category",
+                all_categories: "All categories",
+                labels: "Labels",
+                sort: "Sort",
+                sort_index: "Index order",
+                sort_relevance: "Relevance",
+                sort_published: "Publish date",
+                direction: "Direction",
+                direction_default: "Default",
+                ascending: "Ascending",
+                descending: "Descending",
+                per_page: "Per page",
+                previous: "← Previous",
+                next: "Next →",
+                loading: "Loading…",
+                empty: "No market plugins to show yet. Add a source or change the search.",
+                installed_tag: "Installed",
+                install: "Install…",
+                version: "Version",
+                confirm_title: "Confirm install",
+                package: "Package",
+                source: "Source",
+                install_spec: "Install spec",
+                npm_spec: "npm spec",
+                registry: "Registry",
+                default_registry: "default npm registry",
+                commit: "Commit",
+                lifecycle_unknown: "Installing may run package lifecycle scripts.",
+                allow_scripts: "Allow npm lifecycle scripts (preinstall, install, postinstall, prepare)",
+                confirm_install: "Confirm install",
+                cancel: "Cancel",
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn market_summary(self, title: &str, total: usize) -> String {
+        match self {
+            Self::Ru => format!("{title} · {total} подходящих плагинов"),
+            Self::En => format!("{title} · {total} matching plugin(s)"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_range(self, start: usize, end: usize, total: usize) -> String {
+        match self {
+            Self::Ru => format!("Показано {start}–{end} из {total}"),
+            Self::En => format!("Showing {start}–{end} of {total}"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_insecure_warning(self, url: &str, allowed: bool) -> String {
+        match self {
+            Self::Ru => {
+                let state = if allowed {
+                    "Сервер сейчас разрешает его, потому что plugins.allow_insecure_market_indexes = true."
+                } else {
+                    "Сервер отклонит его; включите plugins.allow_insecure_market_indexes: true в config.yaml, чтобы разрешить это осознанно."
+                };
+                format!(
+                    "Небезопасный http:// индекс ({url}): он не аутентифицирован и может быть изменён при передаче. {state}"
+                )
+            }
+            Self::En => {
+                let state = if allowed {
+                    "The server currently allows it because plugins.allow_insecure_market_indexes is true."
+                } else {
+                    "The server rejects it; set plugins.allow_insecure_market_indexes: true in config.yaml to opt in."
+                };
+                format!(
+                    "Insecure http:// index ({url}): it is not authenticated and can be modified in transit. {state}"
+                )
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn market_install_progress(self, name: &str, version: &str) -> String {
+        match self {
+            Self::Ru => format!("Установка {name} {version}…"),
+            Self::En => format!("Installing {name} {version}…"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_installed(self, name: &str, version: &str, scripts: &str) -> String {
+        match self {
+            Self::Ru => format!(
+                "Установлен {name} {version} (lifecycle-скрипты: {scripts}) — он появится после перезагрузки конфигурации"
+            ),
+            Self::En => format!(
+                "Installed {name} {version} (lifecycle scripts: {scripts}) — it will appear once the config watcher reloads"
+            ),
+        }
+    }
+
+    #[must_use]
+    pub fn market_install_failed(self, detail: &str) -> String {
+        match self {
+            Self::Ru => format!("Установка не удалась: {detail}"),
+            Self::En => format!("Install failed: {detail}"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_preview_error(self, message: &str) -> String {
+        match self {
+            Self::Ru => format!("Ошибка предпросмотра: {message}"),
+            Self::En => format!("Preview error: {message}"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_install_error(self, message: &str) -> String {
+        match self {
+            Self::Ru => format!("Ошибка установки: {message}"),
+            Self::En => format!("Install error: {message}"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_versions(self, count: usize) -> String {
+        match self {
+            Self::Ru => format!("версий: {count}"),
+            Self::En => format!("{count} version(s)"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_incompatible_note(self, requirement: &str, runtime: &str) -> String {
+        match self {
+            Self::Ru => format!(
+                "Требуется DSH {requirement}; текущая версия — {runtime}. Установка недоступна."
+            ),
+            Self::En => format!(
+                "Requires DSH {requirement}; this runtime is {runtime}. Installation is disabled."
+            ),
+        }
+    }
+
+    #[must_use]
+    pub fn market_incompatible_option(self, version: &str, requirement: &str) -> String {
+        match self {
+            Self::Ru => format!("{version} — требует DSH {requirement}"),
+            Self::En => format!("{version} — requires DSH {requirement}"),
         }
     }
 
@@ -1594,6 +1849,121 @@ mod tests {
                 "{name} leaks Cyrillic into English: {en_text}"
             );
         }
+    }
+
+    #[test]
+    fn market_labels_are_complete_in_both_languages() {
+        let fields = |labels: MarketLabels| {
+            vec![
+                ("heading", labels.heading),
+                ("note", labels.note),
+                ("no_sources", labels.no_sources),
+                ("source_placeholder", labels.source_placeholder),
+                ("add_source", labels.add_source),
+                ("remove_source", labels.remove_source),
+                ("search_placeholder", labels.search_placeholder),
+                ("search", labels.search),
+                ("category", labels.category),
+                ("all_categories", labels.all_categories),
+                ("labels", labels.labels),
+                ("sort", labels.sort),
+                ("sort_index", labels.sort_index),
+                ("sort_relevance", labels.sort_relevance),
+                ("sort_published", labels.sort_published),
+                ("direction", labels.direction),
+                ("direction_default", labels.direction_default),
+                ("ascending", labels.ascending),
+                ("descending", labels.descending),
+                ("per_page", labels.per_page),
+                ("previous", labels.previous),
+                ("next", labels.next),
+                ("loading", labels.loading),
+                ("empty", labels.empty),
+                ("installed_tag", labels.installed_tag),
+                ("install", labels.install),
+                ("version", labels.version),
+                ("confirm_title", labels.confirm_title),
+                ("package", labels.package),
+                ("source", labels.source),
+                ("install_spec", labels.install_spec),
+                ("npm_spec", labels.npm_spec),
+                ("registry", labels.registry),
+                ("default_registry", labels.default_registry),
+                ("commit", labels.commit),
+                ("lifecycle_unknown", labels.lifecycle_unknown),
+                ("allow_scripts", labels.allow_scripts),
+                ("confirm_install", labels.confirm_install),
+                ("cancel", labels.cancel),
+            ]
+        };
+        let ru = fields(Lang::Ru.market_labels());
+        let en = fields(Lang::En.market_labels());
+        assert_eq!(ru.len(), 39);
+        for ((name, ru_text), (_, en_text)) in ru.iter().zip(&en) {
+            assert!(!ru_text.is_empty(), "{name} is empty in Russian");
+            assert!(!en_text.is_empty(), "{name} is empty in English");
+            assert!(
+                !en_text
+                    .chars()
+                    .any(|ch| ('\u{0400}'..='\u{04FF}').contains(&ch)),
+                "{name} leaks Cyrillic into English: {en_text}"
+            );
+        }
+    }
+
+    #[test]
+    fn market_messages_are_localized() {
+        assert_localized(
+            Lang::Ru.market_summary("Market", 3),
+            Lang::En.market_summary("Market", 3),
+        );
+        assert_localized(
+            Lang::Ru.market_range(1, 20, 45),
+            Lang::En.market_range(1, 20, 45),
+        );
+        assert_localized(
+            Lang::Ru.market_insecure_warning("http://x/index.json", false),
+            Lang::En.market_insecure_warning("http://x/index.json", false),
+        );
+        assert_localized(
+            Lang::Ru.market_install_progress("p", "1.0.0"),
+            Lang::En.market_install_progress("p", "1.0.0"),
+        );
+        assert_localized(
+            Lang::Ru.market_installed("p", "1.0.0", "blocked"),
+            Lang::En.market_installed("p", "1.0.0", "blocked"),
+        );
+        assert_localized(
+            Lang::Ru.market_install_failed("boom"),
+            Lang::En.market_install_failed("boom"),
+        );
+        assert_localized(
+            Lang::Ru.market_preview_error("boom"),
+            Lang::En.market_preview_error("boom"),
+        );
+        assert_localized(
+            Lang::Ru.market_install_error("boom"),
+            Lang::En.market_install_error("boom"),
+        );
+        assert_localized(Lang::Ru.market_versions(2), Lang::En.market_versions(2));
+        assert_localized(
+            Lang::Ru.market_incompatible_note(">=1.0.0", "0.3.0"),
+            Lang::En.market_incompatible_note(">=1.0.0", "0.3.0"),
+        );
+        assert_localized(
+            Lang::Ru.market_incompatible_option("2.0.0", ">=1.0.0"),
+            Lang::En.market_incompatible_option("2.0.0", ">=1.0.0"),
+        );
+        assert!(
+            Lang::En
+                .market_install_failed("boom")
+                .contains("Install failed")
+        );
+        assert!(
+            Lang::Ru
+                .market_install_failed("boom")
+                .contains("Установка не удалась")
+        );
     }
 
     #[test]

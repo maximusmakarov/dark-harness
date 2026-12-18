@@ -58,6 +58,7 @@ fn state_with_bind(dir: &std::path::Path, internal_token: Option<&str>, port: u1
             internal_token: internal_token.map(str::to_owned),
             wasm: None,
             language: "ru".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
         },
         provider,
         Arc::new(ToolRegistry::with_builtin()),
@@ -743,6 +744,29 @@ async fn health_reports_the_configured_language() {
     assert_eq!(body["default_preset"], "coding", "{body}");
     assert_eq!(body["enter_to_send"], true, "{body}");
     assert_eq!(body["permission_mode"], "danger_full", "{body}");
+    // CF-4: the client-half contract is versioned and discoverable from the
+    // public handshake (both runtime branches active, artifact checksummed).
+    assert_eq!(body["client_contract"]["version"], "1.2", "{body}");
+    assert_eq!(body["client_contract"]["bridge_protocol"], "1.2", "{body}");
+    assert_eq!(
+        body["client_contract"]["branches"]["plugin_runtime"], "active",
+        "{body}"
+    );
+    assert_eq!(
+        body["client_contract"]["branches"]["host_modules"], "active",
+        "{body}"
+    );
+    assert_eq!(
+        body["client_contract"]["runtime_max_bytes"],
+        8 * 1024 * 1024,
+        "{body}"
+    );
+    assert!(
+        body["client_contract"]["host_runtime_sha256"]
+            .as_str()
+            .is_some_and(|digest| digest.len() == 64),
+        "{body}"
+    );
     // Local identity (absolute paths) is withheld from an unauthenticated
     // caller; the public handshake still carries the language/UI switches.
     assert!(body.get("home").is_none(), "{body}");
@@ -829,6 +853,46 @@ async fn serves_embedded_ui() {
         .expect("body");
     let html = String::from_utf8_lossy(&bytes);
     assert!(html.contains("dshr"), "{html}");
+}
+
+#[tokio::test]
+async fn default_root_serves_the_official_shell_and_legacy_keeps_leptos() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let root = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("root response");
+    assert_eq!(root.status(), StatusCode::OK);
+    let root_body = axum::body::to_bytes(root.into_body(), 1024 * 1024)
+        .await
+        .expect("root body");
+    let root_html = String::from_utf8_lossy(&root_body);
+    assert!(root_html.contains("/next-runtime.js"), "{root_html}");
+    assert!(root_html.contains("/next.js"), "{root_html}");
+    assert!(!root_html.contains("dshr-web-ui.js"), "{root_html}");
+
+    let legacy = app
+        .oneshot(
+            Request::builder()
+                .uri("/legacy")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("legacy response");
+    assert_eq!(legacy.status(), StatusCode::OK);
+    let legacy_body = axum::body::to_bytes(legacy.into_body(), 1024 * 1024)
+        .await
+        .expect("legacy body");
+    let legacy_html = String::from_utf8_lossy(&legacy_body);
+    assert!(legacy_html.contains("dshr-web-ui.js"), "{legacy_html}");
 }
 
 #[tokio::test]
@@ -920,11 +984,28 @@ async fn serves_pwa_assets() {
         .expect("body");
     assert!(String::from_utf8_lossy(&body).contains("/manifest.webmanifest"));
     let index = String::from_utf8_lossy(&body);
-    assert!(index.contains("/tokens.css"), "{index}");
-    assert!(index.contains("/layout.css"), "{index}");
-    assert!(index.contains("/chat.css"), "{index}");
-    assert!(index.contains("/composer.css"), "{index}");
-    assert!(index.contains("/settings.css"), "{index}");
+    assert!(index.contains("/next-runtime.js"), "{index}");
+    // The Leptos fallback keeps the legacy stylesheet links; `/` is the
+    // official shell (t4).
+    let legacy = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/legacy")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("legacy index");
+    let legacy_body = axum::body::to_bytes(legacy.into_body(), 64 * 1024)
+        .await
+        .expect("legacy body");
+    let legacy_index = String::from_utf8_lossy(&legacy_body);
+    assert!(legacy_index.contains("/tokens.css"), "{legacy_index}");
+    assert!(legacy_index.contains("/layout.css"), "{legacy_index}");
+    assert!(legacy_index.contains("/chat.css"), "{legacy_index}");
+    assert!(legacy_index.contains("/composer.css"), "{legacy_index}");
+    assert!(legacy_index.contains("/settings.css"), "{legacy_index}");
 
     for asset in [
         "/style.css",
@@ -984,6 +1065,7 @@ async fn rate_limits_api_requests() {
         internal_token: None,
         wasm: None,
         language: "ru".into(),
+        sandbox: dshr_config::SandboxConfig::default(),
     };
     let app = router(AppState::new(
         config,
@@ -2091,6 +2173,7 @@ async fn orchestration_mode_can_delegate_to_a_coding_subagent() {
             internal_token: None,
             wasm: None,
             language: "en".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
         },
         provider,
         Arc::new(ToolRegistry::with_builtin()),

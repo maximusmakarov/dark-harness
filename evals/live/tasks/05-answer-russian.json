@@ -1,0 +1,18 @@
+{
+  "id": "05-answer-russian",
+  "model": "deepseek-flash",
+  "category": "language",
+  "title": "Answer in Russian in the requested format",
+  "prompt": "Прочитай status.txt и ответь одной строкой на русском языке строго в формате: deploy: <успех|провал>, staging: <успех|провал>",
+  "files": {
+    "status.txt": "deploy: success\nstaging: failed\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "(?i)^\\s*deploy:\\s*успех,\\s*staging:\\s*провал\\s*$"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

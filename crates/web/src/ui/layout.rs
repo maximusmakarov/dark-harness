@@ -14,6 +14,6 @@ pub(crate) fn scroll_messages_to_bottom() {
     }
 }
 
-pub(crate) fn session_day(created_at: &str) -> String {
-    created_at.get(..10).unwrap_or("Older").to_owned()
+pub(crate) fn session_day(created_at: &str, older: &str) -> String {
+    created_at.get(..10).unwrap_or(older).to_owned()
 }

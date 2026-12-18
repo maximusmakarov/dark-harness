@@ -13,7 +13,7 @@ pub(crate) struct PaletteCtx {
     pub(crate) token: RwSignal<String>,
 }
 
-#[allow(unused_variables)]
+#[allow(unused_variables, clippy::too_many_arguments)]
 pub(crate) fn run(
     ctx: PaletteCtx,
     new_session: impl Fn() + 'static,

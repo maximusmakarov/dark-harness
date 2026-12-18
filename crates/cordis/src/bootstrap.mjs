@@ -3,7 +3,7 @@ import readline from "node:readline";
 import path from "node:path";
 import fs from "node:fs/promises";
 import http from "node:http";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
@@ -226,6 +226,12 @@ function ensureHttpServer() {
     }
   });
   httpServer.requestTimeout = 30_000;
+  // A sandbox network policy of `deny` (default on Windows AppContainer) or a
+  // busy loopback port makes listen fail asynchronously. Keep the sidecar and
+  // its tools alive; plugins that need host routes degrade with a diagnostic.
+  httpServer.on("error", (error) => {
+    console.error("[dshr-sidecar] plugin HTTP server unavailable:", error?.message ?? error);
+  });
   httpServer.listen(0, "127.0.0.1");
 }
 
@@ -355,63 +361,249 @@ const credentialsService = {
 const hostBridgeFile = process.env.DSHR_HOST_BRIDGE || "";
 let hostSessions = [];
 
-function dshSessionFromSnapshot(raw) {
-  const log = [];
-  const createdMs = Number.isFinite(Date.parse(raw.created_at)) ? Date.parse(raw.created_at) : 0;
-  if (typeof raw.model === "string" && raw.model !== "") {
-    log.push({ type: "request/context", time: createdMs, data: { model: raw.model } });
-  }
-  if (typeof raw.title === "string" && raw.title.trim() !== "") {
-    log.push({ type: "session/title", time: createdMs, data: { title: raw.title.trim() } });
-  }
-  const tokenUsage = {
-    uncachedInputTokens: 0,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    outputTokens: 0,
+function sessionEventTime(raw, fallback) {
+  const parsed = Date.parse(raw?.at ?? raw?.time);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function usageFromSnapshot(rawUsage) {
+  const usage = rawUsage && typeof rawUsage === "object" ? rawUsage : {};
+  return {
+    inputTokens: Number(usage.input_tokens ?? usage.inputTokens) || 0,
+    outputTokens: Number(usage.output_tokens ?? usage.outputTokens) || 0,
+    cacheReadTokens:
+      Number(usage.cache_read_input_tokens ?? usage.cacheReadTokens) || 0,
+    cacheWriteTokens:
+      Number(usage.cache_creation_input_tokens ?? usage.cacheWriteTokens) || 0,
   };
-  const events = Array.isArray(raw.usage_events) ? raw.usage_events : [];
-  events.forEach((event, index) => {
-    const time = Number.isFinite(Date.parse(event.at)) ? Date.parse(event.at) : createdMs;
-    const input = Number(event.input_tokens) || 0;
-    const cacheRead = Number(event.cache_read_input_tokens) || 0;
-    const cacheWrite = Number(event.cache_creation_input_tokens) || 0;
-    const output = Number(event.output_tokens) || 0;
-    log.push({
-      type: "assistant/message",
-      time,
-      data: {
-        turn: event.turn,
-        step: Number.isFinite(Number(event.seq)) ? Number(event.seq) : index,
-        usage: {
-          inputTokens: input,
-          outputTokens: output,
-          cacheReadTokens: cacheRead,
-          cacheWriteTokens: cacheWrite,
-        },
+}
+
+/// One redacted journal event from the server → DSH-shaped SessionEvent
+/// (`{type, seq, time, data}`). Message content is only the bounded preview the
+/// server chose to send; full prompts, messages and tool results never exist in
+/// the sidecar.
+function dshEventFromRedacted(raw, createdMs) {
+  const type = typeof raw?.type === "string" ? raw.type : "plugin:dshr/unknown";
+  const seq = Number.isFinite(Number(raw?.seq)) ? Number(raw.seq) : 0;
+  const time = sessionEventTime(raw, createdMs);
+  const data = {};
+  if (raw?.turn_id !== undefined && raw?.turn_id !== null) data.turnId = String(raw.turn_id);
+  if (raw?.turn !== undefined && raw?.turn !== null) data.turn = Number(raw.turn);
+  switch (type) {
+    case "session/created":
+      data.provider = raw.provider ?? "";
+      data.model = raw.model ?? "";
+      data.cwd = raw.cwd ?? "";
+      break;
+    case "user/message":
+      data.content =
+        typeof raw.preview === "string" && raw.preview !== ""
+          ? [{ type: "text", text: raw.preview }]
+          : [];
+      data.source =
+        raw.source && typeof raw.source === "object" ? raw.source : { kind: "user" };
+      break;
+    case "assistant/message":
+      data.message = {
+        role: "assistant",
+        content:
+          typeof raw.preview === "string" && raw.preview !== ""
+            ? [{ type: "text", text: raw.preview }]
+            : [],
+      };
+      data.usage = usageFromSnapshot(raw.usage);
+      data.latencyMs = Number(raw.latency_ms ?? raw.latencyMs) || 0;
+      data.stopReason = raw.stop_reason ?? raw.stopReason ?? null;
+      data.toolCalls = Array.isArray(raw.tool_calls)
+        ? raw.tool_calls.map((call) => ({
+            callId: call?.call_id ?? call?.callId ?? null,
+            name: call?.name ?? null,
+          }))
+        : [];
+      break;
+    case "tool/result":
+      data.callId = raw.tool_call_id ?? raw.callId ?? null;
+      data.name = raw.name ?? null;
+      data.isError = Boolean(raw.is_error ?? raw.isError);
+      break;
+    case "turn/end":
+      data.reason = raw.reason ?? null;
+      break;
+    case "compaction":
+      data.replacedUntilSeq = raw.replaced_until_seq ?? raw.replacedUntilSeq ?? null;
+      break;
+    case "request/context":
+      data.model = raw.model ?? raw.data?.model ?? null;
+      break;
+    case "session/title":
+      data.title = raw.title ?? raw.data?.title ?? null;
+      break;
+    default:
+      // Legacy/plugin records keep only scalar metadata; content-bearing keys
+      // are never copied.
+      for (const [key, value] of Object.entries(raw ?? {})) {
+        if (
+          ["seq", "type", "at", "time", "turn", "turn_id", "preview", "content"].includes(key)
+        ) {
+          continue;
+        }
+        if (
+          typeof value === "string" ||
+          typeof value === "number" ||
+          typeof value === "boolean" ||
+          value === null
+        ) {
+          data[key] = value;
+        }
+      }
+  }
+  return {
+    type,
+    seq,
+    time,
+    at: new Date(time).toISOString(),
+    data,
+  };
+}
+
+/// Older servers only sent aggregate snapshot fields. Synthesize an equivalent
+/// redacted log so sessions keep folding in that case; the live server sends
+/// the complete journal-derived `events` array.
+function legacyEventsFromSnapshot(raw, createdMs) {
+  const descriptors = [];
+  const outline = Array.isArray(raw.turn_outline) ? raw.turn_outline : [];
+  for (const entry of outline) {
+    const seq = Number(entry?.seq) || 0;
+    descriptors.push({
+      seq,
+      order: 0,
+      raw: {
+        seq,
+        type: "turn/start",
+        at: raw.created_at,
+        turn: Number(entry?.turn),
+        turn_id: entry?.turn_id ?? `turn-${entry?.turn}`,
+        prompt: typeof entry?.prompt === "string" ? entry.prompt : "",
+        response: typeof entry?.response === "string" ? entry.response : "",
       },
     });
-    tokenUsage.uncachedInputTokens += Math.max(0, input - cacheRead);
-    tokenUsage.cacheReadTokens += cacheRead;
-    tokenUsage.cacheWriteTokens += cacheWrite;
-    tokenUsage.outputTokens += output;
-  });
-  return {
-    id: raw.id,
-    header: { createdAt: createdMs, title: raw.title || "" },
-    log,
-    projections: {
-      values: {
-        sessionStats: {
-          turns: Number(raw.turns) || 0,
-          steps: events.length,
-          // C5.4b: real step latency summed by the server from the journal.
-          llmMs: Number(raw.llm_ms) || 0,
-        },
-        tokenUsage,
+  }
+  const usageEvents = Array.isArray(raw.usage_events) ? raw.usage_events : [];
+  for (const event of usageEvents) {
+    const seq = Number(event?.seq) || 0;
+    descriptors.push({
+      seq,
+      order: 1,
+      raw: {
+        seq,
+        type: "assistant/message",
+        at: event?.at ?? raw.created_at,
+        turn_id: event?.turn,
+        usage: event,
+        latency_ms: event?.latency_ms,
+        preview: "",
       },
+    });
+  }
+  descriptors.sort((left, right) => left.seq - right.seq || left.order - right.order);
+  let previousSeq = 0;
+  for (const descriptor of descriptors) {
+    if (descriptor.seq <= previousSeq) descriptor.seq = previousSeq + 1;
+    previousSeq = descriptor.seq;
+    descriptor.raw.seq = descriptor.seq;
+  }
+  const lastSeq = Number.isFinite(Number(raw.last_seq)) ? Number(raw.last_seq) : -1;
+  if (lastSeq > previousSeq) {
+    descriptors.push({
+      seq: lastSeq,
+      order: 2,
+      raw: {
+        seq: lastSeq,
+        type: "plugin:dshr/snapshot",
+        at: raw.created_at,
+      },
+    });
+  }
+  return descriptors.map((entry) => entry.raw);
+}
+
+function dshSessionFromSnapshot(raw) {
+  const createdMs = Number.isFinite(Date.parse(raw.created_at)) ? Date.parse(raw.created_at) : 0;
+  const redacted = Array.isArray(raw.events)
+    ? raw.events
+    : legacyEventsFromSnapshot(raw, createdMs);
+  const log = redacted
+    .map((event) => dshEventFromRedacted(event, createdMs))
+    .sort((left, right) => left.seq - right.seq);
+  const lastSeq = Number.isFinite(Number(raw.last_seq))
+    ? Number(raw.last_seq)
+    : (log.at(-1)?.seq ?? -1);
+  const thread = {
+    parentSession: typeof raw.parent_session === "string" ? raw.parent_session : null,
+    rootSession: typeof raw.root_session === "string" ? raw.root_session : raw.id,
+    origin: typeof raw.origin === "string" ? raw.origin : null,
+    delegationDepth: Number(raw.delegation_depth) || 0,
+    children: [],
+  };
+  const header = {
+    id: raw.id,
+    createdAt: createdMs,
+    title: raw.title || "",
+    cwd: typeof raw.cwd === "string" ? raw.cwd : undefined,
+    model: typeof raw.model === "string" ? raw.model : undefined,
+    parentSession: thread.parentSession ?? undefined,
+    origin: thread.origin ?? undefined,
+    delegationDepth: thread.delegationDepth,
+    isSeeded: Boolean(raw.parent_session) && !raw.origin,
+  };
+  const events = log;
+  const session = {
+    id: raw.id,
+    header,
+    log,
+    events,
+    // Reference ReadonlySessionData cursor: one past the last event seq, so
+    // `cursorBefore(seq)` is the last event's seq (-1 for an empty log).
+    seq: lastSeq + 1,
+    lastSeq,
+    inheritedEventCount: 0,
+    thread,
+    readonlyView() {
+      return session;
+    },
+    snapshotEvents(fromSeq = 0, toSeqExclusive = Number.POSITIVE_INFINITY) {
+      return events
+        .filter((event) => event.seq >= fromSeq && event.seq < toSeqExclusive)
+        .map((event) => cloneProjectionValue(event));
+    },
+    eventAt(seq) {
+      return events.find((event) => event.seq === Number(seq));
+    },
+    readEvents(fromSeq = 0, toSeqExclusive = Number.POSITIVE_INFINITY) {
+      return Promise.resolve(session.snapshotEvents(fromSeq, toSeqExclusive));
     },
   };
+  return session;
+}
+
+function applyProjectionSessions(previousSessions, nextSessions) {
+  projectionRegistry.sync(previousSessions, nextSessions);
+}
+
+function rebuildThreadLinks(sessions = hostSessions) {
+  const byParent = new Map();
+  for (const session of sessions) {
+    const parent = session.thread?.parentSession;
+    if (typeof parent !== "string" || parent === "") continue;
+    const children = byParent.get(parent) ?? [];
+    children.push(session.id);
+    byParent.set(parent, children);
+  }
+  for (const session of sessions) {
+    if (session.thread) {
+      session.thread.children = [...(byParent.get(session.id) ?? [])];
+    }
+  }
 }
 
 async function readHostBridge() {
@@ -447,7 +639,11 @@ async function refreshHostSessions() {
   try {
     const payload = await hostFetchJson("/v1/internal/session-snapshot");
     if (!payload || !Array.isArray(payload.sessions)) return;
-    hostSessions = payload.sessions.map(dshSessionFromSnapshot);
+    const previous = hostSessions;
+    const next = payload.sessions.map(dshSessionFromSnapshot);
+    rebuildThreadLinks(next);
+    hostSessions = next;
+    applyProjectionSessions(previous, next);
   } catch {
     // The server may not be listening yet (bridge file is absent/stale); the
     // feed loop retries, and plugins see an empty session list until it succeeds.
@@ -507,9 +703,14 @@ async function runAgentFeed() {
 /// snapshot entry, so projections re-derive exactly as after a hydration).
 function mergeHostSession(raw) {
   const entry = dshSessionFromSnapshot(raw);
+  const previous = hostSessions;
   const index = hostSessions.findIndex((item) => item.id === entry.id);
-  if (index >= 0) hostSessions[index] = entry;
-  else hostSessions.unshift(entry);
+  const next = [...hostSessions];
+  if (index >= 0) next[index] = entry;
+  else next.unshift(entry);
+  rebuildThreadLinks(next);
+  hostSessions = next;
+  applyProjectionSessions(previous, next);
 }
 
 function parseSseFrame(frame) {
@@ -804,6 +1005,13 @@ const settingsNamespaces = new Map();
 // C5.6a: automatic-page policy of this plugin instance (`settings.configure`).
 let settingsPresentation;
 let settingsDoc = loadSettingsDocument();
+// t5: identity of the plugin module this sidecar hosts. The profile-patch
+// engine (`configEditor`) owns rows whose module is this package, and its
+// override layer sits between the composition `base` and the settings user
+// layer: schema defaults → base → profile patch → user settings.
+let activePluginNamespace = null;
+let activePluginSchema = null;
+let activePluginEntryId = null;
 
 function loadSettingsDocument() {
   if (!settingsPath) return {};
@@ -828,13 +1036,52 @@ function persistSettingsDocument() {
 
 function settingsUserSection(ns) {
   const section = settingsDoc[ns];
-  return section && typeof section === "object" && !Array.isArray(section) ? section : {};
+  return section && typeof section === "object" && !Array.isArray(section)
+    ? cloneSettingsValue(section)
+    : {};
+}
+
+function cloneSettingsValue(value) {
+  // Clone plain JSON-like data so layers stay isolated, but keep non-plain
+  // values by reference: schemastery `volatile()` defaults (and similar live
+  // references) are objects with methods that `structuredClone` would flatten
+  // into `{}`, which makes a plugin's Config schema reject its own defaults.
+  const seen = new WeakMap();
+  const walk = (input) => {
+    if (typeof input !== "object" || input === null) return input;
+    if (seen.has(input)) return seen.get(input);
+    if (Array.isArray(input)) {
+      const copy = [];
+      seen.set(input, copy);
+      for (const item of input) copy.push(walk(item));
+      return copy;
+    }
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) return input;
+    // A live reference (like schemastery's frozen `volatile()`) carries a
+    // symbol protocol or method; copying it would strip that behavior.
+    if (
+      Object.getOwnPropertySymbols(input).length > 0 ||
+      Object.getOwnPropertyNames(input).some((name) => typeof input[name] === "function")
+    ) {
+      return input;
+    }
+    const copy = Object.create(prototype);
+    seen.set(input, copy);
+    for (const [key, child] of Object.entries(input)) copy[key] = walk(child);
+    return copy;
+  };
+  return walk(value);
 }
 
 /// Resolve schema defaults, then the registrant's base, then the user layer.
 function resolveSettings(entry) {
   const { schema, base } = entry;
-  const merged = { ...(base ?? {}), ...settingsUserSection(entry.ns) };
+  const merged = {
+    ...cloneSettingsValue(base ?? {}),
+    ...cloneSettingsValue(profileOverrideForNamespace(entry.ns)),
+    ...settingsUserSection(entry.ns),
+  };
   if (typeof schema !== "function") return merged;
   try {
     return schema(merged);
@@ -925,6 +1172,7 @@ function settingsDescriptor(entry) {
   const redacted = redactSettingsValue(entry.schema, entry.value);
   const base =
     entry.base === undefined ? undefined : redactSettingsValue(entry.schema, entry.base).value;
+  const profile = redactSettingsValue(entry.schema, profileOverrideForNamespace(entry.ns)).value;
   const user = redactSettingsValue(entry.schema, settingsUserSection(entry.ns)).value;
   return {
     ns: entry.ns,
@@ -934,6 +1182,7 @@ function settingsDescriptor(entry) {
     value: redacted.value,
     secrets: redacted.secrets,
     base,
+    profile,
     user,
     revision: entry.revision,
     applies: entry.applies,
@@ -979,7 +1228,7 @@ const settingsService = {
     entry.lastGood = entry.value;
     settingsNamespaces.set(name, entry);
     const scope = {
-      get: () => entry.value,
+      get: () => cloneSettingsValue(entry.value),
       watch: (callback) => {
         if (typeof callback !== "function") return () => {};
         entry.listeners.add(callback);
@@ -987,12 +1236,17 @@ const settingsService = {
       },
       update: async (patch) => {
         const section = { ...settingsUserSection(name), ...(patch ?? {}) };
-        settingsDoc[name] = section;
+        validateSettingsSection(entry, section);
+        settingsDoc[name] = cloneSettingsValue(section);
         persistSettingsDocument();
         commitSettings(entry);
       },
       replace: async (section) => {
-        if (section && Object.keys(section).length > 0) settingsDoc[name] = { ...section };
+        const next = section && typeof section === "object" ? section : {};
+        validateSettingsSection(entry, next);
+        if (next && Object.keys(next).length > 0) {
+          settingsDoc[name] = cloneSettingsValue(next);
+        }
         else delete settingsDoc[name];
         persistSettingsDocument();
         commitSettings(entry);
@@ -1004,16 +1258,25 @@ const settingsService = {
     };
   },
   describe: () => [...settingsNamespaces.values()].map(settingsDescriptor),
-  get: (ns) => settingsNamespaces.get(String(ns))?.value,
+  get: (ns) => {
+    const value = settingsNamespaces.get(String(ns))?.value;
+    return value === undefined ? undefined : cloneSettingsValue(value);
+  },
   update: async (ns, patch, expectedRevision) => {
     const entry = expectSettings(ns, expectedRevision);
-    settingsDoc[entry.ns] = { ...settingsUserSection(entry.ns), ...(patch ?? {}) };
+    const section = { ...settingsUserSection(entry.ns), ...(patch ?? {}) };
+    validateSettingsSection(entry, section);
+    settingsDoc[entry.ns] = cloneSettingsValue(section);
     persistSettingsDocument();
     commitSettings(entry);
   },
   replace: async (ns, section, expectedRevision) => {
     const entry = expectSettings(ns, expectedRevision);
-    if (section && Object.keys(section).length > 0) settingsDoc[entry.ns] = { ...section };
+    const next = section && typeof section === "object" ? section : {};
+    validateSettingsSection(entry, next);
+    if (next && Object.keys(next).length > 0) {
+      settingsDoc[entry.ns] = cloneSettingsValue(next);
+    }
     else delete settingsDoc[entry.ns];
     persistSettingsDocument();
     commitSettings(entry);
@@ -1027,7 +1290,8 @@ const settingsService = {
       if (op.op === "unset") deleteAtPath(section, pathParts);
       else setAtPath(section, pathParts, op.value);
     }
-    if (Object.keys(section).length > 0) settingsDoc[entry.ns] = section;
+    validateSettingsSection(entry, section);
+    if (Object.keys(section).length > 0) settingsDoc[entry.ns] = cloneSettingsValue(section);
     else delete settingsDoc[entry.ns];
     persistSettingsDocument();
     commitSettings(entry);
@@ -1055,6 +1319,26 @@ function expectSettings(ns, expectedRevision) {
     throw new Error(`settings namespace '${ns}' moved to revision ${entry.revision}`);
   }
   return entry;
+}
+
+/// Reference settings validate a write against the full plugin Config schema
+/// before persisting; a rejected value leaves the stored layer and revision
+/// untouched.
+function validateSettingsSection(entry, section) {
+  if (typeof entry.schema !== "function") return;
+  try {
+    entry.schema({
+      ...(entry.base ?? {}),
+      ...profileOverrideForNamespace(entry.ns),
+      ...(section ?? {}),
+    });
+  } catch (error) {
+    throw new Error(
+      `settings namespace '${entry.ns}' rejected the value: ${
+        error && typeof error.message === "string" ? error.message : String(error)
+      }`,
+    );
+  }
 }
 
 function setAtPath(target, pathParts, value) {
@@ -1106,6 +1390,9 @@ const loaderService = {
   pending: false,
   await: async () => {},
   whenReady: async () => {},
+  // The sidecar owns one plugin row; host-package checks (for example
+  // Timeline's conflict check) only need a read-only entry list.
+  entries: () => [],
 };
 
 const profileContextService = {
@@ -1122,6 +1409,9 @@ let hostInfo = {
   model: null,
   workspaces: [],
   pluginPackages: [],
+  workspace: null,
+  spillRoot: null,
+  sandbox: { defaultMode: "read-only", workspaceRoot: null, additionalWritableRoots: [] },
 };
 
 async function refreshHostInfo() {
@@ -1135,6 +1425,26 @@ async function refreshHostInfo() {
       model: typeof payload.model === "string" ? payload.model : null,
       workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [],
       pluginPackages: Array.isArray(payload.pluginPackages) ? payload.pluginPackages : [],
+      workspace: typeof payload.workspace === "string" ? payload.workspace : null,
+      spillRoot: typeof payload.spillRoot === "string" ? payload.spillRoot : null,
+      sandbox:
+        payload.sandbox && typeof payload.sandbox === "object"
+          ? {
+              defaultMode:
+                typeof payload.sandbox.defaultMode === "string"
+                  ? payload.sandbox.defaultMode
+                  : "read-only",
+              workspaceRoot:
+                typeof payload.sandbox.workspaceRoot === "string"
+                  ? payload.sandbox.workspaceRoot
+                  : null,
+              additionalWritableRoots: Array.isArray(payload.sandbox.additionalWritableRoots)
+                ? payload.sandbox.additionalWritableRoots.filter(
+                    (entry) => typeof entry === "string",
+                  )
+                : [],
+            }
+          : { defaultMode: "read-only", workspaceRoot: null, additionalWritableRoots: [] },
     };
   } catch {
     // The server may not be listening yet; the timer retries.
@@ -1142,7 +1452,7 @@ async function refreshHostInfo() {
 }
 
 const workspaceRegistryService = {
-  current: () => root,
+  current: () => hostInfo.workspace ?? root,
   list: () =>
     hostInfo.workspaces.length === 0
       ? [root]
@@ -1153,6 +1463,945 @@ const workspaceRegistryService = {
     return paths.find((path) => path === String(value));
   },
   roots: () => workspaceRegistryService.list(),
+};
+
+// HS-1: `sandboxPolicy` compatibility service. The enforcing sandbox lives in
+// the Rust host (tools run with the server's permission mode); the sidecar
+// exposes the reference resolver shape so plugins that read or narrow the
+// policy get the deployment default and session workspace instead of
+// `undefined`. `registerWritableRoot` tracks runtime-only grants per session;
+// dshr's host tools enforce their own policy, so these roots are advisory for
+// sidecar plugins.
+const sandboxAdditionalRoots = new Map();
+const sandboxPolicyService = {
+  get defaultMode() {
+    return hostInfo.sandbox?.defaultMode ?? "read-only";
+  },
+  get workspaceRoot() {
+    return hostInfo.sandbox?.workspaceRoot ?? hostInfo.workspace ?? root;
+  },
+  get additionalWritableRoots() {
+    const roots = hostInfo.sandbox?.additionalWritableRoots ?? [];
+    return roots.length > 0 ? [...roots] : undefined;
+  },
+  resolve: (request = {}) => {
+    const session = request?.session;
+    const sessionId =
+      typeof session === "string" ? session : (session?.id ?? session?.header?.id);
+    const workspaceRoot =
+      session?.header?.cwd ?? hostInfo.sandbox?.workspaceRoot ?? hostInfo.workspace ?? root;
+    const mode = request?.mode ?? sandboxPolicyService.overrideOf(session) ?? sandboxPolicyService.defaultMode;
+    const additional = [...(hostInfo.sandbox?.additionalWritableRoots ?? [])];
+    if (sessionId !== undefined) {
+      const registrations = sandboxAdditionalRoots.get(sessionId);
+      if (registrations) additional.push(...registrations.values());
+    }
+    const policy = { mode, workspaceRoot };
+    if (additional.length > 0) policy.additionalWritableRoots = [...new Set(additional)];
+    if (sessionId !== undefined) policy.sessionId = sessionId;
+    return policy;
+  },
+  registerWritableRoot: (session, directory) => {
+    const sessionId =
+      typeof session === "string" ? session : (session?.id ?? session?.header?.id);
+    if (typeof sessionId !== "string" || sessionId.length === 0) {
+      throw new Error("sandboxPolicy.registerWritableRoot: session is required");
+    }
+    if (
+      typeof directory !== "string" ||
+      !path.isAbsolute(directory) ||
+      directory.includes("\u0000")
+    ) {
+      throw new Error(
+        "sandboxPolicy.registerWritableRoot: directory must be an absolute path without NUL bytes",
+      );
+    }
+    let registrations = sandboxAdditionalRoots.get(sessionId);
+    if (registrations === undefined) {
+      registrations = new Map();
+      sandboxAdditionalRoots.set(sessionId, registrations);
+    }
+    const key = Symbol();
+    registrations.set(key, directory);
+    return () => {
+      const current = sandboxAdditionalRoots.get(sessionId);
+      if (!current) return;
+      current.delete(key);
+      if (current.size === 0) sandboxAdditionalRoots.delete(sessionId);
+    };
+  },
+  overrideOf: (session) => {
+    const sessionId =
+      typeof session === "string" ? session : (session?.id ?? session?.header?.id);
+    if (typeof sessionId !== "string") return undefined;
+    const found = hostSessions.find((item) => item.id === sessionId);
+    const mode =
+      found?.sandboxMode ??
+      found?.projections?.values?.sandboxMode ??
+      found?.projections?.values?.sandboxPolicy?.mode;
+    return typeof mode === "string" && mode.length > 0 ? mode : undefined;
+  },
+};
+
+// HS-1: `spillStore` local filesystem backend. Mirrors `dsh-spill-local`:
+// private session-scoped files, an opaque locator, exact UTF-8 byte count and
+// the retrieval hint. The host's own spill directory is shared when the server
+// advertises it in host-info.
+function spillRootPath() {
+  return (
+    process.env.DSHR_SPILL_ROOT ||
+    hostInfo.spillRoot ||
+    path.join(hostInfo.workspace ?? workspaceRegistryService.current(), ".dshr", "spills")
+  );
+}
+
+const spillStoreService = {
+  root: () => spillRootPath(),
+  saveText: async (input) => {
+    if (!input || typeof input !== "object") {
+      throw new Error("spillStore.saveText: input is required");
+    }
+    const sessionId = input.owner?.sessionId;
+    if (typeof sessionId !== "string" || sessionId.length === 0) {
+      throw new Error("spillStore.saveText: owner.sessionId is required");
+    }
+    if (typeof input.content !== "string") {
+      throw new Error("spillStore.saveText: content must be a string");
+    }
+    const suggested =
+      typeof input.suggestedName === "string" && input.suggestedName.length > 0
+        ? input.suggestedName
+        : "spill.txt";
+    const safeName =
+      suggested
+        .replace(/[^A-Za-z0-9._-]+/g, "_")
+        .replace(/^\.+/, "")
+        .slice(0, 80) || "spill.txt";
+    const sessionDir =
+      "session-" + createHash("sha256").update(sessionId).digest("hex").slice(0, 12);
+    const directory = path.join(spillRootPath(), sessionDir);
+    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+    const locator = path.join(directory, `${randomBytes(8).toString("hex")}-${safeName}`);
+    await fs.writeFile(locator, input.content, { encoding: "utf8", mode: 0o600 });
+    return {
+      locator,
+      bytes: Buffer.byteLength(input.content, "utf8"),
+      retrievalHint: "Use read with offset/limit, or grep this path to search within it.",
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// t5: `configEditor` — mutating profile-patch engine.
+//
+// dshr runs one plugin module per sidecar, so the engine owns the profile rows
+// whose module is this plugin package (`activePluginNamespace`) plus the
+// implicit row of this sidecar. The profile patch document lives next to the
+// host bridge (`<home>/cordis/profile.json`) and uses the DSH patch item shape:
+//
+//   { version: 2, revision: N, items: [
+//       { insert: [{ id, name, config?, disabled? }, ...] },
+//       { id, config?, disabled? },   // override item
+//   ] }
+//
+// Layers for one row: schema defaults → composition base (the settings
+// registration base) → profile override (this document) → settings user layer
+// (`settings.json`). A profile override is refused when the higher user layer
+// would shadow the stored config, like the reference profile editor refuses an
+// edit shadowed by a higher layer. Every mutation runs under an exclusive
+// cross-process lock and is revision-fenced; a schema rejection leaves the
+// document and revision untouched (fail-closed). Documents from older layouts
+// are migrated to version 2 before use; newer documents are refused.
+// ---------------------------------------------------------------------------
+const PROFILE_DOCUMENT_VERSION = 2;
+const configEditorListeners = new Set();
+const profileDocumentPath = path.join(profileHome, "profile.json");
+const configEditorLockTimeoutMs = (() => {
+  const raw = Number(process.env.DSHR_CONFIG_EDITOR_LOCK_MS);
+  return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 60000) : 2000;
+})();
+
+function configEditorError(message, code) {
+  const error = new Error(message);
+  if (code) error.code = code;
+  return error;
+}
+
+function isPlainConfigRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, milliseconds)));
+}
+
+function freshProfileDocument() {
+  return { version: PROFILE_DOCUMENT_VERSION, revision: 0, items: [] };
+}
+
+function normalizeProfileRow(raw) {
+  if (!isPlainConfigRecord(raw)) {
+    throw configEditorError("configEditor: profile row must be an object", "migration");
+  }
+  if (typeof raw.id !== "string" || raw.id.length === 0) {
+    throw configEditorError("configEditor: profile row id must be a non-empty string", "migration");
+  }
+  if (typeof raw.name !== "string" || raw.name.length === 0) {
+    throw configEditorError(
+      `configEditor: profile row '${raw.id}' must name its module`,
+      "migration",
+    );
+  }
+  if (raw.config !== undefined && !isPlainConfigRecord(raw.config)) {
+    throw configEditorError(
+      `configEditor: profile row '${raw.id}' config must be an object`,
+      "migration",
+    );
+  }
+  const row = { id: raw.id, name: raw.name };
+  if (raw.config !== undefined) row.config = cloneSettingsValue(raw.config);
+  if (raw.disabled !== undefined) row.disabled = raw.disabled === true;
+  return row;
+}
+
+function normalizeProfileItems(rawItems) {
+  if (!Array.isArray(rawItems)) {
+    throw configEditorError("configEditor: profile patch items must be a list", "migration");
+  }
+  return rawItems.map((item) => {
+    if (!isPlainConfigRecord(item)) {
+      throw configEditorError("configEditor: profile patch item must be an object", "migration");
+    }
+    if (Array.isArray(item.insert)) {
+      return { insert: item.insert.map(normalizeProfileRow) };
+    }
+    if (typeof item.id === "string" && item.id.length > 0) {
+      const override = { id: item.id };
+      if (item.config !== undefined) {
+        if (!isPlainConfigRecord(item.config)) {
+          throw configEditorError(
+            `configEditor: profile override '${item.id}' config must be an object`,
+            "migration",
+          );
+        }
+        override.config = cloneSettingsValue(item.config);
+      }
+      if (item.disabled !== undefined) override.disabled = item.disabled === true;
+      return override;
+    }
+    throw configEditorError(
+      "configEditor: profile patch item must be an insert list or an override with an id",
+      "migration",
+    );
+  });
+}
+
+/// Upgrade older profile documents (`version: 1`, a flat `entries` list, a
+/// `rows` map or a bare patch item list) to the version-2 envelope.
+function migrateProfileDocument(raw) {
+  if (raw === undefined || raw === null) {
+    return { document: freshProfileDocument(), migrated: false };
+  }
+  if (Array.isArray(raw)) {
+    return {
+      document: {
+        version: PROFILE_DOCUMENT_VERSION,
+        revision: 0,
+        items: normalizeProfileItems(raw),
+      },
+      migrated: true,
+    };
+  }
+  if (!isPlainConfigRecord(raw)) {
+    throw configEditorError(
+      "configEditor: profile document must be an object or item list",
+      "migration",
+    );
+  }
+  const version = raw.version === undefined ? 1 : Number(raw.version);
+  if (!Number.isInteger(version) || version < 1) {
+    throw configEditorError("configEditor: profile document version is invalid", "migration");
+  }
+  if (version > PROFILE_DOCUMENT_VERSION) {
+    throw configEditorError(
+      `configEditor: profile document version ${version} is newer than supported version ${PROFILE_DOCUMENT_VERSION}`,
+      "migration",
+    );
+  }
+  const revision = Number.isInteger(raw.revision) && raw.revision >= 0 ? raw.revision : 0;
+  let items;
+  if (Array.isArray(raw.items)) {
+    items = normalizeProfileItems(raw.items);
+  } else if (Array.isArray(raw.entries)) {
+    // Version 1 stored a flat entry list; each entry was a profile insert row.
+    const rows = raw.entries.map(normalizeProfileRow);
+    items = rows.length > 0 ? [{ insert: rows }] : [];
+    if (isPlainConfigRecord(raw.overrides)) {
+      for (const [id, config] of Object.entries(raw.overrides)) {
+        if (!isPlainConfigRecord(config)) {
+          throw configEditorError(
+            `configEditor: profile override '${id}' config must be an object`,
+            "migration",
+          );
+        }
+        items.push({ id, config: cloneSettingsValue(config) });
+      }
+    }
+  } else if (raw.rows !== undefined) {
+    const list = Array.isArray(raw.rows)
+      ? raw.rows
+      : isPlainConfigRecord(raw.rows)
+        ? Object.entries(raw.rows).map(([id, row]) => ({
+            id,
+            ...(isPlainConfigRecord(row) ? row : { config: row }),
+          }))
+        : null;
+    if (list === null) {
+      throw configEditorError("configEditor: profile document rows are invalid", "migration");
+    }
+    const rows = list.map(normalizeProfileRow);
+    items = rows.length > 0 ? [{ insert: rows }] : [];
+  } else {
+    items = [];
+  }
+  return {
+    document: { version: PROFILE_DOCUMENT_VERSION, revision, items },
+    migrated: version < PROFILE_DOCUMENT_VERSION,
+  };
+}
+
+function readProfileDocumentFile() {
+  let text;
+  try {
+    text = require("node:fs").readFileSync(profileDocumentPath, "utf8");
+  } catch (error) {
+    if (error && error.code === "ENOENT") return freshProfileDocument();
+    throw configEditorError(
+      `configEditor: cannot read ${profileDocumentPath}: ${
+        error && error.message ? error.message : error
+      }`,
+      "io",
+    );
+  }
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw configEditorError(
+      `configEditor: cannot parse ${profileDocumentPath}: ${
+        error && error.message ? error.message : error
+      }`,
+      "parse",
+    );
+  }
+  return migrateProfileDocument(raw).document;
+}
+
+function writeProfileDocumentFile(document) {
+  const sync = require("node:fs");
+  sync.mkdirSync(path.dirname(profileDocumentPath), { recursive: true });
+  const temporary = `${profileDocumentPath}.tmp-${process.pid}-${Date.now()}`;
+  sync.writeFileSync(temporary, JSON.stringify(document, null, 2), {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+  sync.renameSync(temporary, profileDocumentPath);
+}
+
+/// Acquire the cross-process writer sentinel without blocking the event loop
+/// (the change callback may await while the lock is held).
+async function acquireProfileLock(file) {
+  const sync = require("node:fs");
+  const lock = `${file}.lock`;
+  const deadline = Date.now() + configEditorLockTimeoutMs;
+  for (;;) {
+    let descriptor;
+    try {
+      sync.mkdirSync(path.dirname(lock), { recursive: true });
+      descriptor = sync.openSync(lock, "wx");
+    } catch (error) {
+      if (error && error.code === "EEXIST") {
+        if (Date.now() >= deadline) return { ok: false, release: () => {} };
+        await delay(10);
+        continue;
+      }
+      return { ok: false, release: () => {} };
+    }
+    try {
+      sync.writeSync(descriptor, String(process.pid));
+    } catch {
+      // The sentinel itself is the lock; the pid is diagnostic.
+    }
+    return {
+      ok: true,
+      release: () => {
+        try {
+          sync.closeSync(descriptor);
+        } catch {}
+        try {
+          sync.unlinkSync(lock);
+        } catch {}
+      },
+    };
+  }
+}
+
+/// Compose every row of the profile document. Rows for other modules stay
+/// opaque: a sidecar preserves them but never edits or validates them.
+function profileRowMap(document) {
+  const rows = new Map();
+  if (activePluginEntryId && activePluginNamespace) {
+    rows.set(activePluginEntryId, {
+      id: activePluginEntryId,
+      name: activePluginNamespace,
+      config: {},
+      disabled: false,
+      inserted: false,
+    });
+  }
+  for (const item of document.items) {
+    if (Array.isArray(item.insert)) {
+      for (const raw of item.insert) {
+        if (rows.has(raw.id)) {
+          throw configEditorError(
+            `configEditor: profile patch inserts duplicate row id '${raw.id}'`,
+            "duplicate",
+          );
+        }
+        rows.set(raw.id, {
+          id: raw.id,
+          name: raw.name,
+          config: raw.config ? cloneSettingsValue(raw.config) : {},
+          disabled: raw.disabled === true,
+          inserted: true,
+        });
+      }
+    } else if (typeof item.id === "string") {
+      const existing = rows.get(item.id);
+      if (existing) {
+        if (item.config !== undefined) {
+          existing.config = cloneSettingsValue(item.config);
+        }
+        if (item.disabled !== undefined) existing.disabled = item.disabled === true;
+      } else {
+        rows.set(item.id, {
+          id: item.id,
+          name: null,
+          config: item.config ? cloneSettingsValue(item.config) : {},
+          disabled: item.disabled === true,
+          inserted: false,
+          unknown: true,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+function profileModuleRows(document) {
+  if (!activePluginNamespace) return [];
+  return [...profileRowMap(document).values()].filter(
+    (row) => !row.unknown && (row.id === activePluginEntryId || row.name === activePluginNamespace),
+  );
+}
+
+function rowLabel(row) {
+  return `row '${row.id}' (${row.name})`;
+}
+
+function schemaForRow(row) {
+  if (!activePluginNamespace || row.name !== activePluginNamespace) return undefined;
+  if (activePluginSchema !== undefined && activePluginSchema !== null) return activePluginSchema;
+  // A plugin may declare its Config through `settings.register` instead of an
+  // exported `Config`; the registered schema then owns the module's rows.
+  return settingsNamespaces.get(activePluginNamespace)?.schema;
+}
+
+function assertSchemaShape(schema, label) {
+  if (schema === undefined || schema === null) return;
+  if (typeof schema === "function") return;
+  if (typeof schema === "object" && typeof schema.resolve === "function") return;
+  throw configEditorError(
+    `configEditor: invalid Config schema for ${label}: expected a function or a schema with resolve()`,
+    "schema",
+  );
+}
+
+function applyConfigSchema(schema, merged, label) {
+  assertSchemaShape(schema, label);
+  if (schema === undefined || schema === null) return cloneSettingsValue(merged);
+  const input = cloneSettingsValue(merged);
+  let resolved;
+  try {
+    resolved = typeof schema === "function" ? schema(input) : schema.resolve(input);
+  } catch (error) {
+    throw configEditorError(
+      `configEditor: ${label} config rejected by schema: ${
+        error && error.message ? error.message : String(error)
+      }`,
+      "schema",
+    );
+  }
+  if (resolved === undefined || resolved === null) {
+    throw configEditorError(`configEditor: ${label} schema returned no config`, "schema");
+  }
+  return resolved;
+}
+
+function validateRowConfig(schema, candidate, label) {
+  if (!isPlainConfigRecord(candidate)) {
+    throw configEditorError(`configEditor: ${label} config must be an object`, "schema");
+  }
+  assertSchemaShape(schema, label);
+  if (schema === undefined || schema === null) return;
+  applyConfigSchema(schema, candidate, label);
+}
+
+function settingsEntryForActivePlugin() {
+  if (!activePluginNamespace) return undefined;
+  return settingsNamespaces.get(activePluginNamespace);
+}
+
+function rowBase(settingsEntry) {
+  // The composition base belongs to the module, so every row of this module
+  // inherits the same lower layer.
+  return settingsEntry?.base ?? {};
+}
+
+function effectiveRowConfig(row, settingsEntry, schema) {
+  const base = rowBase(settingsEntry);
+  const override = isPlainConfigRecord(row.config) ? row.config : {};
+  const layers =
+    row.id === activePluginEntryId
+      ? {
+          ...cloneSettingsValue(base),
+          ...cloneSettingsValue(override),
+          ...settingsUserSection(activePluginNamespace),
+        }
+      : { ...cloneSettingsValue(base), ...cloneSettingsValue(override) };
+  return applyConfigSchema(schema, layers, rowLabel(row));
+}
+
+function inheritedRowConfig(row, settingsEntry, schema) {
+  return applyConfigSchema(schema, rowBase(settingsEntry), rowLabel(row));
+}
+
+/// Active rows of this module: not disabled and resolvable by the module's
+/// schema. A row the schema rejects is a failed entry and is not listed.
+function activeProfileRows(document) {
+  const settingsEntry = settingsEntryForActivePlugin();
+  const active = [];
+  for (const row of profileModuleRows(document)) {
+    if (row.disabled) continue;
+    let inherited;
+    let effective;
+    try {
+      const schema = schemaForRow(row);
+      inherited = inheritedRowConfig(row, settingsEntry, schema);
+      effective = effectiveRowConfig(row, settingsEntry, schema);
+    } catch {
+      continue;
+    }
+    active.push({ row, inherited, effective, settingsEntry });
+  }
+  return { active, settingsEntry };
+}
+
+function configEntrySnapshot(row, effective, document) {
+  return {
+    id: row.id,
+    name: row.name,
+    config: cloneSettingsValue(effective),
+    disabled: false,
+    inserted: row.inserted === true,
+    revision: document.revision,
+  };
+}
+
+function configEditorSnapshot() {
+  const document = readProfileDocumentFile();
+  const { active } = activeProfileRows(document);
+  const entries = active.map(({ row, effective }) =>
+    configEntrySnapshot(row, effective, document),
+  );
+  const configuration = active.map(({ row, inherited, effective }) => ({
+    entry: configEntrySnapshot(row, effective, document),
+    inherited: cloneSettingsValue(inherited),
+    override: cloneSettingsValue(isPlainConfigRecord(row.config) ? row.config : {}),
+    inserted: row.inserted === true,
+  }));
+  return { revision: document.revision, entries, configuration };
+}
+
+function notifyConfigEditorChanged() {
+  if (configEditorListeners.size === 0) return;
+  let snapshot;
+  try {
+    snapshot = configEditorSnapshot();
+  } catch (error) {
+    console.error("[cordis] configEditor snapshot failed:", error);
+    return;
+  }
+  for (const listener of [...configEditorListeners]) {
+    try {
+      const result = listener(snapshot);
+      if (result && typeof result.catch === "function") {
+        result.catch((error) => console.error("[cordis] configEditor watcher failed:", error));
+      }
+    } catch (error) {
+      console.error("[cordis] configEditor watcher failed:", error);
+    }
+  }
+}
+
+/// The profile override for a settings namespace: the stored config of the
+/// row that hosts this sidecar (`activePluginEntryId`).
+function profileOverrideForNamespace(ns) {
+  if (!activePluginNamespace || ns !== activePluginNamespace) return {};
+  try {
+    const document = readProfileDocumentFile();
+    const row = profileRowMap(document).get(activePluginEntryId);
+    return row && isPlainConfigRecord(row.config) ? cloneSettingsValue(row.config) : {};
+  } catch {
+    return {};
+  }
+}
+
+function expectedRevisionOf(reference, options) {
+  if (options !== undefined && options !== null) {
+    if (typeof options === "number" && Number.isFinite(options)) return options;
+    if (isPlainConfigRecord(options) && typeof options.expectedRevision === "number") {
+      return options.expectedRevision;
+    }
+  }
+  if (isPlainConfigRecord(reference) && typeof reference.revision === "number") {
+    return reference.revision;
+  }
+  return undefined;
+}
+
+function checkConfigEditorFence(document, reference, options) {
+  const expected = expectedRevisionOf(reference, options);
+  if (expected === undefined) return;
+  if (expected !== document.revision) {
+    throw configEditorError(
+      `configEditor: stale revision (expected ${expected}, current ${document.revision})`,
+      "conflict",
+    );
+  }
+}
+
+function findRowForEntry(document, reference, { allowInactive = false } = {}) {
+  const id = typeof reference === "string" ? reference : reference?.id;
+  if (typeof id !== "string" || id.length === 0) {
+    throw configEditorError("configEditor: entry must be an entry object or a row id", "missing");
+  }
+  const row = profileRowMap(document).get(id);
+  if (
+    !row ||
+    row.unknown ||
+    (row.id !== activePluginEntryId && row.name !== activePluginNamespace)
+  ) {
+    throw configEditorError(
+      `configEditor: entry '${id}' is not in the active profile of this sidecar`,
+      "missing",
+    );
+  }
+  if (
+    isPlainConfigRecord(reference) &&
+    typeof reference.name === "string" &&
+    row.name !== reference.name
+  ) {
+    throw configEditorError(`configEditor: entry '${id}' was replaced`, "replaced");
+  }
+  if (!allowInactive && row.disabled) {
+    throw configEditorError(`configEditor: entry '${id}' is not active`, "inactive");
+  }
+  return row;
+}
+
+function assertNotShadowed(row, candidate) {
+  if (row.id !== activePluginEntryId || !activePluginNamespace) return;
+  const user = settingsUserSection(activePluginNamespace);
+  for (const key of Object.keys(candidate)) {
+    if (Object.prototype.hasOwnProperty.call(user, key)) {
+      throw configEditorError(
+        `configEditor: a higher layer (settings user section) overrides '${key}' for row '${row.id}'`,
+        "overridden",
+      );
+    }
+  }
+}
+
+function removeOverrideItems(document, id) {
+  document.items = document.items.filter(
+    (item) =>
+      !(item && typeof item.id === "string" && item.id === id && !Array.isArray(item.insert)),
+  );
+}
+
+function setRowConfig(document, id, candidate) {
+  const next = cloneSettingsValue(candidate);
+  const overrideDisabled = document.items.find(
+    (item) =>
+      item &&
+      !Array.isArray(item.insert) &&
+      item.id === id &&
+      item.disabled !== undefined,
+  )?.disabled;
+  let updatedInserted = false;
+  for (const item of document.items) {
+    if (!Array.isArray(item.insert)) continue;
+    for (const row of item.insert) {
+      if (row.id !== id) continue;
+      row.config = cloneSettingsValue(next);
+      updatedInserted = true;
+    }
+  }
+  // An override item after the insert would win over the stored config; drop
+  // it so the complete config written now is the effective one.
+  removeOverrideItems(document, id);
+  if (updatedInserted) {
+    // A switch override still belongs to the row and outranks its config.
+    if (overrideDisabled !== undefined) {
+      document.items.push({ id, disabled: overrideDisabled === true });
+    }
+  } else {
+    const row = profileRowMap(document).get(id);
+    const override = { id, config: cloneSettingsValue(next) };
+    if (row && row.disabled) override.disabled = true;
+    document.items.push(override);
+  }
+}
+
+function removeInsertedRow(document, id) {
+  let removed = false;
+  document.items = document.items.filter((item) => {
+    if (!Array.isArray(item.insert)) return true;
+    item.insert = item.insert.filter((row) => {
+      if (row.id !== id) return true;
+      removed = true;
+      return false;
+    });
+    return item.insert.length > 0;
+  });
+  removeOverrideItems(document, id);
+  return removed;
+}
+
+async function runProfileMutation(work) {
+  const lock = await acquireProfileLock(profileDocumentPath);
+  if (!lock.ok) {
+    throw configEditorError("configEditor: profile document is locked by another writer", "locked");
+  }
+  try {
+    const document = readProfileDocumentFile();
+    const result = (await work(document)) ?? {};
+    if (!result.changed) return result.value;
+    document.version = PROFILE_DOCUMENT_VERSION;
+    document.revision = (Number.isInteger(document.revision) ? document.revision : 0) + 1;
+    writeProfileDocumentFile(document);
+    if (result.touchedRunning && activePluginNamespace) {
+      const settingsEntry = settingsNamespaces.get(activePluginNamespace);
+      if (settingsEntry) commitSettings(settingsEntry);
+    }
+    notifyConfigEditorChanged();
+    return result.value;
+  } finally {
+    lock.release();
+  }
+}
+
+async function configEditorEdit(entry, change, options) {
+  if (typeof change !== "function") {
+    throw configEditorError("configEditor.edit expects a change function", "invalid");
+  }
+  return runProfileMutation(async (document) => {
+    checkConfigEditorFence(document, entry, options);
+    const row = findRowForEntry(document, entry);
+    const settingsEntry = settingsEntryForActivePlugin();
+    const schema = schemaForRow(row);
+    const label = rowLabel(row);
+    const inherited = inheritedRowConfig(row, settingsEntry, schema);
+    const current = effectiveRowConfig(row, settingsEntry, schema);
+    const candidate = await change(cloneSettingsValue(current), cloneSettingsValue(inherited));
+    validateRowConfig(schema, candidate, label);
+    assertNotShadowed(row, candidate);
+    setRowConfig(document, row.id, candidate);
+    return { changed: true, touchedRunning: row.id === activePluginEntryId };
+  });
+}
+
+async function configEditorEditRow(entry, change, options) {
+  if (typeof change !== "function") {
+    throw configEditorError("configEditor.editRow expects a change function", "invalid");
+  }
+  return runProfileMutation(async (document) => {
+    checkConfigEditorFence(document, entry, options);
+    const row = findRowForEntry(document, entry, { allowInactive: true });
+    const settingsEntry = settingsEntryForActivePlugin();
+    const schema = schemaForRow(row);
+    const label = rowLabel(row);
+    const inherited = applyConfigSchema(schema, rowBase(settingsEntry), label);
+    const current = row.disabled
+      ? cloneSettingsValue(isPlainConfigRecord(row.config) ? row.config : {})
+      : effectiveRowConfig(row, settingsEntry, schema);
+    const candidate = await change(cloneSettingsValue(current), cloneSettingsValue(inherited));
+    if (!row.disabled) {
+      validateRowConfig(schema, candidate, label);
+      assertNotShadowed(row, candidate);
+    } else {
+      if (!isPlainConfigRecord(candidate)) {
+        throw configEditorError(`configEditor: ${label} config must be an object`, "schema");
+      }
+      // Fail closed on a structurally invalid schema even when the switched-off
+      // row stores the config as given.
+      assertSchemaShape(schema, label);
+    }
+    setRowConfig(document, row.id, candidate);
+    return { changed: true, touchedRunning: row.id === activePluginEntryId };
+  });
+}
+
+async function configEditorInsert(spec, options) {
+  if (!isPlainConfigRecord(spec)) {
+    throw configEditorError("configEditor.insert expects { id, name, config }", "invalid");
+  }
+  const id = typeof spec.id === "string" ? spec.id : "";
+  const name = typeof spec.name === "string" ? spec.name : "";
+  const config = spec.config === undefined ? {} : spec.config;
+  if (id.length === 0) {
+    throw configEditorError("configEditor.insert: row id is required", "invalid");
+  }
+  if (name.length === 0) {
+    throw configEditorError(`configEditor.insert: row '${id}' needs a module name`, "invalid");
+  }
+  if (!isPlainConfigRecord(config)) {
+    throw configEditorError(`configEditor.insert: row '${id}' config must be an object`, "schema");
+  }
+  return runProfileMutation(async (document) => {
+    checkConfigEditorFence(document, undefined, options);
+    if (!activePluginNamespace) {
+      throw configEditorError("configEditor: this sidecar has no identified plugin module", "module");
+    }
+    if (name !== activePluginNamespace) {
+      throw configEditorError(
+        `configEditor.insert: row '${id}' cannot start: module '${name}' is not loaded by this sidecar`,
+        "module",
+      );
+    }
+    if (profileRowMap(document).has(id)) {
+      throw configEditorError(
+        `configEditor.insert: row id '${id}' is already used by the composed profile`,
+        "duplicate",
+      );
+    }
+    validateRowConfig(activePluginSchema, config, `row '${id}' (${name})`);
+    const row = { id, name, config: cloneSettingsValue(config) };
+    if (spec.disabled === true) row.disabled = true;
+    document.items.push({ insert: [row] });
+    return { changed: true, touchedRunning: false };
+  });
+}
+
+async function configEditorRemove(entry, options) {
+  return runProfileMutation(async (document) => {
+    checkConfigEditorFence(document, entry, options);
+    const row = findRowForEntry(document, entry, { allowInactive: true });
+    if (!row.inserted) {
+      throw configEditorError(
+        `configEditor.remove: row '${row.id}' is not added by the profile patch`,
+        "not-inserted",
+      );
+    }
+    if (row.id === activePluginEntryId) {
+      throw configEditorError(
+        `configEditor.remove: row '${row.id}' hosts this sidecar and cannot be removed`,
+        "running",
+      );
+    }
+    if (!removeInsertedRow(document, row.id)) {
+      throw configEditorError(`configEditor.remove: row '${row.id}' is gone`, "missing");
+    }
+    return { changed: true, touchedRunning: false };
+  });
+}
+
+const configEditorService = {
+  // The reference service has no `supported` flag; the field is kept true for
+  // probe plugins written against the earlier dshr gap notice.
+  supported: true,
+  writable: true,
+  get documentPath() {
+    return profileDocumentPath;
+  },
+  get revision() {
+    try {
+      return readProfileDocumentFile().revision;
+    } catch {
+      return 0;
+    }
+  },
+  entries: () => configEditorSnapshot().entries,
+  configuration: () => configEditorSnapshot().configuration,
+  edit: configEditorEdit,
+  editRow: configEditorEditRow,
+  insert: configEditorInsert,
+  remove: configEditorRemove,
+  watch: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    configEditorListeners.add(callback);
+    return () => configEditorListeners.delete(callback);
+  },
+};
+
+/// Upgrade a legacy profile document at boot so reads and edits share one
+/// format. A document newer than this sidecar understands is left untouched;
+/// mutating operations refuse it instead of overwriting.
+async function migrateProfileDocumentAtBoot() {
+  const sync = require("node:fs");
+  if (!sync.existsSync(profileDocumentPath)) return;
+  let raw;
+  try {
+    raw = JSON.parse(sync.readFileSync(profileDocumentPath, "utf8"));
+  } catch (error) {
+    console.error("[cordis] configEditor profile document is unreadable:", error);
+    return;
+  }
+  try {
+    if (!migrateProfileDocument(raw).migrated) return;
+  } catch (error) {
+    console.error("[cordis] configEditor profile migration refused:", error);
+    return;
+  }
+  const lock = await acquireProfileLock(profileDocumentPath);
+  if (!lock.ok) return;
+  try {
+    const current = JSON.parse(sync.readFileSync(profileDocumentPath, "utf8"));
+    const result = migrateProfileDocument(current);
+    if (!result.migrated) return;
+    writeProfileDocumentFile(result.document);
+  } catch (error) {
+    console.error("[cordis] configEditor profile migration failed:", error);
+  } finally {
+    lock.release();
+  }
+}
+
+await migrateProfileDocumentAtBoot();
+
+// Shell/client-only services are not available to a host half. They are named
+// explicitly (and skipped by `ctx.inject`) instead of failing with a TypeError
+// or silently pretending to exist.
+const unsupportedSidecarServices = {
+  attachments:
+    "client/shell service: attachments are handled by the dshr server and web shell; the sidecar has no attachment store",
+  inputTriggers:
+    "client UI service: the dshr shell does not expose DSH input-trigger slots to host halves",
+  directoryPicker:
+    "client UI service: directory selection is a dshr shell route (/v1/fs/dirs), not a Cordis host service",
+  connection:
+    "client transport service: the sidecar communicates through the MCP stdio channel and has no DSH connection service",
 };
 
 // Read-only projection of the host's session snapshot. Writes stay with the
@@ -1420,16 +2669,1050 @@ const subagentsService = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// t6: session projection registry and thread/event-log bridge.
+//
+// Reference `SessionProjectionRegistry` contract: domain units register a key,
+// a state schema, init/apply folds, an optional client view and a state
+// version; the registry drives every live unit synchronously as committed
+// events arrive, notifies per-key `onChanged` listeners and then
+// `onEventChanged` once per event, and persists checkpoints as a cold-read
+// shortcut. The sidecar receives events from the host snapshot/live feed (the
+// full redacted journal: every seq/type/turn id, bounded previews only).
+// ---------------------------------------------------------------------------
+const PROJECTION_CACHE_VERSION = 1;
+const projectionCachePath = path.join(profileHome, "projection-cache.json");
+
+function cloneProjectionValue(value) {
+  if (value === undefined) return undefined;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return value;
+  }
+}
+
+function projectionPreviewText(content, limit) {
+  let text = "";
+  let unread = false;
+  for (const block of Array.isArray(content) ? content : []) {
+    if (!block || block.type !== "text" || typeof block.text !== "string") continue;
+    if (text.length >= limit * 2) {
+      unread = true;
+      break;
+    }
+    const clipped = block.text.length > limit * 2;
+    const chunk = clipped ? block.text.slice(0, limit * 2) : block.text;
+    text += text === "" ? chunk : ` ${chunk}`;
+    if (clipped) {
+      unread = true;
+      break;
+    }
+  }
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length > limit - 1) return `${normalized.slice(0, limit - 1).trimEnd()}…`;
+  return unread ? `${normalized}…` : normalized;
+}
+
+function normalizeProjectionSchema(schema, label, key) {
+  if (schema && typeof schema.parse === "function") return schema;
+  if (typeof schema === "function") return { parse: (value) => schema(value) };
+  throw new Error(`session projection ${JSON.stringify(key)} ${label} must provide parse()`);
+}
+
+function readProjectionCacheDocument() {
+  try {
+    const parsed = JSON.parse(require("node:fs").readFileSync(projectionCachePath, "utf8"));
+    if (
+      parsed &&
+      parsed.version === PROJECTION_CACHE_VERSION &&
+      parsed.sessions &&
+      typeof parsed.sessions === "object"
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Missing or corrupt cache: cold fold is always correct.
+  }
+  return { version: PROJECTION_CACHE_VERSION, sessions: {} };
+}
+
+function writeProjectionCacheDocument(document) {
+  try {
+    const sync = require("node:fs");
+    sync.mkdirSync(path.dirname(projectionCachePath), { recursive: true });
+    const temporary = `${projectionCachePath}.tmp-${process.pid}-${Date.now()}`;
+    sync.writeFileSync(temporary, JSON.stringify(document, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    sync.renameSync(temporary, projectionCachePath);
+  } catch (error) {
+    console.error("[cordis] projection cache persist failed:", error);
+  }
+}
+
+function projectionLifecycle(header) {
+  return {
+    createdAt: Number(header?.createdAt) || 0,
+    cwd: typeof header?.cwd === "string" ? header.cwd : "",
+    isSeeded: Boolean(header?.isSeeded),
+  };
+}
+
+function sameProjectionLifecycle(left, right) {
+  return (
+    Boolean(left) &&
+    Boolean(right) &&
+    Number(left.createdAt) === Number(right.createdAt) &&
+    String(left.cwd ?? "") === String(right.cwd ?? "") &&
+    Boolean(left.isSeeded) === Boolean(right.isSeeded)
+  );
+}
+
+function projectionSelection(keys) {
+  if (keys === undefined || keys === null) return undefined;
+  if (keys instanceof Set) return keys;
+  if (Array.isArray(keys)) return new Set(keys);
+  return undefined;
+}
+
+/// Effective cursor for reads: during an event drive it is the event's seq
+/// (a snapshot read inside `onChanged` sees that event, not later ones).
+function projectionSessionCursor(session) {
+  const last = Number.isFinite(session?.lastSeq) ? session.lastSeq : -1;
+  const cursor = session?.projectionCursor;
+  return Number.isFinite(cursor) ? Math.min(last, cursor) : last;
+}
+
+function projectionSession(subject) {
+  if (typeof subject === "string") return hostSessions.find((session) => session.id === subject);
+  if (!subject || typeof subject !== "object") return undefined;
+  if (typeof subject.readonlyView === "function" && Array.isArray(subject.events)) return subject;
+  if (typeof subject.id === "string") {
+    const live = hostSessions.find((session) => session.id === subject.id);
+    if (live) return live;
+    if (Array.isArray(subject.events) && subject.header) return subject;
+  }
+  return undefined;
+}
+
+class SessionProjectionRegistry {
+  constructor() {
+    this.registrations = new Map();
+    this.summaryKeySet = undefined;
+    this.listeners = new Set();
+    this.eventListeners = new Set();
+    this.deprecatedStateOfKeys = new Set();
+    this.sessionIndex = new Map();
+    this.cache = readProjectionCacheDocument();
+  }
+
+  normalizeDefinition(definition) {
+    if (!definition || typeof definition !== "object") {
+      throw new Error("session projection definition must be an object");
+    }
+    const key = definition.key;
+    if (typeof key !== "string" || key.length === 0) {
+      throw new Error("session projection key must be a non-empty string");
+    }
+    if (!Number.isSafeInteger(definition.stateVersion) || definition.stateVersion < 0) {
+      throw new Error(
+        `session projection ${JSON.stringify(key)} stateVersion must be a non-negative integer`,
+      );
+    }
+    if (typeof definition.init !== "function" || typeof definition.apply !== "function") {
+      throw new Error(`session projection ${JSON.stringify(key)} needs init and apply functions`);
+    }
+    const stateSchema = normalizeProjectionSchema(
+      definition.stateSchema,
+      "stateSchema",
+      key,
+    );
+    let wire;
+    if (definition.wire !== undefined) {
+      if (
+        !definition.wire ||
+        typeof definition.wire.view !== "function"
+      ) {
+        throw new Error(`session projection ${JSON.stringify(key)} wire needs a view function`);
+      }
+      wire = {
+        view: definition.wire.view,
+        viewSchema: normalizeProjectionSchema(
+          definition.wire.viewSchema,
+          "wire.viewSchema",
+          key,
+        ),
+        summary: definition.wire.summary !== false,
+      };
+    }
+    return {
+      key,
+      stateSchema,
+      init: definition.init,
+      apply: definition.apply,
+      wire,
+      stateVersion: definition.stateVersion,
+    };
+  }
+
+  installInternal(definition) {
+    const erased = this.normalizeDefinition(definition);
+    const existing = this.registrations.get(erased.key);
+    if (existing && existing.refs > 0 && !existing.internal) return existing;
+    const registration = { def: erased, cells: new Map(), refs: 1, internal: true };
+    this.registrations.set(erased.key, registration);
+    this.summaryKeySet = undefined;
+    return registration;
+  }
+
+  register(definition) {
+    let erased;
+    try {
+      erased = this.normalizeDefinition(definition);
+    } catch (error) {
+      const rejected = Promise.reject(error);
+      rejected.catch(() => {});
+      return Object.assign(async () => {}, {
+        then: (onFulfilled, onRejected) => rejected.then(onFulfilled, onRejected),
+        catch: (onRejected) => rejected.catch(onRejected),
+        finally: (onFinally) => rejected.finally(onFinally),
+      });
+    }
+    const existing = this.registrations.get(erased.key);
+    let registration;
+    let disposed = false;
+    const release = async () => {
+      if (disposed) return;
+      disposed = true;
+      registration.refs = Math.max(0, registration.refs - 1);
+      if (registration.refs === 0) this.summaryKeySet = undefined;
+    };
+    if (existing && existing.refs > 0 && !existing.internal) {
+      if (existing.def.stateVersion !== erased.stateVersion) {
+        const error = new Error(
+          `session projection key ${JSON.stringify(erased.key)} is already registered at stateVersion ${existing.def.stateVersion}; refusing to share it with stateVersion ${erased.stateVersion}`,
+        );
+        const rejected = Promise.reject(error);
+        rejected.catch(() => {});
+        return Object.assign(async () => {}, {
+          then: (onFulfilled, onRejected) => rejected.then(onFulfilled, onRejected),
+          catch: (onRejected) => rejected.catch(onRejected),
+          finally: (onFinally) => rejected.finally(onFinally),
+        });
+      }
+      if (existing.def.wire?.summary !== erased.wire?.summary) {
+        const error = new Error(
+          `session projection key ${JSON.stringify(erased.key)} is already registered with summary=${String(existing.def.wire?.summary)}; refusing to share it with summary=${String(erased.wire?.summary)}`,
+        );
+        const rejected = Promise.reject(error);
+        rejected.catch(() => {});
+        return Object.assign(async () => {}, {
+          then: (onFulfilled, onRejected) => rejected.then(onFulfilled, onRejected),
+          catch: (onRejected) => rejected.catch(onRejected),
+          finally: (onFinally) => rejected.finally(onFinally),
+        });
+      }
+      existing.refs += 1;
+      registration = existing;
+    } else {
+      // A plugin unit replaces an internal built-in of the same key; its
+      // registrants own the key from here on.
+      registration = { def: erased, cells: new Map(), refs: 1, internal: false };
+      this.registrations.set(erased.key, registration);
+      this.summaryKeySet = undefined;
+    }
+    const handle = {
+      dispose: async () => {
+        await release();
+      },
+      stateOf: (session) => this.handleState(registration, session),
+      readerFor: (session) => () => handle.stateOf(session),
+    };
+    const promise = Promise.resolve(handle);
+    return Object.assign(
+      async () => {
+        await release();
+      },
+      {
+        then: (onFulfilled, onRejected) => promise.then(onFulfilled, onRejected),
+        catch: (onRejected) => promise.catch(onRejected),
+        finally: (onFinally) => promise.finally(onFinally),
+      },
+    );
+  }
+
+  persistCache() {
+    const sessions = {};
+    for (const [sessionId, entry] of Object.entries(this.cache.sessions ?? {})) {
+      sessions[sessionId] = {
+        lifecycle: cloneProjectionValue(entry.lifecycle),
+        rows: cloneProjectionValue(entry.rows ?? {}) ?? {},
+      };
+    }
+    for (const registration of this.registrations.values()) {
+      for (const [sessionId, cell] of registration.cells.entries()) {
+        if (!cell.lifecycle) continue;
+        const entry =
+          sessions[sessionId] ??
+          (sessions[sessionId] = { lifecycle: cell.lifecycle, rows: {} });
+        if (!sameProjectionLifecycle(entry.lifecycle, cell.lifecycle)) {
+          entry.lifecycle = cell.lifecycle;
+          entry.rows = {};
+        }
+        entry.rows[registration.def.key] = {
+          ver: registration.def.stateVersion,
+          seq: cell.observedSeq,
+          val: cloneProjectionValue(cell.state),
+        };
+      }
+    }
+    this.cache = { version: PROJECTION_CACHE_VERSION, sessions };
+    writeProjectionCacheDocument(this.cache);
+  }
+
+  cachedRow(session, key, stateVersion, limit = session.lastSeq) {
+    const entry = this.cache.sessions?.[session.id];
+    if (!entry || !sameProjectionLifecycle(entry.lifecycle, projectionLifecycle(session.header))) {
+      return undefined;
+    }
+    const row = entry.rows?.[key];
+    if (!row || row.ver !== stateVersion || !Number.isFinite(Number(row.seq))) return undefined;
+    if (Number(row.seq) > limit) return undefined;
+    return row;
+  }
+
+  buildCell(definition, session, throughSeq) {
+    const limit = Number.isFinite(Number(throughSeq)) ? Number(throughSeq) : session.lastSeq;
+    let state;
+    let observedSeq;
+    const row = this.cachedRow(session, definition.key, definition.stateVersion, limit);
+    if (row !== undefined && Number(row.seq) <= limit) {
+      try {
+        state = definition.stateSchema.parse(cloneProjectionValue(row.val));
+        observedSeq = Number(row.seq);
+      } catch {
+        state = undefined;
+      }
+    }
+    if (state === undefined) {
+      state = definition.init(session.header, session.inheritedEventCount ?? 0);
+      observedSeq = -1;
+    }
+    for (const event of session.log) {
+      if (event.seq <= observedSeq || event.seq > limit) continue;
+      state = definition.apply(state, event);
+      observedSeq = event.seq;
+    }
+    return {
+      state,
+      observedSeq,
+      views: [undefined, undefined],
+      lifecycle: projectionLifecycle(session.header),
+    };
+  }
+
+  advanceCell(definition, cell, session, throughSeq) {
+    const limit = Number.isFinite(Number(throughSeq)) ? Number(throughSeq) : session.lastSeq;
+    if (cell.observedSeq >= limit) return false;
+    let advanced = false;
+    for (const event of session.log) {
+      if (event.seq <= cell.observedSeq || event.seq > limit) continue;
+      const previousState = cell.state;
+      const next = definition.apply(previousState, event);
+      if (!Object.is(next, previousState)) {
+        cell.views[0] = cell.views[1];
+        cell.views[1] = undefined;
+      }
+      cell.state = next;
+      cell.observedSeq = event.seq;
+      advanced = true;
+    }
+    cell.lifecycle = projectionLifecycle(session.header);
+    return advanced;
+  }
+
+  cellFor(registration, session) {
+    this.sessionIndex.set(session.id, session);
+    const definition = registration.def;
+    const cursor = projectionSessionCursor(session);
+    let cell = registration.cells.get(session.id);
+    let changed = false;
+    if (cell === undefined) {
+      cell = this.buildCell(definition, session, cursor);
+      registration.cells.set(session.id, cell);
+      changed = true;
+    } else if (this.advanceCell(definition, cell, session, cursor)) {
+      changed = true;
+    }
+    if (changed) this.persistCache();
+    return cell;
+  }
+
+  handleState(registration, session) {
+    const resolved = projectionSession(session);
+    if (!resolved) {
+      throw new Error(`session projection ${JSON.stringify(registration.def.key)} cannot read a missing session`);
+    }
+    return this.cellFor(registration, resolved).state;
+  }
+
+  resetSession(sessionId) {
+    for (const registration of this.registrations.values()) {
+      registration.cells.delete(sessionId);
+    }
+    if (this.cache.sessions?.[sessionId]) {
+      delete this.cache.sessions[sessionId];
+      writeProjectionCacheDocument(this.cache);
+    }
+  }
+
+  /// Drive newly committed events synchronously when a live session update
+  /// arrives; listeners fire inside this call, before the feed handler returns.
+  sync(previousSessions, nextSessions) {
+    const previous = new Map(previousSessions.map((session) => [session.id, session]));
+    for (const session of nextSessions) {
+      this.sessionIndex.set(session.id, session);
+      const old = previous.get(session.id);
+      if (!old) continue;
+      if (session.lastSeq < old.lastSeq) {
+        this.resetSession(session.id);
+        continue;
+      }
+      this.drive(session, old.lastSeq);
+    }
+  }
+
+  drive(session, previousLastSeq) {
+    this.sessionIndex.set(session.id, session);
+    const observed = this.listeners.size > 0 || this.eventListeners.size > 0;
+    const newEvents = session.log.filter(
+      (event) => event.seq > previousLastSeq && event.seq <= session.lastSeq,
+    );
+    if (newEvents.length === 0) return;
+    let advanced = false;
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const definition = registration.def;
+      let cell = registration.cells.get(session.id);
+      if (cell === undefined) {
+        cell = this.buildCell(definition, session, previousLastSeq);
+        registration.cells.set(session.id, cell);
+        advanced = true;
+      } else if (cell.observedSeq < previousLastSeq) {
+        if (this.advanceCell(definition, cell, session, previousLastSeq)) advanced = true;
+      }
+    }
+    for (const event of newEvents) {
+      const changes = [];
+      session.projectionCursor = event.seq;
+      try {
+        for (const registration of this.registrations.values()) {
+          if (registration.refs === 0) continue;
+          const definition = registration.def;
+          const cell = registration.cells.get(session.id);
+          if (cell === undefined || cell.observedSeq >= event.seq) continue;
+          const previousState = cell.state;
+          let next;
+          try {
+            next = definition.apply(previousState, event);
+          } catch (error) {
+            console.error(
+              `[cordis] session projection ${JSON.stringify(definition.key)} apply failed:`,
+              error,
+            );
+            continue;
+          }
+          const changed = !Object.is(next, previousState);
+          cell.state = next;
+          cell.observedSeq = event.seq;
+          cell.lifecycle = projectionLifecycle(session.header);
+          advanced = true;
+          if (!changed || definition.wire === undefined) continue;
+          cell.views[0] = cell.views[1];
+          if (!observed) {
+            cell.views[1] = undefined;
+            continue;
+          }
+          let rawView;
+          try {
+            rawView = definition.wire.view(next);
+          } catch (error) {
+            console.error(
+              `[cordis] session projection ${JSON.stringify(definition.key)} view failed:`,
+              error,
+            );
+            cell.views[1] = undefined;
+            continue;
+          }
+          cell.views[1] = rawView;
+          if (Object.is(cell.views[0], cell.views[1])) continue;
+          let value;
+          try {
+            value = definition.wire.viewSchema.parse(rawView);
+          } catch (error) {
+            console.error(
+              `[cordis] session projection ${JSON.stringify(definition.key)} view schema failed:`,
+              error,
+            );
+            continue;
+          }
+          changes.push({ key: definition.key, val: value });
+          for (const listener of [...this.listeners]) {
+            try {
+              listener(session, definition.key, value, event.seq);
+            } catch (error) {
+              console.error("[cordis] sessionProjections.onChanged listener failed:", error);
+            }
+          }
+        }
+      } finally {
+        if (changes.length > 0) {
+          for (const listener of [...this.eventListeners]) {
+            try {
+              listener(session, changes, event.seq);
+            } catch (error) {
+              console.error("[cordis] sessionProjections.onEventChanged listener failed:", error);
+            }
+          }
+        }
+        delete session.projectionCursor;
+      }
+    }
+    if (advanced) this.persistCache();
+  }
+
+  snapshot(subject, keys) {
+    const session = projectionSession(subject);
+    if (!session) return { asOfSeq: -1, values: {}, meta: {} };
+    const selection = projectionSelection(keys);
+    const values = {};
+    const meta = {};
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const definition = registration.def;
+      if (definition.wire === undefined) continue;
+      if (selection !== undefined && !selection.has(definition.key)) continue;
+      const cell = this.cellFor(registration, session);
+      let value;
+      try {
+        value = definition.wire.viewSchema.parse(definition.wire.view(cell.state));
+      } catch (error) {
+        console.error(
+          `[cordis] session projection ${JSON.stringify(definition.key)} snapshot failed:`,
+          error,
+        );
+        continue;
+      }
+      values[definition.key] = value;
+      meta[definition.key] = {
+        seq: cell.observedSeq,
+        stateVersion: definition.stateVersion,
+        registered: true,
+        error: false,
+      };
+    }
+    return {
+      asOfSeq: projectionSessionCursor(session),
+      values,
+      meta,
+    };
+  }
+
+  snapshotData(data, keys) {
+    return this.snapshot(data, keys);
+  }
+
+  cachedSnapshot(subject, keys) {
+    const session = projectionSession(subject);
+    if (!session) return undefined;
+    const selection = projectionSelection(keys);
+    const values = {};
+    let asOfSeq;
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const definition = registration.def;
+      if (definition.wire === undefined) continue;
+      if (selection !== undefined && !selection.has(definition.key)) continue;
+      const cell = registration.cells.get(session.id);
+      if (cell === undefined) continue;
+      try {
+        values[definition.key] = definition.wire.viewSchema.parse(
+          definition.wire.view(cell.state),
+        );
+      } catch {
+        continue;
+      }
+      if (asOfSeq === undefined || cell.observedSeq < asOfSeq) asOfSeq = cell.observedSeq;
+    }
+    return asOfSeq === undefined ? undefined : { asOfSeq, values };
+  }
+
+  summaryKeys() {
+    if (this.summaryKeySet === undefined) {
+      const keys = new Set();
+      for (const registration of this.registrations.values()) {
+        if (registration.refs === 0) continue;
+        if (registration.def.wire === undefined || !registration.def.wire.summary) continue;
+        keys.add(registration.def.key);
+      }
+      this.summaryKeySet = keys;
+    }
+    return this.summaryKeySet;
+  }
+
+  onChanged(listener) {
+    if (typeof listener !== "function") return () => {};
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  onEventChanged(listener) {
+    if (typeof listener !== "function") return () => {};
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  stateOf(session, key) {
+    if (!this.deprecatedStateOfKeys.has(key)) {
+      this.deprecatedStateOfKeys.add(key);
+      console.error(
+        `[cordis] sessionProjections.stateOf(session, ${JSON.stringify(key)}) is deprecated; read handle.stateOf(session)`,
+      );
+    }
+    const registration = this.registrations.get(key);
+    if (registration === undefined || registration.refs === 0) return undefined;
+    return this.handleState(registration, session);
+  }
+
+  checkpoint(session) {
+    const resolved = projectionSession(session);
+    if (!resolved) return {};
+    const rows = {};
+    for (const registration of this.registrations.values()) {
+      const cell =
+        registration.refs === 0
+          ? registration.cells.get(resolved.id)
+          : this.cellFor(registration, resolved);
+      if (cell === undefined) continue;
+      rows[registration.def.key] = {
+        ver: registration.def.stateVersion,
+        seq: cell.observedSeq,
+        val: cloneProjectionValue(cell.state),
+      };
+    }
+    return rows;
+  }
+
+  restoreFloor(checkpoint) {
+    let floor;
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const row = checkpoint?.[registration.def.key];
+      const need =
+        row !== undefined && row.ver === registration.def.stateVersion
+          ? Number(row.seq) + 1
+          : 1;
+      floor = floor === undefined ? need : Math.min(floor, need);
+    }
+    if (floor === undefined) return undefined;
+    return Math.max(floor - 1, 1);
+  }
+
+  viewCheckpoint(checkpoint, keys) {
+    const selection = projectionSelection(keys);
+    const values = {};
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const definition = registration.def;
+      if (definition.wire === undefined) continue;
+      if (selection !== undefined && !selection.has(definition.key)) continue;
+      const row = checkpoint?.[definition.key];
+      if (row === undefined || row.ver !== definition.stateVersion) continue;
+      try {
+        const state = definition.stateSchema.parse(cloneProjectionValue(row.val));
+        values[definition.key] = definition.wire.viewSchema.parse(
+          definition.wire.view(state),
+        );
+      } catch {
+        continue;
+      }
+    }
+    return values;
+  }
+
+  restore(checkpoint, events, baseSeq, header, inheritedEventCount) {
+    const ordered = Array.isArray(events) ? [...events] : [];
+    const startSeq = Number(baseSeq) || 1;
+    const endSeq = ordered.at(-1)?.seq ?? startSeq - 1;
+    const values = {};
+    const refreshed = {};
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const definition = registration.def;
+      const row = checkpoint?.[definition.key];
+      const usable =
+        row !== undefined &&
+        row.ver === definition.stateVersion &&
+        Number(row.seq) >= startSeq - 1 &&
+        Number(row.seq) <= endSeq;
+      if (!usable && startSeq > 1) {
+        throw new Error(
+          `session projection ${JSON.stringify(definition.key)} cannot restore from seq ${startSeq}: its checkpoint row is missing, version-mismatched, or beyond the supplied log end; re-read from seq 1`,
+        );
+      }
+      let state;
+      let fromSeq;
+      if (usable) {
+        state = definition.stateSchema.parse(cloneProjectionValue(row.val));
+        fromSeq = Number(row.seq);
+      } else {
+        state = definition.init(header, inheritedEventCount ?? 0);
+        fromSeq = startSeq - 1;
+      }
+      for (const event of ordered) {
+        if (event.seq <= fromSeq) continue;
+        if (event.seq > endSeq) break;
+        state = definition.apply(state, event);
+      }
+      if (definition.wire !== undefined) {
+        values[definition.key] = definition.wire.viewSchema.parse(
+          definition.wire.view(state),
+        );
+      }
+      refreshed[definition.key] = {
+        ver: definition.stateVersion,
+        seq: endSeq,
+        val: cloneProjectionValue(state),
+      };
+    }
+    return { snapshot: { asOfSeq: endSeq, values }, checkpoint: refreshed };
+  }
+
+  hydrate(sessionOrView, checkpoint, events, baseSeq) {
+    const session = projectionSession(sessionOrView);
+    if (!session) {
+      return { asOfSeq: -1, values: {} };
+    }
+    const ordered = Array.isArray(events) ? [...events] : session.log;
+    const endSeq = ordered.at(-1)?.seq ?? (Number(baseSeq) || 1) - 1;
+    let complete = true;
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const cell = registration.cells.get(session.id);
+      if (!cell || cell.observedSeq !== endSeq) {
+        complete = false;
+        break;
+      }
+    }
+    if (complete) return this.snapshot(session);
+    const restored = this.restore(
+      checkpoint,
+      ordered,
+      baseSeq,
+      session.header,
+      session.inheritedEventCount ?? 0,
+    );
+    for (const registration of this.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const row = restored.checkpoint[registration.def.key];
+      if (!row) continue;
+      registration.cells.set(session.id, {
+        state: row.val,
+        observedSeq: row.seq,
+        views: [undefined, undefined],
+        lifecycle: projectionLifecycle(session.header),
+      });
+    }
+    this.persistCache();
+    return restored.snapshot;
+  }
+}
+
+const projectionRegistry = new SessionProjectionRegistry();
+
+// Built-in units registered with the same fold contract plugins use. Each is
+// replaced when a plugin registers the same key (reference parity lets the
+// domain own the key).
+projectionRegistry.installInternal({
+  key: "sessionStats",
+  stateVersion: 1,
+  stateSchema: { parse: (value) => value },
+  init: () => ({ turns: 0, steps: 0, llmMs: 0 }),
+  apply: (state, event) => {
+    if (event.type === "turn/start") {
+      return { ...state, turns: state.turns + 1 };
+    }
+    if (event.type === "assistant/message") {
+      const latency = Number(event.data?.latencyMs ?? event.data?.latency_ms) || 0;
+      return { ...state, steps: state.steps + 1, llmMs: state.llmMs + latency };
+    }
+    return state;
+  },
+  wire: {
+    viewSchema: { parse: (value) => value },
+    view: (state) => ({ turns: state.turns, steps: state.steps, llmMs: state.llmMs }),
+    summary: true,
+  },
+});
+projectionRegistry.installInternal({
+  key: "tokenUsage",
+  stateVersion: 1,
+  stateSchema: { parse: (value) => value },
+  init: () => ({
+    uncachedInputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 0,
+  }),
+  apply: (state, event) => {
+    if (event.type !== "assistant/message") return state;
+    const usage = event.data?.usage ?? {};
+    const input = Number(usage.inputTokens) || 0;
+    const cacheRead = Number(usage.cacheReadTokens) || 0;
+    const cacheWrite = Number(usage.cacheWriteTokens) || 0;
+    const output = Number(usage.outputTokens) || 0;
+    const next = {
+      uncachedInputTokens: state.uncachedInputTokens + Math.max(0, input - cacheRead),
+      cacheReadTokens: state.cacheReadTokens + cacheRead,
+      cacheWriteTokens: state.cacheWriteTokens + cacheWrite,
+      outputTokens: state.outputTokens + output,
+    };
+    if (
+      next.uncachedInputTokens === state.uncachedInputTokens &&
+      next.cacheReadTokens === state.cacheReadTokens &&
+      next.cacheWriteTokens === state.cacheWriteTokens &&
+      next.outputTokens === state.outputTokens
+    ) {
+      return state;
+    }
+    return next;
+  },
+  wire: {
+    viewSchema: { parse: (value) => value },
+    view: (state) => state,
+    summary: true,
+  },
+});
+projectionRegistry.installInternal({
+  key: "turnOutline",
+  stateVersion: 2,
+  stateSchema: { parse: (value) => value },
+  init: () => ({ turns: [], draft: "" }),
+  apply: (state, event) => {
+    switch (event.type) {
+      case "turn/start": {
+        const turn = Number(event.data?.turn);
+        if (!Number.isFinite(turn)) return state;
+        const last = state.turns.at(-1);
+        if (last !== undefined && turn <= last.turn) return state;
+        const legacyPrompt =
+          typeof event.data?.prompt === "string" ? event.data.prompt : "";
+        const legacyResponse =
+          typeof event.data?.response === "string" ? event.data.response : "";
+        return {
+          turns: [
+            ...state.turns,
+            {
+              turn,
+              seq: event.seq,
+              prompt: legacyPrompt,
+              response: legacyResponse,
+            },
+          ],
+          draft: "",
+        };
+      }
+      case "user/message": {
+        if (event.data?.source?.kind !== "user") return state;
+        const last = state.turns.at(-1);
+        if (last === undefined || last.prompt !== "") return state;
+        const prompt = projectionPreviewText(event.data?.content, 50);
+        if (prompt === "") return state;
+        return {
+          turns: [...state.turns.slice(0, -1), { ...last, prompt }],
+          draft: state.draft,
+        };
+      }
+      case "assistant/message": {
+        const draft = projectionPreviewText(event.data?.message?.content, 120);
+        if (draft === "" || draft === state.draft) return state;
+        return { turns: state.turns, draft };
+      }
+      case "turn/end": {
+        if (state.draft === "") return state;
+        const last = state.turns.at(-1);
+        if (last === undefined || last.response === state.draft) {
+          return { turns: state.turns, draft: "" };
+        }
+        return {
+          turns: [...state.turns.slice(0, -1), { ...last, response: state.draft }],
+          draft: "",
+        };
+      }
+      default:
+        return state;
+    }
+  },
+  wire: {
+    viewSchema: { parse: (value) => value },
+    view: (state) => state.turns,
+    summary: false,
+  },
+});
+
+const sessionProjectionsService = {
+  getProjections: (session, keys) => projectionRegistry.snapshot(session, keys),
+  snapshot: (session, keys) => projectionRegistry.snapshot(session, keys),
+  snapshotData: (data, keys) => projectionRegistry.snapshotData(data, keys),
+  getProjectionsFromCache: (session, keys) => projectionRegistry.snapshot(session, keys),
+  cachedSnapshot: (session, keys) => projectionRegistry.cachedSnapshot(session, keys),
+  summaryKeys: () => projectionRegistry.summaryKeys(),
+  onChanged: (listener) => projectionRegistry.onChanged(listener),
+  onEventChanged: (listener) => projectionRegistry.onEventChanged(listener),
+  register: (definition) => projectionRegistry.register(definition),
+  stateOf: (session, key) => projectionRegistry.stateOf(session, key),
+  checkpoint: (session) => projectionRegistry.checkpoint(session),
+  restoreFloor: (checkpoint) => projectionRegistry.restoreFloor(checkpoint),
+  viewCheckpoint: (checkpoint, keys) => projectionRegistry.viewCheckpoint(checkpoint, keys),
+  restore: (checkpoint, events, baseSeq, header, inheritedEventCount) =>
+    projectionRegistry.restore(checkpoint, events, baseSeq, header, inheritedEventCount),
+  hydrate: (session, checkpoint, events, baseSeq) =>
+    projectionRegistry.hydrate(session, checkpoint, events, baseSeq),
+};
+
+/// Persisted projection cache service (reference `sessionProjectionCache`
+/// read face): serves client views straight from the durable checkpoint rows
+/// without touching the live session log. Rows are keyed by the session
+/// lifecycle (createdAt/cwd/isSeeded) and the unit stateVersion.
+const sessionProjectionCacheService = {
+  cachedSnapshot: (subject, keys) => {
+    const session = projectionSession(subject);
+    const id =
+      session?.id ??
+      (typeof subject === "string" ? subject : subject?.id ?? subject?.sessionId);
+    if (typeof id !== "string" || id.length === 0) return undefined;
+    const entry = projectionRegistry.cache.sessions?.[id];
+    if (!entry) return undefined;
+    const header = session?.header ?? subject?.header ?? subject;
+    if (!sameProjectionLifecycle(entry.lifecycle, projectionLifecycle(header))) return undefined;
+    const selection = projectionSelection(keys);
+    const values = {};
+    let asOfSeq;
+    for (const registration of projectionRegistry.registrations.values()) {
+      if (registration.refs === 0) continue;
+      const definition = registration.def;
+      if (definition.wire === undefined) continue;
+      if (selection !== undefined && !selection.has(definition.key)) continue;
+      const row = entry.rows?.[definition.key];
+      if (!row || row.ver !== definition.stateVersion) continue;
+      try {
+        const state = definition.stateSchema.parse(cloneProjectionValue(row.val));
+        values[definition.key] = definition.wire.viewSchema.parse(
+          definition.wire.view(state),
+        );
+      } catch {
+        continue;
+      }
+      if (asOfSeq === undefined || Number(row.seq) < asOfSeq) asOfSeq = Number(row.seq);
+    }
+    return asOfSeq === undefined ? undefined : { asOfSeq, values };
+  },
+  invalidate: (sessionId) => {
+    const id = typeof sessionId === "string" ? sessionId : sessionId?.id;
+    if (typeof id !== "string") return false;
+    projectionRegistry.resetSession(id);
+    return true;
+  },
+};
+
 const sessionsService = {
   list: () => hostSessions,
   get: (id) => hostSessions.find((session) => session.id === id),
-};
-const sessionProjectionsService = {
-  snapshot: (session) =>
-    (session && session.projections) || {
-      values: { sessionStats: null, tokenUsage: null },
-      asOfSeq: null,
-    },
+  /// Full redacted event log for one session (bounded previews only).
+  eventLog: (id, options = {}) => {
+    const session = hostSessions.find((item) => item.id === id);
+    if (!session) return undefined;
+    const fromSeq = Number.isFinite(Number(options.fromSeq)) ? Number(options.fromSeq) : 1;
+    const toRaw = options.toSeq ?? options.toSeqExclusive;
+    const toSeq = Number.isFinite(Number(toRaw)) ? Number(toRaw) : Number.POSITIVE_INFINITY;
+    return {
+      id: session.id,
+      session: session.header,
+      asOfSeq: session.lastSeq,
+      last_seq: session.lastSeq,
+      events: session.snapshotEvents(fromSeq, toSeq),
+    };
+  },
+  events: (id, options = {}) => sessionsService.eventLog(id, options),
+  readEvents: (id, fromSeq = 1, toSeqExclusive = Number.POSITIVE_INFINITY) =>
+    Promise.resolve(
+      sessionsService.eventLog(id, { fromSeq, toSeq: toSeqExclusive })?.events ?? [],
+    ),
+  /// Full thread view: ancestors, direct children and the redacted event log
+  /// of every session in the lineage tree (origins side/rewind included).
+  thread: (id) => {
+    const target = hostSessions.find((session) => session.id === id);
+    if (!target) return undefined;
+    const byId = new Map(hostSessions.map((session) => [session.id, session]));
+    const ancestors = [];
+    let cursor = target.header?.parentSession;
+    for (let guard = 0; cursor && guard < 64; guard += 1) {
+      ancestors.push(cursor);
+      cursor = byId.get(cursor)?.header?.parentSession;
+    }
+    ancestors.reverse();
+    const rootSession = ancestors[0] ?? target.id;
+    const childrenByParent = new Map();
+    for (const session of hostSessions) {
+      const parent = session.header?.parentSession;
+      if (typeof parent !== "string" || parent === "") continue;
+      const list = childrenByParent.get(parent) ?? [];
+      list.push(session.id);
+      childrenByParent.set(parent, list);
+    }
+    const lineageIds = [];
+    const queue = [rootSession];
+    const seen = new Set();
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (seen.has(current)) continue;
+      seen.add(current);
+      lineageIds.push(current);
+      for (const child of childrenByParent.get(current) ?? []) queue.push(child);
+    }
+    const children = (childrenByParent.get(target.id) ?? [])
+      .map((childId) => byId.get(childId))
+      .filter(Boolean)
+      .map((session) => ({
+        id: session.id,
+        title: session.header?.title ?? "",
+        origin: session.header?.origin ?? null,
+        parentSession: session.header?.parentSession ?? null,
+        delegationDepth: session.header?.delegationDepth ?? 0,
+        lastSeq: session.lastSeq,
+      }));
+    const lineage = lineageIds
+      .map((sessionId) => byId.get(sessionId))
+      .filter(Boolean)
+      .map((session) => ({
+        session: session.header,
+        events: session.snapshotEvents(1, Number.POSITIVE_INFINITY),
+        lastSeq: session.lastSeq,
+      }));
+    return {
+      session: target.header,
+      rootSession,
+      parentSession: target.header?.parentSession ?? null,
+      origin: target.header?.origin ?? null,
+      delegationDepth: target.header?.delegationDepth ?? 0,
+      ancestors,
+      children,
+      lineage,
+      lastSeq: target.lastSeq,
+    };
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1452,20 +3735,76 @@ async function pluginManagerCall(method, path, body) {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) return { ok: false, error: "status " + response.status };
-    return await response.json();
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const detail =
+        payload && typeof payload.error === "string"
+          ? payload.error
+          : "status " + response.status;
+      return {
+        ok: false,
+        error: detail,
+        status: response.status,
+        ...(payload && typeof payload === "object" ? { body: payload } : {}),
+      };
+    }
+    return payload ?? { ok: true };
   } catch (error) {
     return { ok: false, error: String(error) };
   }
 }
 
+// Reference `listBundles()` returns an array of BundleInfo records; dshr's
+// installed-plugin endpoint is adapted to the essential fields (including
+// `names` filtering) so official clients can destructure the result. dshr
+// does not reproduce DSH bundle-patch composition or registry update plans;
+// installed plugins are already materialized in the profile.
+async function pluginManagerBundles(options) {
+  const payload = await pluginManagerCall("GET", "/v1/plugins/installed");
+  if (payload && payload.ok === false) {
+    throw new Error(`pluginManager: ${payload.error ?? "listing failed"}`);
+  }
+  const plugins = Array.isArray(payload?.plugins) ? payload.plugins : [];
+  const only = Array.isArray(options?.names) ? new Set(options.names.map(String)) : null;
+  return plugins
+    .filter((plugin) => only === null || only.has(String(plugin.name)))
+    .map((plugin) => {
+      const name = String(plugin.name ?? "");
+      const record = {
+        name,
+        package: typeof plugin.package === "string" ? plugin.package : name,
+        official: name.startsWith("@deepseek-ai/dsh-"),
+        availability: "installation",
+        enabled: Boolean(plugin.enabled),
+        installed: true,
+        optional: false,
+        removable: true,
+        rows: [],
+      };
+      if (typeof plugin.version === "string") record.version = plugin.version;
+      return record;
+    });
+}
+
 const pluginManagerService = {
-  list: () => pluginManagerCall("GET", "/v1/plugins/installed"),
-  listBundles: () => pluginManagerCall("GET", "/v1/plugins/installed"),
+  list: (options) => pluginManagerBundles(options),
+  listBundles: (options) => pluginManagerBundles(options),
   status: () => pluginManagerCall("GET", "/v1/plugins/status"),
   setPluginEnabled: (name, enabled) =>
     pluginManagerCall("POST", "/v1/plugins/toggle", { name, enabled: Boolean(enabled) }),
-  installBundle: (spec) => pluginManagerCall("POST", "/v1/plugins/install", { name: String(spec) }),
+  installBundle: (spec, options) => {
+    const approved = options?.approvedBuilds ?? options?.allowBuilds;
+    const builds = Array.isArray(approved) ? approved.map(String) : [];
+    return pluginManagerCall("POST", "/v1/plugins/install", {
+      name: String(spec),
+      ...(builds.length > 0 ? { approvedBuilds: builds } : {}),
+    });
+  },
   removeBundle: (name) => pluginManagerCall("POST", "/v1/plugins/remove", { name: String(name) }),
 };
 
@@ -1474,27 +3813,38 @@ const pluginManagerService = {
 // host's `__dshr_skills` control tool by calling `list`/`get` on demand, because
 // loading a body may need the network on the plugin side.
 const skillProviderFactories = [];
+const skillProviderAbort = new AbortController();
 
 const skillsService = {
   registerProvider: (factory) => {
     if (typeof factory !== "function") {
       throw new Error("skills.registerProvider expects a function");
     }
-    const entry = { factory };
+    const entry = { factory, provider: null, invalidated: false };
     skillProviderFactories.push(entry);
     return () => {
+      entry.provider = null;
       const index = skillProviderFactories.indexOf(entry);
       if (index >= 0) skillProviderFactories.splice(index, 1);
     };
   },
 };
 
-// Reference providers receive a control object; `invalidate` is accepted but has
-// nothing to invalidate here (the host re-lists on plugin events), and no
-// AbortSignal is passed (ADR-050).
-function instantiateSkillProvider(entry) {
+// Reference providers receive a control object with a lifetime `signal` and
+// `invalidate()`. `invalidate` drops the cached provider so the next host
+// lookup re-runs the factory and sees the changed catalog; providers are
+// sidecar-scoped (dshr has no per-agent skill provider seat).
+function skillProviderFor(entry) {
+  if (entry.provider) return entry.provider;
   try {
-    return entry.factory({ invalidate: () => {} });
+    entry.provider = entry.factory({
+      signal: skillProviderAbort.signal,
+      invalidate: () => {
+        entry.provider = null;
+        entry.invalidated = true;
+      },
+    });
+    return entry.provider;
   } catch (error) {
     console.error("[cordis] skills provider failed:", error);
     return null;
@@ -1506,6 +3856,7 @@ const serviceMap = {
   credentials: credentialsService,
   sessions: sessionsService,
   sessionProjections: sessionProjectionsService,
+  sessionProjectionCache: sessionProjectionCacheService,
   configForms: configFormsService,
   pluginManager: pluginManagerService,
   subagents: subagentsService,
@@ -1526,6 +3877,9 @@ const serviceMap = {
   skills: skillsService,
   llm: llmService,
   conversation: conversationService,
+  sandboxPolicy: sandboxPolicyService,
+  spillStore: spillStoreService,
+  configEditor: configEditorService,
 };
 
 const ctx = {
@@ -1536,6 +3890,9 @@ const ctx = {
   config: {},
   tool: (definition) => addTool(definition),
   get: (name) => serviceMap[name],
+  sessions: sessionsService,
+  sessionProjections: sessionProjectionsService,
+  sessionProjectionCache: sessionProjectionCacheService,
   subagents: subagentsService,
   agents: agentsService,
   commands: commandsService,
@@ -1556,6 +3913,16 @@ const ctx = {
   skills: skillsService,
   llm: llmService,
   conversation: conversationService,
+  sandboxPolicy: sandboxPolicyService,
+  spillStore: spillStoreService,
+  configEditor: configEditorService,
+  unsupportedServices: unsupportedSidecarServices,
+  dshr: {
+    fs: null,
+    exec: null,
+    net: null,
+    unsupportedServices: unsupportedSidecarServices,
+  },
   // Reference fiber helper: run the callback only when every dependency exists.
   inject: (dependencies, callback) => {
     if (typeof callback !== "function") return () => {};
@@ -1608,6 +3975,12 @@ const ctx = {
       if (serviceMap[name] === resolved) delete serviceMap[name];
     };
   },
+  // DSH packages extend `Service` from @deepseek-ai/cordis, whose constructor
+  // registers through `ctx.reflect.provide`; our single-plugin context maps it
+  // onto the same service map.
+  reflect: {
+    provide: (name, value) => ctx.provide(name, value),
+  },
   tools: {
     register: (definition) => {
       addTool(definition);
@@ -1658,6 +4031,11 @@ const ctx = {
   },
 };
 
+// Keep the documented `ctx.dshr` surface complete after `ctx` is assembled.
+ctx.dshr.fs = ctx.fs;
+ctx.dshr.exec = ctx.exec;
+ctx.dshr.net = ctx.net;
+
 // Internal control tool (not served to the agent; the host filters `__dshr_`
 // tools out of the registry). It reports the loopback port + route table.
 addTool({
@@ -1707,11 +4085,12 @@ addTool({
     if (action === "list") {
       const skills = [];
       for (let index = 0; index < skillProviderFactories.length; index += 1) {
-        const provider = instantiateSkillProvider(skillProviderFactories[index]);
+        const entry = skillProviderFactories[index];
+        const provider = skillProviderFor(entry);
         if (!provider || typeof provider.list !== "function") continue;
         let candidates;
         try {
-          candidates = await provider.list({});
+          candidates = await provider.list({ signal: skillProviderAbort.signal });
         } catch (error) {
           console.error("[cordis] skills list failed:", error);
           continue;
@@ -1730,13 +4109,15 @@ addTool({
       const index = Number(args && args.index);
       const entry = Number.isInteger(index) ? skillProviderFactories[index] : undefined;
       if (!entry) return { error: "unknown skill provider" };
-      const provider = instantiateSkillProvider(entry);
+      const provider = skillProviderFor(entry);
       if (!provider || typeof provider.get !== "function") {
         return { error: "skill provider cannot load bodies" };
       }
       let loaded;
       try {
-        loaded = await provider.get(args.candidate, {});
+        loaded = await provider.get(args.candidate, {
+          signal: skillProviderAbort.signal,
+        });
       } catch (error) {
         return { error: String(error && error.message ? error.message : error) };
       }
@@ -1813,6 +4194,21 @@ addTool({
 // ---------------------------------------------------------------------------
 const compatDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "compat");
 const COMPAT_SHIMS = {
+  // DSH plugins extend this Service base class. The sidecar owns a single
+  // plugin context, so registration maps straight onto ctx.provide instead of
+  // requiring a full Cordis application (whose static `inject` waits forever
+  // for host services that only exist in the reference installation).
+  "cordis.mjs": `export class Service {
+  constructor(ctx, name) {
+    this.ctx = ctx;
+    this.name = name ?? this.constructor.provide;
+    const provide = ctx.reflect?.provide ?? ctx.provide;
+    if (typeof provide === "function") provide.call(ctx.reflect ?? ctx, this.name, this, this.constructor.check);
+  }
+}
+export class Context {}
+export default { Service, Context };
+`,
   "dsh-tools.mjs": `export class ToolArgsError extends Error {
   constructor(reasons) {
     const list = Array.isArray(reasons) ? reasons : [String(reasons)];
@@ -1905,7 +4301,21 @@ export default { createUserMessage, createAssistantMessage, createSystemMessage,
 export default { HarnessError };
 `,
   "dsh-brand.mjs": `export function brandString(value) { return value; }
-export default { brandString };
+export function brandNumber(value) { return value; }
+export default { brandString, brandNumber };
+`,
+  "dsh-skill.mjs": `export const BUNDLED_SKILL_RANK = 600;
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export function isSkillName(name) { return typeof name === "string" && SKILL_NAME.test(name); }
+export function isModelInvocable(skill) { return Boolean(skill && skill.invocation && skill.invocation.modelInvocable); }
+export function isUserInvocable(skill) { return Boolean(skill && skill.invocation && skill.invocation.userInvocable); }
+export function escapeText(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+export function renderSkillContent(skill) {
+  return \`<skill_content name="\${skill.name}">\\n<skill_resources>\\n</skill_resources>\\n\\n<skill_instructions>\\n\${skill.content}\\n</skill_instructions>\\n</skill_content>\`;
+}
+export default { BUNDLED_SKILL_RANK, isSkillName, isModelInvocable, isUserInvocable, escapeText, renderSkillContent };
 `,
 }
 async function installCompatShims() {
@@ -1927,8 +4337,17 @@ const dir = ${JSON.stringify(compatDir)};
 export async function resolve(specifier, context, nextResolve) {
   if (specifier.startsWith("@deepseek-ai/")) {
     const base = specifier.slice("@deepseek-ai/".length).split("/")[0];
-    const file = path.join(dir, base + ".mjs");
-    if (fs.existsSync(file)) return { url: pathToFileURL(file).href, shortCircuit: true };
+    const shim = path.join(dir, base + ".mjs");
+    // The scoped Cordis package always uses the sidecar single-plugin Service.
+    if (base === "cordis" && fs.existsSync(shim)) {
+      return { url: pathToFileURL(shim).href, shortCircuit: true };
+    }
+    // Prefer the real package installed with the plugin; dshr's shims are a
+    // fallback for host packages the sidecar does not install itself.
+    try {
+      return await nextResolve(specifier, context);
+    } catch {}
+    if (fs.existsSync(shim)) return { url: pathToFileURL(shim).href, shortCircuit: true };
   }
   return nextResolve(specifier, context);
 }
@@ -1969,8 +4388,15 @@ function pluginConfigSchema(candidate, namespace) {
 }
 
 const pluginNamespace = await pluginNameFromPackage(packageDir);
+// t5: identity used by the configEditor profile engine. The entry id comes
+// from the host (`plugins.cordis[].name`); the module name is the package name
+// that also names the settings namespace.
+activePluginNamespace = pluginNamespace;
+activePluginEntryId =
+  process.env.DSHR_CORDIS_ENTRY_ID || pluginNamespace || path.basename(packageDir) || "plugin";
+activePluginSchema = pluginConfigSchema(plugin, module);
 {
-  const schema = pluginConfigSchema(plugin, module);
+  const schema = activePluginSchema;
   if (pluginNamespace && schema) {
     try {
       settingsService.register(pluginNamespace, schema, {});
@@ -1996,7 +4422,12 @@ if (cordis && typeof cordis.Context === "function") {
     app.get = ctx.get;
     app.inject = ctx.inject;
     app.webServer = ctx.webServer;
-    app.dshr = { fs: ctx.fs, exec: ctx.exec, net: ctx.net };
+    app.dshr = {
+      fs: ctx.fs,
+      exec: ctx.exec,
+      net: ctx.net,
+      unsupportedServices: unsupportedSidecarServices,
+    };
     app.plugin(plugin);
     await new Promise((resolve) => setTimeout(resolve, 50));
     applied = true;

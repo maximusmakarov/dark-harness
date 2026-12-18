@@ -3,12 +3,13 @@
 //! Turns the SSE stream into chat nodes, keeps the attachment/queue models the
 //! composer edits and sends one assembled turn to the server.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use wasm_bindgen_futures::spawn_local;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
+use wasm_bindgen_futures::spawn_local;
 use web_sys::{EventSource, MessageEvent};
 
 use crate::ui::api::{ApprovalInfo, QuestionInfo, SessionResponse, UsageView};
@@ -138,14 +139,12 @@ pub(crate) fn connect_events(
     question: RwSignal<Option<QuestionInfo>>,
     usage: RwSignal<UsageView>,
     queue_version: RwSignal<u32>,
+    lang: RwSignal<Lang>,
     on_open: Option<Box<dyn Fn() + 'static>>,
 ) -> bool {
-    let url = events_url(
-        &format!("/v1/sessions/{session}/events"),
-        &token,
-    );
+    let url = events_url(&format!("/v1/sessions/{session}/events"), &token);
     let Ok(source) = EventSource::new(&url) else {
-        status.set("events: error".into());
+        status.set(lang.get_untracked().shell_labels().events_error.to_owned());
         return false;
     };
     if let Some(on_open) = on_open {
@@ -173,16 +172,20 @@ pub(crate) fn connect_events(
                 let token_value = token.clone();
                 let status = status;
                 spawn_local(async move {
-                    status.set("resync…".into());
-                    match get_json::<SessionResponse>(&format!("/v1/sessions/{session}"), &token_value)
-                        .await
+                    let language = lang.get_untracked();
+                    status.set(language.shell_labels().resync.to_owned());
+                    match get_json::<SessionResponse>(
+                        &format!("/v1/sessions/{session}"),
+                        &token_value,
+                    )
+                    .await
                     {
                         Ok(data) => {
                             nodes.set(build_chat_nodes(&data.messages));
                             usage.set(data.usage);
-                            status.set("resynced".into());
+                            status.set(lang.get_untracked().shell_labels().resynced.to_owned());
                         }
-                        Err(error) => status.set(format!("resync error: {error}")),
+                        Err(error) => status.set(lang.get_untracked().resync_error(&error)),
                     }
                 });
             }
@@ -232,10 +235,7 @@ pub(crate) fn connect_events(
                 let tool = value["tool"].as_str().unwrap_or("tool");
                 let allow = value["allow"].as_bool().unwrap_or(false);
                 let reason = value["reason"].as_str().unwrap_or_default();
-                status.set(format!(
-                    "auto review · {tool} · {} · {reason}",
-                    if allow { "allowed" } else { "denied" }
-                ));
+                status.set(lang.get_untracked().auto_review_status(tool, allow, reason));
             }
             "queue" => {
                 // The server started a persisted follow-up turn; re-read the
@@ -264,7 +264,10 @@ pub(crate) fn connect_events(
                         turn,
                         status: "settled".into(),
                         text: if text.trim().is_empty() {
-                            "Queued attachment".to_owned()
+                            lang.get_untracked()
+                                .shell_labels()
+                                .queued_attachment
+                                .to_owned()
                         } else {
                             text
                         },
@@ -279,7 +282,8 @@ pub(crate) fn connect_events(
             "done" => {
                 streaming.set(false);
                 busy.set(false);
-                status.set("done".into());
+                let language = lang.get_untracked();
+                status.set(language.shell_labels().done.to_owned());
                 if let Ok(report) = serde_json::from_value::<UsageView>(value["usage"].clone()) {
                     usage.update(|total| {
                         total.input_tokens += report.input_tokens;
@@ -316,7 +320,7 @@ pub(crate) fn connect_events(
                         let mut node = ChatNode::placeholder(seq);
                         node.turn = turn;
                         node.key = format!("{turn}:{seq}");
-                        node.text = "Turn finished without a text answer.".into();
+                        node.text = language.shell_labels().turn_no_answer.into();
                         items.push(node);
                     });
                 }
@@ -324,7 +328,7 @@ pub(crate) fn connect_events(
             "cancelled" => {
                 streaming.set(false);
                 busy.set(false);
-                status.set("cancelled".into());
+                status.set(lang.get_untracked().shell_labels().cancelled.to_owned());
                 nodes.update(|items| {
                     if let Some(last) = items.last_mut() {
                         last.status = "interrupted".into();
@@ -335,7 +339,8 @@ pub(crate) fn connect_events(
                 streaming.set(false);
                 busy.set(false);
                 let message = value["message"].as_str().unwrap_or("error");
-                status.set(format!("error: {message}"));
+                let language = lang.get_untracked();
+                status.set(language.error_status(message));
                 nodes.update(|items| {
                     if let Some(last) = items.last_mut() {
                         last.status = "interrupted".into();
@@ -347,7 +352,7 @@ pub(crate) fn connect_events(
                     let mut node = ChatNode::placeholder(seq);
                     node.turn = turn;
                     node.key = format!("{turn}:{seq}");
-                    node.text = format!("Turn failed: {message}");
+                    node.text = language.turn_failed(message);
                     node.status = "error".into();
                     items.push(node);
                 });
@@ -391,6 +396,7 @@ pub(crate) fn read_attachment_files(
     attachments: RwSignal<Vec<UiAttachment>>,
     next_id: RwSignal<u32>,
     note: RwSignal<String>,
+    lang: RwSignal<Lang>,
 ) {
     for index in 0..files.length() {
         let Some(file) = files.get(index) else {
@@ -399,15 +405,20 @@ pub(crate) fn read_attachment_files(
         let file_media = file.type_().to_ascii_lowercase();
         let name = file.name();
         if file.size() > 8.0 * 1024.0 * 1024.0 {
-            note.set(format!("{name} is larger than 8 MiB"));
+            note.set(lang.get_untracked().attachment_too_large(&name));
             continue;
         }
         if !dshr_attachment::accepted(&file_media, &name) {
-            note.set(format!("{name} has an unsupported type"));
+            note.set(lang.get_untracked().attachment_unsupported(&name));
             continue;
         }
         if attachments.get_untracked().len() >= 5 {
-            note.set("At most 5 attachments per message".to_owned());
+            note.set(
+                lang.get_untracked()
+                    .shell_labels()
+                    .attachment_limit
+                    .to_owned(),
+            );
             break;
         }
         let Ok(reader) = web_sys::FileReader::new() else {
@@ -598,6 +609,7 @@ pub(crate) struct TurnSignals {
     pub(crate) busy: RwSignal<bool>,
     pub(crate) streaming: RwSignal<bool>,
     pub(crate) status: RwSignal<String>,
+    pub(crate) lang: RwSignal<Lang>,
 }
 
 pub(crate) fn dispatch_turn(submission: TurnSubmission, ui: TurnSignals) {
@@ -614,6 +626,7 @@ pub(crate) fn dispatch_turn(submission: TurnSubmission, ui: TurnSignals) {
         busy,
         streaming,
         status,
+        lang,
     } = ui;
     let images = attachment_previews(&attachments);
     nodes.update(|items| {
@@ -657,9 +670,8 @@ pub(crate) fn dispatch_turn(submission: TurnSubmission, ui: TurnSignals) {
         )
         .await;
         if let Err(error) = result {
-            status.set(format!("error: {error}"));
+            status.set(lang.get_untracked().error_status(&error));
             busy.set(false);
         }
     });
 }
-

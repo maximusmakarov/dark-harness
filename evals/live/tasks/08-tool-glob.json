@@ -1,0 +1,23 @@
+{
+  "id": "08-tool-glob",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use glob to count Rust files",
+  "prompt": "Count the Rust source files under src using glob and reply exactly as '<N> Rust files'.",
+  "files": {
+    "src/main.rs": "fn main() {}\n",
+    "src/lib.rs": "pub fn ok() {}\n",
+    "docs/readme.md": "# docs\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*2 Rust files\\s*$"
+    ],
+    "tools_used": [
+      "glob"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

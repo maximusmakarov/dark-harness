@@ -10,7 +10,7 @@ use dshr_core::{DshrError, Result};
 use dshr_i18n::current;
 use dshr_llm::LlmProvider;
 use dshr_prompt::PromptContext;
-use dshr_sandbox::{NetworkMode as SandboxNetwork, Sandbox, SandboxMode, SandboxPolicy};
+use dshr_sandbox::{NetworkMode as SandboxNetwork, Sandbox, SandboxMode};
 use dshr_schedule::{ScheduleEntry, ScheduleLock, ScheduleStore, format_time, parse_time};
 use dshr_session_jsonl::SessionStore;
 use dshr_tools::{BashTool, ToolRegistry};
@@ -80,8 +80,9 @@ pub struct RunOptions {
     /// Run schedules with danger-full-access
     #[arg(long)]
     pub danger: bool,
-    #[arg(long, default_value_t = 8)]
-    pub max_steps: usize,
+    /// Maximum model requests per turn (default: agent.max_steps or 16)
+    #[arg(long)]
+    pub max_steps: Option<usize>,
 }
 
 pub async fn execute(loader: &ConfigLoader, args: &ScheduleArgs) -> Result<u8> {
@@ -189,7 +190,8 @@ async fn run_due(
     options: &RunOptions,
 ) -> Result<usize> {
     let config = loader.load()?.config;
-    let provider = build_provider(options, &config, loader.home())?;
+    let limits = crate::agent_limits::resolve(&config, options.max_steps, None, 16);
+    let provider = build_provider(options, &config, loader.home(), limits.max_tokens)?;
     let session_dir = config
         .session
         .dir
@@ -209,15 +211,15 @@ async fn run_due(
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let mut tools = ToolRegistry::with_builtin();
         tools.set_web_fetch_max_chars(config.tools.web_fetch_max_chars);
-        let sandbox = Arc::new(Sandbox::platform(SandboxPolicy {
-            mode: if options.danger {
+        let sandbox = Arc::new(Sandbox::platform(config.sandbox.build_policy(
+            if options.danger {
                 SandboxMode::DangerFull
             } else {
                 SandboxMode::WorkspaceWrite
             },
-            workspace: workspace.clone(),
-            network: SandboxNetwork::Deny,
-        }));
+            workspace.clone(),
+            SandboxNetwork::Deny,
+        )));
         tools.register(BashTool::new(Some(sandbox)));
         dshr_office::register_tools(&mut tools);
         dshr_browser::register_tools(&mut tools, Arc::new(dshr_browser::BrowserManager::new()));
@@ -263,10 +265,10 @@ async fn run_due(
             },
             AgentConfig {
                 system_prompt,
-                max_steps: options.max_steps.max(1),
-                max_tokens: 2048,
+                max_steps: limits.max_steps,
+                max_tokens: limits.max_tokens,
                 output_limit: config.tools.output_limit_chars,
-                compaction: Some(dshr_compaction::CompactionConfig::default()),
+                compaction: Some(limits.compaction.clone()),
                 budget: None,
             },
         );
@@ -296,13 +298,14 @@ fn build_provider(
     options: &RunOptions,
     config: &Config,
     home: &std::path::Path,
+    max_tokens: u32,
 ) -> Result<Arc<dyn LlmProvider>> {
     provider_router::build(
         &provider_router::Request {
             cassette: options.cassette.as_deref(),
             provider: options.provider.as_deref(),
             model: options.model.as_deref(),
-            max_tokens: None,
+            max_tokens: Some(max_tokens),
         },
         config,
         home,

@@ -99,19 +99,23 @@ fn save_update_channel_form(channel: String) -> Result<UpdateStatus, String> {
     let channel = match channel.as_str() {
         "stable" => UpdateChannel::Stable,
         "beta" => UpdateChannel::Beta,
-        other => return Err(format!("unknown update channel: {other}")),
+        other => return Err(error_unknown_update_channel(ui_lang(), other)),
     };
     save_update_channel(&home, channel)?;
+    let channel_name = match channel {
+        UpdateChannel::Stable => "stable",
+        UpdateChannel::Beta => "beta",
+    };
     Ok(stamp_update_status(
         &home,
         "idle",
         None,
-        format!("Update channel: {channel:?}").to_lowercase(),
+        update_channel_status(ui_lang(), channel_name),
     ))
 }
 
 /// Settings window: check GitHub Releases in the background, then hand the
-/// typed status back so the page can render network/disk/checksum failures.
+/// typed status back so the page can render network/disk/checksum/signature failures.
 #[tauri::command]
 async fn update_check() -> UpdateStatus {
     tauri::async_runtime::spawn_blocking(|| {
@@ -137,14 +141,27 @@ async fn update_download() -> UpdateStatus {
 }
 
 #[tauri::command]
-async fn update_install() -> UpdateStatus {
-    tauri::async_runtime::spawn_blocking(|| {
-        let home = home_dir();
-        let _ = install_with_status(&home);
-        load_update_status(&home)
+async fn update_install(app: AppHandle) -> UpdateStatus {
+    let home = home_dir();
+    let install_home = home.clone();
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        let _ = install_with_status(&install_home);
+        load_update_status(&install_home)
     })
     .await
-    .unwrap_or_else(|_| load_update_status(&home_dir()))
+    .unwrap_or_else(|_| load_update_status(&home_dir()));
+    // The helper waits for this process to exit before replacing the app or
+    // running the installer. Only a successful install hands over control;
+    // an error keeps the window open with the typed status visible.
+    if status.error_kind.is_none() && status.phase == "installing" {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            stop_server(&handle);
+            handle.exit(0);
+        });
+    }
+    status
 }
 
 fn main() {
@@ -331,7 +348,13 @@ mod tests {
             r#"{"tag_name":"v1.2.3","html_url":"https://example.test",
                 "assets":[
                   {"name":"dshr-1.2.3-macos.zip","browser_download_url":"https://example.test/app.zip"},
-                  {"name":"SHA256SUMS","browser_download_url":"https://example.test/sums"}
+                  {"name":"dshr-1.2.3-setup.exe","browser_download_url":"https://example.test/setup.exe"},
+                  {"name":"dshr-1.2.3-linux-desktop.tar.gz","browser_download_url":"https://example.test/linux.tar.gz"},
+                  {"name":"dshr_1.2.3_amd64.deb","browser_download_url":"https://example.test/linux.deb"},
+                  {"name":"dshr_1.2.3_arm64.deb","browser_download_url":"https://example.test/linux-arm64.deb"},
+                  {"name":"SHA256SUMS","browser_download_url":"https://example.test/sums"},
+                  {"name":"SHA256SUMS.sig","browser_download_url":"https://example.test/sums.sig"},
+                  {"name":"SHA256SUMS.pub","browser_download_url":"https://example.test/sums.pub"}
                 ]}"#,
         )
         .expect("release");
@@ -343,12 +366,205 @@ mod tests {
             release.checksums.as_deref(),
             Some("https://example.test/sums")
         );
+        assert_eq!(
+            release.windows_setup.as_deref(),
+            Some("https://example.test/setup.exe")
+        );
+        assert_eq!(
+            release.linux_tar.as_deref(),
+            Some("https://example.test/linux.tar.gz")
+        );
+        assert_eq!(
+            release.linux_deb_amd64.as_deref(),
+            Some("https://example.test/linux.deb")
+        );
+        assert_eq!(
+            release.linux_deb_arm64.as_deref(),
+            Some("https://example.test/linux-arm64.deb")
+        );
+        assert_eq!(
+            release.signature.as_deref(),
+            Some("https://example.test/sums.sig")
+        );
+        assert_eq!(
+            release.public_key.as_deref(),
+            Some("https://example.test/sums.pub")
+        );
         let sums = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  dshr-1.2.3-macos.zip\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  other.zip\n";
         assert_eq!(
             checksum_for(sums, "dshr-1.2.3-macos.zip").as_deref(),
             Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         );
         assert!(checksum_for(sums, "missing.zip").is_none());
+    }
+
+    #[test]
+    fn selects_platform_specific_assets() {
+        let release = parse_release(
+            r#"{"tag_name":"v1.2.3","html_url":"https://example.test",
+                "assets":[
+                  {"name":"dshr-1.2.3-macos.zip","browser_download_url":"https://example.test/dshr-1.2.3-macos.zip"},
+                  {"name":"dshr-1.2.3-setup.exe","browser_download_url":"https://example.test/dshr-1.2.3-setup.exe"},
+                  {"name":"dshr-1.2.3-linux-desktop.tar.gz","browser_download_url":"https://example.test/dshr-1.2.3-linux-desktop.tar.gz"},
+                  {"name":"dshr_1.2.3_amd64.deb","browser_download_url":"https://example.test/dshr_1.2.3_amd64.deb"},
+                  {"name":"dshr_1.2.3_arm64.deb","browser_download_url":"https://example.test/dshr_1.2.3_arm64.deb"}
+                ]}"#,
+        )
+        .expect("release");
+        let mac = choose_asset(&release, UpdatePlatform::Macos, false, "x86_64").expect("mac");
+        assert_eq!(mac.kind, UpdateAssetKind::MacosZip);
+        assert_eq!(mac.name, "dshr-1.2.3-macos.zip");
+        let windows =
+            choose_asset(&release, UpdatePlatform::Windows, false, "x86_64").expect("windows");
+        assert_eq!(windows.kind, UpdateAssetKind::WindowsSetup);
+        assert_eq!(windows.name, "dshr-1.2.3-setup.exe");
+        let portable =
+            choose_asset(&release, UpdatePlatform::Linux, false, "x86_64").expect("portable");
+        assert_eq!(portable.kind, UpdateAssetKind::LinuxTar);
+        let system = choose_asset(&release, UpdatePlatform::Linux, true, "x86_64").expect("system");
+        assert_eq!(system.kind, UpdateAssetKind::LinuxDeb);
+        assert_eq!(system.name, "dshr_1.2.3_amd64.deb");
+        let arm = choose_asset(&release, UpdatePlatform::Linux, true, "aarch64").expect("arm");
+        assert_eq!(arm.name, "dshr_1.2.3_arm64.deb");
+        let missing =
+            parse_release(r#"{"tag_name":"v1.2.3","html_url":"https://e.test"}"#).expect("release");
+        assert!(choose_asset(&missing, UpdatePlatform::Windows, false, "x86_64").is_err());
+        assert!(choose_asset(&missing, UpdatePlatform::Linux, false, "x86_64").is_err());
+    }
+
+    #[test]
+    fn verifies_checksums_and_signatures() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("asset.bin");
+        std::fs::write(&file, b"abc").expect("asset");
+        assert_eq!(
+            sha256_file(&file).expect("sha"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let sums = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  asset.bin\n"
+            .to_owned();
+        verify_checksum(&sums, "asset.bin", &file).expect("good checksum");
+        assert!(
+            verify_checksum(
+                "0000000000000000000000000000000000000000000000000000000000000000  asset.bin\n",
+                "asset.bin",
+                &file
+            )
+            .is_err()
+        );
+        let (public, secret) = dshr_sign::keygen().expect("keygen");
+        let signature = dshr_sign::sign_bytes(&secret, sums.as_bytes()).expect("sign");
+        verify_checksum_signature(&sums, &signature, &public).expect("signature");
+        let tampered = format!("{sums} ");
+        assert!(verify_checksum_signature(&tampered, &signature, &public).is_err());
+        assert!(verify_checksum_signature(&sums, &signature, &"00".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn fetches_and_verifies_the_release_signature() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let checksums = "abc  dshr-1.2.3-setup.exe\n";
+        let (public, secret) = dshr_sign::keygen().expect("keygen");
+        let signature = dshr_sign::sign_bytes(&secret, checksums.as_bytes()).expect("sign");
+        let signature_path = dir.path().join("SHA256SUMS.sig");
+        let public_path = dir.path().join("SHA256SUMS.pub");
+        std::fs::write(&signature_path, format!("{signature}\n")).expect("signature");
+        std::fs::write(&public_path, format!("{public}\n")).expect("public key");
+        let release = Release {
+            version: "1.2.3".to_owned(),
+            url: "https://example.test".to_owned(),
+            macos_zip: None,
+            windows_setup: None,
+            linux_tar: None,
+            linux_deb_amd64: None,
+            linux_deb_arm64: None,
+            checksums: None,
+            signature: Some(format!("file://{}", signature_path.display())),
+            public_key: Some(format!("file://{}", public_path.display())),
+        };
+        verify_release_signature(dir.path(), &release, checksums).expect("signature passes");
+        std::fs::write(&signature_path, "00".repeat(64)).expect("tampered signature");
+        assert!(verify_release_signature(dir.path(), &release, checksums).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_install_helper_replaces_binaries_and_restarts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let stage = dir.path().join("stage");
+        let target_dir = dir.path().join("bin");
+        std::fs::create_dir_all(&stage).expect("stage");
+        std::fs::create_dir_all(&target_dir).expect("bin");
+        let marker = dir.path().join("launched.txt");
+        let stage_desktop = stage.join("dshr-desktop");
+        std::fs::write(
+            &stage_desktop,
+            format!("#!/bin/sh\necho launched > '{}'\n", marker.display()),
+        )
+        .expect("stage desktop");
+        std::fs::write(stage.join("dshr"), "#!/bin/sh\necho cli\n").expect("stage cli");
+        let target = target_dir.join("dshr-desktop");
+        std::fs::write(&target, "#!/bin/sh\necho old\n").expect("old target");
+        let helper = dir.path().join("install-update.sh");
+        std::fs::write(&helper, LINUX_INSTALL_SCRIPT).expect("helper");
+        // PID 999999 does not exist, so the helper proceeds immediately.
+        let status = std::process::Command::new("sh")
+            .arg(&helper)
+            .arg("999999")
+            .arg(&stage)
+            .arg(&target)
+            .env("DSHR_TEST_HELPER", "1")
+            .status()
+            .expect("run helper");
+        assert!(status.success());
+        assert_eq!(
+            std::fs::read_to_string(&target).expect("target"),
+            std::fs::read_to_string(&stage_desktop).expect("stage")
+        );
+        assert!(marker.exists(), "the updated binary was not restarted");
+        assert_eq!(
+            std::fs::read_to_string(target_dir.join("dshr")).expect("cli"),
+            "#!/bin/sh\necho cli\n"
+        );
+    }
+
+    #[test]
+    fn install_helpers_wait_for_exit_and_are_user_initiated() {
+        assert!(WINDOWS_INSTALL_SCRIPT.contains("tasklist /FI \"PID eq %PID%\""));
+        assert!(WINDOWS_INSTALL_SCRIPT.contains("start \"\" /wait \"%SETUP%\" /S"));
+        assert!(WINDOWS_INSTALL_SCRIPT.contains("dshr-desktop.exe"));
+        assert!(!WINDOWS_INSTALL_SCRIPT.contains("goto :eof"));
+        assert!(LINUX_INSTALL_SCRIPT.contains("while kill -0 \"$PID\""));
+        assert!(LINUX_INSTALL_SCRIPT.contains("cp \"$STAGE/dshr-desktop\""));
+        assert!(LINUX_INSTALL_SCRIPT.contains("\"$TARGET\""));
+    }
+
+    #[test]
+    fn finds_platform_update_artifacts() {
+        let home = tempfile::tempdir().expect("home");
+        let updates = home.path().join("updates/1.2.3");
+        std::fs::create_dir_all(updates.join("linux/dshr-1.2.3-linux-desktop")).expect("linux");
+        std::fs::write(
+            updates.join("linux/dshr-1.2.3-linux-desktop/dshr-desktop"),
+            "bin",
+        )
+        .expect("desktop");
+        let setup = updates.join("dshr-1.2.3-setup.exe");
+        std::fs::write(&setup, "setup").expect("setup");
+        let deb = updates.join("dshr_1.2.3_amd64.deb");
+        std::fs::write(&deb, "deb").expect("deb");
+        assert_eq!(
+            newest_downloaded_linux_bundle(home.path()).as_deref(),
+            Some(updates.join("linux/dshr-1.2.3-linux-desktop").as_path())
+        );
+        assert_eq!(
+            newest_downloaded_installer(home.path()).as_deref(),
+            Some(setup.as_path())
+        );
+        assert_eq!(
+            newest_downloaded_deb(home.path()).as_deref(),
+            Some(deb.as_path())
+        );
     }
 
     #[test]
@@ -390,6 +606,18 @@ mod tests {
             classify_update_error("the app is not running from a .app bundle"),
             "install"
         );
+        assert_eq!(
+            classify_update_error("signature verification failed: invalid"),
+            "signature"
+        );
+        assert_eq!(
+            classify_update_error("release has no Windows setup asset"),
+            "asset"
+        );
+        assert_eq!(
+            classify_update_error("no downloaded Linux bundle found"),
+            "asset"
+        );
         assert_eq!(classify_update_error("something else"), "other");
     }
 
@@ -428,7 +656,8 @@ mod tests {
         let home =
             std::env::temp_dir().join(format!("dshr-recovery-plugins-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&home).expect("home");
-        let html = recovery_html_with_plugins(
+        let html = recovery_html_with_plugins_in(
+            "en",
             &"boom",
             &home,
             &[("demo".to_owned(), true), ("other".to_owned(), false)],
@@ -459,7 +688,7 @@ mod tests {
         let profile = home.join("profiles").join("work");
         std::fs::create_dir_all(&profile).expect("profile");
         std::fs::write(profile.join("config.yaml"), "profile: work\n").expect("config");
-        let html = recovery_html(&"<boom>", &home);
+        let html = recovery_html_in("en", &"<boom>", &home);
         assert!(html.contains("profile:work"), "{html}");
         assert!(html.contains("&lt;boom&gt;"));
         assert!(html.contains("Open config folder"));
@@ -467,6 +696,49 @@ mod tests {
         std::fs::write(home.join("plugins-disabled"), "1\n").expect("marker");
         assert!(home.join("plugins-disabled").is_file());
         std::fs::remove_file(home.join("plugins-disabled")).expect("remove");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn desktop_windows_follow_the_selected_language() {
+        let home = std::env::temp_dir().join(format!("dshr-recovery-ru-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).expect("home");
+        let projects = [("demo".to_owned(), true), ("other".to_owned(), false)];
+        let ru = recovery_html_with_plugins_in("ru", &"boom", &home, &projects);
+        assert!(ru.contains("dshr не удалось запустить"), "{ru}");
+        assert!(ru.contains("Повторить"), "{ru}");
+        assert!(ru.contains("Отключить плагины"), "{ru}");
+        assert!(ru.contains("Отключить demo"), "{ru}");
+        assert!(ru.contains("Включить other"), "{ru}");
+        assert!(ru.contains("Профили"), "{ru}");
+        assert!(ru.contains("Плагины Cordis"), "{ru}");
+        assert!(!ru.contains("Open config folder"), "{ru}");
+        let en = recovery_html_with_plugins_in("en", &"boom", &home, &projects);
+        assert!(en.contains("dshr could not start"), "{en}");
+        assert!(en.contains("Open config folder"), "{en}");
+        assert!(en.contains("Disable plugins"), "{en}");
+        // The Settings window template carries translation placeholders for
+        // every label; both languages resolve to their own key strings.
+        let template = include_str!("../ui/settings.html");
+        let ru_settings = localize_settings_template("ru", template);
+        let en_settings = localize_settings_template("en", template);
+        assert!(ru_settings.contains(">Настройки<"), "{ru_settings}");
+        assert!(ru_settings.contains(">Войти через DeepSeek<"));
+        assert!(!ru_settings.contains(">Sign in with DeepSeek<"));
+        assert!(en_settings.contains(">Settings<"));
+        assert!(en_settings.contains(">Sign in with DeepSeek<"));
+        for (key, en_text, ru_text) in settings_strings() {
+            assert_ne!(en_text, ru_text, "{key}");
+            assert!(
+                ru_settings.contains(ru_text),
+                "{key} missing from Russian template"
+            );
+            assert!(
+                en_settings.contains(en_text),
+                "{key} missing from English template"
+            );
+        }
+        assert!(settings_string("ru", "T_SETTINGS") == "Настройки");
         let _ = std::fs::remove_dir_all(&home);
     }
 

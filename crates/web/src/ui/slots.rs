@@ -4,12 +4,13 @@
 //! `NestedSeat`, `ChainHost`) and the region mounters. Moved out of the shell
 //! state module; classes, tokens and slot names are unchanged.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
-use crate::ui::state::UiState;
 use crate::ui::net::get_json;
+use crate::ui::state::UiState;
 use crate::{ClientHalfInfo, ClientsResponse, LivePlugin, PluginStatusResponse};
 
 /// One slot registered by a plugin's client half.
@@ -61,7 +62,6 @@ pub(crate) struct ChainInstance {
     pub(crate) winner: bool,
     pub(crate) generation: String,
 }
-
 
 /// Child slot keys declared by some registration: those mount through their
 /// parent entry's anchor, never flatly in the shell region.
@@ -288,7 +288,12 @@ pub(crate) fn store_remove(plugin: &str, key: &str) {
 
 /// Answers a frame's slot-store read/write/remove (C3.2). The reply addresses the
 /// asking frame: several frames of one plugin can be alive at the same time.
-pub(crate) fn post_store_result(source: Option<js_sys::Object>, id: &str, value: Option<&str>, error: &str) {
+pub(crate) fn post_store_result(
+    source: Option<js_sys::Object>,
+    id: &str,
+    value: Option<&str>,
+    error: &str,
+) {
     let Some(source) = source else {
         return;
     };
@@ -345,10 +350,11 @@ pub(crate) struct HostSession {
     pub(crate) turns: usize,
 }
 
-/// Pushes the host state (theme, sidebar width, current session, session list)
-/// into every frame. `ctx.get('sessions')` and the `useTheme`/`useSession`/
-/// `useSessions` hook props read it, so a React slot component re-renders when
-/// the shell switches sessions or themes.
+/// Pushes the shared shell context (theme, sidebar width, current session,
+/// session list) into every frame from the shell's single state source.
+/// `ctx.get('shellContext')`, `ctx.get('sessions')` and the `useShellContext`/
+/// `useTheme`/`useSession`/`useSessions` hook props read it, so every plugin
+/// frame and React slot component re-renders on the same shell update.
 /// The reference `wide` layout: an expanded sidebar at least 200 px wide.
 pub(crate) fn host_wide(collapsed: bool, width: i32) -> bool {
     !collapsed && width >= 200
@@ -360,6 +366,7 @@ pub(crate) fn push_host_state_all(
     current_status: &str,
     sessions: &[HostSession],
     wide: bool,
+    language: &str,
 ) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
@@ -381,8 +388,13 @@ pub(crate) fn push_host_state_all(
         (None, _) => serde_json::Value::Null,
     };
     let state = serde_json::json!({
+        "version": 1,
+        "source": "shell",
         "theme": theme,
         "wide": wide,
+        // Active `ui.language`; plugin frames follow it live through
+        // `ctx.locale` / `ctx.get('locale')` (t12).
+        "language": language,
         "session": session_value,
         "sessions": sessions
             .iter()
@@ -414,7 +426,7 @@ pub(crate) fn push_host_state_all(
         let message = js_sys::Object::new();
         let _ = js_sys::Reflect::set(&message, &"v".into(), &1u32.into());
         let _ = js_sys::Reflect::set(&message, &"ns".into(), &"dshr-shell".into());
-        let _ = js_sys::Reflect::set(&message, &"type".into(), &"host-state".into());
+        let _ = js_sys::Reflect::set(&message, &"type".into(), &"shell-context".into());
         let _ = js_sys::Reflect::set(&message, &"state".into(), &state);
         let _ = target.post_message(&message.into(), "*");
     }
@@ -1026,6 +1038,7 @@ pub(crate) fn PanelRegion(
     active_slot: RwSignal<Option<String>>,
     slots: RwSignal<Vec<ClientSlot>>,
     error: RwSignal<String>,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let panel_slots = Memo::new(move |_| {
         let Some(half) = panel.get() else {
@@ -1104,7 +1117,7 @@ pub(crate) fn PanelRegion(
                                         <button on:click=move |_| {
                                             panel.set(None);
                                             active_slot.set(None);
-                                        }>"Close"</button>
+                                        }>{move || lang.get().shell_labels().close}</button>
                                     </div>
                                     <p class="tool">{move || error.get()}</p>
                                 </div>
@@ -1166,4 +1179,3 @@ pub(crate) fn refresh_plugin_views(
         }
     });
 }
-

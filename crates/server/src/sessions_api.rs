@@ -17,6 +17,7 @@ use axum::response::Response;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use dshr_agent::TurnPreset;
 use dshr_llm::{ContentBlock, Role, Usage};
+use dshr_session::SessionEvent;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -305,8 +306,9 @@ pub(crate) async fn internal_agents(
 /// C1.1: one snapshot of dshr sessions for a plugin host half.
 ///
 /// The sidecar builds `sessions`/`sessionProjections` services from this
-/// payload; only recent sessions and usage fields are sent — prompts and
-/// message content stay on the server.
+/// payload; only recent sessions, usage fields, lineage and the bounded
+/// `turnOutline` previews (DSH reference budgets: 50/120 characters) are sent.
+/// Full prompts, message content and tool results stay on the server.
 pub(crate) async fn internal_session_snapshot(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -325,7 +327,7 @@ pub(crate) async fn internal_session_snapshot(
                 store
                     .open(summary.id.as_str())
                     .ok()
-                    .map(|session| session_summary_entry(&session))
+                    .map(|session| session_summary_entry(&session, &store))
             })
             .collect::<Vec<Value>>()
     })
@@ -335,7 +337,10 @@ pub(crate) async fn internal_session_snapshot(
 }
 
 /// C5.3: one session entry in the internal snapshot shape.
-fn session_summary_entry(session: &dshr_session::Session) -> Value {
+fn session_summary_entry(
+    session: &dshr_session::Session,
+    store: &dshr_session_jsonl::SessionStore,
+) -> Value {
     let mut usage_events = Vec::new();
     let mut llm_ms = 0_u64;
     let mut turns_detail: Vec<Value> = Vec::new();
@@ -386,17 +391,400 @@ fn session_summary_entry(session: &dshr_session::Session) -> Value {
             }
         }
     }
+    let last_seq = session
+        .events
+        .iter()
+        .map(SessionEvent::seq)
+        .max()
+        .map_or(-1_i64, |seq| i64::try_from(seq).unwrap_or(i64::MAX));
     json!({
         "id": session.header.id.as_str(),
         "title": session.header.title,
         "created_at": session.header.created_at,
+        "cwd": session.header.cwd,
         "model": session.header.model,
         "turns": session.turn_count(),
         "steps": usage_events.len(),
         "llm_ms": llm_ms,
         "turns_detail": turns_detail,
         "usage_events": usage_events,
+        "turn_outline": turn_outline(session),
+        "events": redacted_event_log(session),
+        "last_seq": last_seq,
+        "parent_session": session.header.parent_session,
+        "origin": session.header.origin,
+        "delegation_depth": session.header.delegation_depth,
+        "root_session": thread_root(store, session),
     })
+}
+
+/// Redacted event-log shape shared by the internal snapshot and the JSON-RPC
+/// event-log/thread reads. Every journal event keeps its `seq`, DSH-like
+/// `type`, timestamp, stable `turn_id` and turn ordinal, but message content
+/// and tool results only travel as bounded previews (50/120 characters) or
+/// metadata; full prompts, messages and tool results stay on the server.
+pub(crate) fn redacted_event_log(session: &dshr_session::Session) -> Vec<Value> {
+    use dshr_session::SessionEvent as E;
+
+    let mut turn_ordinals: HashMap<String, usize> = HashMap::new();
+    let mut next_ordinal = 0_usize;
+    for event in &session.events {
+        if let E::TurnStart { turn, .. } = event {
+            let key = turn.as_str().to_owned();
+            if let std::collections::hash_map::Entry::Vacant(entry) = turn_ordinals.entry(key) {
+                next_ordinal += 1;
+                entry.insert(next_ordinal);
+            }
+        }
+    }
+
+    let mut events = Vec::with_capacity(session.events.len());
+    for event in &session.events {
+        let seq = event.seq();
+        let at = event.at();
+        let mut value = match event {
+            E::SessionCreated {
+                provider,
+                model,
+                cwd,
+                ..
+            } => json!({
+                "seq": seq,
+                "type": "session/created",
+                "at": at,
+                "provider": provider,
+                "model": model,
+                "cwd": cwd,
+            }),
+            E::TurnStart { turn, .. } => json!({
+                "seq": seq,
+                "type": "turn/start",
+                "at": at,
+                "turn_id": turn.as_str(),
+                "turn": turn_ordinals.get(turn.as_str()),
+            }),
+            E::UserMessage { turn, content, .. } => json!({
+                "seq": seq,
+                "type": "user/message",
+                "at": at,
+                "turn_id": turn.as_str(),
+                "turn": turn_ordinals.get(turn.as_str()),
+                "preview": preview_text(content, 50),
+                "source": {"kind": "user"},
+            }),
+            E::AssistantMessage {
+                turn,
+                content,
+                usage,
+                stop_reason,
+                latency_ms,
+                ..
+            } => {
+                let tool_calls: Vec<Value> = content
+                    .iter()
+                    .filter_map(|block| match block {
+                        ContentBlock::ToolUse { id, name, .. } => {
+                            Some(json!({"call_id": id, "name": name}))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                json!({
+                    "seq": seq,
+                    "type": "assistant/message",
+                    "at": at,
+                    "turn_id": turn.as_str(),
+                    "turn": turn_ordinals.get(turn.as_str()),
+                    "preview": preview_text(content, 120),
+                    "usage": {
+                        "input_tokens": usage.input_tokens,
+                        "output_tokens": usage.output_tokens,
+                        "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+                        "cache_read_input_tokens": usage.cache_read_input_tokens,
+                    },
+                    "latency_ms": latency_ms.unwrap_or(0),
+                    "stop_reason": stop_reason.as_ref().and_then(|reason| serde_json::to_value(reason).ok()),
+                    "tool_calls": tool_calls,
+                })
+            }
+            E::AssistantAttempt { turn, .. } => json!({
+                "seq": seq,
+                "type": "assistant/attempt",
+                "at": at,
+                "turn_id": turn.as_str(),
+                "turn": turn_ordinals.get(turn.as_str()),
+            }),
+            E::ToolResult {
+                turn,
+                tool_call_id,
+                name,
+                is_error,
+                ..
+            } => json!({
+                "seq": seq,
+                "type": "tool/result",
+                "at": at,
+                "turn_id": turn.as_str(),
+                "turn": turn_ordinals.get(turn.as_str()),
+                "tool_call_id": tool_call_id,
+                "name": name,
+                "is_error": is_error,
+            }),
+            E::Compaction {
+                replaced_until_seq, ..
+            } => json!({
+                "seq": seq,
+                "type": "compaction",
+                "at": at,
+                "replaced_until_seq": replaced_until_seq,
+            }),
+            E::TurnEnd { turn, reason, .. } => json!({
+                "seq": seq,
+                "type": "turn/end",
+                "at": at,
+                "turn_id": turn.as_str(),
+                "turn": turn_ordinals.get(turn.as_str()),
+                "reason": serde_json::to_value(reason).ok(),
+            }),
+        };
+        // A malformed journal may carry an event before its turn/start; keep
+        // the stable TurnId and omit only the derived ordinal.
+        if value.get("turn").is_some_and(Value::is_null)
+            && let Some(object) = value.as_object_mut()
+        {
+            object.remove("turn");
+        }
+        events.push(value);
+    }
+    events
+}
+
+/// Full redacted thread view for one Session: lineage (root, ancestors and all
+/// descendants present in the store), direct children, and the redacted event
+/// log of every session in the tree. `side` and `rewind` origins travel as
+/// written in the journal header; `TurnId`s stay the durable journal ids.
+pub(crate) fn session_thread(
+    store: &dshr_session_jsonl::SessionStore,
+    id: &str,
+) -> dshr_core::Result<Value> {
+    let target = store.open(id)?;
+    let mut sessions: HashMap<String, dshr_session::Session> = HashMap::new();
+    if let Ok(summaries) = store.list() {
+        for summary in summaries {
+            if let Ok(session) = store.open(summary.id.as_str()) {
+                sessions.insert(session.header.id.as_str().to_owned(), session);
+            }
+        }
+    }
+    sessions.insert(target.header.id.as_str().to_owned(), target.clone());
+
+    let target_id = target.header.id.as_str().to_owned();
+    let mut ancestors: Vec<String> = Vec::new();
+    let mut cursor = target
+        .header
+        .parent_session
+        .as_ref()
+        .map(|parent| parent.as_str().to_owned());
+    for _ in 0..64 {
+        let Some(parent_id) = cursor else { break };
+        let next = sessions
+            .get(&parent_id)
+            .and_then(|session| session.header.parent_session.as_ref())
+            .map(|parent| parent.as_str().to_owned());
+        ancestors.push(parent_id);
+        cursor = next;
+    }
+    ancestors.reverse();
+    let root_id = ancestors
+        .first()
+        .cloned()
+        .unwrap_or_else(|| target_id.clone());
+
+    // Collect the whole tree under the root: every descendant of the root,
+    // including the target's own subtree. Missing parents stop the walk.
+    let mut children_by_parent: HashMap<String, Vec<String>> = HashMap::new();
+    for session in sessions.values() {
+        if let Some(parent) = &session.header.parent_session {
+            children_by_parent
+                .entry(parent.as_str().to_owned())
+                .or_default()
+                .push(session.header.id.as_str().to_owned());
+        }
+    }
+    for children in children_by_parent.values_mut() {
+        children.sort();
+    }
+    let mut lineage_ids: Vec<String> = Vec::new();
+    let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+    queue.push_back(root_id.clone());
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    while let Some(current) = queue.pop_front() {
+        if !seen.insert(current.clone()) {
+            continue;
+        }
+        lineage_ids.push(current.clone());
+        if let Some(children) = children_by_parent.get(&current) {
+            for child in children {
+                queue.push_back(child.clone());
+            }
+        }
+    }
+    let direct_children: Vec<Value> = children_by_parent
+        .get(&target_id)
+        .into_iter()
+        .flatten()
+        .filter_map(|child| sessions.get(child))
+        .map(|session| {
+            json!({
+                "id": session.header.id.as_str(),
+                "title": session.header.title,
+                "origin": session.header.origin,
+                "parent_session": session.header.parent_session,
+                "delegation_depth": session.header.delegation_depth,
+                "last_seq": session.events.last().map_or(-1_i64, |event| i64::try_from(event.seq()).unwrap_or(i64::MAX)),
+            })
+        })
+        .collect();
+    let lineage: Vec<Value> = lineage_ids
+        .iter()
+        .filter_map(|session_id| sessions.get(session_id))
+        .map(|session| {
+            json!({
+                "session": session.header,
+                "events": redacted_event_log(session),
+                "last_seq": session.events.last().map_or(-1_i64, |event| i64::try_from(event.seq()).unwrap_or(i64::MAX)),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "session": target.header,
+        "root_session": root_id,
+        "parent_session": target.header.parent_session,
+        "origin": target.header.origin,
+        "delegation_depth": target.header.delegation_depth,
+        "ancestors": ancestors,
+        "children": direct_children,
+        "lineage": lineage,
+        "last_seq": target.events.last().map_or(-1_i64, |event| i64::try_from(event.seq()).unwrap_or(i64::MAX)),
+    }))
+}
+
+/// DSH `turnOutline` fold: every started turn with its `turn/start` seq and
+/// bounded first-human-prompt / settled-response previews.
+fn turn_outline(session: &dshr_session::Session) -> Vec<Value> {
+    let mut turns: Vec<Value> = Vec::new();
+    let mut turn_ids: Vec<String> = Vec::new();
+    let mut draft = String::new();
+    for event in &session.events {
+        match event {
+            SessionEvent::TurnStart { seq, turn, .. } => {
+                let id = turn.as_str().to_owned();
+                draft.clear();
+                if turn_ids.iter().any(|existing| existing == &id) {
+                    continue;
+                }
+                turn_ids.push(id.clone());
+                turns.push(json!({
+                    "turn": turns.len() + 1,
+                    "seq": seq,
+                    "turn_id": id,
+                    "prompt": "",
+                    "response": "",
+                }));
+            }
+            SessionEvent::UserMessage { content, .. } => {
+                if let Some(last) = turns.last_mut()
+                    && last["prompt"].as_str().is_some_and(str::is_empty)
+                {
+                    let preview = preview_text(content, 50);
+                    if !preview.is_empty() {
+                        last["prompt"] = json!(preview);
+                    }
+                }
+            }
+            SessionEvent::AssistantMessage { content, .. } => {
+                let preview = preview_text(content, 120);
+                if !preview.is_empty() {
+                    draft = preview;
+                }
+            }
+            SessionEvent::TurnEnd { .. } => {
+                if let Some(last) = turns.last_mut()
+                    && !draft.is_empty()
+                {
+                    last["response"] = json!(std::mem::take(&mut draft));
+                } else {
+                    draft.clear();
+                }
+            }
+            _ => {}
+        }
+    }
+    turns
+}
+
+/// Space-join text blocks, collapse whitespace and cap at `limit` with a
+/// trailing ellipsis when clipped (the DSH chat rail preview rule).
+fn preview_text(content: &[ContentBlock], limit: usize) -> String {
+    let mut text = String::new();
+    let mut unread = false;
+    let budget = limit.saturating_mul(2);
+    for block in content {
+        let ContentBlock::Text { text: block_text } = block else {
+            continue;
+        };
+        if text.chars().count() >= budget {
+            unread = true;
+            break;
+        }
+        let remaining = budget - text.chars().count();
+        let clipped = block_text.chars().count() > remaining;
+        let chunk: String = if clipped {
+            block_text.chars().take(remaining).collect()
+        } else {
+            block_text.clone()
+        };
+        if !text.is_empty() && !chunk.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(&chunk);
+        if clipped {
+            unread = true;
+            break;
+        }
+    }
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() > limit.saturating_sub(1) {
+        let trimmed: String = collapsed
+            .chars()
+            .take(limit.saturating_sub(1))
+            .collect::<String>()
+            .trim_end()
+            .to_owned();
+        return format!("{trimmed}…");
+    }
+    if unread {
+        return format!("{collapsed}…");
+    }
+    collapsed
+}
+
+/// Follows `parent_session` links to the thread root (bounded against cycles).
+fn thread_root(
+    store: &dshr_session_jsonl::SessionStore,
+    session: &dshr_session::Session,
+) -> String {
+    let mut current = session.header.clone();
+    for _ in 0..64 {
+        let Some(parent) = current.parent_session.as_ref() else {
+            return current.id.as_str().to_owned();
+        };
+        match store.open(parent.as_str()) {
+            Ok(parent_session) => current = parent_session.header,
+            Err(_) => return parent.as_str().to_owned(),
+        }
+    }
+    current.id.as_str().to_owned()
 }
 
 /// C5.3: pushes the current summary of one session to every listener.
@@ -409,7 +797,7 @@ pub(crate) async fn publish_session(state: &AppState, id: &str) {
     let id = id.to_owned();
     let Ok(Some((summary, entry))) = tokio::task::spawn_blocking(move || {
         let session = store.open(&id).ok()?;
-        Some((session.summary(), session_summary_entry(&session)))
+        Some((session.summary(), session_summary_entry(&session, &store)))
     })
     .await
     else {

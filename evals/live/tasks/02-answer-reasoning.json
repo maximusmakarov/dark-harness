@@ -1,0 +1,18 @@
+{
+  "id": "02-answer-reasoning",
+  "model": "deepseek-flash",
+  "category": "reasoning",
+  "title": "Compute a discounted total from a price list",
+  "prompt": "cart.txt lists item prices as 'name: price'. A 15% discount applies to the total. What is the final total? Reply exactly as '<number> coins', for example '12.5 coins'.",
+  "files": {
+    "cart.txt": "apple: 10\nbread: 20\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "(?i)^\\s*25\\.50?\\s*coins\\s*$"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

@@ -9,8 +9,8 @@ use dshr_config::{Config, ConfigLoader};
 use dshr_core::{DshrError, Result};
 use dshr_llm::LlmProvider;
 use dshr_prompt::PromptContext;
-use dshr_sandbox::{NetworkMode as SandboxNetwork, Sandbox, SandboxMode, SandboxPolicy};
-use dshr_server::ServerConfig;
+use dshr_sandbox::{NetworkMode as SandboxNetwork, Sandbox, SandboxMode};
+use dshr_server::{QualityOverrides, ServerConfig};
 use dshr_session_jsonl::SessionStore;
 use dshr_skills::SkillRegistry;
 use dshr_tools::{BashTool, ToolRegistry};
@@ -49,11 +49,13 @@ pub struct ServeArgs {
     #[arg(long)]
     pub no_tools: bool,
 
-    #[arg(long, default_value_t = 64)]
-    pub max_steps: usize,
+    /// Maximum model requests per turn (default: agent.max_steps or 64)
+    #[arg(long)]
+    pub max_steps: Option<usize>,
 
-    #[arg(long, default_value_t = 2048)]
-    pub max_tokens: u32,
+    /// Maximum output tokens per request (default: agent.max_tokens or 4096)
+    #[arg(long)]
+    pub max_tokens: Option<u32>,
 
     /// Requests per minute per bearer token (0 disables)
     #[arg(long, env = "DSHR_RATE_LIMIT", default_value_t = 0)]
@@ -74,12 +76,13 @@ pub struct ServeArgs {
 
 pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
     let config = loader.load()?.config;
+    let limits = crate::agent_limits::resolve(&config, args.max_steps, args.max_tokens, 64);
     if args.allow_unsafe_eval {
         eprintln!(
             "dshr: warning: --allow-unsafe-eval weakens plugin-frame CSP (script-src 'unsafe-eval'); the shell stays strict"
         );
     }
-    let provider = build_provider(args, &config, loader.home())?;
+    let provider = build_provider(args, &config, loader.home(), limits.max_tokens)?;
     let session_dir = config
         .session
         .dir
@@ -121,15 +124,15 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
     wasm.sync().await;
     wasm.spawn_watch(std::time::Duration::from_secs(2));
     crate::lsp_setup::register(&mut tools, &config, cwd.clone());
-    let sandbox = Arc::new(Sandbox::platform(SandboxPolicy {
-        mode: if args.danger {
+    let sandbox = Arc::new(Sandbox::platform(config.sandbox.build_policy(
+        if args.danger {
             SandboxMode::DangerFull
         } else {
             SandboxMode::WorkspaceWrite
         },
-        workspace: cwd.clone(),
-        network: SandboxNetwork::Deny,
-    }));
+        cwd.clone(),
+        SandboxNetwork::Deny,
+    )));
     tools.register(BashTool::new(Some(Arc::clone(&sandbox))));
     let jobs = Arc::new(dshr_jobs::JobManager::with_state(
         Some(sandbox),
@@ -206,7 +209,7 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
         .map_err(|error| DshrError::invalid_input(format!("invalid bind address: {error}")))?;
 
     let reloader = build_reloader(loader, args);
-    dshr_server::serve_with_reloader(
+    dshr_server::serve_with_quality(
         ServerConfig {
             bind,
             token,
@@ -217,8 +220,8 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
                 PermissionMode::WorkspaceWrite
             },
             system_prompt,
-            max_steps: args.max_steps.max(1),
-            max_tokens: args.max_tokens,
+            max_steps: args.max_steps.unwrap_or(64).max(1),
+            max_tokens: args.max_tokens.unwrap_or(4096).max(1),
             output_limit: config.tools.output_limit_chars,
             rate_limit_per_min: args.rate_limit,
             auto_title: config.session.auto_title,
@@ -236,12 +239,17 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
             internal_token: None,
             wasm: Some(wasm),
             language: config.ui.language.clone(),
+            sandbox: config.sandbox.clone(),
         },
         provider,
         reloader,
         serving,
         store,
         Some(jobs),
+        QualityOverrides {
+            max_steps: args.max_steps,
+            max_tokens: args.max_tokens,
+        },
     )
     .await
     .map_err(DshrError::config)?;
@@ -261,10 +269,14 @@ fn build_reloader(loader: &ConfigLoader, args: &ServeArgs) -> Option<dshr_server
     let loader = loader.clone();
     let provider_flag = args.provider.clone();
     let model_flag = args.model.clone();
-    let max_tokens = args.max_tokens;
+    let max_tokens_flag = args.max_tokens;
     Some(Arc::new(move || {
         let loaded = loader.load().map_err(|error| error.to_string())?;
         let config = loaded.config;
+        let max_tokens = max_tokens_flag
+            .or(config.agent.max_tokens)
+            .unwrap_or(4096)
+            .max(1);
         let request = provider_router::Request {
             cassette: None,
             provider: config
@@ -291,13 +303,14 @@ fn build_provider(
     args: &ServeArgs,
     config: &Config,
     home: &std::path::Path,
+    max_tokens: u32,
 ) -> Result<Arc<dyn LlmProvider>> {
     provider_router::build(
         &provider_router::Request {
             cassette: args.cassette.as_deref(),
             provider: args.provider.as_deref(),
             model: args.model.as_deref(),
-            max_tokens: Some(args.max_tokens),
+            max_tokens: Some(max_tokens),
         },
         config,
         home,
@@ -338,8 +351,8 @@ mod tests {
             cassette,
             danger: false,
             no_tools: true,
-            max_steps: 2,
-            max_tokens: 64,
+            max_steps: Some(2),
+            max_tokens: Some(64),
             rate_limit: 0,
             no_watch_plugins: true,
             allow_lan_plugin_routes: false,

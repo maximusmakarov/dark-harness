@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 
 use crate::ui::chat::ChatNode;
@@ -31,4 +32,6 @@ pub(crate) struct UiState {
     pub(crate) nodes: RwSignal<Vec<ChatNode>>,
     /// Sidebar status line; the message copy action reports success there.
     pub(crate) status: RwSignal<String>,
+    /// Effective UI language (`ui.language`); shell labels react to it live.
+    pub(crate) lang: RwSignal<Lang>,
 }

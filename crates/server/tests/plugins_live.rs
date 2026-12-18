@@ -110,6 +110,7 @@ async fn state_with_internal(
             root: dir.to_path_buf(),
             env: Default::default(),
             grants: dshr_cordis::CordisGrants::default(),
+            sandbox: dshr_cordis::CordisSandbox::Unconfined,
         }])
         .await;
     let provider = Arc::new(ScriptedProvider::new(
@@ -147,6 +148,7 @@ async fn state_with_internal(
             internal_token: internal_token.map(ToOwned::to_owned),
             wasm: None,
             language: "ru".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
         },
         provider,
         Arc::clone(&registry),
@@ -769,6 +771,19 @@ async fn serves_the_plugin_runtime_before_the_bundle() {
         body["clients"][0]["runtime"], "runtime/modules.js",
         "{body}"
     );
+    // CF-4: discovery exposes the size and SHA-256 of the runtime artifact it
+    // will inline, so the shell can verify package integrity.
+    let runtime = std::fs::read(dir.path().join("runtime/modules.js")).expect("runtime file");
+    assert_eq!(
+        body["clients"][0]["runtime_bytes"],
+        json!(runtime.len()),
+        "{body}"
+    );
+    assert_eq!(
+        body["clients"][0]["runtime_sha256"],
+        json!(dshr_cordis::client::sha256_hex(&runtime)),
+        "{body}"
+    );
 
     let (status, _, bytes) = raw(
         &app,
@@ -810,7 +825,6 @@ async fn rejects_a_runtime_that_closes_the_script_tag() {
     .expect("hostile runtime");
     let (state, _registry, _manager) = state(dir.path()).await;
     let app = router(state);
-
     let (status, body) = call(
         &app,
         "GET",
@@ -1773,6 +1787,540 @@ async fn internal_session_snapshot_feeds_the_host_bridge() {
 }
 
 #[tokio::test]
+async fn internal_session_snapshot_exposes_turn_outline_and_thread_lineage() {
+    if !node_available() {
+        eprintln!("node is not installed; skipping server plugin test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = dshr_session_jsonl::SessionStore::new(dir.path().join("sessions"));
+    let cwd = dir.path().display().to_string();
+    let mut parent = store
+        .create("mock", "deepseek-flash", &cwd)
+        .expect("parent");
+    let parent_id = parent.header.id.to_string();
+
+    let turn = dshr_core::TurnId::new();
+    let turn_id = turn.as_str().to_owned();
+    let prompt = "p".repeat(80);
+    let response_text = "r".repeat(200);
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::TurnStart {
+                seq,
+                at: "2026-01-01T00:00:00Z".into(),
+                turn: turn.clone(),
+            },
+        )
+        .expect("turn start");
+    let turn_start_seq = seq;
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::UserMessage {
+                seq,
+                at: "2026-01-01T00:00:00Z".into(),
+                turn: turn.clone(),
+                content: vec![dshr_llm::ContentBlock::text(prompt.clone())],
+            },
+        )
+        .expect("user");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::AssistantMessage {
+                seq,
+                at: "2026-01-01T00:00:01Z".into(),
+                turn: turn.clone(),
+                content: vec![dshr_llm::ContentBlock::text(response_text.clone())],
+                usage: dshr_llm::Usage {
+                    input_tokens: 1,
+                    output_tokens: 1,
+                    cache_creation_input_tokens: 0,
+                    cache_read_input_tokens: 0,
+                },
+                stop_reason: None,
+                latency_ms: Some(5),
+            },
+        )
+        .expect("assistant");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::ToolResult {
+                seq,
+                at: "2026-01-01T00:00:01Z".into(),
+                turn: turn.clone(),
+                tool_call_id: "call-1".into(),
+                name: "grep".into(),
+                content: "SECRET_TOOL_RESULT".into(),
+                is_error: false,
+            },
+        )
+        .expect("tool result");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::TurnEnd {
+                seq,
+                at: "2026-01-01T00:00:02Z".into(),
+                turn,
+                reason: dshr_session::TurnEndReason::Completed,
+            },
+        )
+        .expect("turn end");
+    let parent_last_seq = seq;
+
+    let child = store
+        .create_child(
+            "mock",
+            "deepseek-flash",
+            &cwd,
+            &parent.header.id,
+            "subagent",
+        )
+        .expect("child");
+    let child_id = child.header.id.to_string();
+
+    std::fs::write(dir.path().join("plugin.mjs"), WEB_ROUTE_PLUGIN).expect("plugin");
+    let (app_state, _registry, _manager) = state_with_internal(
+        dir.path(),
+        "127.0.0.1:0",
+        false,
+        Some("test-internal"),
+        false,
+    )
+    .await;
+    let app = router(app_state);
+    let request = Request::builder()
+        .method("GET")
+        .uri("/v1/internal/session-snapshot")
+        .header("x-dshr-internal-token", "test-internal")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("body");
+    let snapshot: Value = serde_json::from_slice(&body).expect("json");
+    let sessions = snapshot["sessions"].as_array().expect("sessions");
+    let parent_entry = sessions
+        .iter()
+        .find(|entry| entry["id"] == parent_id.as_str())
+        .expect("parent in snapshot");
+    assert_eq!(parent_entry["cwd"], cwd.as_str(), "{snapshot}");
+    assert_eq!(parent_entry["last_seq"], parent_last_seq, "{snapshot}");
+    assert_eq!(
+        parent_entry["root_session"],
+        parent_id.as_str(),
+        "{snapshot}"
+    );
+    assert!(parent_entry["parent_session"].is_null(), "{snapshot}");
+    let outline = parent_entry["turn_outline"].as_array().expect("outline");
+    assert_eq!(outline.len(), 1, "{snapshot}");
+    assert_eq!(outline[0]["turn"], 1, "{snapshot}");
+    assert_eq!(outline[0]["seq"], turn_start_seq, "{snapshot}");
+    assert_eq!(
+        outline[0]["prompt"],
+        format!("{}…", "p".repeat(49)),
+        "{snapshot}"
+    );
+    assert_eq!(
+        outline[0]["response"],
+        format!("{}…", "r".repeat(119)),
+        "{snapshot}"
+    );
+    assert_eq!(outline[0]["turn_id"], turn_id.as_str(), "{snapshot}");
+    let events = parent_entry["events"].as_array().expect("events");
+    assert_eq!(events.len(), 6, "{snapshot}");
+    assert_eq!(events[1]["type"], "turn/start", "{snapshot}");
+    assert_eq!(events[1]["seq"], turn_start_seq, "{snapshot}");
+    assert_eq!(events[1]["turn"], 1, "{snapshot}");
+    assert_eq!(events[1]["turn_id"], turn_id.as_str(), "{snapshot}");
+    assert_eq!(events[2]["type"], "user/message", "{snapshot}");
+    assert_eq!(events[2]["turn_id"], turn_id.as_str(), "{snapshot}");
+    assert_eq!(
+        events[2]["preview"],
+        format!("{}…", "p".repeat(49)),
+        "{snapshot}"
+    );
+    assert_eq!(events[3]["type"], "assistant/message", "{snapshot}");
+    assert_eq!(
+        events[3]["preview"],
+        format!("{}…", "r".repeat(119)),
+        "{snapshot}"
+    );
+    assert_eq!(events[3]["latency_ms"], 5, "{snapshot}");
+    assert_eq!(events[4]["type"], "tool/result", "{snapshot}");
+    assert_eq!(events[4]["name"], "grep", "{snapshot}");
+    assert!(events[4].get("content").is_none(), "{snapshot}");
+    assert_eq!(events[5]["type"], "turn/end", "{snapshot}");
+    assert_eq!(events[5]["turn_id"], turn_id.as_str(), "{snapshot}");
+    let serialized = snapshot.to_string();
+    assert!(!serialized.contains(&prompt), "{serialized}");
+    assert!(!serialized.contains(&response_text), "{serialized}");
+    assert!(!serialized.contains("SECRET_TOOL_RESULT"), "{serialized}");
+
+    let child_entry = sessions
+        .iter()
+        .find(|entry| entry["id"] == child_id.as_str())
+        .expect("child in snapshot");
+    assert_eq!(
+        child_entry["parent_session"],
+        parent_id.as_str(),
+        "{snapshot}"
+    );
+    assert_eq!(child_entry["origin"], "subagent", "{snapshot}");
+    assert_eq!(child_entry["delegation_depth"], 1, "{snapshot}");
+    assert_eq!(
+        child_entry["root_session"],
+        parent_id.as_str(),
+        "{snapshot}"
+    );
+    assert_eq!(
+        child_entry["turn_outline"].as_array().map(Vec::len),
+        Some(0),
+        "{snapshot}"
+    );
+}
+
+/// t6: JSON-RPC exposes the full redacted event log and the thread view
+/// (ancestors/children/lineage), keeps stable TurnIds, records side and rewind
+/// fork origins, and never leaks full prompts, messages or tool results.
+#[tokio::test]
+async fn session_rpc_exposes_redacted_event_log_thread_and_origins() {
+    if !node_available() {
+        eprintln!("node is not installed; skipping server plugin test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = SessionStore::new(dir.path().join("sessions"));
+    let cwd = dir.path().display().to_string();
+    let mut parent = store
+        .create("mock", "deepseek-flash", &cwd)
+        .expect("parent");
+    let parent_id = parent.header.id.to_string();
+    let prompt = "PROMPT_SECRET_".repeat(12);
+    let response_text = "RESPONSE_SECRET_".repeat(20);
+    let tool_text = "TOOL_RESULT_SECRET_".repeat(12);
+
+    let turn1 = dshr_core::TurnId::new();
+    let turn1_id = turn1.as_str().to_owned();
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::TurnStart {
+                seq,
+                at: "2026-01-01T00:00:00Z".into(),
+                turn: turn1.clone(),
+            },
+        )
+        .expect("turn 1 start");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::UserMessage {
+                seq,
+                at: "2026-01-01T00:00:00Z".into(),
+                turn: turn1.clone(),
+                content: vec![dshr_llm::ContentBlock::text(prompt.clone())],
+            },
+        )
+        .expect("turn 1 user");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::AssistantMessage {
+                seq,
+                at: "2026-01-01T00:00:01Z".into(),
+                turn: turn1.clone(),
+                content: vec![dshr_llm::ContentBlock::text(response_text.clone())],
+                usage: dshr_llm::Usage {
+                    input_tokens: 7,
+                    output_tokens: 3,
+                    cache_creation_input_tokens: 0,
+                    cache_read_input_tokens: 0,
+                },
+                stop_reason: None,
+                latency_ms: Some(5),
+            },
+        )
+        .expect("turn 1 assistant");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::ToolResult {
+                seq,
+                at: "2026-01-01T00:00:01Z".into(),
+                turn: turn1.clone(),
+                tool_call_id: "call-1".into(),
+                name: "grep".into(),
+                content: tool_text.clone(),
+                is_error: false,
+            },
+        )
+        .expect("turn 1 tool");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::TurnEnd {
+                seq,
+                at: "2026-01-01T00:00:02Z".into(),
+                turn: turn1,
+                reason: dshr_session::TurnEndReason::Completed,
+            },
+        )
+        .expect("turn 1 end");
+    let turn2 = dshr_core::TurnId::new();
+    let turn2_id = turn2.as_str().to_owned();
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::TurnStart {
+                seq,
+                at: "2026-01-01T00:00:03Z".into(),
+                turn: turn2.clone(),
+            },
+        )
+        .expect("turn 2 start");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::UserMessage {
+                seq,
+                at: "2026-01-01T00:00:03Z".into(),
+                turn: turn2.clone(),
+                content: vec![dshr_llm::ContentBlock::text("second prompt")],
+            },
+        )
+        .expect("turn 2 user");
+    let seq = parent.next_seq();
+    store
+        .append(
+            &mut parent,
+            dshr_session::SessionEvent::TurnEnd {
+                seq,
+                at: "2026-01-01T00:00:04Z".into(),
+                turn: turn2,
+                reason: dshr_session::TurnEndReason::Cancelled,
+            },
+        )
+        .expect("turn 2 end");
+
+    std::fs::write(
+        dir.path().join("plugin.mjs"),
+        "export default { apply() {} };",
+    )
+    .expect("plugin");
+    let (app_state, _registry, _manager) =
+        state_with_internal(dir.path(), "127.0.0.1:0", false, None, false).await;
+    let app = router(app_state);
+
+    let (status, events) = call(
+        &app,
+        "POST",
+        "/v1/rpc",
+        Some(TOKEN),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "session.events",
+            "params": {"id": parent_id}
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let event_log = events["result"]["events"].as_array().expect("events");
+    assert_eq!(event_log.len(), 9, "{events}");
+    assert_eq!(event_log[0]["type"], "session/created", "{events}");
+    assert_eq!(event_log[1]["type"], "turn/start", "{events}");
+    assert_eq!(event_log[1]["turn"], 1, "{events}");
+    assert_eq!(event_log[1]["turn_id"], turn1_id.as_str(), "{events}");
+    assert_eq!(event_log[2]["type"], "user/message", "{events}");
+    assert_eq!(event_log[2]["turn_id"], turn1_id.as_str(), "{events}");
+    assert_eq!(event_log[3]["type"], "assistant/message", "{events}");
+    assert_eq!(event_log[3]["turn_id"], turn1_id.as_str(), "{events}");
+    assert_eq!(event_log[3]["latency_ms"], 5, "{events}");
+    assert_eq!(event_log[4]["type"], "tool/result", "{events}");
+    assert_eq!(event_log[4]["tool_call_id"], "call-1", "{events}");
+    assert!(event_log[4].get("content").is_none(), "{events}");
+    assert_eq!(event_log[6]["type"], "turn/start", "{events}");
+    assert_eq!(event_log[6]["turn"], 2, "{events}");
+    assert_eq!(event_log[6]["turn_id"], turn2_id.as_str(), "{events}");
+    assert_eq!(event_log[8]["type"], "turn/end", "{events}");
+    assert_eq!(event_log[8]["reason"], "cancelled", "{events}");
+    let serialized_events = events.to_string();
+    assert!(!serialized_events.contains(&prompt), "{serialized_events}");
+    assert!(
+        !serialized_events.contains(&response_text),
+        "{serialized_events}"
+    );
+    assert!(
+        !serialized_events.contains(&tool_text),
+        "{serialized_events}"
+    );
+
+    let (_, sliced) = call(
+        &app,
+        "POST",
+        "/v1/rpc",
+        Some(TOKEN),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "session.events",
+            "params": {"id": parent_id, "from_seq": 6, "to_seq": 8}
+        }),
+    )
+    .await;
+    let sliced = sliced["result"]["events"].as_array().expect("sliced");
+    assert_eq!(sliced.len(), 2, "{sliced:?}");
+    assert_eq!(sliced[0]["seq"], 6, "{sliced:?}");
+    assert_eq!(sliced[1]["seq"], 7, "{sliced:?}");
+
+    let (_, forked) = call(
+        &app,
+        "POST",
+        "/v1/rpc",
+        Some(TOKEN),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "session.fork",
+            "params": {"id": parent_id, "origin": "side"}
+        }),
+    )
+    .await;
+    assert_eq!(forked["result"]["session"]["origin"], "side", "{forked}");
+    assert_eq!(
+        forked["result"]["session"]["parent_session"],
+        parent_id.as_str(),
+        "{forked}"
+    );
+    let side_id = forked["result"]["session"]["id"]
+        .as_str()
+        .expect("side id")
+        .to_owned();
+
+    let (_, rewound) = call(
+        &app,
+        "POST",
+        "/v1/rpc",
+        Some(TOKEN),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "session.rewind",
+            "params": {"id": parent_id, "keep_turns": 1}
+        }),
+    )
+    .await;
+    assert_eq!(
+        rewound["result"]["session"]["origin"], "rewind",
+        "{rewound}"
+    );
+    assert_eq!(
+        rewound["result"]["session"]["parent_session"],
+        parent_id.as_str(),
+        "{rewound}"
+    );
+    let rewind_id = rewound["result"]["session"]["id"]
+        .as_str()
+        .expect("rewind id")
+        .to_owned();
+
+    let (_, thread) = call(
+        &app,
+        "POST",
+        "/v1/rpc",
+        Some(TOKEN),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "session.thread",
+            "params": {"id": parent_id}
+        }),
+    )
+    .await;
+    let thread = &thread["result"];
+    assert_eq!(thread["root_session"], parent_id.as_str(), "{thread}");
+    let children = thread["children"].as_array().expect("children");
+    assert_eq!(children.len(), 2, "{thread}");
+    assert!(
+        children
+            .iter()
+            .any(|child| child["id"] == side_id.as_str() && child["origin"] == "side"),
+        "{thread}"
+    );
+    assert!(
+        children
+            .iter()
+            .any(|child| child["id"] == rewind_id.as_str() && child["origin"] == "rewind"),
+        "{thread}"
+    );
+    let lineage = thread["lineage"].as_array().expect("lineage");
+    assert_eq!(lineage.len(), 3, "{thread}");
+    let rewound_lineage = lineage
+        .iter()
+        .find(|entry| entry["session"]["id"] == rewind_id.as_str())
+        .expect("rewind lineage");
+    // The rewind fork keeps only the first turn (events 1..6 of the source).
+    assert_eq!(
+        rewound_lineage["events"].as_array().map(Vec::len),
+        Some(6),
+        "{thread}"
+    );
+    let side_lineage = lineage
+        .iter()
+        .find(|entry| entry["session"]["id"] == side_id.as_str())
+        .expect("side lineage");
+    assert_eq!(
+        side_lineage["events"].as_array().map(Vec::len),
+        Some(9),
+        "{thread}"
+    );
+    let serialized_thread = thread.to_string();
+    assert!(!serialized_thread.contains(&prompt), "{serialized_thread}");
+    assert!(
+        !serialized_thread.contains(&response_text),
+        "{serialized_thread}"
+    );
+    assert!(
+        !serialized_thread.contains(&tool_text),
+        "{serialized_thread}"
+    );
+
+    let (_, bad_origin) = call(
+        &app,
+        "POST",
+        "/v1/rpc",
+        Some(TOKEN),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "session.fork",
+            "params": {"id": parent_id, "origin": "bogus"}
+        }),
+    )
+    .await;
+    assert_eq!(bad_origin["error"]["code"], -32602, "{bad_origin}");
+}
+
+#[tokio::test]
 async fn plugin_routes_are_loopback_only_unless_opted_in() {
     if !node_available() {
         eprintln!("node is not installed; skipping server plugin test");
@@ -1839,6 +2387,34 @@ async fn internal_host_info_lists_presets_defaults_and_workspaces() {
         "{info}"
     );
     assert!(info["pluginPackages"].as_array().is_some(), "{info}");
+    assert_eq!(
+        info["workspace"],
+        dir.path().display().to_string(),
+        "{info}"
+    );
+    assert!(
+        info["spillRoot"]
+            .as_str()
+            .is_some_and(|path| path.ends_with("spills") && path.contains(".dshr")),
+        "{info}"
+    );
+    assert!(
+        matches!(
+            info["sandbox"]["defaultMode"].as_str(),
+            Some("read-only" | "workspace-write" | "danger-full-access")
+        ),
+        "{info}"
+    );
+    assert_eq!(
+        info["sandbox"]["workspaceRoot"],
+        dir.path().display().to_string(),
+        "{info}"
+    );
+    assert_eq!(
+        info["sandbox"]["additionalWritableRoots"],
+        serde_json::json!([]),
+        "{info}"
+    );
 }
 
 #[tokio::test]
@@ -1980,6 +2556,24 @@ async fn rejects_an_oversized_plugin_runtime() {
     let (state, _registry, _manager) = state(dir.path()).await;
     let app = router(state);
 
+    // CF-4: the size limit is enforced already at discovery, so the oversized
+    // runtime never reaches the host page or the frame.
+    let (status, clients) =
+        call(&app, "GET", "/v1/plugins/clients", Some(TOKEN), Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{clients}");
+    assert!(
+        clients["clients"].as_array().is_some_and(Vec::is_empty),
+        "{clients}"
+    );
+    assert!(
+        clients["errors"]
+            .as_array()
+            .is_some_and(|errors| errors.iter().any(|error| error["error"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("larger than"))),
+        "{clients}"
+    );
     let (status, body) = call(
         &app,
         "GET",
@@ -1988,12 +2582,12 @@ async fn rejects_an_oversized_plugin_runtime() {
         Value::Null,
     )
     .await;
-    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert!(
         body["error"]
             .as_str()
             .unwrap_or_default()
-            .contains("larger than 8 MiB"),
+            .contains("no client half"),
         "{body}"
     );
 }

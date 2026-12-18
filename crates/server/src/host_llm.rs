@@ -165,7 +165,7 @@ fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCo
         .or_else(|| body.get("max_tokens"))
         .and_then(Value::as_u64)
         .and_then(|value| u32::try_from(value).ok())
-        .unwrap_or(state.config.max_tokens);
+        .unwrap_or_else(|| crate::settings_api::effective_quality(state).max_tokens);
     Ok(Request {
         model,
         system: body

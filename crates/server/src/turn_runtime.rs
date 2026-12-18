@@ -123,6 +123,11 @@ pub enum ServerEvent {
         session_id: String,
     },
     Error {
+        /// Stable machine code for the failure.
+        code: String,
+        /// Stable message key clients can translate themselves.
+        message_key: String,
+        /// Localized human-readable failure text.
         message: String,
     },
 }

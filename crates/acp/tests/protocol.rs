@@ -42,6 +42,7 @@ async fn initialize_new_and_prompt() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -190,6 +191,7 @@ async fn asks_the_client_for_permission() {
             max_steps: 3,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -328,6 +330,7 @@ async fn reads_files_through_the_client() {
             max_steps: 3,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     )
     .with_fs(fs);
@@ -463,6 +466,7 @@ async fn uses_client_terminal() {
             max_steps: 3,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     )
     .with_terminal(terminal);
@@ -612,6 +616,7 @@ async fn loads_and_replays_a_session() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -688,6 +693,7 @@ async fn resumes_and_closes_a_session() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -767,6 +773,7 @@ async fn accepts_image_prompts() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -932,6 +939,7 @@ async fn connects_http_session_mcp_servers() {
             max_steps: 3,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1068,8 +1076,10 @@ async fn connects_stdio_session_mcp_servers() {
             max_steps: 3,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
-    );
+    )
+    .with_mcp_sandbox(dshr_mcp::McpSandbox::Unconfined);
     let (server_io, client_io) = duplex(128 * 1024);
     let (server_read, server_write) = split(server_io);
     let (client_read, mut client_write) = split(client_io);
@@ -1198,6 +1208,7 @@ async fn accepts_audio_prompts_when_provider_supports() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1289,6 +1300,7 @@ async fn rejects_audio_prompts_when_provider_lacks_support() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1377,6 +1389,7 @@ async fn accepts_resource_link_prompts() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1484,6 +1497,7 @@ async fn accepts_embedded_resource_prompts() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1582,6 +1596,7 @@ async fn lists_sessions() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1642,6 +1657,7 @@ async fn sets_session_mode() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1715,6 +1731,7 @@ async fn closes_and_resumes_sessions() {
             max_steps: 2,
             max_tokens: 64,
             output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig::default(),
         },
     );
     let (server_io, client_io) = duplex(128 * 1024);
@@ -1768,4 +1785,141 @@ async fn closes_and_resumes_sessions() {
         .expect("resume");
     let resumed = read_json(&mut reader).await;
     assert_eq!(resumed["result"]["sessionId"], session_id);
+}
+
+#[tokio::test]
+async fn applies_the_configured_compaction() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let provider = Arc::new(ScriptedProvider::new(
+        "test-model",
+        vec![
+            vec![
+                StreamChunk::TextDelta {
+                    text: "long answer ".repeat(500),
+                },
+                StreamChunk::Done {
+                    stop_reason: StopReason::EndTurn,
+                },
+            ],
+            vec![
+                StreamChunk::TextDelta {
+                    text: "SUMMARY".into(),
+                },
+                StreamChunk::Done {
+                    stop_reason: StopReason::EndTurn,
+                },
+            ],
+            vec![
+                StreamChunk::TextDelta {
+                    text: "after compaction".into(),
+                },
+                StreamChunk::Done {
+                    stop_reason: StopReason::EndTurn,
+                },
+            ],
+        ],
+    ));
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let server = AcpServer::new(
+        provider,
+        Arc::new(ToolRegistry::new()),
+        Arc::clone(&store),
+        AcpConfig {
+            system_prompt: "test".into(),
+            mode: PermissionMode::DangerFull,
+            max_steps: 2,
+            max_tokens: 64,
+            output_limit: 10_000,
+            compaction: dshr_compaction::CompactionConfig {
+                threshold_tokens: 1_000,
+                keep_last_turns: 1,
+                max_summary_tokens: 64,
+            },
+        },
+    );
+    let (server_io, client_io) = duplex(128 * 1024);
+    let (server_read, server_write) = split(server_io);
+    let (client_read, mut client_write) = split(client_io);
+    tokio::spawn(async move { server.serve(server_read, server_write).await });
+    let mut reader = BufReader::new(client_read);
+
+    client_write
+        .write_all(
+            format!(
+                "{}\n",
+                json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}})
+            )
+            .as_bytes(),
+        )
+        .await
+        .expect("initialize");
+    let _ = read_json(&mut reader).await;
+    client_write
+        .write_all(
+            format!(
+                "{}\n",
+                json!({"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":dir.path()}})
+            )
+            .as_bytes(),
+        )
+        .await
+        .expect("new");
+    let created = read_json(&mut reader).await;
+    let session_id = created["result"]["sessionId"]
+        .as_str()
+        .expect("session id")
+        .to_owned();
+
+    for (id, prompt) in [(3, "first prompt"), (4, "second prompt")] {
+        client_write
+            .write_all(
+                format!(
+                    "{}\n",
+                    json!({
+                        "jsonrpc":"2.0","id":id,"method":"session/prompt",
+                        "params": {
+                            "sessionId": session_id,
+                            "prompt": [{"type":"text","text": prompt}]
+                        }
+                    })
+                )
+                .as_bytes(),
+            )
+            .await
+            .expect("prompt");
+        let mut output = String::new();
+        loop {
+            let message = read_json(&mut reader).await;
+            if message["method"] == "session/update"
+                && message["params"]["update"]["sessionUpdate"] == "agent_message_chunk"
+            {
+                output.push_str(
+                    message["params"]["update"]["content"]["text"]
+                        .as_str()
+                        .unwrap_or_default(),
+                );
+            }
+            if message["id"] == id {
+                assert_eq!(message["result"]["stopReason"], "end_turn", "{message}");
+                break;
+            }
+        }
+        if id == 4 {
+            assert!(
+                output.contains("after compaction"),
+                "the configured compaction was not applied: {output}"
+            );
+        }
+    }
+
+    let session = store.open(&session_id).expect("session");
+    let summaries: Vec<&str> = session
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            dshr_session::SessionEvent::Compaction { summary, .. } => Some(summary.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(summaries, vec!["SUMMARY"], "{:?}", session.events);
 }

@@ -4,6 +4,7 @@
 //! `sidebar.session.action` seat. Moved out of the shell view tree; the markup,
 //! classes and the slot occurrence are unchanged.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 
 use crate::ui::api::SessionSummary;
@@ -19,9 +20,9 @@ enum SessionListRow {
     Session(SessionSummary),
 }
 
-fn project_name(path: &str) -> String {
+fn project_name(path: &str, language: Lang) -> String {
     if path.is_empty() {
-        return "No project".to_owned();
+        return language.shell_labels().no_project.to_owned();
     }
     path.rsplit('/')
         .find(|part| !part.is_empty())
@@ -30,7 +31,7 @@ fn project_name(path: &str) -> String {
 }
 
 /// Sessions grouped under their project folder, then by day.
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)]
 pub(crate) fn session_list(
     visible: Memo<Vec<SessionSummary>>,
     sessions: RwSignal<Vec<SessionSummary>>,
@@ -39,11 +40,13 @@ pub(crate) fn session_list(
     open: impl Fn(String) + Copy + Send + Sync + 'static,
     rename: impl Fn(String, String) + Copy + Send + Sync + 'static,
     delete: impl Fn(String) + Copy + Send + Sync + 'static,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let _ = sessions;
     view! {
         <For
                     each=move || {
+                        let language = lang.get();
                         let mut projects: Vec<(String, Vec<SessionSummary>)> = Vec::new();
                         for session in visible.get() {
                             let path = session.cwd.clone();
@@ -55,11 +58,14 @@ pub(crate) fn session_list(
                         }
                         let mut rows = Vec::new();
                         for (path, list) in projects {
-                            let name = project_name(&path);
+                            let name = project_name(&path, language);
                             rows.push(SessionListRow::Project { path: path.clone(), name });
                             let mut previous = String::new();
                             for session in list {
-                                let day = session_day(&session.created_at);
+                                let day = session_day(
+                                    &session.created_at,
+                                    language.shell_labels().date_older,
+                                );
                                 if day != previous {
                                     rows.push(SessionListRow::Day {
                                         project: path.clone(),
@@ -84,10 +90,18 @@ pub(crate) fn session_list(
                     }
                     children=move |row| match row {
                         SessionListRow::Project { path, name } => {
+                            let project_path = path.clone();
                             view! {
                                 <div class="project-head" title=path.clone()>
                                     <Icon name="folder" />
-                                    <span class="project-name">{name}</span>
+                                    <span class="project-name">{move || {
+                                        let language = lang.get();
+                                        if project_path.is_empty() {
+                                            language.shell_labels().no_project.to_owned()
+                                        } else {
+                                            name.clone()
+                                        }
+                                    }}</span>
                                     <span class="project-path">{path.clone()}</span>
                                 </div>
                             }.into_any()
@@ -104,7 +118,8 @@ pub(crate) fn session_list(
                                 .clone()
                                 .filter(|title| !title.trim().is_empty())
                                 .unwrap_or_else(|| session.id[..session.id.len().min(8)].to_owned());
-                            let meta = format!("{} · {} turns", session.model, session.turns);
+                            let meta_model = session.model.clone();
+                            let meta_turns = session.turns;
                             let rename_id = id.clone();
                             let rename_title = title.clone();
                             let delete_id = id.clone();
@@ -118,16 +133,16 @@ pub(crate) fn session_list(
                                         on:click=move |_| open(id.clone())
                                     >
                                         <span class="session-title">{title}</span>
-                                        <span class="session-meta">{meta}</span>
+                                        <span class="session-meta">{move || lang.get().session_meta(&meta_model, meta_turns)}</span>
                                     </button>
                                     <button
                                         class="session-rename"
-                                        title="Rename session"
+                                        title=move || lang.get().shell_labels().rename_session
                                         on:click=move |_| rename(rename_id.clone(), rename_title.clone())
                                     ><Icon name="edit" /></button>
                                     <button
                                         class="session-delete"
-                                        title="Delete session"
+                                        title=move || lang.get().shell_labels().delete_session
                                         on:click=move |_| delete(delete_id.clone())
                                     ><Icon name="trash" /></button>
                                     {move || {
@@ -153,7 +168,7 @@ pub(crate) fn session_list(
     }
 }
 
-/// Sidebar header, "New session" button and the session search box.
+/// Sidebar header, the new-session button and the session search box.
 ///
 /// The actions arrive as `Copy` closures (they only capture signals), so the
 /// caller keeps using them after this call.
@@ -164,30 +179,31 @@ pub(crate) fn sidebar_head(
     open_settings: impl Fn() + Copy + Send + Sync + 'static,
     toggle_theme: impl Fn() + Copy + Send + Sync + 'static,
     new_session: impl Fn() + Copy + Send + Sync + 'static,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     view! {
                 <header class="sidebar-head">
                     <SlotRegion region="shell.leading" />
                     <button
                         class="sidebar-toggle"
-                        title="Toggle sidebar"
+                        title=move || lang.get().shell_labels().toggle_sidebar
                         on:click=move |_| toggle()
                     ><Icon name="chevron-left" /></button>
                     <strong class="brand">"dshr"</strong>
                     <span class="spacer"></span>
-                    <button on:click=move |_| open_settings()><Icon name="settings" /><span>"Settings"</span></button>
-                    <button on:click=move |_| toggle_theme()><Icon name="moon" /><span>"Theme"</span></button>
+                    <button on:click=move |_| open_settings()><Icon name="settings" /><span>{move || lang.get().shell_labels().settings}</span></button>
+                    <button on:click=move |_| toggle_theme()><Icon name="moon" /><span>{move || lang.get().shell_labels().theme}</span></button>
                 </header>
                 <button
                     class="sidebar-new"
                     on:click=move |_| new_session()
-                ><Icon name="plus" /><span>"New session"</span></button>
+                ><Icon name="plus" /><span>{move || lang.get().shell_labels().new_session}</span></button>
                 <label class="sidebar-search">
                     <Icon name="search" />
                     <input
                         type="search"
-                        placeholder="Search sessions"
-                        aria-label="Search sessions"
+                        placeholder=move || lang.get().shell_labels().search_sessions
+                        aria-label=move || lang.get().shell_labels().search_sessions
                         prop:value=move || query.get()
                         on:input=move |event| query.set(event_target_value(&event))
                     />
@@ -195,7 +211,7 @@ pub(crate) fn sidebar_head(
                         <button
                             type="button"
                             class="sidebar-search-clear"
-                            title="Clear search"
+                            title=move || lang.get().shell_labels().clear_search
                             on:click=move |_| query.set(String::new())
                         ><Icon name="x" /></button>
                     })}
@@ -220,15 +236,16 @@ pub(crate) fn sidebar_tail(
     choose_workspace: impl Fn() + Copy + Send + Sync + 'static,
     select_workspace: impl Fn(String) + Copy + Send + Sync + 'static,
     open_plugins: impl Fn() + Copy + Send + Sync + 'static,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let resizing_sidebar = resizing;
     view! {
                 <SlotRegion region="sidebar.footer" />
                 <div class="sidebar-workspaces">
                     <div class="sidebar-workspaces-head">
-                        <span>"Workspaces"</span>
+                        <span>{move || lang.get().shell_labels().workspaces}</span>
                         <button
-                            title="Add project folder"
+                            title=move || lang.get().shell_labels().add_project_folder
                             on:click=move |_| choose_workspace()
                         ><Icon name="plus" /></button>
                     </div>
@@ -258,7 +275,7 @@ pub(crate) fn sidebar_tail(
                     />
                 </div>
                 <div class="sidebar-actions">
-                    <button on:click=move |_| open_plugins()><Icon name="plugins" /><span>"Plugins"</span></button>
+                    <button on:click=move |_| open_plugins()><Icon name="plugins" /><span>{move || lang.get().shell_labels().plugins}</span></button>
                     {move || current.get().map(|id| {
                         let href = format!(
                             "/v1/sessions/{id}/export?token={}",
@@ -269,8 +286,8 @@ pub(crate) fn sidebar_tail(
                                 class="sidebar-export"
                                 href=href
                                 download=format!("{id}.md")
-                                title="Export this session as Markdown"
-                            ><Icon name="download" /><span>"Export"</span></a>
+                                title=move || lang.get().shell_labels().export_markdown_title
+                            ><Icon name="download" /><span>{move || lang.get().shell_labels().export}</span></a>
                         }
                     })}
                 </div>
@@ -279,13 +296,13 @@ pub(crate) fn sidebar_tail(
                     <span id="version">{move || version.get()}</span>
                     <button
                         class="sidebar-folder"
-                        title="Open project folder"
+                        title=move || lang.get().shell_labels().open_project_folder
                         on:click=move |_| choose_workspace()
                     ><Icon name="folder" /></button>
                 </div>
                 <div
                     class="sidebar-resize"
-                    title="Resize sidebar"
+                    title=move || lang.get().shell_labels().resize_sidebar
                     on:pointerdown=move |event: web_sys::PointerEvent| {
                         event.prevent_default();
                         resize_start_x.set(event.client_x());

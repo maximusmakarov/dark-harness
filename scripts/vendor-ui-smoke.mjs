@@ -1,36 +1,56 @@
 #!/usr/bin/env node
 /* Smoke test for the vendored official design-system runtime.
  *
- * Loads the same three pieces the server concatenates into the frame runtime
- * (vendor-ui-loader.js, the official client.js, vendor-ui-activate.js) in a
- * browser-shaped VM, and checks that the entry materializes under the React
- * build the runtime provides. It does not render components; the browser
+ * Loads the same pieces the server concatenates into the frame runtime
+ * (bootstrap, cordis, zod, vendor-ui-loader.js, every vendored ui-* client
+ * bundle, vendor-ui-activate.js) in a browser-shaped VM, then materializes
+ * the entry of every vendored ui-* package under the React build the runtime
+ * provides. For the 24 official feature packages it also checks the plugin
+ * half shape (`apply`, `inject`) and generates every stylesheet through the
+ * module's `meta()` hook. It does not render components; the browser
  * conformance probe owns DOM behavior.
  */
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
-const require = createRequire(import.meta.url);
-const React = require(join(root, 'crates/server/assets/runtime/react-18.3.1.production.min.js'));
+const vendorDir = join(root, 'crates/server/assets/vendor');
 
-let ReactDOM;
-try {
-  ReactDOM = require(join(
-    root,
-    'crates/server/assets/runtime/react-dom-18.3.1.production.min.js',
-  ));
-} catch {
-  // The UMD build resolves its bare `react` import through Node's package
-  // resolution; the frame provides a real ReactDOM, but materialization only
-  // needs the object to exist.
-  ReactDOM = { createPortal: () => null, createRoot: () => ({ render() {} }) };
+// The 14 design-system core packages; every other vendored ui-* package is one
+// of the 24 official feature packages tracked by FP-1 (t2).
+const CORE_PACKAGES = new Set([
+  'ui-primitives',
+  'ui-react',
+  'ui-theme',
+  'ui-slots',
+  'ui-renderer',
+  'ui-layout',
+  'ui-session',
+  'ui-sidebar',
+  'ui-workspace',
+  'ui-conversation',
+  'ui-chat',
+  'ui-context-menu',
+  'ui-shortcuts',
+  'ui-responsive',
+]);
+
+const vendored = readdirSync(vendorDir)
+  .filter((name) => name.startsWith('ui-'))
+  .sort();
+const featurePackages = vendored.filter((name) => !CORE_PACKAGES.has(name));
+if (featurePackages.length !== 24) {
+  console.error(
+    `expected 24 vendored feature packages, found ${featurePackages.length}: ` +
+      featurePackages.join(', '),
+  );
+  process.exit(1);
 }
 
+const appendedStyles = [];
 const sandbox = {
   console,
   setTimeout,
@@ -59,19 +79,27 @@ const sandbox = {
     clipboard: { writeText: async () => {} },
   },
   document: {
-    createElement: () => ({
+    createElement: (tag) => ({
+      tagName: tag,
       setAttribute() {},
       appendChild() {},
       style: {},
       textContent: '',
+      innerHTML: '',
     }),
     createTextNode: (text) => ({ textContent: text }),
-    head: { appendChild() {} },
+    head: {
+      appendChild(node) {
+        appendedStyles.push(node);
+      },
+      removeChild() {},
+    },
     body: { appendChild() {}, removeChild() {}, contains: () => false },
     querySelector: () => null,
+    querySelectorAll: () => [],
     addEventListener() {},
     removeEventListener() {},
-    documentElement: { dataset: {} },
+    documentElement: { dataset: {}, style: {} },
   },
 };
 sandbox.window = sandbox;
@@ -90,53 +118,48 @@ sandbox.window.localStorage = { getItem: () => null, setItem() {}, removeItem() 
 sandbox.window.requestAnimationFrame = (callback) => setTimeout(callback, 0);
 sandbox.window.cancelAnimationFrame = () => {};
 sandbox.window.getComputedStyle = () => ({ getPropertyValue: () => '' });
-
-const jsx = (type, props, key) => React.createElement(type, props, key);
-sandbox.window.__DSHR_MODULES__ = {
-  react: React,
-  'react-dom': ReactDOM,
-  'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: React.Fragment },
-  '@deepseek-ai/dsh-client-store': {
-    createSnapshotStore: (initial) => ({
-      getSnapshot: () => initial,
-      subscribe: () => () => {},
-      set() {},
-    }),
-  },
-};
+sandbox.window.crypto = globalThis.crypto;
+sandbox.window.__DSHR_MODULES__ = {};
 
 vm.createContext(sandbox);
-vm.runInContext(
-  readFileSync(join(root, 'crates/server/assets/runtime/vendor-ui-loader.js'), 'utf8'),
-  sandbox,
-  { filename: 'crates/server/assets/runtime/vendor-ui-loader.js' },
-);
-// The full runtime materializes the slot registry/renderer for the React shell;
-// this unit smoke only needs the primitives, so register inert definitions.
-vm.runInContext(
-  `window.__ModuleLoader__.load({
-     id: "@deepseek-ai/dsh-client-ui-slots",
-     factory: function () { return { SlotCore: function () {} }; },
-   });
-   window.__ModuleLoader__.load({
-     id: "@deepseek-ai/dsh-client-ui-renderer",
-     factory: function () { return { SlotRegistry: function () {} }; },
-   });`,
-  sandbox,
-);
 for (const file of [
-  'crates/server/assets/vendor/ui-react/client.react.js',
-  'crates/server/assets/vendor/ui-react/client.react-jsx-runtime.js',
-  'crates/server/assets/vendor/ui-react/client.react-dom.js',
-  'crates/server/assets/vendor/ui-react/client.react-dom-client.js',
-  'crates/server/assets/vendor/ui-react/client.react-virtual.js',
-  'crates/server/assets/vendor/ui-react/client.rolldown-runtime.js',
-  'crates/server/assets/vendor/ui-react/client.js',
-  'crates/server/assets/vendor/ui-primitives/client.js',
-  'crates/server/assets/runtime/vendor-ui-activate.js',
+  'crates/server/assets/runtime/bootstrap.js',
+  'crates/server/assets/vendor/cordis/cordis.js',
+  'crates/server/assets/vendor/zod/zod.js',
+  'crates/server/assets/runtime/vendor-ui-loader.js',
 ]) {
-  vm.runInContext(readFileSync(join(root, file), 'utf8'), sandbox, { filename: file });
+  vm.runInContext(readFileSync(join(root, file), 'utf8'), sandbox, {
+    filename: file,
+  });
 }
+
+// Every client bundle registers itself with the vendor loader before the
+// activation runs, exactly like the shell runtime concatenation.
+for (const name of vendored) {
+  const files =
+    name === 'ui-react'
+      ? [
+          'client.react.js',
+          'client.react-jsx-runtime.js',
+          'client.react-dom.js',
+          'client.react-dom-client.js',
+          'client.react-virtual.js',
+          'client.rolldown-runtime.js',
+          'client.js',
+        ]
+      : ['client.js'];
+  for (const file of files) {
+    const relative = `crates/server/assets/vendor/${name}/${file}`;
+    vm.runInContext(readFileSync(join(root, relative), 'utf8'), sandbox, {
+      filename: relative,
+    });
+  }
+}
+
+const activation = 'crates/server/assets/runtime/vendor-ui-activate.js';
+vm.runInContext(readFileSync(join(root, activation), 'utf8'), sandbox, {
+  filename: activation,
+});
 
 const ui = sandbox.window.__DSHR_VENDOR_UI__;
 if (!ui || !ui.ready) {
@@ -156,9 +179,73 @@ if (!vendor || byDefault !== vendor) {
   console.error('vendor ui did not publish the default module table entry');
   process.exit(1);
 }
+
+// Every vendored package must materialize its entry under the host React 19
+// runtime. The 24 feature packages must expose the official plugin half shape.
+const failures = [];
+let materialized = 0;
+for (const name of vendored) {
+  const id = '@deepseek-ai/dsh-client-' + name;
+  const definition = ui.definition(id);
+  if (!definition || definition.id !== id) {
+    failures.push(`${name}: no vendor module definition`);
+    continue;
+  }
+  let entry;
+  try {
+    entry = ui.materialize(id);
+  } catch (error) {
+    failures.push(`${name}: materialization failed: ${(error && error.message) || error}`);
+    continue;
+  }
+  if (!entry || (typeof entry !== 'object' && typeof entry !== 'function')) {
+    failures.push(`${name}: entry is not an object or function`);
+    continue;
+  }
+  if (typeof entry.apply !== 'function' && !Array.isArray(entry.inject)) {
+    failures.push(`${name}: entry has neither apply() nor inject[]`);
+    continue;
+  }
+  if (!CORE_PACKAGES.has(name)) {
+    if (typeof entry.apply !== 'function') {
+      failures.push(`${name}: feature package has no apply()`);
+      continue;
+    }
+    if (!Array.isArray(entry.inject)) {
+      failures.push(`${name}: feature package has no inject[] list`);
+      continue;
+    }
+  }
+  if (typeof definition.meta === 'function') {
+    try {
+      const meta = definition.meta();
+      const sheets = meta && meta.stylesheets ? Object.keys(meta.stylesheets).length : 0;
+      if (sheets > 0) {
+        const stylesheetsBefore = appendedStyles.length;
+        ui.installStyles(definition);
+        if (appendedStyles.length === stylesheetsBefore) {
+          failures.push(`${name}: meta() stylesheets produced no style element`);
+          continue;
+        }
+      }
+    } catch (error) {
+      failures.push(`${name}: meta()/styles failed: ${(error && error.message) || error}`);
+      continue;
+    }
+  }
+  materialized += 1;
+}
+
+if (failures.length > 0) {
+  for (const failure of failures) console.error(`vendor ui FAIL ${failure}`);
+  process.exit(1);
+}
 console.log(
   `vendor ui ok: ${Object.keys(exported).length} exports, ` +
-    `${Object.keys(ui.registry).length} module registrations`,
+    `${Object.keys(ui.registry).length} module registrations, ` +
+    `${materialized} vendored package(s) materialized ` +
+    `(${featurePackages.length} feature packages: ${featurePackages.join(', ')}), ` +
+    `${appendedStyles.length} stylesheet(s) installed`,
 );
 // React 19's scheduler keeps timers alive in the VM; this is a unit smoke, so
 // exit explicitly after the checks.

@@ -62,39 +62,93 @@ pub(crate) async fn plugin_info(
 #[derive(Debug, Deserialize)]
 pub(crate) struct InstallPlugin {
     name: String,
+    /// Exact pending build names the caller explicitly approved; forwarded to
+    /// the CLI as `--approved-build`.
+    #[serde(default, alias = "approvedBuilds")]
+    approved_builds: Vec<String>,
+    /// Reference `allowBuilds` alias accepted from the pluginManager facade.
+    #[serde(default, alias = "allowBuilds")]
+    allow_builds: Vec<String>,
 }
 
 pub(crate) async fn install_plugin(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(body): Json<InstallPlugin>,
-) -> Result<Json<Value>, StatusCode> {
-    authorize_service(&state, &headers)?;
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    authorize_service(&state, &headers)
+        .map_err(|status| (status, Json(json!({"error": "unauthorized"}))))?;
     if !valid_package_name(&body.name) {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid plugin name"})),
+        ));
     }
-    let executable = std::env::current_exe().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let command = tokio::process::Command::new(executable)
-        .args([
-            "--home",
-            &state.config.home.display().to_string(),
-            "--profile",
-            &state.config.profile,
-            "plugin",
-            "npm",
-            "add",
-            &body.name,
-        ])
-        .output();
+    if let Some(reason) = crate::plugin_control::official_block_reason(&body.name) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": format!(
+                    "official bundle '{}' is not compatible with dshr: {reason}",
+                    body.name
+                ),
+                "package": body.name,
+                "compatible": false,
+                "reason": reason,
+            })),
+        ));
+    }
+    let executable = std::env::current_exe().map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": error.to_string()})),
+        )
+    })?;
+    let mut approved = body.approved_builds.clone();
+    for name in &body.allow_builds {
+        if !approved.contains(name) {
+            approved.push(name.clone());
+        }
+    }
+    let mut command = tokio::process::Command::new(executable);
+    command.args([
+        "--home",
+        &state.config.home.display().to_string(),
+        "--profile",
+        &state.config.profile,
+        "plugin",
+        "npm",
+        "add",
+    ]);
+    for name in &approved {
+        command.arg("--approved-build").arg(name);
+    }
+    command.arg(&body.name);
+    let command = command.output();
     let output = tokio::time::timeout(Duration::from_secs(180), command)
         .await
-        .map_err(|_| StatusCode::GATEWAY_TIMEOUT)?
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|_| {
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                Json(json!({"error": "plugin install timed out"})),
+            )
+        })?
+        .map_err(|error| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": error.to_string()})),
+            )
+        })?;
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
+    let pending_builds = dshr_npm::build_policy::read(&state.config.home)
+        .map(|policy| policy.pending())
+        .unwrap_or_default();
     Ok(Json(json!({
         "ok": output.status.success(),
-        "output": text.chars().take(4000).collect::<String>()
+        "output": text.chars().take(4000).collect::<String>(),
+        "approvedBuilds": approved,
+        "pendingBuilds": pending_builds,
     })))
 }
 

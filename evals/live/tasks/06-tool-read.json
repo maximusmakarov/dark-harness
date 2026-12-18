@@ -1,0 +1,21 @@
+{
+  "id": "06-tool-read",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use read to answer from a config file",
+  "prompt": "Read src/config.toml and reply with the configured port number only.",
+  "files": {
+    "src/config.toml": "port = 8080\nmode = \"prod\"\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*8080\\s*$"
+    ],
+    "tools_used": [
+      "read"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 4,
+    "tool_calls_max": 3
+  }
+}

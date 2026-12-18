@@ -25,7 +25,8 @@ Chrome over the DevTools protocol and checks the parts unit tests cannot see:
 The session transcript is a deterministic `--cassette` replay, so per-message
 regions render without a provider. Only the Python standard library is used.
 Chrome and node are required; the script skips with exit code 0 when either is
-missing.
+missing, printing the reason and the check groups that did not run. Set
+`DSHR_REQUIRE_LIVE=1` to turn a skip into a failure (CI does this).
 
 Usage:
     python3 scripts/plugin-smoke.py [--binary target/debug/dshr] [--keep]
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -646,6 +648,9 @@ window.__ModuleLoader__.load({
       const retain = props.useSessionRetainInfo
         ? props.useSessionRetainInfo(session && session.id)
         : "n/a";
+      const shellContext = props.useShellContext
+        ? props.useShellContext((state) => state)
+        : null;
       return React.createElement(
         "div",
         null,
@@ -661,7 +666,8 @@ window.__ModuleLoader__.load({
           + " | remote: " + String(remote)
           + " | access: " + String(access)
           + " | resource: " + (resource ? resource.status : "n/a")
-          + " | retain: " + String(retain),
+          + " | retain: " + String(retain)
+          + " | context: " + (shellContext ? String(shellContext.version) + "/" + String(shellContext.source) : "none"),
         ),
         React.createElement(
           "button",
@@ -693,6 +699,166 @@ window.__ModuleLoader__.load({
         ctx.slots.register(
           { name: "sidebar.footer.action", id: "hooks-status", title: "Hooks status", order: 90 },
           Status,
+        );
+      },
+    };
+  },
+});
+"""
+
+OFFICIAL_PROBE_MANIFEST = {
+    "name": "@smoke/official-probe",
+    "version": "1.0.0",
+    "main": "plugin.mjs",
+    "dsh": {"client": {
+        "platform": "web",
+        "entry": "client.js",
+        "host_modules": ["react", "react-dom/client"],
+    }},
+}
+
+OFFICIAL_PROBE_PLUGIN = """
+export default {
+  apply(ctx) {
+    ctx.tool({ name: "official-probe", description: "official-probe", inputSchema: { type: "object" }, handler: () => "ok" });
+  },
+};
+"""
+
+# t16: a plugin frame registered in the official React shell's own SlotCore.
+# The bundle is inert in the legacy shell; the official shell adds
+# `shell=official` to its registry/slot frame URLs, so the same client half can
+# exercise ownerProps, store seats and the callback bridge on the default `/`.
+OFFICIAL_PROBE_CLIENT = """
+window.__ModuleLoader__.load({
+  id: "@smoke/official-probe",
+  factory(require) {
+    const React = require("react");
+    const params = new URLSearchParams(location.search);
+    if (params.get("shell") !== "official") {
+      return { inject: [], apply() {} };
+    }
+    const storeModule = require("@deepseek-ai/dsh-client-store");
+    const storeHandle = storeModule.defineStore({
+      persist: "official-probe",
+      init: () => ({ count: 0 }),
+      actions: { inc(draft) { draft.count += 1; } },
+    });
+    let capturedBuiltin = null;
+    function Overlay(props) {
+      const count = props.useStore ? props.useStore((state) => state.count) : -1;
+      const theme = props.useTheme ? props.useTheme() : "?";
+      const capture = capturedBuiltin && typeof capturedBuiltin.component === "function"
+        ? React.createElement(
+            "div",
+            { "data-testid": "official-probe-capture" },
+            "official-probe capture | builtin:assistant-step",
+            React.createElement(capturedBuiltin.component, {
+              node: {
+                key: "official-probe-capture",
+                kind: "assistant-step",
+                data: {
+                  status: "done",
+                  blocks: [
+                    { kind: "reasoning", text: "official-probe builtin capture reasoning" },
+                    { kind: "text", text: "official-probe builtin capture reply" },
+                  ],
+                },
+              },
+              groupPart: "reasoning",
+            }),
+          )
+        : React.createElement("div", { "data-testid": "official-probe-capture" }, "official-probe capture | builtin:none");
+      const nested = props.renderSlot ? props.renderSlot("x-official.child", { from: "parent" }) : null;
+      return React.createElement(
+        "div",
+        { "data-testid": "official-probe-overlay" },
+        "official-probe overlay | theme:" + theme + " | store:" + String(count),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "official-probe-inc",
+            onClick: function () { if (props.actions && props.actions.inc) props.actions.inc(); },
+          },
+          "inc",
+        ),
+        capture,
+        nested,
+      );
+    }
+    function Child(props) {
+      return React.createElement(
+        "span",
+        { "data-testid": "official-probe-child" },
+        "official-probe child | from:" + String(props.from),
+      );
+    }
+    function SessionAction(props) {
+      return React.createElement(
+        "span",
+        { "data-testid": "official-probe-session-action" },
+        "official-probe session action | wide:" + String(props.wide),
+      );
+    }
+    function TurnTail(props) {
+      const [status, setStatus] = React.useState("idle");
+      const hasCallback = typeof props.openFile === "function";
+      return React.createElement(
+        "div",
+        { "data-testid": "official-probe-turn-tail", "data-callback": String(hasCallback) },
+        "official-probe turn tail | seq:" + String(props.seq) + " | callback:" + String(hasCallback) + " | status:" + status,
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "official-probe-open",
+            onClick: function () {
+              setStatus("calling");
+              Promise.resolve(props.openFile("README.md")).then(
+                function () { setStatus("ok"); },
+                function (error) { setStatus("error:" + String((error && error.message) || error)); },
+              );
+            },
+          },
+          "open",
+        ),
+      );
+    }
+    return {
+      inject: ["slots", "locale"],
+      apply(ctx) {
+        try {
+          const entries = ctx.slots.entries ? ctx.slots.entries("conversation.chat.node") : [];
+          capturedBuiltin = (entries || []).find(
+            (entry) => entry && entry.builtin === true && entry.options && entry.options.key === "assistant-step"
+              && typeof entry.component === "function",
+          ) || null;
+        } catch (error) {
+          capturedBuiltin = null;
+        }
+        ctx.slots.register(
+          {
+            name: "shell.overlay",
+            id: "official-probe-overlay",
+            title: "Official probe overlay",
+            order: 200,
+            store: storeHandle,
+            children: { "x-official.child": { kind: "list", scope: "root" } },
+          },
+          Overlay,
+        );
+        ctx.slots.register(
+          { name: "sidebar.session.action", id: "official-probe-session-action", title: "Official probe action", order: 200 },
+          SessionAction,
+        );
+        ctx.slots.register(
+          { name: "conversation.chat.turnTail", id: "official-probe-turn-tail", title: "Official probe turn tail", order: 200 },
+          TurnTail,
+        );
+        ctx.slots.register(
+          { name: "x-official.child", id: "official-probe-child", title: "Official probe child", order: 201 },
+          Child,
         );
       },
     };
@@ -791,6 +957,17 @@ export default function activate(ctx) {
       },
     ),
   );
+  // CF-2 shared shell context: every frame subscribes to the same shell-owned
+  // store (`shellContext` service), never to a frame-local copy.
+  const shellContext = ctx.get ? ctx.get("shellContext") : null;
+  if (shellContext && typeof shellContext.subscribe === "function") {
+    const paint = (state) => {
+      document.body.dataset.shellContext =
+        String(state && state.version) + "/" + String(state && state.source);
+    };
+    paint(shellContext.getSnapshot());
+    shellContext.subscribe(paint);
+  }
   ctx.onTheme((theme) => { document.body.dataset.pluginTheme = theme; });
 }
 """
@@ -878,14 +1055,26 @@ window.__ModuleLoader__.load({
     return {
       inject: ["slots"],
       apply(ctx) {
+        // The official shell treats `conversation.composer` as the real
+        // composer; t18 chain checks use the harmless user.before chain there
+        // (chain-a declines, chain-b wins, chain-c must not render).
+        const official = new URLSearchParams(location.search).get("shell") === "official";
+        const slot = official ? "conversation.chat.user.before" : "conversation.composer";
+        const selectA = official ? () => null : () => true;
         ctx.slots.register(
-          { name: "conversation.composer", id: "chain-a", title: "Chain A", order: 5, priority: -100, select: () => true },
+          { name: slot, id: "chain-a", title: "Chain A", order: 5, priority: -100, select: selectA },
           render("a"),
         );
         ctx.slots.register(
-          { name: "conversation.composer", id: "chain-b", title: "Chain B", order: 6, priority: -99, select: () => true },
+          { name: slot, id: "chain-b", title: "Chain B", order: 6, priority: -99, select: () => true },
           render("b"),
         );
+        if (official) {
+          ctx.slots.register(
+            { name: slot, id: "chain-c", title: "Chain C", order: 7, priority: -98, select: () => true },
+            render("c"),
+          );
+        }
       },
     };
   },
@@ -894,7 +1083,11 @@ window.__ModuleLoader__.load({
 
 def write_fixtures(home: Path, workspace: Path) -> None:
     (home / "profiles" / "default").mkdir(parents=True, exist_ok=True)
-    (home / "config.yaml").write_text("version: 1\n", encoding="utf-8")
+    # The harness asserts English labels across the Settings/Plugins dialogs (the
+    # product default is ru), so the smoke home pins the UI language.
+    (home / "config.yaml").write_text(
+        "version: 1\nui:\n  language: en\n", encoding="utf-8"
+    )
     profile = ["version: 1", "plugins:", "  cordis:"]
     entries = [
         ("demo", DEMO_MANIFEST, DEMO_PLUGIN, DEMO_CLIENT),
@@ -911,6 +1104,7 @@ def write_fixtures(home: Path, workspace: Path) -> None:
         ("ui-kit", UIKIT_MANIFEST, UIKIT_PLUGIN, UIKIT_CLIENT),
         ("hooks", HOOKS_MANIFEST, HOOKS_PLUGIN, HOOKS_CLIENT),
         ("chain", CHAIN_MANIFEST, CHAIN_PLUGIN, CHAIN_CLIENT),
+        ("official-probe", OFFICIAL_PROBE_MANIFEST, OFFICIAL_PROBE_PLUGIN, OFFICIAL_PROBE_CLIENT),
     ]
     for name, manifest, plugin, client in entries:
         directory = workspace / name
@@ -1185,6 +1379,49 @@ def poll_frame(
     raise TimeoutError(f"timed out waiting for {label} ({last_error})")
 
 
+def poll_any_frame(
+    port: int,
+    expression: str,
+    predicate,
+    *,
+    plugin: str,
+    slot: str,
+    timeout: float = FRAME_TIMEOUT,
+    interval: float = 0.2,
+    label: str = "frame",
+):
+    """Poll every iframe target matching plugin/slot (not only the first one).
+
+    A parent slot may re-create an anchor and briefly leave more than one
+    target with the same plugin/slot in the DevTools list; the first target is
+    not necessarily the live nested frame.
+    """
+    deadline = time.time() + timeout
+    last_error = None
+    while time.time() < deadline:
+        targets = [
+            target
+            for target in iframe_targets(port)
+            if frame_plugin(target["url"]) == plugin
+            and frame_params(target["url"]).get("slot") == slot
+        ]
+        for target in targets:
+            frame = None
+            try:
+                frame = DevTools(target["webSocketDebuggerUrl"])
+                frame.call("Runtime.enable")
+                value = frame.eval(expression)
+                if predicate(value):
+                    return value
+            except Exception as error:  # noqa: BLE001 - target may vanish mid-reload
+                last_error = error
+            finally:
+                if frame is not None:
+                    frame.close()
+        time.sleep(interval)
+    raise TimeoutError(f"timed out waiting for {label} ({last_error})")
+
+
 FRAME_TEXT_EXPRESSION = "String(document.getElementById('dshr-slot-root')?.textContent || '')"
 
 
@@ -1266,6 +1503,40 @@ def wait_registry_ready(port: int, count: int, timeout: float = LOAD_TIMEOUT) ->
 
 def require_live() -> bool:
     return os.environ.get("DSHR_REQUIRE_LIVE") == "1"
+
+
+LIVE_CHECK_GROUPS = (
+    "client-half discovery and eager registry frames",
+    "regional mounting, unknown-name fallback and dialog frames",
+    "per-message action frames, live theme propagation and ctx.action round-trips",
+    "throwing bundles/renders, asset/module-table/exports delivery variants",
+    "C1 host HTTP routes, C1.1 session bridge, C1.2 seat inject/configForms, "
+    "C1.3 slot contract",
+    "C-full client runtime branches, design-system and React primitives (C2)",
+    "store seats, ownerProps and fallback seat (C1.5/C3)",
+    "eleven real DSH plugin fixtures and the official shell",
+    "live-session SSE, market and official-bundles flows",
+    "non-blank 1280/mobile visual gates",
+)
+
+
+def report_skip(reason: str, groups: tuple[str, ...] = LIVE_CHECK_GROUPS) -> int:
+    """Report a skipped live gate; fail when live gates are required.
+
+    The reason is always printed. Every check group that did not run is listed
+    so a local `exit 0` never looks like a green run. With
+    `DSHR_REQUIRE_LIVE=1` the same report becomes a failure.
+    """
+    required = require_live()
+    label = "FAIL" if required else "SKIP"
+    print(f"{label}: {reason}")
+    print(f"{label}: {len(groups)} check groups not run:")
+    for group in groups:
+        print(f"  - {group}")
+    if required:
+        print("FAIL: DSHR_REQUIRE_LIVE=1 forbids skipping live gates")
+        return 1
+    return 0
 
 
 def decode_png(data: bytes) -> tuple[int, int, bytes]:
@@ -1373,18 +1644,10 @@ def reap_sidecars(home: Path) -> None:
 
 def run(args: argparse.Namespace) -> int:
     if not shutil.which("node"):
-        if require_live():
-            print("FAIL: node is not installed and DSHR_REQUIRE_LIVE=1")
-            return 1
-        print("SKIP: node is not installed")
-        return 0
+        return report_skip("node is not installed")
     chrome = chrome_binary()
     if chrome is None:
-        if require_live():
-            print("FAIL: chrome was not found and DSHR_REQUIRE_LIVE=1")
-            return 1
-        print("SKIP: chrome was not found (set CHROME)")
-        return 0
+        return report_skip("chrome was not found (set CHROME)")
 
     binary = Path(args.binary)
     if not binary.is_absolute():
@@ -1512,6 +1775,14 @@ def run(args: argparse.Namespace) -> int:
             and hosted_half.get("host_modules") == ["react", "react-dom/client"],
             hosted_half,
         )
+        check(
+            "both client runtime branches are covered by the smoke fixtures",
+            framework_half is not None
+            and bool(framework_half.get("runtime"))
+            and hosted_half is not None
+            and bool(hosted_half.get("host_modules")),
+            {"plugin_runtime": framework_half, "host_modules": hosted_half},
+        )
         runtime_route = urllib.request.urlopen(
             f"http://127.0.0.1:{port}/v1/runtime/react-19.3.1.js", timeout=10
         )
@@ -1523,6 +1794,45 @@ def run(args: argparse.Namespace) -> int:
             and '"react/jsx-runtime"' in runtime_js
             and '"@deepseek-ai/dsh-client-ui-primitives"' in runtime_js,
             runtime_route.headers.get("Cache-Control"),
+        )
+        # CF-4: the client-half contract is versioned, the shared artifact is
+        # checksummed, and both branches (plugin runtime / host modules) are
+        # advertised as active by /v1/health.
+        health = api(port, "GET", "/v1/health")
+        contract = health.get("client_contract") or {}
+        runtime_digest = hashlib.sha256(runtime_js.encode()).hexdigest()
+        check(
+            "client-half contract is versioned with both branches active",
+            contract.get("version") == "1.2"
+            and contract.get("bridge_protocol") == "1.2"
+            and contract.get("host_runtime_version") == "19.3.1"
+            and contract.get("runtime_max_bytes") == 8 * 1024 * 1024
+            and contract.get("branches", {}).get("plugin_runtime") == "active"
+            and contract.get("branches", {}).get("host_modules") == "active"
+            and contract.get("signature") == "package-integrity"
+            and "react" in contract.get("host_modules", []),
+            contract,
+        )
+        check(
+            "shared host runtime artifact checksum is published and verifiable",
+            contract.get("host_runtime_sha256") == runtime_digest
+            and runtime_route.headers.get("x-dshr-runtime-sha256") == runtime_digest,
+            {
+                "health": contract.get("host_runtime_sha256"),
+                "header": runtime_route.headers.get("x-dshr-runtime-sha256"),
+                "body": runtime_digest,
+            },
+        )
+        check(
+            "plugin runtime artifact publishes size and checksum at discovery",
+            framework_half is not None
+            and framework_half.get("runtime_bytes") == len(FRAMEWORK_RUNTIME.encode())
+            and framework_half.get("runtime_sha256")
+            == hashlib.sha256(FRAMEWORK_RUNTIME.encode()).hexdigest(),
+            {
+                "bytes": framework_half and framework_half.get("runtime_bytes"),
+                "sha256": framework_half and framework_half.get("runtime_sha256"),
+            },
         )
         hosted_page = urllib.request.urlopen(
             urllib.request.Request(
@@ -1698,7 +2008,7 @@ def run(args: argparse.Namespace) -> int:
         shell.call("Page.enable")
 
         # Remount the page from the start for the checks below.
-        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/?token={TOKEN}"})
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}"})
         wait_until(
             lambda: bool(shell.eval("document.getElementById('status') !== null")),
             timeout=LOAD_TIMEOUT,
@@ -2016,6 +2326,27 @@ def run(args: argparse.Namespace) -> int:
             message_texts,
         )
 
+        # CF-3 mounted-model probe: a session created through the API reaches
+        # the sidebar through the shell's session event feed, without a reload.
+        live_session = api(
+            port, "POST", "/v1/sessions", {"title": "live-event-session"}
+        )["session"]["id"]
+        wait_until(
+            lambda: "live-event-session"
+            in str(shell.eval("document.getElementById('sessions')?.innerText || ''")),
+            timeout=15,
+            label="live session event in sidebar",
+        )
+        check(
+            "mounted-model updates from the session event feed without a reload",
+            "live-event-session"
+            in str(shell.eval("document.getElementById('sessions')?.innerText || ''")),
+            str(shell.eval("document.getElementById('sessions')?.innerText || ''"))[:200],
+        )
+        # Remove the probe session again so later official-shell checks keep the
+        # original list (and newest-first selection) unchanged.
+        api_status(port, "DELETE", f"/v1/sessions/{live_session}")
+
         # Theme propagation into every mounted frame -----------------------
         previous_theme = str(shell.eval("document.documentElement.dataset.theme"))
         shell.eval(
@@ -2040,7 +2371,8 @@ def run(args: argparse.Namespace) -> int:
                     poll_frame(
                         debug_port,
                         "JSON.stringify({theme: document.documentElement.dataset.theme, "
-                        "pluginTheme: document.body.dataset.pluginTheme || ''})",
+                        "pluginTheme: document.body.dataset.pluginTheme || '', "
+                        "shellContext: document.body.dataset.shellContext || ''})",
                         lambda value: json.loads(str(value))["theme"] == shell_theme,
                         plugin=plugin,
                         mode=mode,
@@ -2085,6 +2417,19 @@ def run(args: argparse.Namespace) -> int:
             and "resource: none" in hooks_text
             and "retain: undefined" in hooks_text,
             hooks_text,
+        )
+        regions_contexts = [
+            json.loads(value)["shellContext"]
+            for value in inspected
+            if json.loads(value)["shellContext"]
+        ]
+        check(
+            "two plugin frames observe one shell-context update from the single shell source",
+            bool(regions_contexts)
+            and all(value == "1/shell" for value in regions_contexts)
+            and "context: 1/shell" in hooks_text
+            and f"theme: {shell_theme}" in hooks_text,
+            {"regions": regions_contexts, "hooks": hooks_text[:240]},
         )
         balance_text = wait_frame_text(
             debug_port, "API 余额", "deepseek-balance", "sidebar.footer.action", timeout=20
@@ -2229,6 +2574,175 @@ def run(args: argparse.Namespace) -> int:
             "dsh-genui turn-tail no longer fails on useTurnData",
             "useTurnData" not in genui_status,
             genui_status,
+        )
+
+        # CF-3 core-node shadowing probe (t3): the shell resolves the keyed
+        # conversation.chat.node cell by priority; dsh-genui registers
+        # assistant-step at priority -1, so the built-in view yields to its frame
+        # while the user cell stays on the built-in renderer.
+        try:
+            wait_until(
+                lambda: "plugin"
+                in str(
+                    shell.eval(
+                        "document.querySelector('.chat-node.message.assistant')?.dataset.rendererState || ''"
+                    )
+                ),
+                timeout=15,
+                label="genui assistant-step shadow",
+            )
+        except TimeoutError:
+            pass
+        shadow_nodes = json.loads(
+            str(
+                shell.eval(
+                    "JSON.stringify([...document.querySelectorAll('.chat-node.message')].map("
+                    "n => ({kind: n.dataset.chatFlowKind, state: n.dataset.rendererState})))"
+                )
+            )
+        )
+        check(
+            "core-node shadowing: dsh-genui's priority -1 wins assistant-step while user stays built-in",
+            any(
+                node.get("kind") == "assistant-step" and node.get("state") == "plugin"
+                for node in shadow_nodes
+            )
+            and any(
+                node.get("kind") == "user" and node.get("state") == "builtin"
+                for node in shadow_nodes
+            ),
+            shadow_nodes,
+        )
+
+        # CF-3 builtin-capture probe (t3): the frame's SlotCore exposes the
+        # built-in assistant-step entry at priority 0; dsh-genui shadows it at
+        # priority -1, captures it through slots.entries() and borrows the
+        # reasoning-body child table onto its own live entry.
+        genui_builtin_raw = poll_frame(
+            debug_port,
+            """(() => {
+                const slots = window.dshr && window.dshr.slots;
+                const entries = slots && typeof slots.entries === "function"
+                    ? slots.entries("conversation.chat.node")
+                    : [];
+                const withKey = entries.filter(
+                    (entry) => entry.options && entry.options.key === "assistant-step"
+                );
+                const builtin = withKey.find((entry) => entry.builtin === true);
+                const own = withKey.find((entry) => entry.builtin !== true);
+                const heads = slots && typeof slots.entriesOfSlot === "function"
+                    ? slots.entriesOfSlot("conversation.chat.node")
+                    : [];
+                const head = heads.find(
+                    (entry) => entry.options && entry.options.key === "assistant-step"
+                );
+                return JSON.stringify({
+                    builtin: !!builtin,
+                    component: typeof (builtin && builtin.component),
+                    inject: typeof (builtin && builtin.inject),
+                    children: !!(builtin && builtin.children
+                        && builtin.children["conversation.chat.reasoning.body"] !== undefined),
+                    priority: builtin && builtin.options ? builtin.options.priority : null,
+                    own: !!own,
+                    ownPriority: own && own.options ? own.options.priority : null,
+                    ownBorrowed: !!(own && own.children
+                        && own.children["conversation.chat.reasoning.body"] !== undefined),
+                    headId: head && head.id ? head.id : null,
+                    headBuiltin: head ? head.builtin === true : null,
+                    entryCount: entries.length,
+                });
+            })()""",
+            lambda value: json.loads(str(value)).get("ownBorrowed") is True,
+            plugin="dsh-genui",
+            slot="conversation.input.left",
+            label="genui builtin capture",
+        )
+        genui_builtin = json.loads(str(genui_builtin_raw))
+        check(
+            "builtin-capture: dsh-genui captures the built-in assistant-step entry",
+            genui_builtin.get("builtin") is True
+            and genui_builtin.get("component") == "function"
+            and genui_builtin.get("inject") == "function"
+            and genui_builtin.get("children") is True
+            and genui_builtin.get("priority") == 0
+            and genui_builtin.get("own") is True
+            and genui_builtin.get("ownPriority") == -1
+            and genui_builtin.get("ownBorrowed") is True
+            and genui_builtin.get("headBuiltin") is False
+            and genui_builtin.get("entryCount") == 17,
+            genui_builtin,
+        )
+        genui_builtin_render_raw = poll_frame(
+            debug_port,
+            """(() => {
+                const slots = window.dshr && window.dshr.slots;
+                const entries = slots && typeof slots.entries === "function"
+                    ? slots.entries("conversation.chat.node")
+                    : [];
+                const builtin = entries.find(
+                    (entry) => entry.builtin === true
+                        && entry.options
+                        && entry.options.key === "assistant-step"
+                );
+                const modules = window.__DSHR_MODULES__ || {};
+                const React = modules.react;
+                const ReactDOM = modules["react-dom"];
+                const ReactDOMClient = modules["react-dom/client"];
+                if (!builtin || typeof builtin.component !== "function"
+                    || !React || !ReactDOM || !ReactDOMClient) {
+                    return JSON.stringify({rendered: false, reason: "missing builtin or React"});
+                }
+                let host = document.getElementById("dshr-builtin-capture-probe");
+                if (host) host.remove();
+                host = document.createElement("div");
+                host.id = "dshr-builtin-capture-probe";
+                host.style.display = "none";
+                document.body.appendChild(host);
+                const root = ReactDOMClient.createRoot(host);
+                const node = {
+                    key: "builtin-probe",
+                    kind: "assistant-step",
+                    data: {
+                        status: "done",
+                        blocks: [
+                            {kind: "reasoning", text: "builtin capture reasoning probe"},
+                            {kind: "text", text: "builtin capture reply probe"},
+                        ],
+                    },
+                };
+                const render = () => root.render(
+                    React.createElement(builtin.component, {node: node, groupPart: "reasoning"})
+                );
+                try {
+                    if (typeof ReactDOM.flushSync === "function") ReactDOM.flushSync(render);
+                    else render();
+                } catch (error) {
+                    return JSON.stringify({rendered: false, reason: String(error && error.message || error)});
+                }
+                const text = host.textContent || "";
+                const marker = host.querySelector("[data-builtin-kind]");
+                return JSON.stringify({
+                    rendered: true,
+                    text: text,
+                    reasoning: text.includes("builtin capture reasoning probe"),
+                    reply: text.includes("builtin capture reply probe"),
+                    kind: marker ? marker.getAttribute("data-builtin-kind") : null,
+                    groupPart: marker ? marker.getAttribute("data-group-part") : null,
+                });
+            })()""",
+            lambda value: json.loads(str(value)).get("rendered") is True,
+            plugin="dsh-genui",
+            slot="conversation.input.left",
+            label="genui builtin render",
+        )
+        genui_builtin_render = json.loads(str(genui_builtin_render_raw))
+        check(
+            "builtin-capture: the captured built-in component renders the node's reasoning",
+            genui_builtin_render.get("reasoning") is True
+            and genui_builtin_render.get("reply") is False
+            and genui_builtin_render.get("kind") == "assistant-step"
+            and genui_builtin_render.get("groupPart") == "reasoning",
+            genui_builtin_render,
         )
 
         # Conformance n=6: a session superagent composer dock and a large
@@ -2389,7 +2903,7 @@ def run(args: argparse.Namespace) -> int:
 
         shell.call(
             "Page.navigate",
-            {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin=ui-kit"},
+            {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin=ui-kit"},
         )
         wait_until(
             lambda: shell.eval("document.getElementById('plugin-stage')?.className === 'plugin-stage open'"),
@@ -2971,6 +3485,88 @@ def run(args: argparse.Namespace) -> int:
             ("settings.action", "region:settings.action"),
         ]:
             wait_frame_text(debug_port, needle, "regions", slot)
+
+        # t12/FP-13: plugin-frame locale follows the active ui.language and
+        # switches live when Settings writes the language.
+        locale_probe = poll_frame(
+            debug_port,
+            "JSON.stringify({active: window.dshr && window.dshr.locale ? window.dshr.locale.getSnapshot().active : null, error: window.__DSHR_LAST_ERROR__ || null})",
+            lambda value: json.loads(str(value)).get("active") == "en",
+            plugin="regions",
+            slot="settings.section",
+            label="legacy plugin-frame locale en",
+        )
+        legacy_locale = json.loads(str(locale_probe))
+        check(
+            "plugin frames start on the configured English locale",
+            legacy_locale.get("active") == "en" and legacy_locale.get("error") is None,
+            legacy_locale,
+        )
+        shell.eval(
+            """(() => {
+                const tab = document.querySelector('[data-settings-tab="general"]');
+                if (!tab) return false;
+                tab.click();
+                return true;
+            })()"""
+        )
+        wait_until(
+            lambda: shell.eval("!!document.getElementById('settings-language')"),
+            timeout=20,
+            label="legacy settings language select",
+        )
+        shell.eval(
+            """(() => {
+                const select = document.getElementById('settings-language');
+                if (!select) return false;
+                const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'ru');
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+                return true;
+            })()"""
+        )
+        locale_ru_raw = poll_frame(
+            debug_port,
+            "JSON.stringify({active: window.dshr && window.dshr.locale ? window.dshr.locale.getSnapshot().active : null, error: window.__DSHR_LAST_ERROR__ || null})",
+            lambda value: json.loads(str(value)).get("active") == "ru",
+            plugin="regions",
+            slot="settings.section",
+            label="legacy plugin-frame locale ru",
+        )
+        locale_ru = json.loads(str(locale_ru_raw))
+        check(
+            "plugin frames switch to Russian when Settings changes ui.language",
+            locale_ru.get("active") == "ru"
+            and locale_ru.get("error") is None
+            and api(port, "GET", "/v1/config/ui").get("language") == "ru",
+            locale_ru,
+        )
+        shell.eval(
+            """(() => {
+                const select = document.getElementById('settings-language');
+                if (!select) return false;
+                const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'en');
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+                return true;
+            })()"""
+        )
+        locale_en_raw = poll_frame(
+            debug_port,
+            "JSON.stringify({active: window.dshr && window.dshr.locale ? window.dshr.locale.getSnapshot().active : null, error: window.__DSHR_LAST_ERROR__ || null})",
+            lambda value: json.loads(str(value)).get("active") == "en",
+            plugin="regions",
+            slot="settings.section",
+            label="legacy plugin-frame locale en restored",
+        )
+        locale_en = json.loads(str(locale_en_raw))
+        check(
+            "plugin frames switch back to English without a reload",
+            locale_en.get("active") == "en"
+            and locale_en.get("error") is None
+            and api(port, "GET", "/v1/config/ui").get("language") == "en",
+            locale_en,
+        )
         # C4.2: the plugin calls the owner callback (`settings.section.close`) and
         # the shell dispatches it — the dialog closes without a DOM dependency.
         poll_frame(
@@ -3026,10 +3622,20 @@ def run(args: argparse.Namespace) -> int:
             })()"""
         )
         check("Plugins dialog has an opaque themed surface", dialog_surface is True)
-        tabs = shell.eval(
-            "document.querySelectorAll('dialog.plugins-dialog .plugins-tabs button').length"
+        tabs = json.loads(
+            str(
+                shell.eval(
+                    "JSON.stringify([...document.querySelectorAll("
+                    "'dialog.plugins-dialog .plugins-tabs button')]"
+                    ".map(b => b.textContent.trim()))"
+                )
+            )
         )
-        check("Plugins page exposes Discover, Installed and Built-in tabs", tabs == 3)
+        check(
+            "Plugins page exposes Discover, Market, Installed and Built-in tabs",
+            tabs == ["Discover", "Market", "Installed", "Built-in"],
+            tabs,
+        )
         wait_frame_text(debug_port, "region:plugins.detail", "regions", "plugins.detail.actions")
         check("Plugins mounts the plugins.detail frame", True)
         # Real plugins that use the primitives shim (notify: Tag/Icon rows,
@@ -3165,7 +3771,7 @@ def run(args: argparse.Namespace) -> int:
         )
 
         # Panel stage: tabs, fallback, switching, resize --------------------
-        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin=regions"})
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin=regions"})
         wait_until(
             lambda: shell.eval("document.getElementById('plugin-stage')?.className === 'plugin-stage open'"),
             timeout=LOAD_TIMEOUT,
@@ -3258,7 +3864,7 @@ def run(args: argparse.Namespace) -> int:
         # table resolves its own framework through require and renders it.
         shell.call(
             "Page.navigate",
-            {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin=framework"},
+            {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin=framework"},
         )
         wait_until(
             lambda: shell.eval("document.getElementById('plugin-stage')?.className === 'plugin-stage open'"),
@@ -3275,7 +3881,7 @@ def run(args: argparse.Namespace) -> int:
         # Tier B: React comes from the shared host runtime, the half ships none.
         shell.call(
             "Page.navigate",
-            {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin=hosted"},
+            {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin=hosted"},
         )
         wait_until(
             lambda: shell.eval("document.getElementById('plugin-stage')?.className === 'plugin-stage open'"),
@@ -3316,7 +3922,7 @@ def run(args: argparse.Namespace) -> int:
         # Back to the regions panel for the action round-trips below.
         shell.call(
             "Page.navigate",
-            {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin=regions"},
+            {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin=regions"},
         )
         wait_until(
             lambda: shell.eval("document.getElementById('plugin-stage')?.className === 'plugin-stage open'"),
@@ -3474,7 +4080,7 @@ def run(args: argparse.Namespace) -> int:
         )
 
         # Failure paths -----------------------------------------------------
-        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin=demo5"})
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin=demo5"})
         wait_until(
             lambda: "boom from plugin" in str(shell.eval("document.getElementById('status')?.textContent || ''")),
             timeout=LOAD_TIMEOUT,
@@ -3523,7 +4129,7 @@ def run(args: argparse.Namespace) -> int:
             ("demo6", "exports-panel", "Exports map panel", 'exports["./client"] bundle renders its panel'),
         ]:
             shell.call(
-                "Page.navigate", {"url": f"http://127.0.0.1:{port}/?token={TOKEN}&plugin={plugin}"}
+                "Page.navigate", {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}&plugin={plugin}"}
             )
             wait_registry_ready(debug_port, 24)
             wait_until(
@@ -3603,7 +4209,7 @@ def run(args: argparse.Namespace) -> int:
         )
 
         # Official shell probe: layout + conversation on the probe runtime.
-        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/conversation-probe?token={TOKEN}&demo=shell"})
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/?token={TOKEN}"})
         wait_until(
             lambda: shell.eval("document.getElementById('next-official-shell')?.dataset.nextShell || ''") != "",
             timeout=30,
@@ -4523,12 +5129,18 @@ def run(args: argparse.Namespace) -> int:
             {"resolved": question_resolved, "fetches": question_post and [question_post]},
         )
         time.sleep(0.8)
+        # A reload starts asynchronously: without a marker the wait below can
+        # read the old document's ready shell before navigation commits.
+        shell.eval("window.__dshrReloadMarker = 'old'; true")
         shell.call("Page.reload")
         wait_until(
-            lambda: shell.eval(
-                "document.getElementById('next-official-shell')?.dataset.nextShell || ''"
-            )
-            != "",
+            lambda: bool(
+                shell.eval(
+                    "window.__dshrReloadMarker === undefined"
+                    " && document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'"
+                    " && !!window.__nextShellContext"
+                )
+            ),
             timeout=LOAD_TIMEOUT,
             label="reloaded official shell",
         )
@@ -4543,6 +5155,115 @@ def run(args: argparse.Namespace) -> int:
         check(
             "official shell restores a server-persisted workspace after reload",
             workspace_after_reload,
+        )
+        # CF-1: every vendored design-system package must have a live surface in
+        # the official shell (not just be present in the runtime bundle).
+        vendor_surfaces = json.loads(
+            str(
+                shell.eval(
+                    """(() => {
+                        const modules = window.__DSHR_MODULES__ || {};
+                        const present = Object.keys(modules);
+                        const has = (id) => present.includes(id) || present.includes(id + "/client");
+                        const c = window.__nextShellContext;
+                        const root = document.getElementById('next-official-shell');
+                        const slots = c && c.get('slots');
+                        const vendor = window.__DSHR_VENDOR_UI__;
+                        const featureIds = [
+                            '@deepseek-ai/dsh-client-ui-account-notifications',
+                            '@deepseek-ai/dsh-client-ui-action-cards',
+                            '@deepseek-ai/dsh-client-ui-agent-preset',
+                            '@deepseek-ai/dsh-client-ui-agent-team',
+                            '@deepseek-ai/dsh-client-ui-brand-official',
+                            '@deepseek-ai/dsh-client-ui-connector-account',
+                            '@deepseek-ai/dsh-client-ui-creation-recommendations',
+                            '@deepseek-ai/dsh-client-ui-deliverables',
+                            '@deepseek-ai/dsh-client-ui-entry-customization',
+                            '@deepseek-ai/dsh-client-ui-goal',
+                            '@deepseek-ai/dsh-client-ui-jobs',
+                            '@deepseek-ai/dsh-client-ui-message-feedback',
+                            '@deepseek-ai/dsh-client-ui-model-selection',
+                            '@deepseek-ai/dsh-client-ui-open-in-app',
+                            '@deepseek-ai/dsh-client-ui-permission-presets',
+                            '@deepseek-ai/dsh-client-ui-plan',
+                            '@deepseek-ai/dsh-client-ui-reference',
+                            '@deepseek-ai/dsh-client-ui-schedule',
+                            '@deepseek-ai/dsh-client-ui-secret-mask',
+                            '@deepseek-ai/dsh-client-ui-session-panel',
+                            '@deepseek-ai/dsh-client-ui-skill',
+                            '@deepseek-ai/dsh-client-ui-subagent',
+                            '@deepseek-ai/dsh-client-ui-trajectory',
+                            '@deepseek-ai/dsh-client-ui-workflow-run',
+                        ];
+                        const featureFailures = [];
+                        for (const id of featureIds) {
+                            try {
+                                const entry = vendor && typeof vendor.materialize === 'function'
+                                    ? vendor.materialize(id)
+                                    : null;
+                                if (!entry || typeof entry.apply !== 'function'
+                                    || !Array.isArray(entry.inject)) {
+                                    featureFailures.push(id);
+                                }
+                            } catch (error) {
+                                featureFailures.push(id + ': ' + String(error && error.message || error));
+                            }
+                        }
+                        return JSON.stringify({
+                            modules: [
+                                '@deepseek-ai/dsh-client-ui-chat',
+                                '@deepseek-ai/dsh-client-ui-context-menu',
+                                '@deepseek-ai/dsh-client-ui-conversation',
+                                '@deepseek-ai/dsh-client-ui-layout',
+                                '@deepseek-ai/dsh-client-ui-primitives',
+                                '@deepseek-ai/dsh-client-ui-renderer',
+                                '@deepseek-ai/dsh-client-ui-responsive',
+                                '@deepseek-ai/dsh-client-ui-session',
+                                '@deepseek-ai/dsh-client-ui-shortcuts',
+                                '@deepseek-ai/dsh-client-ui-sidebar',
+                                '@deepseek-ai/dsh-client-ui-slots',
+                                '@deepseek-ai/dsh-client-ui-theme',
+                                '@deepseek-ai/dsh-client-ui-workspace',
+                            ].filter((id) => !has(id)),
+                            featureChecked: featureIds.length,
+                            featureFailures,
+                            react: (modules.react && modules.react.version) || '',
+                            layout: !!(root && root.querySelector('[data-slot="main"]')),
+                            sidebar: !!(root && root.querySelector('[data-sidebar-scrollport], [data-sidebar-toggle]')),
+                            conversation: !!(c && c.get('uiConversation')),
+                            composer: !!(root && root.querySelector('[data-slot="conversation.composer.bar"]')),
+                            chat: !!(root && root.querySelector('[data-slot="conversation.chat.flow"]')),
+                            session: !!(root && root.querySelector('[data-slot="conversation.session"]')),
+                            workspace: !!(c && c.get('workspaces') && c.get('workspaces').list),
+                            contextMenu: !!(c && c.get('contextMenus')),
+                            shortcuts: !!(c && c.get('shortcuts')),
+                            responsive: !!(c && c.get('uiResponsive')),
+                            slots: !!(slots && typeof slots.entries === 'function'),
+                            tokens: getComputedStyle(document.body).getPropertyValue('--dsw-alias-bg-base').trim(),
+                        });
+                    })()"""
+                )
+            )
+        )
+        check(
+            "every vendored design-system package has a live surface and every feature package materializes in the official shell",
+            not vendor_surfaces.get("modules")
+            and not vendor_surfaces.get("featureFailures")
+            and vendor_surfaces.get("featureChecked") == 24
+            and str(vendor_surfaces.get("react") or "").startswith("19.")
+            and vendor_surfaces.get("layout")
+            and vendor_surfaces.get("sidebar")
+            and vendor_surfaces.get("conversation")
+            and vendor_surfaces.get("composer")
+            and vendor_surfaces.get("chat")
+            and vendor_surfaces.get("session")
+            and vendor_surfaces.get("workspace")
+            and vendor_surfaces.get("contextMenu")
+            and vendor_surfaces.get("shortcuts")
+            and vendor_surfaces.get("responsive")
+            and vendor_surfaces.get("slots")
+            and bool(vendor_surfaces.get("tokens")),
+            vendor_surfaces,
         )
         shell.call(
             "Emulation.setDeviceMetricsOverride",
@@ -4579,6 +5300,425 @@ def run(args: argparse.Namespace) -> int:
             {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False},
         )
         print("shell diag:", json.dumps(shell_diag))
+
+        # Default route (`/`) dshr panels (t4): Settings and Plugins on the
+        # official React shell. Chat/sessions/sidebar are covered above on the
+        # same default URL; the legacy checks ran on `/legacy`.
+        shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/?token={TOKEN}"})
+        wait_until(
+            lambda: shell.eval(
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''"
+            )
+            == "ready",
+            timeout=30,
+            label="default official shell",
+        )
+        default_shell = json.loads(
+            str(
+                shell.eval(
+                    """JSON.stringify((() => {
+                        const root = document.getElementById('next-official-shell');
+                        const buttons = ['settings', 'plugins', 'market'].every(
+                            (name) => !!document.getElementById('dshr-open-' + name)
+                        );
+                        return {
+                            shell: !!(root && root.dataset.nextShell === 'ready'),
+                            main: !!(root && root.querySelector('[data-slot="main"]')),
+                            sidebar: !!(root && root.querySelector('[data-sidebar-scrollport], [data-sidebar-toggle]')),
+                            composer: !!(root && root.querySelector('[data-slot="conversation.composer.bar"]')),
+                            toolbar: !!document.getElementById('dshr-official-toolbar'),
+                            buttons: buttons,
+                        };
+                    })())"""
+                )
+            )
+        )
+        check(
+            "default route mounts the official React shell with dshr Settings/Plugins/Market controls",
+            default_shell["shell"]
+            and default_shell["main"]
+            and default_shell["sidebar"]
+            and default_shell["composer"]
+            and default_shell["toolbar"]
+            and default_shell["buttons"],
+            default_shell,
+        )
+        shell.eval("document.getElementById('dshr-open-settings').click(); true")
+        wait_until(
+            lambda: shell.eval("!!document.getElementById('dshr-settings-panel')"),
+            timeout=20,
+            label="default-route settings panel",
+        )
+        wait_until(
+            lambda: str(shell.eval("document.getElementById('dshr-settings-language')?.value || ''"))
+            == "en",
+            timeout=20,
+            label="default-route settings data",
+        )
+        settings_state = json.loads(
+            str(
+                shell.eval(
+                    """JSON.stringify((() => {
+                        const language = document.getElementById('dshr-settings-language');
+                        const summary = document.getElementById('dshr-settings-model-summary');
+                        return {
+                            panel: document.getElementById('dshr-official-panel')?.dataset.panel || '',
+                            language: language ? language.value : '',
+                            summary: summary ? summary.textContent : '',
+                            sections: [...document.querySelectorAll('#dshr-settings-panel [data-section]')]
+                                .map((section) => section.getAttribute('data-section')),
+                        };
+                    })())"""
+                )
+            )
+        )
+        check(
+            "default route Settings reads the server config",
+            settings_state["panel"] == "settings"
+            and settings_state["language"] == "en"
+            and "/" in settings_state["summary"]
+            and {"general", "models", "quality", "search"}
+            <= set(settings_state["sections"]),
+            settings_state,
+        )
+        shell.eval(
+            """(() => {
+                const select = document.getElementById('dshr-settings-language');
+                if (!select) return false;
+                const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'ru');
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+                return true;
+            })()"""
+        )
+        wait_until(
+            lambda: "ru"
+            in str(shell.eval("document.getElementById('dshr-settings-language-value')?.textContent || ''")),
+            timeout=20,
+            label="default-route settings language saved",
+        )
+        settings_ru = api(port, "GET", "/v1/config/ui")
+        check(
+            "default route Settings persists ui.language through the API",
+            settings_ru.get("language") == "ru",
+            settings_ru,
+        )
+        shell.eval(
+            """(() => {
+                const select = document.getElementById('dshr-settings-language');
+                if (!select) return false;
+                const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'en');
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+                return true;
+            })()"""
+        )
+        wait_until(
+            lambda: "en"
+            in str(shell.eval("document.getElementById('dshr-settings-language-value')?.textContent || ''")),
+            timeout=20,
+            label="default-route settings language restored",
+        )
+        check(
+            "default route Settings restores ui.language",
+            api(port, "GET", "/v1/config/ui").get("language") == "en",
+        )
+        shell.eval("document.getElementById('dshr-panel-close').click(); true")
+        shell.eval("document.getElementById('dshr-open-plugins').click(); true")
+        wait_until(
+            lambda: shell.eval(
+                "document.querySelectorAll('#dshr-plugins-list [data-plugin-name]').length"
+            )
+            > 0,
+            timeout=30,
+            label="default-route plugins panel",
+        )
+        plugins_state = json.loads(
+            str(
+                shell.eval(
+                    """JSON.stringify((() => {
+                        const rows = [...document.querySelectorAll('#dshr-plugins-list [data-plugin-name]')];
+                        return {
+                            panel: document.getElementById('dshr-official-panel')?.dataset.panel || '',
+                            count: rows.length,
+                            names: rows.map((row) => row.getAttribute('data-plugin-name')),
+                            toggles: document.querySelectorAll('[data-plugin-toggle]').length,
+                            clients: document.getElementById('dshr-plugins-clients')?.textContent || '',
+                        };
+                    })())"""
+                )
+            )
+        )
+        check(
+            "default route Plugins lists the installed plugins and their client halves",
+            plugins_state["panel"] == "plugins"
+            and plugins_state["count"] >= 1
+            and "regions" in plugins_state["names"]
+            and plugins_state["toggles"] == plugins_state["count"]
+            and "Client halves:" in plugins_state["clients"],
+            plugins_state,
+        )
+        shell.eval("document.getElementById('dshr-panel-close').click(); true")
+
+        # t16: external Cordis client halves mount as plugin frames in the
+        # default official React shell, with ownerProps, store seats and the
+        # callback bridge relayed by the shell.
+        overlay_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="shell.overlay"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(overlay_selector) + ")")),
+            timeout=30,
+            label="official shell plugin overlay frame",
+        )
+        overlay_text = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-overlay]')?.innerText || ''",
+            lambda value: "official-probe overlay" in str(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="official shell plugin overlay",
+        )
+        check(
+            "official shell mounts an external Cordis plugin frame in shell.overlay",
+            "official-probe overlay" in str(overlay_text) and "store:" in str(overlay_text),
+            str(overlay_text),
+        )
+        check(
+            "official shell plugin frame receives the host theme",
+            "theme:dark" in str(overlay_text),
+            str(overlay_text),
+        )
+        poll_frame(
+            debug_port,
+            "(() => { const button = document.querySelector('[data-testid=official-probe-inc]'); if (!button) return false; button.click(); return true; })()",
+            lambda value: bool(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="official shell plugin store action",
+        )
+        overlay_after = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-overlay]')?.innerText || ''",
+            lambda value: "store:1" in str(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="official shell plugin store increment",
+        )
+        wait_until(
+            lambda: '"count":1' in str(
+                shell.eval(
+                    "localStorage.getItem('dshr.store.official-probe.official-probe') || ''"
+                )
+            ),
+            timeout=20,
+            label="official shell plugin store persistence",
+        )
+        check(
+            "official shell plugin store seats read, update and persist through the shell",
+            "store:1" in str(overlay_after),
+            str(overlay_after),
+        )
+        session_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="sidebar.session.action"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(session_selector) + ")")),
+            timeout=30,
+            label="official shell plugin session action frame",
+        )
+        session_action_text = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-session-action]')?.innerText || ''",
+            lambda value: "official-probe session action" in str(value),
+            plugin="official-probe",
+            slot="sidebar.session.action",
+            label="official shell plugin session action ownerProps",
+        )
+        check(
+            "official shell relays ownerProps to a plugin slot frame",
+            "wide:" in str(session_action_text)
+            and "wide:undefined" not in str(session_action_text),
+            str(session_action_text),
+        )
+        tail_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="conversation.chat.turnTail"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(tail_selector) + ")")),
+            timeout=30,
+            label="official shell plugin turn tail frame",
+        )
+        tail_text = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-turn-tail]')?.innerText || ''",
+            lambda value: "official-probe turn tail" in str(value),
+            plugin="official-probe",
+            slot="conversation.chat.turnTail",
+            label="official shell plugin turn tail ownerProps",
+        )
+        check(
+            "official shell relays owner callbacks to a plugin frame",
+            "callback:true" in str(tail_text) and "seq:" in str(tail_text),
+            str(tail_text),
+        )
+        poll_frame(
+            debug_port,
+            "(() => { const button = document.querySelector('[data-testid=official-probe-open]'); if (!button) return false; button.click(); return true; })()",
+            lambda value: bool(value),
+            plugin="official-probe",
+            slot="conversation.chat.turnTail",
+            label="official shell plugin owner callback click",
+        )
+        tail_after = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-turn-tail]')?.innerText || ''",
+            lambda value: "status:ok" in str(value),
+            plugin="official-probe",
+            slot="conversation.chat.turnTail",
+            label="official shell plugin owner callback result",
+        )
+        check(
+            "owner callbacks round-trip from an official shell plugin frame",
+            "status:ok" in str(tail_after),
+            str(tail_after),
+        )
+
+        # t18: builtin capture, child anchors and chain election in the
+        # official shell plugin host.
+        capture_text = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-capture]')?.innerText || ''",
+            lambda value: "official-probe builtin capture reasoning" in str(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="official shell builtin capture",
+        )
+        check(
+            "official shell plugin frame captures and renders the built-in chat component",
+            "official-probe capture | builtin:assistant-step" in str(capture_text)
+            and "official-probe builtin capture reasoning" in str(capture_text)
+            and "official-probe builtin capture reply" not in str(capture_text),
+            str(capture_text),
+        )
+        child_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="official-probe"]'
+            '[data-slot="x-official.child"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(child_selector) + ")")),
+            timeout=30,
+            label="official shell nested child frame",
+        )
+        child_text = poll_frame(
+            debug_port,
+            "document.querySelector('[data-testid=official-probe-child]')?.innerText || ''",
+            lambda value: "official-probe child | from:parent" in str(value),
+            plugin="official-probe",
+            slot="x-official.child",
+            label="official shell nested child",
+        )
+        check(
+            "official shell mounts a renderSlot child frame at its anchor with ownerProps",
+            "official-probe child | from:parent" in str(child_text)
+            and bool(
+                shell.eval(
+                    """[...document.querySelectorAll('iframe.dshr-plugin-slot-frame[data-slot="x-official.child"]')]
+                        .every((frame) => !!frame.closest('.dshr-plugin-nested-slot'))"""
+                )
+            ),
+            str(child_text),
+        )
+        regions_child_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="regions"]'
+            '[data-slot="x-regions.child"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(regions_child_selector) + ")")),
+            timeout=30,
+            label="official shell regions nested child frame",
+        )
+        regions_nested = json.loads(
+            str(
+                shell.eval(
+                    """JSON.stringify([...document.querySelectorAll(
+                        'iframe.dshr-plugin-slot-frame[data-plugin="regions"][data-slot="x-regions.child"]'
+                    )].map((frame) => ({
+                        nested: !!frame.closest('.dshr-plugin-nested-slot'),
+                        id: frame.dataset.slotId,
+                    })))"""
+                )
+            )
+        )
+        check(
+            "official shell anchors a real plugin's renderSlot child",
+            len(regions_nested) >= 1
+            and all(item.get("nested") for item in regions_nested)
+            and all(item.get("id") == "regions-nested" for item in regions_nested),
+            regions_nested,
+        )
+        chain_b_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="chain"]'
+            '[data-slot="conversation.chat.user.before"][data-slot-id="chain-b"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(chain_b_selector) + ")")),
+            timeout=30,
+            label="official shell chain winner frame",
+        )
+        chain_b_text = poll_frame(
+            debug_port,
+            "document.body.innerText || ''",
+            lambda value: "chain b" in str(value),
+            plugin="chain",
+            slot="conversation.chat.user.before",
+            slot_id="chain-b",
+            label="official shell chain winner",
+        )
+        chain_frames = json.loads(
+            str(
+                shell.eval(
+                    """JSON.stringify([...document.querySelectorAll(
+                        'iframe.dshr-plugin-slot-frame[data-plugin="chain"][data-slot="conversation.chat.user.before"]'
+                    )].map((frame) => frame.dataset.slotId))"""
+                )
+            )
+        )
+        check(
+            "official shell chain election advances past a declining candidate to one winner",
+            "chain b" in str(chain_b_text)
+            and "chain-b" in chain_frames
+            and "chain-a" not in chain_frames
+            and "chain-c" not in chain_frames,
+            chain_frames,
+        )
+        genui_node_selector = (
+            'iframe.dshr-plugin-slot-frame[data-plugin="dsh-genui"]'
+            '[data-slot="conversation.chat.node"]'
+        )
+        wait_until(
+            lambda: bool(shell.eval("!!document.querySelector(" + json.dumps(genui_node_selector) + ")")),
+            timeout=30,
+            label="official shell genui captured chat node frame",
+        )
+        genui_node_text = poll_frame(
+            debug_port,
+            "JSON.stringify({text: document.body.innerText || '', error: window.__DSHR_LAST_ERROR__ ? String(window.__DSHR_LAST_ERROR__.message) : null})",
+            lambda value: "replayed answer" in str(json.loads(str(value)).get("text", "")),
+            plugin="dsh-genui",
+            slot="conversation.chat.node",
+            label="official shell genui captured chat node",
+        )
+        genui_node_state = json.loads(str(genui_node_text))
+        check(
+            "dsh-genui captures the built-in chat node and renders it in the official shell",
+            "replayed answer" in genui_node_state.get("text", "")
+            and genui_node_state.get("error") is None,
+            genui_node_state,
+        )
 
         # React 19 prototype shell (`/next`) --------------------------------
         shell.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/next?token={TOKEN}&demo=tool"})
@@ -4654,6 +5794,7 @@ def run(args: argparse.Namespace) -> int:
             in str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText || ''")),
             str(shell.eval("document.querySelector('#next-layout #next-chat')?.innerText?.slice(0, 300) || ''")),
         )
+
         tokens = json.loads(
             str(
                 shell.eval(

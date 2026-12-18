@@ -1,0 +1,697 @@
+{
+  "source": "@deepseek-ai/dsh-official-bundles 0.3.0-rc.1",
+  "entries": [
+    {
+      "packageName": "@deepseek-ai/dsh-cua-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Computer use",
+        "ru": "Использование компьютера"
+      },
+      "description": {
+        "en": "Allow the agent to directly control applications on your computer.",
+        "ru": "Позволяет агенту напрямую управлять приложениями на вашем компьютере."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the native DSH computer-use runtime (dsh-cua-macos/windows), app-cast and frame-forwarding; not provided by dshr",
+      "missing": [
+        "native-computer-use",
+        "app-cast",
+        "frame-forwarding"
+      ],
+      "owner": "dshr-runtime"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-cua-mcp",
+      "kind": "optional",
+      "title": {
+        "en": "Computer use MCP server",
+        "ru": "MCP-сервер управления компьютером"
+      },
+      "description": {
+        "en": "Serve Computer Use to Codex, Claude Code, and other MCP clients from the cua-mcp profile: cua_run_code runs persistent programs against desktop applications, and cua_reset clears them.",
+        "ru": "Предоставляет Computer Use клиентам MCP, включая Codex и Claude Code, из профиля cua-mcp: cua_run_code выполняет постоянные программы для настольных приложений, а cua_reset очищает их."
+      },
+      "experimental": true,
+      "hidden": true,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the native DSH computer-use runtime and a standalone DSH app-boot profile; not available in dshr",
+      "missing": [
+        "native-computer-use",
+        "app-boot-profile"
+      ],
+      "owner": "dshr-runtime"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-timeline",
+      "kind": "optional",
+      "title": {
+        "en": "Timeline",
+        "ru": "Хронология"
+      },
+      "description": {
+        "en": "Replace Todo in long-running sessions. The agent keeps a task tree up to date. Follow progress with a live progress bar and timed reports.",
+        "ru": "Следите за работой с помощью деревьев задач, индикатора прогресса и регулярных сводок."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available in the official shell, but the host half needs writable session persistence (plugin records and sessions.flush), tools.guard and the DSH connection RPC; dshr sessionPersistence is read-only and connection is unsupported",
+      "missing": [
+        "session-write",
+        "tools-guard",
+        "connection"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-office-frame-forwarding-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Office read-only preview",
+        "ru": "Предпросмотр Office только для чтения"
+      },
+      "description": {
+        "en": "Experimental native read-only Office preview. Disabled by default; renders only in Desktop.",
+        "ru": "Экспериментальный нативный предпросмотр Office только для чтения. По умолчанию отключён; отрисовывается только в Desktop."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH Desktop frame-forwarding/shared-texture and officeKit; not available in the dshr Web or Desktop renderer",
+      "missing": [
+        "frame-forwarding",
+        "shared-texture",
+        "office-kit",
+        "desktop-only"
+      ],
+      "owner": "dshr-desktop"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-session-search",
+      "kind": "optional",
+      "title": {
+        "en": "Session search",
+        "ru": "Поиск сеанса"
+      },
+      "description": {
+        "en": "Ask about earlier work, such as “How did we fix the pool leak last week?”, and the agent searches your earlier sessions in the same workspace to answer.",
+        "ru": "Спросите о прошлой работе, например «Как мы исправили утечку в пуле на прошлой неделе?», и агент выполнит поиск по вашим прошлым сеансам из того же рабочего каталога, чтобы ответить."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the writable DSH session-query SQLite backend (with its bundle-patch rows); dshr sessionPersistence/sessionQuery are read-only snapshots",
+      "missing": [
+        "session-query-backend",
+        "session-write",
+        "bundle-patch"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-ralph-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Ralph loops",
+        "ru": "Ральф петли"
+      },
+      "description": {
+        "en": "Ask for a Ralph loop with a goal, and the agent starts a fresh agent on it round after round until the goal is met, a blocker is reported, or the round limit is reached.",
+        "ru": "Попросите запустить цикл Ralph с целью, и агент будет раунд за раундом запускать для неё нового агента, пока цель не будет достигнута, не будет сообщено о препятствии или не будет достигнут лимит раундов."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH workflow-ptc/ptcRuntime and workflowEngine host packages; dshr has its own workflow engine and cannot run this bundle",
+      "missing": [
+        "bundle-patch",
+        "workflow-ptc",
+        "ptc-runtime"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-terminal-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Persistent terminals",
+        "ru": "Постоянные терминалы"
+      },
+      "description": {
+        "en": "Gives the agent terminals that open as sidebar tabs you can watch and take over by typing in them. Processes keep running between tool calls, so it can start a dev server or REPL and come back later to read output; it can also read terminals you open yourself.",
+        "ru": "Предоставляет агенту терминалы, которые открываются вкладками боковой панели; вы можете наблюдать за ними и взять управление, начав вводить текст. Процессы продолжают работать между вызовами инструментов, поэтому агент может запустить сервер разработки или REPL и позже прочитать вывод; он также может читать терминалы, которые вы открыли сами."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but the host rows need DSH terminals, terminal-controller and subprocess services plus bundle-patch configuration; dshr has jobs/Bash instead of persistent terminals",
+      "missing": [
+        "bundle-patch",
+        "terminals",
+        "terminal-controller",
+        "subprocess"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-badge-skill-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "DSH badge skill",
+        "ru": "DSH значок навыка"
+      },
+      "description": {
+        "en": "Let agents add a “powered by dsh” badge to documents, pull requests, and other outputs.",
+        "ru": "Позвольте агентам добавлять значок «Powered by dsh» к документам, запросам на включение и другим результатам."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": true,
+      "install": [
+        "@deepseek-ai/dsh-skill-badge@0.3.0-rc.1"
+      ],
+      "missing": []
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-session-titles-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Conversation-following titles",
+        "ru": "Заголовки, следующие за разговором"
+      },
+      "description": {
+        "en": "Writes a session's title from all of your messages and updates it when the main task changes, instead of only from the first message.",
+        "ru": "Составляет заголовок сеанса по всем вашим сообщениям и обновляет его при смене основной задачи, а не только по первому сообщению."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH sessionTitle service and host packages dsh-session-title/dsh-session-title-llm; dshr generates titles in its own server",
+      "missing": [
+        "session-title",
+        "session-title-llm"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-voice-input-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Voice input",
+        "ru": "Голосовой ввод"
+      },
+      "description": {
+        "en": "Dictate with DeepSeek cloud recognition through a DeepSeek account or API key, or download the local SenseVoice model.",
+        "ru": "Диктуйте с облачным распознаванием DeepSeek через аккаунт или ключ API DeepSeek или скачайте локальную модель SenseVoice."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but requires speechToText provider plumbing and subprocess-backed DeepSeek/sensevoice providers",
+      "missing": [
+        "speech-to-text",
+        "speech-providers",
+        "subprocess"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-read-aloud-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Read aloud",
+        "ru": "Чтение вслух"
+      },
+      "description": {
+        "en": "Read assistant replies aloud with DeepSeek cloud speech synthesis through a DeepSeek account or API key. Synthesis is billed per character.",
+        "ru": "Читает ответы ассистента вслух с помощью облачного синтеза речи DeepSeek через аккаунт DeepSeek или API Key. Синтез оплачивается за каждый символ."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but requires the textToSpeech service and DeepSeek TTS provider plumbing",
+      "missing": [
+        "text-to-speech",
+        "speech-providers"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-cot-translation-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Machine translation of reasoning",
+        "ru": "Машинный перевод рассуждений"
+      },
+      "description": {
+        "en": "Translates expanded Think rows into your chosen language as the agent writes them, and View original switches back.",
+        "ru": "Переводит развёрнутые строки «Подумайте» на выбранный вами язык по мере того, как агент их пишет, а «Посмотреть оригинал» возвращает исходный текст."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but the translator host needs real credentials/keyring, appendPluginRecord/session writes and the launch environment; dshr credentials are a stub and sessionPersistence is read-only",
+      "missing": [
+        "credentials",
+        "session-write",
+        "launch-environment",
+        "connection"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-auto-review",
+      "kind": "optional",
+      "title": {
+        "en": "Auto authorization review",
+        "ru": "Проверка автоматической авторизации"
+      },
+      "description": {
+        "en": "Adds an Auto review access mode: before each tool call, a model checks it against what you asked for, runs allowed calls at once, and holds denied calls for your approval.",
+        "ru": "Добавляет режим доступа «Auto review»: перед каждым вызовом инструмента модель сверяет вызов с вашей просьбой; разрешённые вызовы выполняются сразу, а отклонённые ждут вашего одобрения."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH permissionPresets AUTO preset and tools/pre-execute approval integration; dshr offers three permission modes and no permissionPresets service",
+      "missing": [
+        "permission-presets",
+        "approval-integration"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-inspector-profile",
+      "kind": "optional",
+      "title": {
+        "en": "Developer tools",
+        "ru": "Инструменты разработчика"
+      },
+      "description": {
+        "en": "For troubleshooting: view what DSH recorded for a session in Session log, inspect per-turn and per-step statistics in the Statistics tab, browse the live Slot tree in the Slots tab, and debug the DSH backend in Chrome DevTools.",
+        "ru": "Для диагностики: просматривайте в «Журнале сеанса», что DSH записал для сеанса, смотрите контекст, время, кэш и стоимость инструментов по ходам и шагам на вкладке «Статистика», изучайте живое дерево слотов на вкладке «Слоты» и отлаживайте бэкенд DSH в Chrome DevTools."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH inspector profile host (cmdlineArgs, connection, inspector and worker/webServer plumbing) and its bundle patch",
+      "missing": [
+        "bundle-patch",
+        "inspector",
+        "cmdline-args",
+        "connection"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-liveshare",
+      "kind": "optional",
+      "title": {
+        "en": "LiveShare Session Sharing",
+        "ru": "Совместный доступ к сеансу LiveShare"
+      },
+      "description": {
+        "en": "Share the current Session with a colleague, who can drive it in a browser, edit files inside the granted workspace when the share allows writes, or branch their own Session from the completed history.",
+        "ru": "Поделитесь текущим сеансом с коллегой: он сможет управлять им в браузере, редактировать файлы в предоставленном рабочем пространстве, если общий доступ разрешает запись, или ответвить собственный сеанс из завершённой истории."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires remoteAccess, remote-session sharing, typert gateway and client modules; dshr exposes no remote-access service",
+      "missing": [
+        "remote-access",
+        "remote-session",
+        "typert",
+        "client-modules"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-plugin-market-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Custom plugin indexes",
+        "ru": "Пользовательские индексы плагинов"
+      },
+      "description": {
+        "en": "Adds a Discover tab to Plugins, where you browse and install plugins from plugin indexes you add.",
+        "ru": "Добавляет в «Плагины» вкладку «Откройте для себя», где можно просматривать и устанавливать плагины из добавленных вами индексов плагинов."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH plugin-market host packages (app-boot, plugin-market-index, plugin-manager, plugin-detail, subprocess), connection and bundle-patch; dshr provides its native Market tab instead",
+      "missing": [
+        "bundle-patch",
+        "plugin-market-host-packages",
+        "subprocess",
+        "connection"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-tool-worktree",
+      "kind": "optional",
+      "title": {
+        "en": "Git worktrees",
+        "ru": "Рабочие деревья Git"
+      },
+      "description": {
+        "en": "Ask for work on a new branch, and the agent creates a separate Git worktree and continues there, leaving your current checkout as it is.",
+        "ru": "Попросите поработать в новой ветке, и агент создаст отдельное рабочее дерево Git и продолжит работу там, оставив вашу текущую рабочую копию как есть."
+      },
+      "experimental": true,
+      "hidden": true,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH worktrees service and worktree host packages; dshr has no worktrees registry",
+      "missing": [
+        "worktrees",
+        "worktree-host-packages"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-experimental-forge-bundle",
+      "kind": "optional",
+      "title": {
+        "en": "Change requests & worktrees",
+        "ru": "Запросы на изменение и рабочие деревья"
+      },
+      "description": {
+        "en": "Keep linked change requests beside your conversation, both GitHub pull requests and GitLab merge requests: follow checks and reviews, inspect diffs, and send feedback to the agent. Review local changes and use a separate worktree to isolate each task. GitHub features require the gh CLI installed and signed in on the host. GitLab merge requests require the glab CLI signed in on the host.",
+        "ru": "Следите за связанными с беседой запросами на изменение — pull request GitHub и merge request GitLab: проверками, рецензиями и различиями в коде, а затем передавайте замечания агенту. Просматривайте локальные изменения и изолируйте задачи в отдельных рабочих деревьях. Для функций GitHub требуется установить CLI gh и войти в аккаунт на хосте. Для merge request GitLab нужна установленная на хосте и авторизованная CLI glab."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires forge, worktrees, subprocess and remoteAccess host services plus bundle-patch; not provided by dshr",
+      "missing": [
+        "bundle-patch",
+        "forge",
+        "worktrees",
+        "subprocess",
+        "remote-access"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-session-auto-resume",
+      "kind": "optional",
+      "title": {
+        "en": "Session auto-resume",
+        "ru": "Автоматическое продолжение сеансов"
+      },
+      "description": {
+        "en": "After a restart, continues the sessions whose agents were still working when the app quit. Each one starts a new turn, which uses model calls, so quitting does not stop the work. If the app quit soon after starting, a card at the top right first asks which ones to continue.",
+        "ru": "После перезапуска продолжает сеансы, в которых агенты ещё работали, когда приложение завершило работу. В каждом начинается новый ход, который использует вызовы модели, поэтому выход из приложения не останавливает работу. Если приложение завершило работу вскоре после запуска, карточка в правом верхнем углу сначала спросит, какие из них продолжить."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but the host needs remoteAccess, storageDomain and sessionController plus its bundle patch; dshr has no remote-access or persistent plugin storage domain",
+      "missing": [
+        "remote-access",
+        "storage-domain",
+        "session-controller",
+        "bundle-patch"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-client-ui-connectors",
+      "kind": "optional",
+      "title": {
+        "en": "Connectors",
+        "ru": "Коннекторы"
+      },
+      "description": {
+        "en": "Adds a Connectors tab to Plugins for viewing, installing, and opening the official connectors.",
+        "ru": "Добавляет в «Плагины» вкладку «Коннекторы» для просмотра, установки и открытия официальных коннекторов."
+      },
+      "experimental": true,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but requires mcpAccounts/mcpManager and credentials; dshr has MCP servers but no DSH connector-account service",
+      "missing": [
+        "mcp-accounts",
+        "mcp-manager",
+        "credentials"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-client-ui-exec-host",
+      "kind": "optional",
+      "title": {
+        "en": "Host",
+        "ru": "Хост"
+      },
+      "description": {
+        "en": "Add a New Session option that runs the Session's tool calls on a registered execution host, in a chosen directory.",
+        "ru": "Добавляет в новый сеанс опцию, которая выполняет вызовы инструментов на зарегистрированном хосте выполнения в выбранном каталоге."
+      },
+      "experimental": true,
+      "hidden": true,
+      "compatible": false,
+      "install": null,
+      "reason": "the client UI is available, but requires execHosts, subprocess and remoteAccess host services plus host packages; dshr executes locally without the DSH exec-host registry",
+      "missing": [
+        "exec-host",
+        "subprocess",
+        "remote-access",
+        "bundle-patch"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-subagent-claude-code",
+      "kind": "on-demand",
+      "title": {
+        "en": "Claude Code subagent",
+        "ru": "Субагент Claude Code"
+      },
+      "description": {
+        "en": "Delegate one task to Claude Code using its native authentication and settings.",
+        "ru": "Делегируйте одну задачу Claude Code, используя его встроенную аутентификацию и настройки."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH bundle-patch/subagent runtime and an authenticated Claude Agent SDK/CLI; dshr subagents do not compose bundles or drive the external Claude runtime",
+      "missing": [
+        "bundle-patch",
+        "subagent-runtime",
+        "claude-agent-sdk"
+      ],
+      "owner": "dshr-runtime"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-subagent-codex",
+      "kind": "on-demand",
+      "title": {
+        "en": "Codex subagent",
+        "ru": "Субагент Codex"
+      },
+      "description": {
+        "en": "Delegate one task to Codex using its native authentication and settings.",
+        "ru": "Делегируйте одну задачу Codex, используя его встроенную аутентификацию и настройки."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH bundle-patch/subagent runtime and an external Codex app-server; dshr subagents do not compose bundles or drive that runtime",
+      "missing": [
+        "bundle-patch",
+        "subagent-runtime",
+        "codex-app-server"
+      ],
+      "owner": "dshr-runtime"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-feishu",
+      "kind": "connector",
+      "title": {
+        "en": "Feishu",
+        "ru": "Feishu"
+      },
+      "description": {
+        "en": "Use Feishu documents, messages, and other authorized features in conversations.",
+        "ru": "Используйте документы, сообщения и другие разрешённые функции Feishu в беседах."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH cliAccounts/subprocess/upstreamSkills host services and an authorized Feishu CLI account; not provided by dshr",
+      "missing": [
+        "cli-accounts",
+        "subprocess",
+        "upstream-skills",
+        "feishu-cli"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-wecom",
+      "kind": "connector",
+      "title": {
+        "en": "WeCom",
+        "ru": "WeCom"
+      },
+      "description": {
+        "en": "Use WeCom docs, calendar, meetings, to-dos, and messages in conversations.",
+        "ru": "Используйте документы, календарь, встречи, задачи и сообщения WeCom в беседах."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH cliAccounts/upstreamSkills host services and an authorized WeCom CLI account; not provided by dshr",
+      "missing": [
+        "cli-accounts",
+        "upstream-skills",
+        "wecom-cli"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-dingtalk",
+      "kind": "connector",
+      "title": {
+        "en": "DingTalk",
+        "ru": "DingTalk"
+      },
+      "description": {
+        "en": "Use DingTalk calendar, to-dos, docs, AI tables, group chats, and contacts in conversations.",
+        "ru": "Используйте календарь, задачи, документы, ИИ-таблицы, групповые чаты и контакты DingTalk в беседах."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH cliAccounts/subprocess/upstreamSkills host services and an authorized DingTalk CLI account; not provided by dshr",
+      "missing": [
+        "cli-accounts",
+        "subprocess",
+        "upstream-skills",
+        "dingtalk-cli"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-tencent-meeting",
+      "kind": "connector",
+      "title": {
+        "en": "Tencent Meeting",
+        "ru": "Tencent Meeting"
+      },
+      "description": {
+        "en": "Use Tencent Meeting meetings, recordings, minutes, and meeting reports in conversations.",
+        "ru": "Используйте встречи, записи, протоколы и отчёты о встречах Tencent Meeting в беседах."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires DSH cliAccounts/upstreamSkills host services and an authorized Tencent Meeting CLI account; not provided by dshr",
+      "missing": [
+        "cli-accounts",
+        "upstream-skills",
+        "tencent-meeting-cli"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-notion",
+      "kind": "connector",
+      "title": {
+        "en": "Notion",
+        "ru": "Notion"
+      },
+      "description": {
+        "en": "Use Notion pages, databases, and other authorized content in conversations.",
+        "ru": "Используйте страницы, базы данных и другой разрешённый контент Notion в беседах."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH mcpManager/mcpAccounts host services and an external Notion connection account; not provided by dshr",
+      "missing": [
+        "mcp-manager",
+        "mcp-accounts"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-tencent-docs",
+      "kind": "connector",
+      "title": {
+        "en": "Tencent Docs",
+        "ru": "Tencent Docs"
+      },
+      "description": {
+        "en": "Use the Tencent Docs content you can access in conversations.",
+        "ru": "Используйте в беседах доступный вам контент Tencent Docs."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH mcpManager/mcpAccounts host services and an external Tencent Docs connection account; not provided by dshr",
+      "missing": [
+        "mcp-manager",
+        "mcp-accounts"
+      ],
+      "owner": "dshr-host"
+    },
+    {
+      "packageName": "@deepseek-ai/dsh-linear",
+      "kind": "connector",
+      "title": {
+        "en": "Linear",
+        "ru": "Linear"
+      },
+      "description": {
+        "en": "Use Linear issues, projects, and comments in conversations.",
+        "ru": "Используйте задачи, проекты и комментарии Linear в беседах."
+      },
+      "experimental": false,
+      "hidden": false,
+      "compatible": false,
+      "install": null,
+      "reason": "requires the DSH mcpManager/mcpAccounts host services and an external Linear connection account; not provided by dshr",
+      "missing": [
+        "mcp-manager",
+        "mcp-accounts"
+      ],
+      "owner": "dshr-host"
+    }
+  ],
+  "verified": "2026-12-18",
+  "verified_against": "dshr 0.3.0 + @deepseek-ai/dsh-* 0.3.0-rc.1 (official shell t4/t16/t18, host/config/thread t5/t6, pnpm t8, sandbox t9)"
+}

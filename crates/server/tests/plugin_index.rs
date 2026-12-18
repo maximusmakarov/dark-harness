@@ -1,0 +1,737 @@
+//! DSH format-1 plugin market indexes: source management, index listing,
+//! search and install validation against a local HTTP index server.
+
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use dshr_agent::PermissionMode;
+use dshr_llm::{LlmProvider, StreamChunk};
+use dshr_llm_mock::ScriptedProvider;
+use dshr_server::{AppState, ServerConfig, router};
+use dshr_session_jsonl::SessionStore;
+use dshr_tools::ToolRegistry;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const TOKEN: &str = "market-token";
+
+fn sample_index() -> String {
+    json!({
+        "format": 1,
+        "title": {"en": "Test market"},
+        "metadata": {
+            "categories": {"tools": {"title": "Tools"}},
+            "labels": {"new": {"title": "New"}}
+        },
+        "plugins": [
+            {
+                "name": "dsh-plugin-foo",
+                "title": "Foo",
+                "description": "Adds the foo tool",
+                "author": "Jane",
+                "metadata": {"category": "tools", "labels": ["new"], "keywords": ["foo"]},
+                "versions": [
+                    {"version": "1.0.0", "publishTimestamp": 1788000000, "source": {"type": "npm"}},
+                    {"version": "1.1.0", "publishTimestamp": 1790476800, "source": {"type": "npm"}}
+                ]
+            },
+            {
+                "name": "@team/dsh-bar",
+                "description": "Bar",
+                "versions": [
+                    {"version": "0.3.0", "publishTimestamp": 1789000000,
+                     "source": {"type": "git", "url": "https://github.com/team/bar",
+                                "commit": "0123456789abcdef0123456789abcdef01234567"}}
+                ]
+            }
+        ]
+    })
+    .to_string()
+}
+
+/// Serves the index once on loopback; the server caches it after the first read.
+fn serve_index(body: String) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let address = listener.local_addr().expect("addr");
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    format!("http://{address}/index.json")
+}
+
+/// Local test indexes are plain http, so the explicit opt-in is required.
+fn allow_insecure_indexes(dir: &std::path::Path) {
+    std::fs::write(
+        dir.join("config.yaml"),
+        "plugins:\n  allow_insecure_market_indexes: true\n",
+    )
+    .expect("config");
+}
+
+fn market_uri(params: &[(&str, &str)]) -> String {
+    let mut url =
+        reqwest::Url::parse("http://localhost/v1/plugins/market/index").expect("market url");
+    {
+        let mut query = url.query_pairs_mut();
+        for (key, value) in params {
+            query.append_pair(key, value);
+        }
+    }
+    format!("{}?{}", url.path(), url.query().unwrap_or_default())
+}
+
+async fn search(
+    app: &axum::Router,
+    index_url: &str,
+    extra: &[(&str, &str)],
+) -> (StatusCode, Value) {
+    let mut params = vec![("url", index_url)];
+    params.extend_from_slice(extra);
+    let uri = market_uri(&params);
+    call(app, "GET", &uri, None).await
+}
+
+fn plugin_names(body: &Value) -> Vec<&str> {
+    body["plugins"]
+        .as_array()
+        .expect("plugins")
+        .iter()
+        .filter_map(|plugin| plugin["name"].as_str())
+        .collect()
+}
+
+fn sorting_index() -> String {
+    json!({
+        "format": 1,
+        "title": {"en": "Sorting market"},
+        "metadata": {
+            "categories": {
+                "tools": {"title": "Tools"},
+                "utils": {"title": "Utilities"}
+            },
+            "labels": {
+                "new": {"title": "New"},
+                "featured": {"title": "Featured"}
+            },
+            "sortKeys": {
+                "stars": {"title": "Stars", "order": "desc"},
+                "rank": {"title": "Rank", "order": "asc"}
+            }
+        },
+        "plugins": [
+            {
+                "name": "alpha",
+                "title": "Alpha",
+                "metadata": {"category": "tools", "labels": ["new"], "keywords": ["alpha"], "sortKeys": {"stars": 10, "rank": 2}},
+                "versions": [
+                    {"version": "1.0.0", "publishTimestamp": 100, "source": {"type": "npm"}}
+                ]
+            },
+            {
+                "name": "beta",
+                "title": "Beta",
+                "metadata": {"category": "tools", "labels": ["new", "featured"], "keywords": ["beta"], "sortKeys": {"stars": 50, "rank": 1}},
+                "versions": [
+                    {"version": "1.0.0", "publishTimestamp": 300, "source": {"type": "npm"}}
+                ]
+            },
+            {
+                "name": "gamma",
+                "title": "Gamma",
+                "metadata": {"category": "utils", "labels": [], "keywords": ["gamma"], "sortKeys": {}},
+                "versions": [
+                    {"version": "1.0.0", "publishTimestamp": 200, "source": {"type": "npm"}}
+                ]
+            },
+            {
+                "name": "incompatible",
+                "title": "Incompatible",
+                "metadata": {"category": "utils", "labels": [], "keywords": ["incompatible"]},
+                "versions": [
+                    {"version": "2.0.0", "publishTimestamp": 50, "source": {"type": "npm"}, "engines": {"dsh": ">=9.0.0"}}
+                ]
+            }
+        ]
+    })
+    .to_string()
+}
+
+fn git_index_document(title: &str, with_second_version: bool) -> String {
+    let mut versions = vec![json!({
+        "version": "1.0.0",
+        "publishTimestamp": 1788000000,
+        "source": {"type": "npm"}
+    })];
+    if with_second_version {
+        versions.push(json!({
+            "version": "1.1.0",
+            "publishTimestamp": 1790476800,
+            "source": {"type": "npm"}
+        }));
+    }
+    json!({
+        "format": 1,
+        "title": {"en": title},
+        "metadata": {
+            "categories": {"tools": {"title": "Tools"}},
+            "labels": {"new": {"title": "New"}}
+        },
+        "plugins": [{
+            "name": "dsh-plugin-foo",
+            "title": "Foo",
+            "metadata": {"category": "tools", "labels": ["new"], "keywords": ["foo"]},
+            "versions": versions
+        }]
+    })
+    .to_string()
+}
+
+fn run_git(repo: &std::path::Path, args: &[&str]) {
+    let output = std::process::Command::new("git")
+        .current_dir(repo)
+        .args(args)
+        .output()
+        .expect("git");
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn create_git_index_repo() -> Option<(tempfile::TempDir, String, String)> {
+    let available = std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !available {
+        return None;
+    }
+    let dir = tempfile::tempdir().ok()?;
+    let repo = dir.path().join("repo");
+    std::fs::create_dir_all(repo.join("market")).expect("repo dir");
+    run_git(&repo, &["init", "--quiet"]);
+    run_git(&repo, &["config", "user.email", "market@example.test"]);
+    run_git(&repo, &["config", "user.name", "Market Test"]);
+    std::fs::write(
+        repo.join("market/index.json"),
+        git_index_document("Release market", false),
+    )
+    .expect("initial index");
+    run_git(&repo, &["add", "market/index.json"]);
+    run_git(&repo, &["commit", "--quiet", "-m", "release"]);
+    run_git(&repo, &["branch", "release"]);
+    std::fs::write(
+        repo.join("market/index.json"),
+        git_index_document("Main market", true),
+    )
+    .expect("updated index");
+    run_git(&repo, &["add", "market/index.json"]);
+    run_git(&repo, &["commit", "--quiet", "-m", "main"]);
+    let file_url = reqwest::Url::from_file_path(&repo)
+        .expect("file URL")
+        .to_string();
+    let head = format!("git+{file_url}?path=market/index.json");
+    let release = format!("{head}&ref=release");
+    Some((dir, release, head))
+}
+
+fn state(dir: &std::path::Path) -> AppState {
+    let provider = Arc::new(ScriptedProvider::new(
+        "test-model",
+        vec![vec![StreamChunk::Done {
+            stop_reason: dshr_llm::StopReason::EndTurn,
+        }]],
+    ));
+    AppState::new(
+        ServerConfig {
+            bind: "127.0.0.1:0".parse().expect("addr"),
+            token: TOKEN.into(),
+            workspace: PathBuf::from(dir),
+            mode: PermissionMode::DangerFull,
+            system_prompt: "test".into(),
+            max_steps: 64,
+            max_tokens: 4096,
+            output_limit: 30_000,
+            rate_limit_per_min: 0,
+            auto_title: false,
+            home: dir.to_path_buf(),
+            profile: "default".into(),
+            cordis_plugins: Vec::new(),
+            plugins: None,
+            allow_plugin_routes_lan: false,
+            allow_unsafe_eval: false,
+            internal_token: None,
+            wasm: None,
+            language: "en".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
+        },
+        provider as Arc<dyn LlmProvider>,
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::new(SessionStore::new(dir.join("sessions"))),
+    )
+}
+
+async fn call(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .header("content-type", "application/json")
+        .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("response");
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("body");
+    let value = if bytes.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}))
+    };
+    (status, value)
+}
+
+#[tokio::test]
+async fn manages_sources_and_searches_a_format_one_index() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(sample_index());
+    let app = router(state(dir.path()));
+
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["indexes"][0], index_url);
+    let stored: Value = serde_saphyr::from_str(
+        &std::fs::read_to_string(dir.path().join("config.yaml")).expect("config"),
+    )
+    .expect("yaml");
+    assert_eq!(stored["plugins"]["market_indexes"][0], index_url.as_str());
+
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["indexes"][0]["title"], "Test market");
+    assert_eq!(body["indexes"][0]["plugin_count"], 2);
+    assert!(body["indexes"][0]["error"].is_null(), "{body}");
+
+    let uri = format!("/v1/plugins/market/index?url={index_url}&q=foo");
+    let (status, body) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 1);
+    assert_eq!(body["plugins"][0]["name"], "dsh-plugin-foo");
+    assert_eq!(body["plugins"][0]["defaultVersion"], "1.1.0");
+    assert_eq!(
+        body["plugins"][0]["versions"][0]["spec"],
+        "dsh-plugin-foo@1.1.0"
+    );
+
+    let uri = format!("/v1/plugins/market/index?url={index_url}&category=tools&label=new");
+    let (status, body) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 1);
+
+    // Preview describes the exact target and warns about lifecycle scripts.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": index_url, "name": "dsh-plugin-foo", "version": "1.1.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["name"], "dsh-plugin-foo");
+    assert_eq!(body["version"], "1.1.0");
+    assert_eq!(body["source"]["type"], "npm");
+    assert_eq!(body["spec"], "dsh-plugin-foo@1.1.0");
+    assert!(body["registry"].is_null(), "{body}");
+    assert!(body["commit"].is_null(), "{body}");
+    assert_eq!(body["requires_confirmation"], true);
+    assert_eq!(body["lifecycle_scripts"]["blocked_by_default"], true);
+    assert!(
+        body["warning"]
+            .as_str()
+            .expect("warning")
+            .contains("lifecycle scripts"),
+        "{body}"
+    );
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": index_url, "name": "@team/dsh-bar", "version": "0.3.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["source"]["type"], "git");
+    assert_eq!(body["commit"], "0123456789abcdef0123456789abcdef01234567");
+    assert!(body["registry"].is_null(), "{body}");
+
+    // Install is refused until the user confirms the previewed target.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({"url": index_url, "name": "dsh-plugin-foo", "version": "1.1.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"].as_str().expect("error").contains("confirm"),
+        "{body}"
+    );
+
+    let (status, _) = call(
+        &app,
+        "GET",
+        "/v1/plugins/market/index?url=https://unknown.example/index.json",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({"url": index_url, "name": "missing", "version": "1.0.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url, index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": ["ftp://example/index.json"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn http_market_indexes_require_explicit_config_opt_in() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let index_url = serve_index(sample_index());
+    let app = router(state(dir.path()));
+
+    // Plain http is rejected by default, both for API writes and for use.
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .expect("error")
+            .contains("allow_insecure_market_indexes"),
+        "{body}"
+    );
+
+    // A hand-written plain-http source is reported as disabled, never fetched.
+    std::fs::write(
+        dir.path().join("config.yaml"),
+        format!("plugins:\n  market_indexes:\n    - \"{index_url}\"\n"),
+    )
+    .expect("config");
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["allow_insecure_market_indexes"], false);
+    assert_eq!(body["indexes"][0]["insecure"], true);
+    assert!(
+        body["indexes"][0]["error"]
+            .as_str()
+            .expect("error")
+            .contains("allow_insecure_market_indexes"),
+        "{body}"
+    );
+
+    let uri = format!("/v1/plugins/market/index?url={index_url}");
+    let (status, body) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": index_url, "name": "dsh-plugin-foo", "version": "1.1.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "dsh-plugin-foo",
+            "version": "1.1.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // The explicit config opt-in makes the same http source usable.
+    allow_insecure_indexes(dir.path());
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["allow_insecure_market_indexes"], true);
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["indexes"][0]["title"], "Test market");
+    assert!(body["indexes"][0]["error"].is_null(), "{body}");
+    assert_eq!(body["indexes"][0]["insecure"], false);
+}
+
+#[tokio::test]
+async fn sorts_filters_pages_and_reports_engines_compatibility() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(sorting_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["indexes"][0]["title"], "Sorting market");
+    assert_eq!(body["indexes"][0]["plugin_count"], 4);
+    assert!(body["indexes"][0]["error"].is_null(), "{body}");
+
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 4);
+    assert_eq!(
+        plugin_names(&body),
+        vec!["alpha", "beta", "gamma", "incompatible"]
+    );
+    assert_eq!(body["metadata"]["categories"]["tools"]["title"], "Tools");
+    assert_eq!(body["metadata"]["labels"]["new"]["title"], "New");
+    assert_eq!(body["metadata"]["sortKeys"]["stars"]["order"], "desc");
+    assert_eq!(body["plugins"][0]["defaultVersion"], "1.0.0");
+    assert_eq!(body["plugins"][0]["metadata"]["sortKeys"]["stars"], 10);
+    assert_eq!(
+        body["plugins"][0]["versions"][0]["compatibility"]["compatible"],
+        true
+    );
+    assert_eq!(
+        body["plugins"][3]["versions"][0]["compatibility"]["compatible"],
+        false
+    );
+    assert!(
+        body["plugins"][3]["versions"][0]["compatibility"]["runtimeVersion"]
+            .as_str()
+            .is_some(),
+        "{body}"
+    );
+    assert!(body["plugins"][3]["defaultVersion"].is_null(), "{body}");
+
+    // Published time: latest version timestamp, descending by default.
+    let (_, body) = search(&app, &index_url, &[("sort", "published")]).await;
+    assert_eq!(
+        plugin_names(&body),
+        vec!["beta", "gamma", "alpha", "incompatible"]
+    );
+    let (_, body) = search(
+        &app,
+        &index_url,
+        &[("sort", "published"), ("direction", "asc")],
+    )
+    .await;
+    assert_eq!(
+        plugin_names(&body),
+        vec!["incompatible", "alpha", "gamma", "beta"]
+    );
+
+    // Declared sort keys use their declaration order unless overridden; plugins
+    // without a value always follow the others in both directions.
+    let (_, body) = search(&app, &index_url, &[("sort", "stars")]).await;
+    assert_eq!(
+        plugin_names(&body),
+        vec!["beta", "alpha", "gamma", "incompatible"]
+    );
+    let (_, body) = search(&app, &index_url, &[("sort", "stars"), ("direction", "asc")]).await;
+    assert_eq!(
+        plugin_names(&body),
+        vec!["alpha", "beta", "gamma", "incompatible"]
+    );
+    let (_, body) = search(&app, &index_url, &[("sort", "key:rank")]).await;
+    assert_eq!(
+        plugin_names(&body),
+        vec!["beta", "alpha", "gamma", "incompatible"]
+    );
+
+    // Filters and text search combine; an undeclared id matches nothing.
+    let (_, body) = search(&app, &index_url, &[("category", "tools")]).await;
+    assert_eq!(plugin_names(&body), vec!["alpha", "beta"]);
+    let (_, body) = search(&app, &index_url, &[("labels", "new,featured")]).await;
+    assert_eq!(plugin_names(&body), vec!["beta"]);
+    let (_, body) = search(&app, &index_url, &[("label", "new")]).await;
+    assert_eq!(plugin_names(&body), vec!["alpha", "beta"]);
+    let (_, body) = search(&app, &index_url, &[("category", "unknown")]).await;
+    assert_eq!(body["total"], 0);
+    let (_, body) = search(&app, &index_url, &[("text", "beta")]).await;
+    assert_eq!(plugin_names(&body), vec!["beta"]);
+    let (_, body) = search(&app, &index_url, &[("q", "gamma")]).await;
+    assert_eq!(plugin_names(&body), vec!["gamma"]);
+
+    // Pagination returns the next offset and rejects an out-of-range page.
+    let (_, body) = search(
+        &app,
+        &index_url,
+        &[("sort", "published"), ("limit", "2"), ("offset", "1")],
+    )
+    .await;
+    assert_eq!(plugin_names(&body), vec!["gamma", "alpha"]);
+    assert_eq!(body["total"], 4);
+    assert_eq!(body["offset"], 1);
+    assert_eq!(body["limit"], 2);
+    assert_eq!(body["nextOffset"], 3);
+    let (status, body) = search(&app, &index_url, &[("limit", "0")]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = search(&app, &index_url, &[("limit", "101")]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = search(&app, &index_url, &[("direction", "sideways")]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // Incompatible versions stay visible but cannot be installed.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": index_url, "name": "incompatible", "version": "2.0.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["compatibility"]["compatible"], false);
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "incompatible",
+            "version": "2.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .expect("error")
+            .contains("engines.dsh"),
+        "{body}"
+    );
+    assert!(
+        body["error"]
+            .as_str()
+            .expect("error")
+            .contains("requires DSH"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn serves_local_git_index_with_ref_and_path() {
+    let Some((_repo_guard, release_url, head_url)) = create_git_index_repo() else {
+        eprintln!("skipping local git index test: git is unavailable");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [release_url, head_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stored = body["indexes"].as_array().expect("indexes");
+    assert_eq!(stored.len(), 2, "{body}");
+    let release = stored[0].as_str().expect("release url").to_owned();
+    let head = stored[1].as_str().expect("head url").to_owned();
+    assert!(release.starts_with("git+file://"), "{release}");
+    assert!(release.contains("ref=release"), "{release}");
+    assert!(release.contains("path=market%2Findex.json"), "{release}");
+
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["indexes"][0]["title"], "Release market");
+    assert_eq!(body["indexes"][0]["plugin_count"], 1);
+    assert!(body["indexes"][0]["error"].is_null(), "{body}");
+    assert_eq!(body["indexes"][1]["title"], "Main market");
+    assert_eq!(body["indexes"][1]["plugin_count"], 1);
+    assert!(body["indexes"][1]["error"].is_null(), "{body}");
+
+    let (status, body) = search(&app, &release, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["title"], "Release market");
+    assert_eq!(body["plugins"][0]["defaultVersion"], "1.0.0");
+    let (status, body) = search(&app, &head, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["title"], "Main market");
+    assert_eq!(body["plugins"][0]["defaultVersion"], "1.1.0");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": release, "name": "dsh-plugin-foo", "version": "1.0.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], "1.0.0");
+}

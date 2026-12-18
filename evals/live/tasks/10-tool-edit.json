@@ -1,0 +1,24 @@
+{
+  "id": "10-tool-edit",
+  "model": "deepseek-flash",
+  "category": "tool-use",
+  "title": "Use edit for a targeted version bump",
+  "prompt": "Use edit to change the version in Cargo.toml from 0.1.0 to 0.2.0, then reply with the new version only.",
+  "files": {
+    "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n"
+  },
+  "expect": {
+    "stdout_matches": [
+      "^\\s*0\\.2\\.0\\s*$"
+    ],
+    "files_contain": {
+      "Cargo.toml": "version = \"0.2.0\""
+    },
+    "tools_used": [
+      "edit"
+    ],
+    "tool_errors_max": 0,
+    "steps_max": 5,
+    "tool_calls_max": 4
+  }
+}

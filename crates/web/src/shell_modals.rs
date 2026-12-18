@@ -1,6 +1,7 @@
 //! Shell modals: full-access confirmation, project-folder prompt, session rename
 //! and delete confirmation. Extracted from the App view.
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 
 use crate::ui::api::*;
@@ -15,16 +16,18 @@ pub(crate) fn FullAccessModal(
     approval: RwSignal<Option<ApprovalInfo>>,
     full_access_ack: RwSignal<bool>,
     full_access_confirm: RwSignal<bool>,
+    lang: RwSignal<Lang>,
     save_permission: Callback<()>,
 ) -> impl IntoView {
     let save_permission = move || save_permission.run(());
     move || {
+        let labels = lang.get().shell_labels();
         full_access_confirm.get().then(|| view! {
             <div class="modal-mask" on:click=move |_| full_access_confirm.set(false)></div>
             <dialog open class="confirm-dialog" aria-modal="true">
-                <h3><Icon name="alert" /><span>"Enable full access?"</span></h3>
+                <h3><Icon name="alert" /><span>{labels.full_access_title}</span></h3>
                 <p>
-                    "Full access shortens the approval loop and lets the agent perform more actions directly, including sensitive operations, file changes and external commands. Use it only when you trust the current task."
+                    {labels.full_access_desc}
                 </p>
                 <label class="confirm-check">
                     <input
@@ -32,10 +35,10 @@ pub(crate) fn FullAccessModal(
                         prop:checked=move || full_access_ack.get()
                         on:change=move |event| full_access_ack.set(event_target_checked(&event))
                     />
-                    <span>"I understand the risks and want to continue"</span>
+                    <span>{labels.full_access_ack}</span>
                 </label>
                 <div class="confirm-actions">
-                    <button on:click=move |_| full_access_confirm.set(false)>"Cancel"</button>
+                    <button on:click=move |_| full_access_confirm.set(false)>{labels.cancel}</button>
                     <button
                         class="primary"
                         disabled=move || !full_access_ack.get()
@@ -49,7 +52,7 @@ pub(crate) fn FullAccessModal(
                             full_access_confirm.set(false);
                             full_access_ack.set(false);
                         }
-                    >"Enable full access"</button>
+                    >{labels.enable_full_access}</button>
                 </div>
             </dialog>
         })
@@ -66,16 +69,18 @@ pub(crate) fn FolderModal(
     toggle_tree: Callback<String>,
     tree_expanded: RwSignal<BTreeSet<String>>,
     tree_rows: Memo<Vec<(usize, DirEntry)>>,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let adopt_workspace = move |path: String| adopt_workspace.run(path);
     let expand_tree = move |path: String| expand_tree.run(path);
     let toggle_tree = move |path: String| toggle_tree.run(path);
     move || {
+        let labels = lang.get().shell_labels();
         folder_prompt.get().then(|| view! {
             <div class="modal-mask" on:click=move |_| folder_prompt.set(false)></div>
             <dialog open class="confirm-dialog" aria-modal="true">
-                <h3><Icon name="folder" /><span>"Project folder"</span></h3>
-                <p>"Enter the absolute path of the project folder. New sessions will run there."</p>
+                <h3><Icon name="folder" /><span>{labels.project_folder}</span></h3>
+                <p>{labels.folder_desc}</p>
                 <input
                     class="input"
                     type="text"
@@ -103,7 +108,7 @@ pub(crate) fn FolderModal(
                                 >
                                     <button
                                         class="folder-tree-toggle"
-                                        title="Expand"
+                                        title=labels.expand
                                         on:click=move |_| toggle_tree(toggle_for_button.clone())
                                     >{move || if tree_expanded.get().contains(&expanded_path) { "▾" } else { "▸" }}</button>
                                     <button
@@ -121,19 +126,21 @@ pub(crate) fn FolderModal(
                 </div>
                 <p class="tool">{move || folder_error.get()}</p>
                 <div class="confirm-actions">
-                    <button on:click=move |_| folder_prompt.set(false)>"Cancel"</button>
+                    <button on:click=move |_| folder_prompt.set(false)>{labels.cancel}</button>
                     <button
                         class="primary"
                         on:click=move |_| {
                             let path = folder_path.get_untracked().trim().to_owned();
                             if !path.starts_with('/') {
-                                folder_error.set("Use an absolute path, for example /Users/you/project.".into());
+                                folder_error.set(
+                                    lang.get_untracked().shell_labels().folder_error.into(),
+                                );
                                 return;
                             }
                             folder_prompt.set(false);
                             adopt_workspace(path);
                         }
-                    >"Use folder"</button>
+                    >{labels.use_folder}</button>
                 </div>
             </dialog>
         })
@@ -145,14 +152,16 @@ pub(crate) fn RenameModal(
     perform_rename: Callback<()>,
     rename_target: RwSignal<Option<(String, String)>>,
     rename_value: RwSignal<String>,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let perform_rename = move || perform_rename.run(());
     move || {
+        let labels = lang.get().shell_labels();
         rename_target.get().map(|(id, _)| {
             view! {
                 <div class="modal-mask" on:click=move |_| rename_target.set(None)></div>
                 <dialog open class="confirm-dialog" aria-modal="true">
-                    <h3><Icon name="edit" /><span>"Rename session"</span></h3>
+                    <h3><Icon name="edit" /><span>{labels.rename_session}</span></h3>
                     <input
                         class="input"
                         type="text"
@@ -161,8 +170,8 @@ pub(crate) fn RenameModal(
                         on:input=move |event| rename_value.set(event_target_value(&event))
                     />
                     <div class="confirm-actions">
-                        <button on:click=move |_| rename_target.set(None)>"Cancel"</button>
-                        <button class="primary" on:click=move |_| perform_rename()>"Rename"</button>
+                        <button on:click=move |_| rename_target.set(None)>{labels.cancel}</button>
+                        <button class="primary" on:click=move |_| perform_rename()>{labels.rename}</button>
                     </div>
                     <span class="tool">{move || id.clone()}</span>
                 </dialog>
@@ -175,26 +184,30 @@ pub(crate) fn RenameModal(
 pub(crate) fn DeleteModal(
     delete_target: RwSignal<Option<String>>,
     perform_delete: Callback<String>,
+    lang: RwSignal<Lang>,
 ) -> impl IntoView {
     let perform_delete = move |id: String| perform_delete.run(id);
     move || {
-        delete_target.get().map(|id| view! {
-            <div class="modal-mask" on:click=move |_| delete_target.set(None)></div>
-            <dialog open class="confirm-dialog" aria-modal="true">
-                <h3><Icon name="alert" /><span>"Delete session?"</span></h3>
-                <p>"This removes the session and its journal. The project folder is not touched."</p>
-                <p class="tool">{id.clone()}</p>
-                <div class="confirm-actions">
-                    <button on:click=move |_| delete_target.set(None)>"Cancel"</button>
-                    <button
-                        class="primary"
-                        on:click=move |_| {
-                            delete_target.set(None);
-                            perform_delete(id.clone());
-                        }
-                    >"Delete"</button>
-                </div>
-            </dialog>
+        let labels = lang.get().shell_labels();
+        delete_target.get().map(|id| {
+            view! {
+                <div class="modal-mask" on:click=move |_| delete_target.set(None)></div>
+                <dialog open class="confirm-dialog" aria-modal="true">
+                    <h3><Icon name="alert" /><span>{labels.delete_session_title}</span></h3>
+                    <p>{labels.delete_session_desc}</p>
+                    <p class="tool">{id.clone()}</p>
+                    <div class="confirm-actions">
+                        <button on:click=move |_| delete_target.set(None)>{labels.cancel}</button>
+                        <button
+                            class="primary"
+                            on:click=move |_| {
+                                delete_target.set(None);
+                                perform_delete(id.clone());
+                            }
+                        >{labels.delete}</button>
+                    </div>
+                </dialog>
+            }
         })
     }
 }

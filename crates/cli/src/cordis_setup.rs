@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use dshr_config::Config;
+use dshr_sandbox::SandboxMode;
 use dshr_tools::ToolRegistry;
 
 /// Enabled plugin specs for the current workspace, in config order.
@@ -13,12 +14,29 @@ pub fn specs(config: &Config) -> Vec<dshr_cordis::CordisPluginSpec> {
         .cordis
         .iter()
         .filter(|plugin| plugin.enabled)
-        .map(|plugin| dshr_cordis::CordisPluginSpec {
-            name: plugin.name.clone(),
-            entry: plugin.entry.clone(),
-            root: root.clone(),
-            env: plugin.env.clone(),
-            grants: plugin.grants.clone(),
+        .map(|plugin| {
+            let mut env = plugin.env.clone();
+            if plugin.allow_native_addons {
+                env.insert("DSHR_ALLOW_NATIVE_ADDONS".into(), "1".into());
+            }
+            dshr_cordis::CordisPluginSpec {
+                name: plugin.name.clone(),
+                entry: plugin.entry.clone(),
+                root: root.clone(),
+                env,
+                grants: plugin.grants.clone(),
+                sandbox: match plugin.sandbox.mode {
+                    SandboxMode::DangerFull => dshr_cordis::CordisSandbox::Unconfined,
+                    mode => dshr_cordis::CordisSandbox::Confined {
+                        mode,
+                        network: plugin.sandbox.network,
+                        read_scope: config.sandbox.read_scope,
+                        denied_read_paths: config.sandbox.deny_read.clone(),
+                        denied_read_names: config.sandbox.deny_names.clone(),
+                        allow_read_roots: config.sandbox.allow_read.clone(),
+                    },
+                },
+            }
         })
         .collect()
 }

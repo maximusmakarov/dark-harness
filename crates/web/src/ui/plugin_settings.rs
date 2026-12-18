@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use dshr_i18n::Lang;
 use gloo_net::http::Request;
 use leptos::prelude::*;
 use serde::Deserialize;
@@ -297,6 +298,7 @@ pub(crate) fn build_patch(
     namespace: &SettingsNamespace,
     initial: &BTreeMap<String, String>,
     drafts: &BTreeMap<String, String>,
+    lang: Lang,
 ) -> Result<Value, String> {
     let mut patch = Map::new();
     for field in parse_fields(namespace) {
@@ -311,12 +313,12 @@ pub(crate) fn build_patch(
                 let number: f64 = after
                     .trim()
                     .parse()
-                    .map_err(|_| format!("'{}' is not a number", field.name))?;
+                    .map_err(|_| lang.plugin_settings_not_number(&field.name))?;
                 serde_json::json!(number)
             }
             FieldKind::Boolean => Value::Bool(after == "true"),
             FieldKind::Choice(_) | FieldKind::Json => serde_json::from_str(&after)
-                .map_err(|error| format!("'{}' is not valid JSON: {error}", field.name))?,
+                .map_err(|error| lang.plugin_settings_not_json(&field.name, &error.to_string()))?,
         };
         patch.insert(field.name.clone(), value);
     }
@@ -394,6 +396,7 @@ fn field_view(
     field: Field,
     drafts: RwSignal<BTreeMap<String, String>>,
     prefix: String,
+    lang: RwSignal<Lang>,
 ) -> AnyView {
     let id = format!("{prefix}-{}", field.name);
     // The machine name is the label in both spellings: a translated
@@ -430,10 +433,16 @@ fn field_view(
     let control: AnyView = match field.kind.clone() {
         FieldKind::Text => {
             let name = field.name.clone();
-            let placeholder = if field.secret_set {
-                "saved secret — leave empty to keep".to_owned()
-            } else {
-                String::new()
+            let secret_set = field.secret_set;
+            let placeholder = move || {
+                if secret_set {
+                    lang.get()
+                        .plugin_settings_labels()
+                        .secret_placeholder
+                        .to_owned()
+                } else {
+                    String::new()
+                }
             };
             view! {
                 <input
@@ -516,7 +525,11 @@ fn field_view(
 }
 
 #[component]
-fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl IntoView {
+fn NamespaceCard(
+    namespace: SettingsNamespace,
+    token: RwSignal<String>,
+    lang: RwSignal<Lang>,
+) -> impl IntoView {
     let ns_name = namespace.ns.clone();
     let ns_title = ns_name.clone();
     let plugin = namespace.plugin.clone();
@@ -527,7 +540,11 @@ fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl 
         .secrets
         .iter()
         .any(|position| position.path.len() > 1);
-    let id_prefix = format!("plugin-setting-{}-{}", id_token(&plugin), id_token(&ns_name));
+    let id_prefix = format!(
+        "plugin-setting-{}-{}",
+        id_token(&plugin),
+        id_token(&ns_name)
+    );
     let first_drafts = initial_drafts(&namespace);
     let initial = RwSignal::new(first_drafts.clone());
     let drafts = RwSignal::new(first_drafts);
@@ -541,6 +558,7 @@ fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl 
             &namespace,
             &initial.get_untracked(),
             &drafts.get_untracked(),
+            lang.get_untracked(),
         ) {
             Ok(patch) => patch,
             Err(message) => {
@@ -549,11 +567,21 @@ fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl 
             }
         };
         if patch.as_object().map(Map::is_empty).unwrap_or(true) {
-            status.set("Nothing to save".to_owned());
+            status.set(
+                lang.get_untracked()
+                    .plugin_settings_labels()
+                    .nothing_to_save
+                    .to_owned(),
+            );
             return;
         }
         let token = token.get_untracked();
-        status.set("Saving…".to_owned());
+        status.set(
+            lang.get_untracked()
+                .plugin_settings_labels()
+                .saving
+                .to_owned(),
+        );
         spawn_local(async move {
             match save_settings(&namespace, &token, &patch).await {
                 Ok(updated) => {
@@ -561,10 +589,15 @@ fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl 
                     initial.set(next.clone());
                     drafts.set(next);
                     current.set(updated);
-                    status.set("Saved".to_owned());
+                    status.set(
+                        lang.get_untracked()
+                            .plugin_settings_labels()
+                            .saved
+                            .to_owned(),
+                    );
                 }
                 Err(SaveFailure::Conflict(revision)) => {
-                    status.set(format!("Moved to revision {revision}; refresh and retry"));
+                    status.set(lang.get_untracked().plugin_settings_moved(revision));
                 }
                 Err(SaveFailure::Message(message)) => status.set(message),
             }
@@ -580,17 +613,21 @@ fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl 
                 </div>
             </header>
             {nested_secret.then(|| view! {
-                <p class="tool">"A secret field is nested inside a JSON group; editing that group replaces it."</p>
+                <p class="tool">
+                    {move || lang.get().plugin_settings_labels().nested_secret}
+                </p>
             })}
             <div class="plugin-settings-fields">
                 <For
                     each=move || fields.get()
                     key=|field| field.name.clone()
-                    children=move |field| field_view(field, drafts, id_prefix.clone())
+                    children=move |field| field_view(field, drafts, id_prefix.clone(), lang)
                 />
             </div>
             <div class="row">
-                <button class="primary" on:click=on_save>"Save"</button>
+                <button class="primary" on:click=on_save>
+                    {move || lang.get().plugin_settings_labels().save}
+                </button>
                 <span class="tool" data-testid="plugin-settings-status">{move || status.get()}</span>
             </div>
         </section>
@@ -600,7 +637,7 @@ fn NamespaceCard(namespace: SettingsNamespace, token: RwSignal<String>) -> impl 
 /// Generated pages for every namespace whose `autoGenerate` is on (a plugin
 /// that brings its own page opts out with `configure({auto:false})`).
 #[component]
-pub(crate) fn PluginSettings(token: RwSignal<String>) -> impl IntoView {
+pub(crate) fn PluginSettings(token: RwSignal<String>, lang: RwSignal<Lang>) -> impl IntoView {
     let namespaces = RwSignal::new(Vec::<SettingsNamespace>::new());
     let error = RwSignal::new(String::new());
     let loaded = RwSignal::new(false);
@@ -629,7 +666,9 @@ pub(crate) fn PluginSettings(token: RwSignal<String>) -> impl IntoView {
     view! {
         <div class="plugin-settings" data-testid="plugin-settings">
             <div class="row">
-                <button data-testid="plugin-settings-refresh" on:click=move |_| load()>"Refresh"</button>
+                <button data-testid="plugin-settings-refresh" on:click=move |_| load()>
+                    {move || lang.get().plugin_settings_labels().refresh}
+                </button>
             </div>
             <Show when=move || !error.get().is_empty()>
                 <p class="tool plugin-settings-error">{move || error.get()}</p>
@@ -639,7 +678,7 @@ pub(crate) fn PluginSettings(token: RwSignal<String>) -> impl IntoView {
                     && error.get().is_empty()
                     && !namespaces.get().iter().any(|namespace| namespace.auto_generate)
             }>
-                <p class="tool">"No plugin exposes a generated settings page."</p>
+                <p class="tool">{move || lang.get().plugin_settings_labels().no_pages}</p>
             </Show>
             <For
                 each=move || {
@@ -650,7 +689,7 @@ pub(crate) fn PluginSettings(token: RwSignal<String>) -> impl IntoView {
                         .collect::<Vec<_>>()
                 }
                 key=|namespace| format!("{}:{}:{}", namespace.plugin, namespace.ns, namespace.revision)
-                children=move |namespace| view! { <NamespaceCard namespace=namespace token=token /> }
+                children=move |namespace| view! { <NamespaceCard namespace=namespace token=token lang=lang /> }
             />
         </div>
     }
@@ -736,7 +775,7 @@ mod tests {
         // Nothing is typed: the stored secret stays out of the patch.
         let initial = initial_drafts(&namespace);
         assert_eq!(initial["api_key"], "");
-        let patch = build_patch(&namespace, &initial, &initial).expect("patch");
+        let patch = build_patch(&namespace, &initial, &initial, Lang::En).expect("patch");
         assert!(patch.as_object().expect("object").is_empty());
     }
 
@@ -752,13 +791,13 @@ mod tests {
         drafts.insert("level".into(), "debug".into());
         drafts.insert("retries".into(), "4".into());
         drafts.insert("mode".into(), "\"manual\"".into());
-        let patch = build_patch(&namespace, &initial, &drafts).expect("patch");
+        let patch = build_patch(&namespace, &initial, &drafts, Lang::En).expect("patch");
         assert_eq!(patch["level"], json!("debug"));
         assert_eq!(patch["retries"], json!(4.0));
         assert_eq!(patch["mode"], json!("manual"));
         assert_eq!(patch.as_object().expect("object").len(), 3);
 
-        let untouched = build_patch(&namespace, &initial, &initial).expect("patch");
+        let untouched = build_patch(&namespace, &initial, &initial, Lang::En).expect("patch");
         assert!(untouched.as_object().expect("object").is_empty());
     }
 
@@ -772,7 +811,7 @@ mod tests {
         let initial = initial_drafts(&flat);
         let mut drafts = initial.clone();
         drafts.insert("retries".into(), "many".into());
-        assert!(build_patch(&flat, &initial, &drafts).is_err());
+        assert!(build_patch(&flat, &initial, &drafts, Lang::En).is_err());
 
         let schema = json!({
             "type": "object",
@@ -782,7 +821,7 @@ mod tests {
         let initial = initial_drafts(&nested);
         let mut drafts = initial.clone();
         drafts.insert("options".into(), "{oops".into());
-        assert!(build_patch(&nested, &initial, &drafts).is_err());
+        assert!(build_patch(&nested, &initial, &drafts, Lang::En).is_err());
     }
 
     #[test]

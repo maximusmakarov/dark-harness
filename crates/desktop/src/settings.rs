@@ -112,7 +112,7 @@ pub(crate) fn attach_health(base_url: &str) -> Result<(), String> {
         Ok(())
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        Err(format!("server {url} is not reachable: {}", stderr.trim()))
+        Err(error_server_unreachable(ui_lang(), &url, stderr.trim()))
     }
 }
 
@@ -130,11 +130,12 @@ pub(crate) fn validated_server_settings(
     };
     if mode == "attach" {
         let url = url.trim();
+        let lang = ui_lang();
         if url.is_empty() {
-            return Err("A server URL is required in attach mode".to_owned());
+            return Err(error_attach_url_required(lang));
         }
         if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return Err("The server URL must start with http:// or https://".to_owned());
+            return Err(error_url_scheme(lang));
         }
         settings.url = Some(server_base(url));
         let token = token.trim();
@@ -148,11 +149,11 @@ pub(crate) fn validated_server_settings(
 /// In-app Settings window: account/model and the server choice, mirroring the
 /// official desktop's Settings surface instead of native dialogs.
 /// Masked preview of a saved credential, like the official `ApiKeyInput`.
-pub(crate) fn masked_secret(value: Option<&String>) -> String {
+pub(crate) fn masked_secret(value: Option<&String>, lang: &str) -> String {
     match value {
         Some(value) if value.len() > 8 => format!("{}…{}", &value[..4], &value[value.len() - 4..]),
         Some(_) => "••••••••".to_owned(),
-        None => "not configured".to_owned(),
+        None => tr_for(lang, "not configured").to_owned(),
     }
 }
 
@@ -164,6 +165,7 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
     let home = home_dir();
+    let lang = ui_lang();
     let server = load_server_settings(&home);
     let provider = load_provider_settings(&home);
     let env = provider
@@ -183,9 +185,18 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
     } else {
         model.clone()
     };
+    let user_config = dshr_config::read_user_config(&home);
     let base_url = env
         .get("OPENAI_BASE_URL")
         .cloned()
+        .or_else(|| {
+            user_config
+                .get("model")
+                .and_then(|value| value.get("base_url"))
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        })
         .unwrap_or_else(|| "https://api.openai.com/v1".to_owned());
     let deepseek_secret = env
         .get("DSH_DEEPSEEK_TOKEN")
@@ -228,7 +239,7 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
     };
     let project_folder = load_desktop_folder(&home)
         .map(|path| path.display().to_string())
-        .unwrap_or_else(|| "server folder (not chosen)".to_owned());
+        .unwrap_or_else(|| tr_for(lang, "server folder (not chosen)").to_owned());
     let replace = |template: &str, pairs: &[(&str, String)]| {
         let mut out = template.to_owned();
         for (key, value) in pairs {
@@ -236,8 +247,9 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
         }
         out
     };
+    let template = localize_settings_template(lang, include_str!("../ui/settings.html"));
     let html = replace(
-        include_str!("../ui/settings.html"),
+        &template,
         &[
             ("BASE_CSS", include_str!("../ui/base.css").to_owned()),
             ("TOKENS", include_str!("../ui/tokens.css").to_owned()),
@@ -247,15 +259,18 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
             ("SERVER_DOT", "credentialDotConfigured".to_owned()),
             (
                 "SERVER_TAG",
-                if local_mode { "embedded" } else { "attach" }.to_owned(),
+                tr_for(lang, if local_mode { "embedded" } else { "attach" }).to_owned(),
             ),
             (
                 "SERVER_ROUTE",
-                if local_mode {
-                    "127.0.0.1 · supervised"
-                } else {
-                    "remote dshr serve"
-                }
+                tr_for(
+                    lang,
+                    if local_mode {
+                        "127.0.0.1 · supervised"
+                    } else {
+                        "remote dshr serve"
+                    },
+                )
                 .to_owned(),
             ),
             ("MODEL", escape_html(&model)),
@@ -263,9 +278,12 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
             ("BASE_URL", escape_html(&base_url)),
             (
                 "DEEPSEEK_MASK",
-                escape_html(&masked_secret(deepseek_secret)),
+                escape_html(&masked_secret(deepseek_secret, lang)),
             ),
-            ("OPENAI_MASK", escape_html(&masked_secret(openai_secret))),
+            (
+                "OPENAI_MASK",
+                escape_html(&masked_secret(openai_secret, lang)),
+            ),
             (
                 "DEEPSEEK_AUTH_ACCOUNT",
                 if account_auth { " selected" } else { "" }.to_owned(),
@@ -298,7 +316,7 @@ pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
         .parse::<tauri::Url>()
         .map_err(tauri::Error::InvalidUrl)?;
     WebviewWindowBuilder::new(app, "settings", WebviewUrl::External(url))
-        .title("dshr settings")
+        .title(tr_for(lang, "dshr settings"))
         .inner_size(720.0, 780.0)
         .build()?;
     Ok(())
@@ -582,6 +600,8 @@ pub(crate) fn has_process_credentials() -> bool {
 pub(crate) fn load_provider_settings(home: &Path) -> Option<ProviderSettings> {
     let text = std::fs::read_to_string(desktop_env_path(home)).ok()?;
     let mut settings = ProviderSettings::default();
+    let mut legacy_provider = None;
+    let mut legacy_model = None;
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -591,13 +611,27 @@ pub(crate) fn load_provider_settings(home: &Path) -> Option<ProviderSettings> {
             continue;
         };
         match key.trim() {
-            "DSHR_DESKTOP_PROVIDER" => settings.provider = Some(value.trim().to_owned()),
-            "DSHR_DESKTOP_MODEL" => settings.model = Some(value.trim().to_owned()),
+            "DSHR_DESKTOP_PROVIDER" => legacy_provider = Some(value.trim().to_owned()),
+            "DSHR_DESKTOP_MODEL" => legacy_model = Some(value.trim().to_owned()),
             key => {
                 settings.env.insert(key.to_owned(), value.trim().to_owned());
             }
         }
     }
+    // The active route/model are kept in config.yaml so the desktop Settings
+    // window and the web Models page edit one source of truth.
+    let user = dshr_config::read_user_config(home);
+    let model_section = user.get("model");
+    settings.provider = model_section
+        .and_then(|value| value.get("provider"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .or(legacy_provider);
+    settings.model = model_section
+        .and_then(|value| value.get("name"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .or(legacy_model);
     Some(settings)
 }
 
@@ -606,12 +640,6 @@ pub(crate) fn save_provider_settings(
     settings: &ProviderSettings,
 ) -> Result<(), String> {
     let mut text = String::from("# dshr desktop provider settings\n");
-    if let Some(provider) = &settings.provider {
-        text.push_str(&format!("DSHR_DESKTOP_PROVIDER={provider}\n"));
-    }
-    if let Some(model) = &settings.model {
-        text.push_str(&format!("DSHR_DESKTOP_MODEL={model}\n"));
-    }
     for (key, value) in &settings.env {
         text.push_str(&format!("{key}={value}\n"));
     }
@@ -626,7 +654,55 @@ pub(crate) fn save_provider_settings(
         )
         .map_err(|error| format!("chmod desktop.env: {error}"))?;
     }
+    let mut user = dshr_config::read_user_config(home);
+    let root = user
+        .as_object_mut()
+        .ok_or_else(|| "config.yaml is not an object".to_owned())?;
+    let model = root
+        .entry("model".to_owned())
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| "config.yaml model is not an object".to_owned())?;
+    if let Some(provider) = &settings.provider {
+        model.insert("provider".into(), serde_json::json!(provider));
+    }
+    if let Some(name) = &settings.model {
+        model.insert("name".into(), serde_json::json!(name));
+    }
+    match settings
+        .env
+        .get("OPENAI_BASE_URL")
+        .filter(|value| !value.trim().is_empty())
+    {
+        Some(base_url) => {
+            model.insert("base_url".into(), serde_json::json!(base_url));
+        }
+        None => {
+            model.remove("base_url");
+        }
+    }
+    dshr_config::write_user_config(home, &user)
+        .map_err(|error| format!("write config.yaml: {error}"))?;
     Ok(())
+}
+
+/// Moves the legacy `DSHR_DESKTOP_PROVIDER`/`DSHR_DESKTOP_MODEL` keys from
+/// `desktop.env` into `config.yaml` during startup, so old installs keep their
+/// chosen route/model without the desktop passing flags that shadow Models.
+pub(crate) fn migrate_provider_selection(home: &Path) {
+    let Ok(text) = std::fs::read_to_string(desktop_env_path(home)) else {
+        return;
+    };
+    let has_legacy = text.lines().any(|line| {
+        let line = line.trim();
+        line.starts_with("DSHR_DESKTOP_PROVIDER=") || line.starts_with("DSHR_DESKTOP_MODEL=")
+    });
+    if !has_legacy {
+        return;
+    }
+    if let Some(settings) = load_provider_settings(home) {
+        let _ = save_provider_settings(home, &settings);
+    }
 }
 
 pub(crate) fn ensure_provider(home: &Path) -> Result<Option<ProviderSettings>, String> {

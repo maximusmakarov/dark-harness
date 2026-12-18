@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dshr_i18n::Lang;
 use leptos::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
@@ -23,6 +24,7 @@ pub(crate) struct WorkspaceCtx {
     pub(crate) folder_path: RwSignal<String>,
     pub(crate) folder_error: RwSignal<String>,
     pub(crate) folder_prompt: RwSignal<bool>,
+    pub(crate) lang: RwSignal<Lang>,
 }
 
 #[allow(unused_variables)]
@@ -37,6 +39,7 @@ pub(crate) fn load_tree_dir(ctx: WorkspaceCtx, path: String) {
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     let token_value = token.get_untracked();
@@ -64,6 +67,7 @@ pub(crate) fn load_tree_root(ctx: WorkspaceCtx) {
         folder_path,
         folder_error,
         folder_prompt,
+        lang,
     } = ctx;
 
     tree_children.set(BTreeMap::new());
@@ -81,7 +85,7 @@ pub(crate) fn load_tree_root(ctx: WorkspaceCtx) {
             children.insert(home_path.clone(), home.entries);
             expanded.insert(home_path.clone());
             roots.push(DirEntry {
-                name: "Home".to_owned(),
+                name: lang.get_untracked().shell_labels().home.to_owned(),
                 path: home_path,
             });
         }
@@ -108,6 +112,7 @@ pub(crate) fn expand_tree(ctx: WorkspaceCtx, path: String) {
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     if tree_expanded.get_untracked().contains(&path) {
@@ -133,6 +138,7 @@ pub(crate) fn toggle_tree(ctx: WorkspaceCtx, path: String) {
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     if tree_expanded.get_untracked().contains(&path) {
@@ -161,6 +167,7 @@ pub(crate) fn adopt_workspace(ctx: WorkspaceCtx, path: String, new_session: impl
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     workspace.set(path.clone());
@@ -188,6 +195,7 @@ pub(crate) fn open_folder_modal(ctx: WorkspaceCtx) {
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     folder_path.set(workspace.get_untracked());
@@ -208,6 +216,7 @@ pub(crate) fn choose_workspace(ctx: WorkspaceCtx, new_session: impl Fn() + 'stat
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     if let Some(promise) = tauri_invoke("pick_project_folder") {
@@ -239,6 +248,7 @@ pub(crate) fn select_workspace(ctx: WorkspaceCtx, path: String) {
         folder_path,
         folder_error,
         folder_prompt,
+        lang: _,
     } = ctx;
 
     workspace.set(path);

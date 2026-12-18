@@ -9,7 +9,7 @@ use std::path::Path;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use dshr_agent::TurnPreset;
+use dshr_agent::{PermissionMode, TurnPreset};
 use serde_json::{Value, json};
 
 use crate::{AppState, auth, settings_api, workspaces_api};
@@ -61,6 +61,18 @@ pub(crate) async fn host_info(
         .iter()
         .map(|(name, enabled)| json!({"name": name, "enabled": enabled}))
         .collect();
+    let sandbox_mode = match state.config.mode {
+        PermissionMode::ReadOnly => "read-only",
+        PermissionMode::WorkspaceWrite | PermissionMode::AutoReview => "workspace-write",
+        PermissionMode::DangerFull => "danger-full-access",
+    };
+    let spill_root = state
+        .config
+        .workspace
+        .join(".dshr")
+        .join("spills")
+        .display()
+        .to_string();
     Ok(Json(json!({
         "presets": presets,
         "defaultPreset": default_preset,
@@ -68,5 +80,12 @@ pub(crate) async fn host_info(
         "model": provider.model(),
         "workspaces": workspaces,
         "pluginPackages": plugin_packages,
+        "workspace": current,
+        "spillRoot": spill_root,
+        "sandbox": {
+            "defaultMode": sandbox_mode,
+            "workspaceRoot": current,
+            "additionalWritableRoots": [],
+        },
     })))
 }

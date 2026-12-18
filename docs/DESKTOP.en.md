@@ -2,9 +2,9 @@
 
 # Desktop
 
-## Current view (08.12.2026)
+## Current view (2026-12-18)
 
-The desktop shell starts a local `dshr serve` and opens the same Web UI: a DSH-like sidebar, Settings 800×800, Plugins page, composer modes and access chip. The window is 1280×860 (min 720×480); the transport is the same HTTP/SSE, without native APIs in the page.
+The desktop shell starts a local `dshr serve` and opens the same Web UI: a DSH-like sidebar, Settings with Account/General/Agent presets/Connection/Quality/Models/Web search/Plugins sections (including Market and Official DSH bundles), Plugins page, composer modes and access chip. the whole web UI (shell, Models, Settings/Quality/Plugins/Market, errors) and native windows are ru/en; the web UI language switches in Settings → General without a reload. The window is 1280×860 (min 720×480); the transport is the same HTTP/SSE, without native APIs in the page.
 
 ![desktop](screenshots/ui/dshr-desktop-1280-dark.png)
 
@@ -26,12 +26,12 @@ Settings live in the **Settings** window (tray → **Settings…**, and on first
 
 | Where | Sections | Where it is saved |
 |---|---|---|
-| Desktop window (tray → Settings…) — **one page in the official design system**: provider cards with a state dot, an editor with an API key (mask + reveal), base URL, model and server; see the screenshots below | `<home>/desktop.env` (0600) and `<home>/desktop-server.json` (0600) |
-| Application web UI — the Settings screen with a **sidebar of sections** (Connection / Models / Web search / Plugins); opened by the **Open app settings** button in the desktop window, tray → Settings → Open app settings) | **Connection** (state), **Models** (provider catalog, profile, model list, active route), **Web search** (Brave key), **Plugins** (list of Cordis plugins with toggles) | `config.yaml` + `<home>/models.yaml` — via `/v1/config/model`, `/v1/config/providers`, `/v1/config/search`, `/v1/plugins/*` |
+| Desktop window (tray → Settings…) — **one page in the official design system**: provider cards with a state dot, an editor with an API key (mask + reveal), base URL, model and server; see the screenshots below | `<home>/desktop.env` (0600) and `<home>/desktop-server.json` (0600) | ✅ |
+| Application web UI — the Settings screen with a **sidebar of sections** (Account / General / Agent presets / Connection / Quality / Models / Web search / Plugins); opened by the **Open app settings** button in the desktop window, tray → Settings → Open app settings) | **Quality** (step/token limits, output limit, compaction, effective reasoning effort, discovered AGENTS.md and skills; applies from the next turn), **Agent presets** (default preset), **Models** (provider catalog, profile, model list, active route), **Web search** (Brave key), **Plugins** (list of Cordis plugins with toggles) | `config.yaml` + `<home>/models.yaml` — via `/v1/config/model`, `/v1/config/quality`, `/v1/config/providers`, `/v1/config/search`, `/v1/plugins/*` |
 
 The **Save and restart** button validates the fields (URL scheme, `http(s)`), checks `/v1/health` for attach, writes the files and restarts the shell. An empty token field leaves the previously written secret.
 
-Providers and models are no longer passed via `--provider/--model` flags: they are read by `config.yaml` (the `model` section), which the **Models** web UI edits. The environment (`desktop.env`) supplies only credentials.
+Providers and models are no longer passed via `--provider/--model` flags: they are read by `config.yaml` (the `model` section). The native Settings window and the web **Models** page write the same user layer of `config.yaml`, so the choice is not overwritten after a restart; `desktop.env` supplies only credentials, and legacy `DSHR_DESKTOP_PROVIDER/MODEL` keys are migrated into `config.yaml` at startup.
 
 ### Settings styling
 
@@ -74,7 +74,7 @@ Environment variables override the file: `DSHR_DESKTOP_SERVER_URL`, `DSHR_DESKTO
 
 ## Tauri (implemented)
 
-`crates/desktop` is a thin Tauri v2 shell. It does not add a second protocol and does not expose native APIs to the page: it opens the Leptos UI in the system webview (in local mode — on the loopback server it starts). The token is substituted into the URL (`?token=…`) and saved in `localStorage`.
+`crates/desktop` is a thin Tauri v2 shell. It does not add a second protocol and does not expose native APIs to the page: it opens the Web UI (the official React shell on `/`, Leptos is the `/legacy` fallback) in the system webview (in local mode — on the loopback server it starts). The token is substituted into the URL (`?token=…`) and saved in `localStorage`.
 
 ```sh
 CARGO_TARGET_DIR=target cargo build --release --manifest-path crates/desktop/Cargo.toml
@@ -94,7 +94,7 @@ Login-shell environment: a GUI launch on macOS/Linux does not read `~/.zshrc`, a
 
 CLI: `<home>/bin/dshr` (and `dshr.cmd` on Windows) is a launcher that runs `dshr` from the bundle with `--home` and the active profile; it works even when the application is closed, and is overwritten on startup, so moving the bundle is picked up. The tray **Install CLI command…** additionally links it into `~/.local/bin/dshr` without overwriting a foreign command.
 
-Shell language: `DSHR_DESKTOP_LANG=ru|en` (by default — the system locale); tray items and shell dialogs are translated. The tray has **About dshr** (version, home, profile, platform) and **Developer tools** (window Tauri devtools).
+Shell language (FP-13, t12 2026-12-17): `DSHR_DESKTOP_LANG=ru|en` is the explicit override; otherwise `ui.language` from `<home>/config.yaml` is used, and without it the system locale decides. Tray items and every native surface are translated: the **Settings** window (labels, hints, buttons and validation errors), the recovery window (title, hint, action buttons, profile and plugin lists), updater statuses and messages (check, download, install, replace, GitHub API error) and tray notifications. When `ui.language` changes in Settings the tray is rebuilt within ~1 s (live switch), new Settings/recovery windows use the new language, and an already-open Settings window picks it up on reopen or restart; `DSHR_DESKTOP_LANG` and the system locale remain overrides, unknown keys stay English. The web UI language is the same `ui.language` in `config.yaml` (Settings → General) and applies immediately without a reload; `ru` is the default. Plugin frames receive the active language through host-state (`ctx.locale`/`ctx.get('locale')`: `{active, locale}` ru/en, fallback en; `bind`/`t()` switch without a reload). The tray has **About dshr** (version, home, profile, platform) and **Developer tools** (window Tauri devtools).
 
 Tray: Show/Hide, Open in browser, Open terminal, Open config folder, Restart in safe mode / Restart normally, New profile…, Export diagnostics…, Check for updates…, Profile (list `default` + `<home>/profiles/*`, switching via `desktop-profile` and shell restart) and Quit. Window: tray Window → Compatibility/Enhanced/Extended and Material (macOS vibrancy, transparency). Extended — overlay title bar with shifted traffic lights (macOS); on Linux/Windows — a frameless window with a custom titlebar (drag/minimize/maximize/close via Tauri). Settings are stored in `<home>/desktop-window.json`; a change restarts the shell.
 
@@ -122,13 +122,19 @@ scripts/package-desktop.sh 0.1.0
 ./dist/dshr.app/Contents/MacOS/dshr-desktop --check
 ```
 
-`--check` verifies starting the sidecar server without a window. Updates: "Check for updates…" and a background check of GitHub Releases; "Download update…" downloads the macOS zip, verifies SHA256SUMS, unpacks it to `<home>/updates/<version>` and reveals it in Finder. Tray **Install downloaded update…** (macOS) starts a helper: it waits for the application to exit, replaces the current `.app` and opens the new one. The replacement is user-initiated (a tray button), and there is no notarization.
+`--check` verifies starting the sidecar server without a window. Updates: "Check for updates…" and a background check of GitHub Releases (notification only; no download or install); "Download update…" downloads the platform asset, verifies `SHA256SUMS` and unpacks the macOS zip / Linux tar into `<home>/updates/<version>` or saves the Windows `setup.exe` / Linux `.deb`. Tray **Install downloaded update…** and the Settings Install button are strictly user-initiated: a helper waits for the application to exit, then
+- macOS: replaces the current `.app` and opens the new one (ad-hoc; notarization is not planned, owner decision 2026-12-17);
+- Windows: runs the NSIS `dshr-<version>-setup.exe /S` (per-user) and opens `%LOCALAPPDATA%\dshr\dshr-desktop.exe`;
+- Linux: for a system install (`/usr/...`, `/opt/...` or a read-only directory) opens the `.deb` via `xdg-open` (the user confirms installation in the package manager); for a portable directory the helper replaces `dshr-desktop` and `dshr` in the current binary's directory and restarts it.
 
-Owner's decision (08.12.2026): notarization is not required — the product is for personal use, an ad-hoc signature is sufficient. Since round 199 the same is available in Settings → **Updates**: Stable/Beta channel, Check now / Download / Install and status (phase + version + typed error `network|disk|checksum|asset|install|other`). Each step writes `<home>/desktop-update-state.json`, which the server exposes at `/v1/desktop/update` (read-only), and the web UI General shows the "Desktop update" row when the file exists. Before downloading, free space is checked (`df -k`, minimum 250 MiB), so that a full disk is an error `disk` rather than a truncated archive. The recovery window (Retry/Safe mode/Diagnostics/Config/plugins/profiles/Quit) and window modes (compatibility/extended/enhanced + Material) are implemented; the matrix — [PARITY.md](PARITY.en.md), the official `apps/desktop` 0.2.2-rc.3 — there too.
+Integrity: `SHA256SUMS` is required and verified with the built-in SHA-256 (no external `shasum`/`sha256sum`). If the release has `SHA256SUMS.sig`, it is checked against `SHA256SUMS.pub`; `DSHR_UPDATE_PUBLIC_KEY` (32-byte hex) enables strict mode — the signature is mandatory and must match the pinned key. Unsigned releases are allowed (owner decision on Windows/Apple signing), but without `DSHR_UPDATE_PUBLIC_KEY` the signature from the same release is a consistency check, not authenticity. `README`/`RELEASE` describe the keys and signing.
+
+Owner's decision (08.12.2026, confirmed 2026-12-17): notarization is not required — the product is for personal use, an ad-hoc signature is sufficient. Since round 199 the same is available in Settings → **Updates**: Stable/Beta channel, Check now / Download / Install and status (phase + version + typed error `network|disk|checksum|signature|asset|install|other`). Each step writes `<home>/desktop-update-state.json`, which the server exposes at `/v1/desktop/update` (read-only), and the web UI General shows the "Desktop update" row when the file exists. Before downloading, free space is checked (`df -k` on macOS/Linux, PowerShell `Get-PSDrive` on Windows, minimum 250 MiB), so that a full disk is an error `disk` rather than a truncated archive. After a successful Install from Settings the app exits so the helper can replace the files; on an error the window stays open with the typed status. The recovery window (Retry/Safe mode/Diagnostics/Config/plugins/profiles/Quit) and window modes (compatibility/extended/enhanced + Material) are implemented; the matrix — [PARITY.md](PARITY.en.md), the official `apps/desktop` 0.2.2-rc.3 — there too.
 
 ## DMG
 
-`scripts/package-dmg.sh <version>` builds `dist/dshr-<version>.dmg` from the `.app` (Applications link, UDZO); the release workflow adds it after notarization.
+`scripts/package-dmg.sh <version>` builds `dist/dshr-<version>.dmg` from the `.app` (Applications link, UDZO); the release workflow adds it to the release, notarization is not planned
+(owner decision 2026-12-17, B2 removed; the pipeline stays optional).
 
 ## Linux / Windows
 

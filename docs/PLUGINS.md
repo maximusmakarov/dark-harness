@@ -83,6 +83,17 @@ dshr plugin verify ~/.dshr/plugins/echo.yaml --key <hex public key>
 списке ключей отклоняются. Приватный ключ — 32-байтная hex-строка, `keygen` пишет
 файл с правами `0600` на Unix.
 
+**Модель угроз подписи (AB-5).** Подпись покрывает имя и sha256 wasm и
+проверяется по `trusted_keys` из конфига, поэтому подмена `.wasm`, переименование
+или подмена манифеста без приватного ключа отклоняются; тесты
+`rejects_unsigned_plugin_when_signature_is_required`,
+`rejects_signature_from_untrusted_key`,
+`rejects_signature_without_trusted_keys` зелёные. Границы: отзыва ключей, срока
+действия и прозрачного журнала (CT) нет — скомпрометированный ключ остаётся
+доверенным, пока его не удалят из конфига; `sha256` без подписи не является
+авторизацией. Критерий появления отзыва/журнала — отдельное решение владельца
+(см. `docs/TECH-DEBT.md`).
+
 ## WASM hot reload
 
 `WasmManager` следит за `<home>/plugins` и `.dshr/plugins` (fingerprint
@@ -101,10 +112,54 @@ workspace (пути относительно корня); `ctx.exec`/`ctx.net` �
 
 ## Cordis / npm (sidecar)
 
-JS-плагины исполняются отдельным процессом `node`; bootstrap публикует их
-`ctx.tool(...)` как MCP-сервер, поэтому инструменты идут через существующий конвейер.
+JS-плагины исполняются отдельным процессом `node` в платформенной песочнице
+(Seatbelt/Landlock/AppContainer) по умолчанию: policy `workspace-write`,
+`network: allow` на macOS/Linux и `deny` на Windows. В `ctx.tool(...)` bootstrap —
+публикатор MCP-сервера, поэтому инструменты идут через существующий конвейер.
 При наличии пакета `cordis` рядом с плагином создаётся настоящий `Context` и
 вызывается `ctx.plugin(plugin)`, иначе вызывается `plugin.apply(ctx)` напрямую.
+
+Политика sidecar задаётся в `plugins.cordis[].sandbox` (те же значения, что у
+MCP, см. [MCP.md](MCP.md#песочница)):
+
+```yaml
+plugins:
+  cordis:
+    - name: demo
+      entry: plugins/demo.mjs
+      grants:
+        read: [shared]
+        write: [out]
+      sandbox:
+        mode: workspace-write   # read-only | workspace-write | danger-full-access
+        network: allow          # по умолчанию allow на macOS/Linux, deny на Windows
+```
+
+Песочница sidecar по умолчанию делает записываемыми workspace, temp,
+`<home>/cordis` (bootstrap, `config-forms`, `settings.json`, `compat/`) и
+каталоги из `grants.write`; на Windows дополнительно выдаётся read-only доступ к
+`<home>/runtimes`, каталогу `node` и каталогу пакета плагина. `grants.read`
+расширяет чтение на Windows. `sandbox.mode: danger-full-access` — явный opt-out
+с предупреждением; при недоступном backend sidecar не запускается fail-closed
+(плагин пропускается с предупреждением). Native addons по-прежнему запрещены
+отдельным флагом `--no-addons`.
+
+На Windows AppContainer не умеет выдавать сеть, поэтому `network: allow`
+отклоняется fail-closed, а default `deny` оставляет sidecar без loopback
+host-bridge и HTTP-маршрутов плагинов (инструменты работают; плагинам, которым
+нужны `sessions`/`webServer`), нужен явный opt-out. На macOS/Linux действует
+read-scope t10 (`sandbox.read_scope`, `protected` по умолчанию: секреты
+закрыты, система/кэши/workspace читаются; `unrestricted` — явный opt-out);
+сеть при `allow` не ограничивается. Это остаточные
+границы, а не отказ изоляции файлов записи. На проверенной Windows 11 24H2 VM
+t17 исправил запуск пользовательского `node.exe` (Node 24.21.0, включая
+runtime-pack): helper создаёт приватный window station/desktop для user32/GDI и
+добавляет `ALL RESTRICTED APPLICATION PACKAGES:(S,RA)` на каталоги-предки.
+Реальный Cordis `plugin.mjs` стартует с default-политикой при этих ACE
+(проверено с эквивалентными ACE; полный интеграционный прогон с ACE от helper
+не завершён из-за нестабильности VM). Batch-шимы (`npx.cmd`) отдельно не
+проверены; при отказе — явный `sandbox.mode: danger-full-access`. Отчёт —
+[reports/mcp-cordis-sandbox-2026-12-17.md](reports/mcp-cordis-sandbox-2026-12-17.md).
 
 ```yaml
 plugins:
@@ -136,41 +191,115 @@ PATH. Кэша грантов нет: каждый запуск sidecar полу
 
 ## npm-резолвер и content-addressed store
 
-`dshr plugin npm add <spec>` не вызывает `npm`: пакет ставит собственный резолвер
-из крейта `dshr-npm`.
+`dshr plugin npm add <spec>` устанавливает пакет собственным резолвером из крейта
+`dshr-npm`, не вызывая `npm`: registry-пакеты, npm-алиасы, локальные
+`file:`/`link:`/`portal:`/пути (каталог или `.tgz`) и git-спеки, включая
+транзитивные git-зависимости. Legacy `npm` fallback остаётся только для спек,
+которые резолвер не выражает: удалённый `http(s)://…tgz` и root `workspace:`.
 
 - **Реестр**: packument-запросы к `DSHR_NPM_REGISTRY` (по умолчанию
   `https://registry.npmjs.org`) с `Accept: application/vnd.npm.install-v1+json`,
   кэш в `<home>/npm/registry`; при недоступной сети используется кэш.
 - **Спеки**: `name`, `name@range`, `@scope/name@range`, dist-теги (`latest`,
-  `beta`); поддержаны npm-формы записи диапазонов — пробелы (`>= 2.1.2 < 3.0.0`),
-  дефисные диапазоны (`1.2.3 - 2.0.0`) и объединения (`^1 || ^3`).
+  `beta`), npm-алиасы `alias@npm:target@range` (и `"alias": "npm:target@range"`
+  в зависимостях: каталог остаётся `node_modules/alias`, packument и tarball
+  берутся у `target`), `workspace:*`/`workspace:^`/`workspace:range`,
+  `file:`/`link:`/`portal:` и локальный путь (каталог или `.tgz`) как на
+  верхнем уровне, так и в зависимостях локального пакета (путь разрешается
+  относительно него), git-спеки (`git+https://`, `git+ssh://`, `git+file://`,
+  `git@host:path`, `github:`/`gitlab:`/`bitbucket:`, `https://…repo.git`) с
+  `#<branch|tag|commit>`, `#semver:<range>` и подкаталогом `&path:/…` или
+  `::path:…`; npm-формы диапазонов — пробелы (`>= 2.1.2 < 3.0.0`), дефисные
+  диапазоны (`1.2.3 - 2.0.0`) и объединения (`^1 || ^3`).
+- **Workspace**: внутри локального монорепозитория (`pnpm-workspace.yaml` или
+  `package.json#workspaces`) `workspace:*`/`workspace:^`/`workspace:~` и
+  `workspace:<range>` разрешаются в соседний workspace-пакет (версия
+  проверяется по диапазону); без workspace (published registry-пакет)
+  спецификация, как и раньше, переписывается в registry `latest`/диапазон с
+  WARN.
+- **Git**: для git-спеки нужен системный `git`; выполняется shallow fetch
+  `--depth 1 --no-tags`, checkout по коммиту кладётся в
+  `<home>/npm/git/<url-hash>/commits/<commit>/` без `.git`, ветка/тег
+  фиксируется в `refs/`-записи кэша, `#semver:<range>` выбирает максимальный
+  подходящий тег. Подмодули не подтягиваются. Окружение `GIT_*` очищается
+  (кроме `GIT_SSH`/`GIT_SSH_COMMAND`), запросы паролей/askpass отключены,
+  хуки/fsmonitor/submodule/gc отключены, протоколы ограничены `https:ssh`
+  (`file` для `git+file`), редиректы HTTP запрещены; URL с credentials,
+  `http://`/`git://` и ssh без пользователя отклоняются.
 - **Граф**: транзитивные `dependencies`; совместимая версия переиспользуется
   (hoisting в `node_modules`), конфликтующая вкладывается в
-  `node_modules/<dependent>/node_modules`; `optionalDependencies` — best-effort
-  при `include_optional`, `devDependencies` игнорируются.
+  `node_modules/<dependent>/node_modules`; git- и локальные пакеты — обычные
+  узлы графа, их зависимости резолвятся рекурсивно (транзитивная
+  git-зависимость registry-пакета скачивается через git); `optionalDependencies`
+  — best-effort при `include_optional`, `devDependencies` игнорируются.
 - **Store**: тарболы проверяются по `dist.integrity` (SRI sha512, fallback
   sha1) и распаковываются один раз в `<home>/npm/cas/<digest>/`; tar-архив
-  кэшируется в `<home>/npm/cache/tarballs`. Распаковка отклоняет абсолютные
-  пути, `..`, ссылки за пределы пакета и спецфайлы, потолок — 512 МиБ.
+  кэшируется в `<home>/npm/cache/tarballs`; локальный `.tgz` кладётся в CAS по
+  sha512 своих байтов. Распаковка отклоняет абсолютные пути, `..`, ссылки за
+  пределы пакета и спецфайлы, потолок — 512 МиБ.
 - **Материализация**: пакеты не симлинкуются, а раскладываются жёсткими
   ссылками (fallback — копия). Node разрешает симлинк в реальный путь, поэтому
   симлинк в store ломал импорты зависимостей изнутри пакета — та же проблема,
-  которую pnpm решает отдельными `node_modules` в store.
+  которую pnpm решает отдельными `node_modules` в store. У локальных и
+  git-пакетов их собственные `node_modules`/`.git` не копируются, а ссылки
+  внутри пакета проверяются на выход за его пределы.
 - **Lock**: `<install dir>/dshr-npm-lock.json` (`lockfileVersion`, `roots`,
-  точные версии, integrity, пути); `dshr plugin npm update` пере-резолвит
-  зависимости из `package.json` и переписывает lock.
-- **Никаких lifecycle-скриптов**: `preinstall`/`postinstall`/`install` пакетов
-  не выполняются.
+  точные версии, integrity, пути, зависимости, `optionalDependencies`,
+  `peerDependencies` и `source` — registry/git/local). Повторная установка
+  берёт совместимые с диапазоном версии из lock, git-коммит из lock; dist-тег
+  online резолвится заново (lock для тега используется только в `--offline`).
+  Lock + CAS + git-кэш позволяют повторить установку offline без кэша
+  metadata. `package.json` обёртки хранит исходную спеку (например, ветку git),
+  а разрешённый commit — в lock; `dshr plugin npm update` пере-резолвит
+  зависимости из `package.json` (ветка git запрашивается заново) и переписывает
+  lock.
+- **Lifecycle/build policy**: все пути установки по умолчанию передают
+  `npm_config_ignore_scripts=1`; собственный резолвер скрипты при установке не
+  запускает. После установки dshr сканирует пакеты с `preinstall`/`install`/
+  `postinstall`: нерешённые пакеты попадают в
+  `<home>/cordis/build-policy.json` (`allowBuilds`: `true`/`false`/строка
+  «set this to true or false»). Запускаются только явно одобренные:
+  `dshr plugin npm add … --approved-build NAME` (повторяемый), заранее
+  `dshr plugin npm approve-builds NAME` (после `pending-builds`), либо
+  одноразовый глобальный `--allow-lifecycle-scripts`. Одобренные скрипты
+  выполняются напрямую с npm-подобным окружением и `node_modules/.bin` в
+  `PATH`; denied не выполняются никогда; `dshr plugin npm pending-builds
+  [--json]` печатает ожидающие пакеты. `POST /v1/plugins/install` и
+  market-install возвращают `pendingBuilds`/`approvedBuilds`, а
+  `pluginManager.installBundle(spec, {approvedBuilds})` пробрасывает их (старый
+  `allowBuilds`-массив принимается как алиас).
+- **Нативные `.node`/N-API аддоны**: sidecar запускает Node с `--no-addons` по
+  умолчанию (загрузка даёт `ERR_DLOPEN_DISABLED`). Явный opt-in:
+  `dshr plugin npm add --allow-native-addons` (пишет
+  `plugins.cordis[].allow_native_addons: true`), либо вручную поле конфига
+  `allow_native_addons: true`, либо `DSHR_ALLOW_NATIVE_ADDONS=1` в env плагина/
+  процессе. При установке `.node`-файлы обнаруживаются и печатается
+  предупреждение о риске; включённый opt-in тоже логирует предупреждение.
+- **Оффлайн и лимиты**: `dshr plugin npm add --offline` читает только
+  закэшированные packument, store, git-кэш и локальные файлы; отсутствующий
+  tarball или git-checkout даёт явную ошибку, сеть не используется
+  (legacy-путь получает `npm_config_offline=true`); лимиты графа — 1500
+  пакетов, глубина 64, tarball 512 МиБ; CAS/integrity/lock сохранены.
+- **Fallback**: только `http(s)://…tgz` и root `workspace:` уходят в legacy
+  `npm install` (`DSHR_NPM`, с `npm_config_ignore_scripts=1`); ошибка
+  отсутствия инструмента понятная. Имя пакета для config/entry берётся из
+  фактически установленного `package.json`; `--name` задаёт имя конфига, а для
+  legacy-спек дополнительно нужно имя, которое не выводится из спеки.
 
-Ограничения: `peerDependencies` не устанавливаются (npm ≥ 7 ставит их сам), а
-спеки `workspace:^`/`link:…`/`file:` отклоняются с явной ошибкой — такие
-зависимости бывают у неаккуратно опубликованных пакетов.
+Остаточные допустимые отличия: `peerDependencies` ставятся best-effort (как
+optional, конфликт с уже hoisted копией пропускается); `workspace:`/`link:`/
+`file:` в опубликованных registry-зависимостях переписываются в registry,
+поэтому возможна версия не из монорепозитория; git-подмодули не скачиваются;
+вместо `pnpm-lock.yaml` используется собственный `dshr-npm-lock.json`, а
+`allowBuilds` хранится в JSON `<home>/cordis/build-policy.json`, а не в pnpm
+YAML; `link:`/`portal:` и workspace-пакеты материализуются hard-link копией, а
+не симлинком; `devDependencies` не устанавливаются.
 
 ### Host-пакеты `@deepseek-ai/dsh-*`
 
-Sidecar ставит Node resolve hook, который подменяет известные host-пакеты
-встроенными шимами до импорта плагина:
+Sidecar ставит Node resolve hook: если host-пакет `@deepseek-ai/dsh-*`
+установлен вместе с плагином, используется его настоящий экспорт; встроенные
+шимы остаются fallback для хостовых пакетов, которые sidecar не устанавливает:
 
 - `@deepseek-ai/dsh-tools` — `defineTool` (нормализует `parameters` в
   JSON Schema), `projectToolSchema`, `ToolArgsError`,
@@ -179,11 +308,24 @@ Sidecar ставит Node resolve hook, который подменяет изв
   `createSystemMessage`, `createDeveloperMessage`,
   `createToolResultMessage`, `createMessage`;
 - `@deepseek-ai/dsh-error` — `HarnessError`;
-- `@deepseek-ai/dsh-brand` — `brandString`.
+- `@deepseek-ai/dsh-brand` — `brandString`, `brandNumber` (нужен `dsh-session` 0.3.0-rc.1);
+- `@deepseek-ai/dsh-skill` — `BUNDLED_SKILL_RANK`, `isSkillName`, `isModelInvocable`, `isUserInvocable`, `escapeText`, `renderSkillContent` (используется официальным `@deepseek-ai/dsh-skill-badge@0.3.0-rc.1`).
+- `@deepseek-ai/cordis` — `Service`/`Context`: `Service` регистрирует себя в
+  одиночном контексте sidecar (`ctx.provide`/`ctx.reflect.provide`), чтобы
+  реальные host-packages импортировались без полного Cordis-приложения;
+  `loader.entries()` возвращает read-only список для конфликт-проверок.
 
-Неизвестные `@deepseek-ai/dsh-*` пока не шимятся и дают явную ошибку
-резолва: лучше честный отказ, чем неверный экспорт. Спеки `file:`/`git+`
-обслуживает прежний путь через бинарь npm (`DSHR_NPM`).
+Остальные `@deepseek-ai/dsh-*` не шимятся: если пакет не установлен как
+peer/зависимость плагина, импорт даёт явную ошибку резолва (лучше честный отказ,
+чем неверный экспорт), а официальные бандлы с заведомо неподдержанными host-
+пакетами помечены `compatible: false` в каталоге официальных записей и не
+устанавливаются. Инвентаризация reference 0.3.0-rc.1: шимятся перечисленные
+выше пакеты; клиентские `@deepseek-ai/dsh-client-*` и `dsh-client-ui-*` относятся
+к клиентскому рантайму и в host-half не подменяются; `dsh-mcp-*`/`dsh-host-*`/
+`dsh-api-*`/`dsh-typert-*` требуют host-сервисов, которых в sidecar нет;
+`dsh-plugin-manager`/`dsh-settings`/`dsh-config-editor`/`dsh-official-bundles`/
+`dsh-app-boot` принадлежат композиции и управлению dshr, а не плагину. Спеки
+Спеки `file:`/`git+` ставит собственный резолвер (git-спеки — через системный `git`).
 
 ## Runtime pack (Node для sidecar)
 
@@ -223,13 +365,14 @@ Windows-дистрибутивы Node поставляются `.zip` (с рау
 
 Cordis-sidecar больше не требует системного `node`: если `DSHR_NODE` не задан и
 пак не установлен, `ensure_node` один раз скачивает запиненный Node **24.21.0**
-(macOS/Linux, arm64/x64) с `nodejs.org` и проверяет sha256 из `runtime.rs`
-(`bed7eea…`, `1462cb3…`, `724282c…`, `6e1db87…`), затем распаковывает его в
+(macOS/Linux/Windows, arm64/x64; для Windows — `.zip` с `node.exe` в корне) с
+`nodejs.org` и проверяет sha256 из `runtime.rs` (`bed7eea…`, `1462cb3…`,
+`724282c…`, `6e1db87…`, плюс `win-x64`/`win-arm64`), затем распаковывает его в
 `<home>/runtimes/node/24.21.0` и делает активным. Признак в логе:
-`dshr: installed node 24.21.0 runtime pack at …`. Windows (zip-дистрибутив)
-продолжает использовать системный `node`. Отключить авто-скачивание:
-`DSHR_RUNTIME_AUTO=0`; при сетевой ошибке sidecar откатывается на `node` из PATH
-с предупреждением.
+`dshr: installed node 24.21.0 runtime pack at …`. Отключить авто-скачивание:
+`DSHR_RUNTIME_AUTO=0`; при отсутствии `curl`, сетевой ошибке или ошибке
+скачивания sidecar предупреждает и откатывается на `node` из PATH. Без Node и
+без сети sidecar не стартует и предлагает `dshr runtime install`.
 
 ## Совместимость с host-плагинами DSH
 
@@ -285,6 +428,56 @@ rw_connect…»). `dsh-mnemon@0.5.46` активируется, публикуе
 сверяет shadow-регистрации через `ctx.slots.subscribe`/`getVersion` — сервис
 `subagents` и `configForms` в шиме есть, такой деградации больше нет.
 
+## Индексы плагин-маркета (формат DSH 1)
+
+DSH не поставляет собственный индекс-источник: маркетплейс — это JSON-файл формата 1 по https/http URL или в git-репозитории, который пользователь добавляет сам. Dark Harness читает такие же индексы:
+
+- в веб-UI/десктопе: **Plugins → Market** — добавить/удалить URL источника, искать по индексу (имя, автор, ключевые слова, title/description), фильтровать по объявленным категориям и меткам, сортировать (порядок индекса, релевантность, дата публикации, объявленные `sortKeys` и направление), листать страницы (`limit`/`offset`, 10/20/50/100), выбирать версию из списка (несовместимая по `engines.dsh` помечена и не устанавливается) и устанавливать её только после preview и явного подтверждения; загрузка и ошибки показываются в самом разделе, а http-источник выделяется предупреждением и не добавляется, пока `allow_insecure_market_indexes` выключен;
+- в `config.yaml`: `plugins: { market_indexes: ["https://cdn.dsh.so/market/index.json"], allow_insecure_market_indexes: false }` (user-слой; поддерживаются `https://`, `git+https://`, `git+ssh://` и локальный `git+file://`); по умолчанию `dshr` подключает публичный DSH.SO-индекс `https://cdn.dsh.so/market/index.json` (сторонний install-verified/security-audited каталог; DSH сам индекс не поставляет); `market_indexes: []` убирает источник, можно заменить своим;
+- API: `GET/PUT /v1/plugins/market/indexes`, `GET /v1/plugins/market/index?url=…&q=…&category=…&label=…&limit=…&offset=…&refresh=1` (также `text`, `labels`, `sort`, `direction`), `POST /v1/plugins/market/preview {url, name, version}`, `POST /v1/plugins/market/install {url, name, version, confirm: true, allow_lifecycle_scripts?}`.
+
+Скриншоты раздела: [dshr-market-1440-dark.png](screenshots/ui/dshr-market-1440-dark.png) и [dshr-market-confirm-1440-dark.png](screenshots/ui/dshr-market-confirm-1440-dark.png); полная матрица 1440×900/1280×800 dark/light — в [docs/screenshots/ui/README.md](screenshots/ui/README.md).
+
+Валидация повторяет исполнитель правил DSH `@deepseek-ai/dsh-plugin-market-index`: `format: 1`, обязательный `title`, `plugins[].name` (npm-имя), `versions[].version` (точный SemVer), `publishTimestamp` (целые секунды Unix в `[0, 10^11)`), `source` (`npm` с необязательным registry; `git` с каноническим `https://` URL, 40-hex commit и необязательным `path`), локализованные `title`/`description` с `en` и языковыми id вида `en`/`pt-BR`, объявленные `metadata.categories/labels/sortKeys`, `engines.dsh` как SemVer-диапазон node-semver (без `workspace:`), иконки `data:` до 32 KiB или URL (на git-индексе — только абсолютный `https://` или `data:`), `publishTimestamp` и `homepage`/`repository` по правилам формата. Неизвестные поля игнорируются; `null` в `plugin.metadata` и его полях означает отсутствие значения, а в остальных полях отклоняется; ошибка указывает путь (`$.plugins[0].versions[1].version …`).
+
+Git-индексы: адрес задаётся как `git+https://github.com/owner/repo?path=index.json&ref=main` или `git+ssh://git@host/owner/repo.git?path=…&ref=…` (локально/офлайн — `git+file:///abs/repo`). `path` по умолчанию `index.json`, `ref` — имя ветки или полный 40-hex commit (по умолчанию remote HEAD); допустимы только опции `path` и `ref`, credentials и `#fragment` запрещены, для SSH обязателен пользователь. Чтение идёт через системный `git` (нужен в PATH): `fetch --depth 1 --filter=blob:none --no-tags` в временный bare-репозиторий, затем `ls-tree`/`cat-file` только обычного файла (символические ссылки и подмодули отклоняются), с таймаутами команд/операции, лимитом 16 MiB и общим кэшем индексов 5 минут. Окружение `GIT_*` очищается (кроме `GIT_SSH`/`GIT_SSH_COMMAND`), запросы паролей/askpass отключены, хуки/fsmonitor/submodule/gc отключены, протоколы ограничены `https:ssh` (или `file` для `git+file`), редиректы HTTP запрещены; URL с credentials отклоняется до выполнения команд.
+
+Безопасность установки: индексы по умолчанию принимаются только по `https://`; `http://` запрещён, пока в user-слое не задано `plugins.allow_insecure_market_indexes: true` (UI показывает предупреждение, а `GET /v1/plugins/market/indexes` помечает такой источник полем `insecure` и ошибкой). Перед установкой UI вызывает `POST /v1/plugins/market/preview {url, name, version}` и показывает `name`/`version`/`source`/`spec`/`registry`/`commit` и предупреждение о lifecycle-скриптах. `POST /v1/plugins/market/install` без `confirm: true` возвращает `400`; lifecycle-скрипты legacy npm-fallback (`http(s)://…tgz` и root `workspace:`) по умолчанию заблокированы (`npm_config_ignore_scripts=1`) и запускаются только при `confirm: true` + `allow_lifecycle_scripts: true`; собственный резолвер (npm-реестр, git- и file-спеки) скрипты при установке не выполняет и запускает только явно одобренные (`--allow-lifecycle-scripts`, `--approved-build` или `build-policy.json`).
+
+Поиск и сортировки: `GET /v1/plugins/market/index` принимает `text` (или `q`), `category`, `labels` (через запятую, все должны совпасть; `label` — алиас одного), `sort` (`index` по умолчанию, `relevance`, `published` по максимальному `publishTimestamp`, объявленный id из `sortKeys` или `key:<id>`) и `direction` (`asc`/`desc`; по умолчанию для `published` — `desc`, для ключа — его объявленный `order`). Неизвестный id категории/метки не даёт совпадений, записи без значения sortKey идут последними в обоих направлениях, связи разрешаются исходным порядком индекса. `limit` — 1..100 (иначе `400`), `offset` — сдвиг; ответ содержит `total`, `offset`, `limit`, `nextOffset` и нормализованные `metadata.categories/labels/sortKeys` в форме записей `{id: {title, order?}}`. Каждая версия в ответе несёт `install: {spec, registry?}` и `compatibility` (`{compatible: true}` или `{compatible: false, runtimeVersion, requirements: {"engines.dsh": range}, exempted: false}`), проверяемую по версии dshr node-semver-диапазоном; `defaultVersion` — старшая совместимая стабильная версия (или совместимый prerelease, если стабильных нет), иначе `null`. `preview` показывает `compatibility`/`engines`, а `install` отказывает с `400` и сообщением `requires DSH … (engines.dsh)`, если диапазон не выполняется. Установить можно любую указанную в индексе версию (`version` в теле запроса).
+
+Ограничения: индекс скачивается по https:// (http:// — только при `allow_insecure_market_indexes`) без редиректов, до 16 MiB, с кэшем 5 минут; поддерживаются npm-версии (`<name>@<version>`) и git-версии (`git+https://…git#<commit>[&path:/…]`): DSH-спецификация с `&path:/dir` переводится в синтаксис `git+…git#<commit>::path:dir` и ставится собственным резолвером (git-checkout по коммиту, кэш, lock); для git-установки в системе нужен `git` (без `npm`). Официального индекса DeepSeek не существует — DSH его не поставляет; по умолчанию используется публичный DSH.SO-индекс (сторонний каталог, можно удалить/заменить в `plugins.market_indexes`); добавляйте только доверенные format-1 индексы и проверяйте источник в подтверждении установки.
+
+## Официальные bundles и рекомендации DSH
+
+Список официальных записей эмулирует `@deepseek-ai/dsh-official-bundles` 0.3.0-rc.1: 21 optional bundle, 2 on-demand bundle и 7 официальных connectors с локализованными `title`/`description` (`en`/`ru`), флагами `experimental`/`hidden` и признаком `recommended` (для recommendations DSH — shipped optional bundles и connectors; on-demand в рекомендации не входит). Каждая запись имеет тип `kind` (`optional`/`on-demand`/`connector`) и проверку совместимости с dshr.
+
+Совместимость честная и явная. Каталог перепроверен 18.12.2026 на
+0.3.0-rc.1 (после t2/t4/t5/t6/t8/t9/t12/t16/t18): устанавливаемой остаётся
+только `@deepseek-ai/dsh-experimental-badge-skill-bundle` →
+`@deepseek-ai/dsh-skill-badge@0.3.0-rc.1` (плагин использует сервис `skills`,
+который sidecar предоставляет; живой smoke — sidecar `running: true`,
+`__dshr_skills` возвращает `dsh-badge`). Остальные 29 записей помечены
+`compatible: false` с конкретной `reason`, списком `missing` и владельцем
+`owner`: клиентский UI теперь есть в официальном shell (t4/t16/t18), поэтому
+причины — недостающие host-сервисы/запись сессий/`connection` (timeline,
+terminal, cot-translation, session-auto-resume, connectors/exec-host UI),
+host-пакеты и bundle-patch (`cordis.patch.yml`), нативные/внешние runtime
+(computer-use, Claude Agent SDK, Codex), `mcpManager`/`worktrees`/
+`sessionTitle`/`workflowEngine`/`terminals`/permission presets и
+desktop-only frame-forwarding. Подробная матрица — в
+`docs/reports/official-bundles-2026-12-18.md`. Несовместимые записи остаются
+видимыми в каталоге и рекомендациях, но не имеют install-target, не показывают
+кнопку Install и отклоняются API; «заведомо несовместимые» официальные имена
+блокируются также в общем `POST /v1/plugins/install` и в установке из market
+(`preview`/`install` → `400` с причиной и владельцем).
+
+API: `GET /v1/plugins/official` возвращает `{source, runtime_version, verified, verified_against, entries:[{package, name, kind, title, description, experimental, hidden, compatible, installable, installed, recommended, reason, missing, owner, verified, install:{packages:[{spec, name}], specs}}], recommendations}`; `GET /v1/plugins/recommendations` — `{source, runtime_version, verified, verified_against, recommendations}`; `POST /v1/plugins/official/install {name}` принимает имя официального bundle, для совместимой записи ставит её install-target(s) через `plugin npm add` (lifecycle-скрипты заблокированы), для несовместимой возвращает `400 {error, package, compatible:false, reason, missing, owner}`, для неизвестной — `404`. `installable` истинно только при `compatible: true` и непустой install-цели; `installed` учитывает как имя bundle, так и установленный runtime-пакет. Web UI показывает секцию **Official DSH bundles** на вкладке Discover: название, пакет, тип, метки `Compatible`/`Incompatible`/`Experimental`, причину несовместимости, ответственный компонент и кнопку Install только для совместимых и ещё не установленных записей.
+
+## Федеративные отзывы плагинов
+
+Центральной базы отзывов нет, но федерация работает peer-to-peer: каждый инстанс хранит локальные отзывы в `<home>/plugin-reviews.json`, отдаёт их read-only на `GET /v1/plugins/reviews/federation` (схема `dshr.plugin-reviews.v1`) и может агрегировать фиды других инстансов/статических HTTPS-хостов, перечисленные в `plugins.review_federation.sources` (`[{url, token_env?}]`). Токен закрытого фида берётся из переменной окружения, названной в `token_env`; в `config.yaml` он не хранится. По умолчанию принимаются только `https://`-фиды, лимит — 16 источников, 2 MiB на фид, таймаут `timeout_seconds`, кэш `cache_ttl_seconds`; невалидные записи отбрасываются, неизвестные пакеты игнорируются, дубликаты `rating/text/at` схлопываются, а ошибка одного фида не скрывает локальные отзывы и возвращается в поле `federation`. `GET /v1/plugins/reviews` включает локальные отзывы (`source: "local"`) и записи фидов с `source` = URL фида; `GET /v1/plugins/catalog/{name}` агрегирует те же отзывы. UI использует агрегированные average/count без отдельной настройки. Для публичной/статической ленты достаточно отдать JSON той же схемы; сам `dshr` может быть узлом федерации без отдельного сервиса.
+
 ## Границы plugin-маршрутов
 
 Маршруты плагинов аутентифицируются как в reference WebServer ([ADR-052](adr/052-plugin-route-auth.md)):
@@ -310,13 +503,14 @@ sandboxed iframe любой страницы — не кладите туда с
 
 | Сервис | Статус | Что отдаёт |
 |---|---|---|
-| `sessions`, `sessionProjections` | работает | снимок сессий сервера + живой фид (C1.1/C5.3) |
+| `sessions`, `sessionProjections` | работает | снимок сессий сервера + живой фид; реестр произвольных projection units `register(definition)` (`key`/`stateSchema`/`stateVersion`/`init`/`apply`/`wire {viewSchema, view, summary}`) с handles `stateOf`/`readerFor`/`dispose`, общими регистрациями по ключу и версии; `snapshot`/`snapshotData`/`getProjections`/`cachedSnapshot`/`summaryKeys`/`checkpoint`/`restoreFloor`/`viewCheckpoint`/`restore`/`hydrate`/`onChanged`/`onEventChanged`; драйв синхронный в момент события/feed-кадра; persisted cache `<home>/cordis/projection-cache.json` и сервис `sessionProjectionCache`; `sessions` отдаёт `list`/`get`/`eventLog`/`events`/`readEvents`/`thread`; события — редактированный журнал (`seq`/`type`/`at`/`turn_id`/ordinal/preview), `side`/`rewind` origins, стабильные TurnId (C1.1/C5.3, t6) |
+| `sessionProjectionCache` | работает | persisted projection cache: `cachedSnapshot(header, keys?)` читает клиентские views из checkpoint-строк без лога (проверяет lifecycle `createdAt`/`cwd`/`isSeeded` и `stateVersion`), `invalidate(id)` сбрасывает строки сессии; запись атомарная, файл `<home>/cordis/projection-cache.json` v1 |
 | `configForms` | работает | ленивые формы, relay на серверный store (C1.2/C5.6) |
-| `pluginManager` | работает | фасад над `/v1/plugins/*` (C5.5) |
+| `pluginManager` | работает (фасад с эквивалентом) | `list`/`listBundles({names})` возвращают массив BundleInfo-совместимых записей над `/v1/plugins/*` (фильтр `names`, поля `name/package/official/availability/version/enabled/installed/optional/removable/rows`), `status`, `setPluginEnabled`, `installBundle`/`removeBundle` сохраняют `error`/`body` ответа (C5.5); `installBundle(spec, {approvedBuilds})` пробрасывает одобренные build-пакеты в `/v1/plugins/install` (старый `allowBuilds`-массив — алиас), ответ несёт `pendingBuilds`/`approvedBuilds`; DSH pnpm-менеджер (bundle-патчи, registry-планы, version-exemptions, pnpm-lock) не портирован — установка/удаление идут через `dshr plugin npm` CLI, резолвер пакетов (t8) поддерживает registry/алиасы/workspace/file/git, lock и offline; конформанс `plugin-manager-probe` |
 | `webServer` | работает | loopback-маршруты плагина, прокси сервера (C1) |
 | `slots`, `locale` | работает | реестр слотов/локаль моста (C-lite) |
 | `agents` | работает | мост к дереву агентов хоста (`/v1/internal/agents`) |
-| `settings` | работает | `register(ns, schema, {base, applies})`, слои defaults → base → user, персист `<home>/cordis/settings.json` (C5.6a, раунд 224): `Config` плагина — его namespace под именем пакета, значение уходит в `apply(ctx, config)`, `configure({auto})` задаёт `autoGenerate` в `describe()`; C5.6c (раунд 239): `__dshr_settings` + `GET/POST /v1/plugin-settings` + сгенерированная страница в Settings (поля по schema, secret-поля write-only, revision-fence); C5.6d (раунд 242): legacy `settings.yaml` импортируется до старта sidecar (`.imported`, JSON выигрывает) |
+| `settings` | работает (эквивалент config-движка) | `register/describe/get/update/replace/mutate/watch` со scope и сервисом; слои schema defaults → base → profile (`configEditor`) → user, числовая revision, provenance `value/base/profile/user/revision/applies` в дескрипторе; запись валидируется полной schema до персиста, отклонённое значение не меняет документ/ревизию; клонирование слоёв изолирует обычные данные и сохраняет live-ссылки (`volatile()`/symbol-протокол), не превращая их в `{}`; персист `<home>/cordis/settings.json` (C5.6a, раунд 224): `Config` плагина — его namespace под именем пакета, значение уходит в `apply(ctx, config)`, `configure({auto})` задаёт `autoGenerate` в `describe()`; C5.6c (раунд 239): `__dshr_settings` + `GET/POST /v1/plugin-settings` + сгенерированная страница в Settings (поля по schema, secret-поля write-only, revision-fence); C5.6d (раунд 242): legacy `settings.yaml` импортируется до старта sidecar (`.imported`, JSON выигрывает); DSH profile-patch rows и миграции реализованы эквивалентом t5 (см. `configEditor`) |
 | `commands` | работает | реестр + инструменты `cmd__*` + `/v1/commands` + TUI `/name` |
 | `subagents` | работает (реестр) | провайдеры + события; `start`/`startActivation` нет по построению |
 | `loader` | честная заглушка | `loaded: true`, `await()` — no-op |
@@ -334,11 +528,17 @@ sandboxed iframe любой страницы — не кладите туда с
 | `conversation` | read-only | `list`/`get`/`messages` из host snapshot; `messages` — синтетический лог (usage/title/request-context), без текста сообщений |
 | `fs` | работает (гранты) | чтение/запись/`readdir` в пределах workspace + grants |
 | `exec`, `net` | отказ | capability-шина бросает ошибку |
-| `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{invalidate}`; тела грузятся через `__dshr_skills` (ADR-050) |
+| `skills` | работает (провайдеры) | `registerProvider(factory)` → контроль-объект `{signal, invalidate}`; `signal` — AbortSignal жизни sidecar, `invalidate()` сбрасывает кэшированный провайдер, следующий `__dshr_skills` пересоздаёт его; тела грузятся через `__dshr_skills` (ADR-050) |
+| `sandboxPolicy` | работает (эквивалент) | `defaultMode`/`workspaceRoot`/`additionalWritableRoots` из `host-info.sandbox` (маппинг permission mode сервера), `resolve({session, mode})` (cwd сессии/workspace, session grants), `registerWritableRoot(session, absoluteDir)` возвращает disposer, `overrideOf(session)` читает проекцию, если она есть; реальное принуждение остаётся за Rust-хостом, регистрации sidecar носят рекомендательный характер |
+| `spillStore` | работает | `saveText({owner:{sessionId}, source, suggestedName, content})` пишет приватный файл в `<workspace>/.dshr/spills/session-<sha256>/<random>-<safeName>` (или `host-info.spillRoot`/`DSHR_SPILL_ROOT`), возвращает `{locator, bytes, retrievalHint}`; имена сессии/файла санитизируются, каталог 0700, файл 0600; ошибки хранилища отклоняют promise |
+| `configEditor` | работает (движок профиля) | Референсный контракт `entries()`, `configuration()`, `edit()`, `editRow()`, `insert()`, `remove()` плюс `watch()`/`revision`; документ профиля `<home>/cordis/profile.json` (version 2, patch items `insert`/override), `documentPath` указывает на него; слои schema defaults → base → profile → user (`settings.json`), `configuration()` отдаёт `inherited`/`override`/`inserted`; каждая мутация идёт под межпроцессным lock (`profile.json.lock`, `DSHR_CONFIG_EDITOR_LOCK_MS`) с атомарной заменой файла и revision-fence по снимку записи или `options.expectedRevision`; кандидат валидируется полной Config schema до персиста (fail-closed: отклонённое значение и структурно невалидная schema не меняют документ/ревизию); правка профиля, которую затеняет более высокий user-слой, отклоняется; `insert` добавляет строку только модуля этого sidecar (строка чужого модуля не стартует — отказ с откатом), `remove` удаляет только строку из `insert`; строка, добавленная из profile, принадлежит только своему sidecar (у одного sidecar один модуль); `disabled`-строка доступна `editRow` и хранит конфиг как дан; миграция v1/`entries`/`rows`/item-list → v2 на старте, более новые версии отклоняются без перезаписи; `supported: true` сохранён для старых проб |
+| `attachments`, `inputTriggers`, `directoryPicker`, `connection` | явно не поддержаны (client/shell-only) | `ctx.get(name) === undefined`, `ctx.inject([name], …)` не вызывает callback, причина каждого — в `ctx.dshr.unsupportedServices` и `ctx.unsupportedServices`; конформанс-проба проверяет отсутствие TypeError |
 
 `agentPresets`, `agentDefaultModel`, `workspaceRegistry` и `pluginPackages`
 читают `GET /v1/internal/host-info` (internal token): пресеты, default
-preset, активный provider/model, workspace’ы и список Cordis-пакетов.
+preset, активный provider/model, workspace’ы, список Cordis-пакетов, текущий
+workspace (`workspace`), каталог spill-файлов (`spillRoot`) и sandbox-политику
+(`sandbox: {defaultMode, workspaceRoot, additionalWritableRoots}`).
 `sessionPersistence`/`sessionQuery` читают `/v1/internal/session-snapshot`,
 `jobs` — `/v1/internal/jobs` (list/output/kill), `llm.stream` —
 `/v1/internal/llm/stream` (NDJSON; text/thinking/image/tool input). Все
@@ -346,8 +546,10 @@ preset, активный provider/model, workspace’ы и список Cordis-�
 
 Провайдеры навыков (раунд 223, [ADR-050](adr/050-plugin-skill-providers.md)): `ctx.skills.registerProvider(factory)`
 вызывается лениво, `factory(control)` возвращает `{name, list, get}`; хост забирает кандидатов control-инструментом
-`__dshr_skills`, а тело — только когда модель реально грузит навык. Границы: `control.signal` не передаётся,
-`invalidate()` — no-op (хост перечитывает каталог на plugin events), per-agent провайдеры не мостятся.
+`__dshr_skills`, а тело — только когда модель реально грузит навык. `factory(control)` получает `signal`
+(AbortSignal жизни sidecar) и `invalidate()`; invalidate сбрасывает кэшированный провайдер, поэтому следующий
+lookup пересоздаёт его и видит изменённый каталог. Граница: провайдеры sidecar-scoped и не различаются по агенту
+(per-agent провайдеры DSH не мостятся).
 
 ## Cordis hot reload
 
@@ -513,10 +715,29 @@ ctx.slots.register(
   `/v1/plugins/{name}/asset/{capability}/…` (TTL 1 час), модульный граф грузится
   relative-импортами по этому пути, CSP разрешает только этот origin.
 
+### Plugin-кадры в официальном shell (t16)
+
+Официальный React-shell на `/` и в desktop запускает plugin host: registry-кадры
+всех `/v1/plugins/clients` (URL с `shell=official`) сообщают регистрации через
+bridge, и каждая запись встаёт в официальный SlotCore React-обёрткой с iframe
+(`iframe.dshr-plugin-slot-frame`). Хост обрабатывает `ready`, `slots`,
+`resize`, `error`, `action` (включая owner-callback), `store`
+(read/write/remove в `dshr.store.<plugin>.<key>`), `config-form-read`/
+`config-form-mutate`, `theme` и `shell-context` (сессии, тема, `language`);
+`GET /slot-catalog.json` даёт каталог слотов, чтобы отделить стандартные props
+от ownerProps. Малые ownerProps передаются в URL, большие — сообщением после
+`ready`, причём мост перемонтирует boundary, чтобы поздний owner-share не
+оставлял слот в ошибке. Остаток t16 закрыт t18 (17.12.2026): chain-элекция plugin-кандидатов,
+вложенные `children`/anchor-слоты (с ownerProps и `anchor-size`) и
+builtin-capture работают в официальном shell; Leptos `/legacy` остаётся
+fallback. Остаточная граница: chain-слот с plugin-кандидатами при отказе всех
+кандидатов не подставляет fallback stock-записи; `panel`/dshr-слоты без
+official region не рендерятся.
+
 ### Свой UI-стек внутри слота (`dsh.client.runtime`)
 
-React из шелла плагину не выдаётся (шелл — Leptos, ADR-003/ADR-013 §5), поэтому
-внутри слота используйте одно из двух:
+React не вшивается в каждый бандл: внутри слота используйте один из способов ниже,
+либо попросите общий рантайм хоста (`host_modules`, React 19.3.1, см. ниже); шелл — официальный React-shell, Leptos `/legacy` — fallback (ADR-003/ADR-013 §5).
 
 - **ванильный DOM** — `render(element, props)` получает контейнер, дальше
   `innerHTML`/`createElement`/шаблоны;
@@ -563,8 +784,8 @@ window.__ModuleLoader__.load({ id: "@acme/react", factory(require) {
 Правила runtime: package-relative путь (конфайнмент как у бандла), classic-скрипт
 (не ESM), ≤ 8 МиБ, содержимое с `</script>` отклоняется (400), CSP остаётся
 network-free, отдельной подписи у runtime нет (часть пакета плагина). Каждый
-фрейм грузит runtime заново — это цена изоляции. Проверено на React 18.3.1:
-рендер, `useState`-интерактивность и `ctx.onTheme` работают (раунд 77).
+фрейм грузит runtime заново — это цена изоляции. Пример использует React 18 UMD;
+общий рантайм хоста — React 19.3.1: рендер, `useState`-интерактивность и `ctx.onTheme` проверены в smoke.
 
 ### Host HTTP-маршруты плагина (C1)
 
@@ -612,23 +833,88 @@ export function apply(ctx) {
   слушает не loopback, прокси отвечает 403, пока явно не передан
   `--allow-lan-plugin-routes`.
 
-**Сервисы `sessions`/`sessionProjections` (C1.1, живой поток с C5.3–C5.4b).**
+**Сервисы `sessions`/`sessionProjections` (C1.1, живой поток с C5.3–C5.4b, t6: реестр проекций, persisted cache, event-log/thread RPC).**
 Сервер публикует в `<home>/cordis/host.json` внутренний URL и per-run токен.
 Sidecar гидратируется снимком (`GET /v1/internal/session-snapshot`, recent ≤50
-сессий: id/title/model/turns/steps/usage-события/`llm_ms`/`turns_detail`, без
-содержимого сообщений), а дальше живёт на потоке
+сессий: id/title/cwd/model/turns/steps/usage-события/`llm_ms`/`turns_detail`,
+`turn_outline`, `last_seq` и lineage-поля `parent_session`/`origin`/
+`delegation_depth`/`root_session`, а также `events` — редактированный журнал:
+каждое событие с `seq`/DSH-подобным `type`/`at`/стабильным `turn_id` и ordinal
+хода; `user/message` и `assistant/message` несут только ограниченные preview
+(≤50/120 символов), `tool/result` — `tool_call_id`/`name`/`is_error` без
+содержимого, `compaction` — только `replaced_until_seq`), а дальше живёт на потоке
 `GET /v1/internal/session-events` (`event: session` — та же запись, что в
 снимке; `resync` при отставании → перегидратация, reconnect с backoff).
 Пятисекундного опроса нет, снимок — только гидратация/восстановление.
-Сервисы: `ctx.get('sessions')` (`list()`/`get(id)`, объекты с
-`header.createdAt` и DSH-shaped `log`) и `ctx.get('sessionProjections')`
-(`snapshot(session).values` с `sessionStats` и `tokenUsage`);
-`sessionStats.llmMs` — реальная сумма латентностей шагов из журнала (C5.4b),
-`log` несёт per-turn usage. Отдельной thread-модели DSH в dshr нет:
-субагентские сессии — самостоятельные сессии, поэтому `threads` не
-эмулируются.
 
-Ограничения C1: нет SSE/WebSocket/стриминга и потоковых ответов через прокси;
+`ctx.get('sessions')` отдаёт `list()`/`get(id)`; объект сессии содержит
+`header.createdAt`, `header.cwd`, `header.parentSession`, `header.origin`,
+`header.delegationDepth`, DSH-shaped `log`/`events` (`{type, seq, time, data}`;
+`data.turnId` — стабильный TurnId журнала), `seq` (курсор `lastSeq + 1`),
+`lastSeq`, `inheritedEventCount`, `eventAt(seq)`, `snapshotEvents(from, to)`,
+`readEvents(from, to)` (Promise), и `thread {parentSession, rootSession, origin,
+delegationDepth, children}`. `sessions.eventLog(id, {fromSeq?, toSeq?})`/
+`sessions.readEvents(id, from, to)` отдают полный редактированный event-log,
+`sessions.thread(id)` — lineage (root, ancestors, дети и `lineage` с событиями
+каждой сессии дерева). Родитель/потомок строится по
+`parent_session` из journal header: fork-сессии получают родителя, а
+subagent-сессии (server и CLI) — `origin: "subagent"` и `delegationDepth` на
+единицу больше родителя; fork/session RPC сохраняют `origin: "side"` и
+`origin: "rewind"`; `rootSession` вычисляется обходом цепочки родителей.
+
+`ctx.get('sessionProjections')` реализует reference-реестр и формы чтения:
+`register(definition)` принимает `{key, stateSchema, stateVersion, init(header,
+inheritedEventCount), apply(state, event), wire?: {viewSchema, view(state),
+summary?}}`, проверяет неотрицательный `stateVersion` и схемы с `parse()`,
+возвращает awaitable handle (`stateOf(session)`, `readerFor(session)`,
+`dispose()`); регистрации с тем же `key`/`stateVersion`/`summary` делят unit и
+счётчик ссылок, несовместимая версия или `summary` отклоняются; последний
+`dispose` убирает ключ из live-драйва и снимков, сохранённые handles остаются
+читаемыми. Драйв синхронный: при получении live-события (feed-кадр или
+обновление снимка) `apply` выполняется до возврата обработчика, `onChanged`
+вызывается для каждого изменённого `view` (сравнение по `Object.is`), затем
+`onEventChanged` один раз на событие; `asOfSeq` — общий курсор чтения.
+Встроенные units `sessionStats`/`tokenUsage`/`turnOutline` зарегистрированы
+через тот же контракт (плагин с тем же ключом заменяет встроенный unit).
+Формы чтения:
+`getProjections(session, keys?)`/`snapshot(session, keys?)`/
+`snapshotData(data, keys?)`/`getProjectionsFromCache(session, keys?)`/
+`cachedSnapshot(session, keys?)` → `{asOfSeq, values, meta}`; `summaryKeys()` —
+стабильный набор `sessionStats`/`tokenUsage` (без `turnOutline`);
+`checkpoint(session)`/`restoreFloor(checkpoint)`/`viewCheckpoint(checkpoint,
+keys?)`/`restore(checkpoint, events, baseSeq, header, inheritedEventCount)`/
+`hydrate(session, checkpoint, events, baseSeq)` — checkpoint/восстановление;
+`stateOf(session, key)` — устаревшее чтение. `meta[key]` содержит `{seq,
+stateVersion, registered, error:false}`. `values.sessionStats.llmMs` — реальная
+сумма латентностей шагов из журнала (C5.4b); `values.tokenUsage` — агрегат
+lifetime-usage.
+
+Persisted projection cache: checkpoint-строки `(key → {ver, seq, val})` пишутся
+атомарно в `<home>/cordis/projection-cache.json` (version 1) с lifecycle
+`createdAt`/`cwd`/`isSeeded`; при холодном чтении unit стартует из строки с
+совпадающими `stateVersion`/lifecycle и докладывает только события после её
+`seq`, а несовместимая/битая строка ведёт к полному пересчёту от `init`.
+Сервис `sessionProjectionCache.cachedSnapshot(header, keys?)` отдаёт views без
+чтения лога, `invalidate(id)` удаляет строки сессии.
+
+`values.turnOutline` — reference-проекция `@deepseek-ai/dsh-session-turn-outline`:
+массив `{turn, seq, prompt, response}` строго по возрастанию `turn` (`turn` —
+порядковый номер `turn/start` 1..N, `seq` — seq этого события). `prompt` —
+preview первого human-сообщения хода (пробелы схлопнуты, ≤50 символов с «…»),
+`response` — preview последнего текстового assistant-сообщения, зафиксированный
+только на `turn/end` (≤120 символов). Полные промпты, сообщения и tool-results
+в снимок не попадают — только эти ограниченные preview; в открытом ходе
+`response` остаётся пустым до `turn/end`.
+
+Privacy: редактированный event-log и thread RPC содержат только ограниченные
+preview и метаданные; полные промпты, сообщения и tool-results остаются на
+сервере. `summaryKeys()` выводится из живых регистраций (встроенные
+`sessionStats`/`tokenUsage` — summary, `turnOutline` — нет). `side`/`rewind`
+origins создаются RPC (`session.fork {origin}`, `session.rewind`) и сохраняются
+в lineage.
+
+Состояние C1: SSE/chunked-ответы проксируются без 15-секундного таймаута (раунд 137),
+WebSocket-upgrade туннелируется с C4.2, `registerFallback` поддержан с C1.5;
 поддерживаются `kind: "exact"` и `kind: "prefix"` (longest-prefix), других kind
 нет. Plugin-маршруты требуют auth по ADR-052; при bind вне loopback сервер
 отвечает 403, пока явно не передан `--allow-lan-plugin-routes`.
@@ -652,8 +938,9 @@ Host-сервисы выровнены по исходникам `deepseek-ai/de
   snapshot ровно `{status, value, base, user, revision: number, writable}` со
   стабильной идентичностью между чтениями, `mutate(ops, expectedRevision?)` с
   атомарными `set`/`unset`, `set`/`unset` хелперы, числовой revision-fence.
-  В кадре форма in-memory (правки не переживают reload), host-половинам —
-  файловая под `<home>/cordis/config-forms/`.
+  Browser-форма — view серверного store через relay шелла (`config-form-read`/
+  `config-form-mutate`), правки переживают reload; host-половинам — файловая под
+  `<home>/cordis/config-forms/`; общий `<file>.lock` и revision-fence (CE-2).
 
 ### Примитивы портированы из reference (C2.1)
 
@@ -818,8 +1105,12 @@ Host-половина получает `ctx.get('pluginManager')`: `list()`/`lis
 `<home>/cordis/host.json`; пользовательский bearer-токен плагину не выдаётся.
 Возвращается JSON сервера, ошибки — `{ok:false, error}`. Это **фасад** над
 CLI-операциями dshr (`plugin npm add/remove/enable/disable`), а не порт
-upstream `PluginManager`: bundle-патчи, registry-планы, `allowBuilds` и
-version-exemptions pnpm-движка не воспроизведены.
+upstream `PluginManager`: bundle-патчи, registry-планы, `approvedBuilds`/`pendingBuilds`
+(dshr-политика сборок — `build-policy.json`, не pnpm) и
+version-exemptions pnpm-движка не воспроизведены. Резолвер пакетов при этом
+pnpm-совместимый в объёме t8 (registry, алиасы, `workspace:`, `file:`/`git`
+включая транзитивные, lock/offline, собственный формат lock вместо
+`pnpm-lock.yaml`).
 
 ### Затенение встроенного рендера ядра (C5.1)
 
@@ -831,11 +1122,16 @@ version-exemptions pnpm-движка не воспроизведены.
   приоритетом по умолчанию оставляет встроенный вид и документирует намерение;
 - затеняются только `keyed`-ячейки (`conversation.chat.node` по ключу узла);
   `single`-ячейки шелла остаются shell-owned;
-- **builtin-capture не поддерживается**: встроенный вид — Leptos-компонент, его
-  нельзя отдать в sandboxed iframe как React-компонент, поэтому
-  `slots.entries()` не содержит встроенных записей. Плагин, который полагается
-  на захват builtin (как `dsh-genui` для reasoning/fileMentions), деградирует
-  до собственного рендера — записанное расхождение ([ADR-042](adr/042-c-full-phase.md));
+- **builtin-capture (t3, 17.12.2026)**: встроенные виды чата — записи SlotMap
+  кадра: 16 видов `conversation.chat.node` на `priority: 0` и
+  `conversation.chat.reasoning.body` на `priority: 100`. `slots.entries()`
+  отдаёт их reference-формой (`component`, `options`, `inject`, live
+  `children`), `entriesOfSlot()` — shadowing-heads по ячейкам. Плагин затеняет
+  ячейку с `priority < 0` и захватывает builtin-компонент (так делает
+  `dsh-genui` для reasoning); регистрация на priority 0 в занятую builtin-ячейку
+  — ошибка SlotCore. Builtin-записи не публикуются шеллу как плагинные слоты;
+  шелл рендерит свой Leptos-builtin, пока ячейка не затенена, а захваченный
+  builtin-компонент кадра рендерит node-данные из owner props ([ADR-042](adr/042-c-full-phase.md));
 - при отсутствии плагина ячейка всегда рендерится шеллом (инвариант I1
   ADR-042); **упавший кадр-победитель** возвращает встроенный вид: шелл помнит
   `error` по токену кадра (`renderer_errors`) и резолвит ячейку в builtin, а
@@ -858,10 +1154,10 @@ C-lite:
   `dsh-plugin-studio`, который регистрирует вкладки генератором;
 - **`configForms`**: `ctx.get('configForms')`/`ctx.configForms` отдаёт
   `get(entryId)` с формой (`getSnapshot`, `subscribe`, `mutate(ops, revision)`).
-  В кадре это in-memory writable-форма (карточка рендерится, переключается,
-  `mutate` соблюдает revision-контракт); правки **не переживают reload кадра**.
-  Host-половинам bootstrap дополнительно даёт файловый вариант
-  (`<home>/cordis/config-forms/<entry>.json`).
+  В кадре это view серверного store через relay шелла (`config-form-read`/
+  `config-form-mutate`), поэтому правки переживают reload; host-половинам
+  bootstrap даёт файловый вариант (`<home>/cordis/config-forms/<entry>.json`),
+  общий `<file>.lock` и revision-fence.
 
 Эффект: `dsh-plugin-studio` рендерит реальные вкладки в Settings
 (`settings.plugins.tab`, свой CSS, честные error-состояния при отсутствии
@@ -870,8 +1166,7 @@ host-маршрутов), а `dsh-plugin-debugging` — карточку нас�
 
 ### Общая модульная таблица хоста (`dsh.client.host_modules`)
 
-Вместо того чтобы вшивать React в каждый бандл, половина может попросить
-**общий рантайм хоста** (тир B, [ADR-040](adr/040-react-client-half.md)):
+Половина может попросить общий рантайм хоста (тир B, [ADR-040](adr/040-react-client-half.md)):
 
 ```json
 { "dsh": { "client": {
@@ -882,43 +1177,46 @@ host-маршрутов), а `dsh-plugin-debugging` — карточку нас�
 ```
 
 Доступные id: `react`, `react/jsx-runtime`, `react/jsx-dev-runtime`, `react-dom`,
-`react-dom/client` (React 18.3.1, версия закреплена
-`dshr_cordis::client::HOST_RUNTIME_VERSION`) и
-`@deepseek-ai/dsh-client-ui-primitives` (частичный независимый шим
-design-system, см. ниже). Незнакомый id отклоняется при discovery.
+`react-dom/client` — официальный `@deepseek-ai/dsh-client-ui-react@0.2.3-alpha.4`
+(React 19.3.1, `dshr_cordis::client::HOST_RUNTIME_VERSION`) — и вендоренные
+официальные `@deepseek-ai/dsh-client-ui-*` (14 пакетов ядра, см. ниже); неизвестный
+id отклоняется при discovery. Контракт `dsh.client.runtime`/`host_modules` версии
+`1.2` публикуется в `/v1/health.client_contract`; `/v1/plugins/clients` отдаёт
+`runtime_bytes`/`runtime_sha256`.
 
 Как это работает:
 
-- host-страница такого кадра добавляет до бандла один classic-скрипт
-  `<script src="/v1/runtime/react-18.3.1.js" data-dshr-shared-runtime="1"></script>`;
-  это **единственный** артефакт на страницу — браузер скачивает его один раз и
-  кэширует (`Cache-Control: public, max-age=31536000, immutable`), а не получает
-  ~140 КБ React внутри каждой host-страницы;
-- рантайм публикует те же id в `window.__DSHR_MODULES__`, что и plugin-shipped
-  runtime, поэтому `require("react")` / `require("react-dom/client")` работают в
-  module-table бандлах без изменений; plugin-shipped `dsh.client.runtime` (если
-  объявлен) выполняется после и может переопределить записи;
-- JS-реалм у каждого iframe свой (изоляция), поэтому рантайм исполняется в каждом
-  кадре; «одна версия на страницу» — это один версионированный артефакт и одна
-  загрузка по сети, а не один общий JS-контекст;
-- CSP такого кадра остаётся жёстким: `default-src 'none'`, внешняя сеть
-  запрещена; из сети разрешены только origin сервера —
-  `script-src ... <origin>` для рантайма и `connect-src <origin>`, иначе
-  браузерный fetch плагина к его же C1-маршруту блокировался бы. Кадры без
-  `host_modules` по-прежнему полностью network-free (`connect-src 'none'`).
-  Для eval-based бандлов есть opt-in `--allow-unsafe-eval`
-  (`ServerConfig.allow_unsafe_eval`, default off): он добавляет
-  `'unsafe-eval'` только в `script-src` кадра плагина (inline и assets CSP),
-  shell не затрагивается, при старте печатается предупреждение, а
-  `/v1/health.unsafe_eval` отражает флаг для аудита.
+- host-страница кадра добавляет до бандла classic-скрипт
+  `<script src="/v1/runtime/react-19.3.1.js" data-dshr-shared-runtime="1"></script>`;
+  это единственный артефакт на страницу, браузер кэширует его
+  (`Cache-Control: public, max-age=31536000, immutable`) и получает
+  `X-DSHR-Runtime-Sha256`; лимит `dsh.client.runtime` — 8 МиБ, проверяется уже на
+  discovery;
+- рантайм публикует id в `window.__DSHR_MODULES__`, поэтому `require("react")` /
+  `require("react-dom/client")` работают в module-table бандлах; plugin-shipped
+  `dsh.client.runtime` (если объявлен) выполняется после и может переопределить
+  записи;
+- JS-реалм у каждого iframe свой, поэтому рантайм исполняется в каждом кадре;
+  «одна версия на страницу» — это один версионированный артефакт и одна загрузка
+  по сети, а не общий JS-контекст;
+- CSP кадра остаётся жёстким: `default-src 'none'`, внешняя сеть запрещена; из
+  сети разрешены только origin сервера — `script-src ... <origin>` и
+  `connect-src <origin>`; кадры без `host_modules` полностью network-free
+  (`connect-src 'none'`). Для eval-based бандлов есть opt-in
+  `--allow-unsafe-eval` (default off): `'unsafe-eval'` только в `script-src`
+  кадра плагина, shell не затрагивается, `/v1/health.unsafe_eval` отражает флаг.
 
-Ограничения тира B: это React-рантайм и модульная таблица, но **не** полный
-design-system `@deepseek-ai/dsh-client-ui-*`, не React-контекст шелла, не
-композиция между плагинами и не SlotMap-семантика (`ownerProps`/framework-hooks) — базовый контракт слотов
-уже референсный (C1.3), но chain-диспетчеризация, hoc-вложение и store-seats —
-тир C-full. PoC проверен в smoke:
-фикстура `hosted` не содержит React в бандле и рендерит интерактивный
-React-компонент из общего рантайма.
+Единый shell-контекст (`shell-context` v1): шелл — единственный владелец состояния
+(тема, `wide`, текущая сессия, список сессий); мост публикует read-only
+`ctx.get('shellContext')` (`getSnapshot`/`subscribe`) и хук `useShellContext`;
+`host-state` принимается как алиас. Границы C-full (актуализировано t2/t3):
+вендорены 38 официальных ui-пакетов (14 ядра + 24 feature), решения владельца по
+29 оставшимся reference-пакетам лежат в
+`crates/server/assets/vendor/decisions.json`; builtin-capture реализован (t3,
+17.12.2026), автоматический golden-diff — принятая граница; официальный shell — штатный на `/` и в desktop (t4, 17.12.2026), Leptos —
+fallback на `/legacy`; plugin-кадры и слоты монтируются и в официальном shell
+через его SlotCore (t16, 17.12.2026); `/next` и
+`/conversation-probe?demo=shell` — alias/probe.
 
 ### C-lite: React-компоненты слотов, host-hooks и design-system шим
 
@@ -950,9 +1248,12 @@ Host-state приходит от шелла сообщением `host-state` (`
   `entries(key)`/`entriesOfSlot(region)`) плюс референсные
   `subscribe(region, listener)`/`getVersion(region)` для плагинов, которые
   сверяют собственные shadow-регистрации;
-- `ctx.get('locale')` / `ctx.locale` — минимальный сервис с `getSnapshot()` →
-  `{active: "en", locale: "en"}`, `register(ns, dicts)` и `bind(ns)` (возвращает
-  `t(key, params)`; шелл англоязычный для кадров плагинов);
+- `ctx.get('locale')` / `ctx.locale` — сервис с `getSnapshot()` →
+  `{active, locale}`, `register(ns, dicts)`, `subscribe(listener)` и `bind(ns)`
+  (возвращает `t(key, params)`). Активный язык следует `ui.language` шелла
+  (ru/en, t12/FP-8) через `host-state.language`; смена языка в Settings меняет
+  фреймы без перезагрузки. Отсутствующие ключи активного языка падают в
+  английский, неизвестные ключи остаются ключом;
 - `ctx.inject(deps, callback)` — референсный fiber-хелпер: `callback(inner)`
   вызывается только если **все** зависимости резолвятся, иначе не вызывается
   (опциональные интеграции `betterSidebar`/`sidebarRight`/`webTerminals` и т.п.
@@ -961,25 +1262,7 @@ Host-state приходит от шелла сообщением `host-state` (`
 Последняя ошибка кадра доступна изнутри как `window.__DSHR_LAST_ERROR__`
 (`{message, stack}`) — это упрощает разбор несовместимости реального плагина.
 
-**Дизайн-система:** host-рантайм публикует
-`@deepseek-ai/dsh-client-ui-primitives` — **частичный независимый шим**
-(не пакет upstream; с раунда 93 атомы портированы из reference-исходников,
-см. C2.1): `Button`, `Input`, `Switch`, `Checkbox`, `Tag`, `Pill`,
-`Menu`, `MenuSurface`, `Modal`, `Toast`, `Tooltip`, `SegmentedControl`,
-`SegmentedTabs`, `DisclosureRow`, `PathLabel`, `TextShimmer`, `StateDot`,
-`Spinner`, `JsonBlock`, `MarkdownText`, `Icon` + именованные иконки
-(`IconCloseOutlineRegular`, `IconChevronDownOutlineRegular`, `IconSearchOutlineRegular`,
-`IconSettingsOutlineRegular`, `IconWarning*`, …; любое неизвестное `Icon*`-имя
-резолвится в генерик-глиф), `writeClipboard`, хуки
-`useAnchoredPosition`/`useDismissOnOutsidePointer` на host React и
-CSS-переменных темы (шиму 30+ экспортов, C2). Этого хватает реальным плагинам
-набора conformance; полный набор `@deepseek-ai/dsh-client-ui-*` — тир C-full.
-Компоненты `React.memo`/`forwardRef` принимаются как тип слота; регистрации с
-`key` без `id` получают уникальный id (`<slot>:<key>`), а
-`ctx.get('slots').entries(key)` отдаёт референсную форму с `component`/`options`.
-Локаль: `ctx.locale.register(ns, dicts)` + `t()` в props компонента
-(английский словарь; шелл англоязычный). Таймеры: `ctx.interval`/`ctx.timeout`
-снимаются вместе с фреймом.
+**Дизайн-система:** кадры получают вендоренные официальные `@deepseek-ai/dsh-client-ui-*` (38 пакетов: 14 ядра (`ui-primitives`, `ui-theme`, `ui-slots`, `ui-renderer`, `ui-layout`, `ui-sidebar`, `ui-workspace`, `ui-conversation`, `ui-chat`, `ui-context-menu`, `ui-shortcuts`, `ui-responsive`, `ui-session`, `ui-react`) и все 24 feature-пакета; React 19.3.1) и design-токены `--dsw-*`; принятые границы и решения владельца по оставшимся 29 reference-пакетам — в `crates/server/assets/vendor/decisions.json` (`reference-ui-packages.txt` — 67 пакетов: 38 вендорено, 28 equivalent-in-shell, 1 external-boundary AB-2), неизвестные компоненты не обещаются. `React.memo`/`forwardRef` принимаются как тип слота; keyed-регистрации без `id` получают `<slot>:<key>`, `ctx.get('slots').entries(key)` отдаёт референсную форму; локаль — `ctx.locale.register`/`t()`, таймеры снимаются с фреймом.
 
 **Conformance (n=11):** реальные MIT-плагины с upstream-клиентской половиной без
 изменений (в манифесте только `host_modules`):
@@ -1008,17 +1291,12 @@ CSS-переменных темы (шиму 30+ экспортов, C2). Это�
   `plugins.row.config`.
 
 Все одиннадцать fixture лежат в `crates/cordis/tests/fixtures/` (sha256 в
-`package.json`). Известные ограничения conformance-набора:
-`@michengai/dsh-archive-manager` требует `unsafe-eval` в CSP (запускается
-opt-in `--allow-unsafe-eval`, по умолчанию выключен; в n=11 не входит),
-`@michengai/dsh-skills-manager` падает на инициализации бандла (`Object.assign`
-над undefined) — оба записаны в TECH-DEBT и не входят в n=11.
+`package.json`). `@michengai/dsh-archive-manager` требует `unsafe-eval` в CSP
+(opt-in `--allow-unsafe-eval`, по умолчанию выключен; в n=11 не входит);
+`@michengai/dsh-skills-manager` не воспроизводит прежнего падения с раунда 222
+(TECH-DEBT) и получает сервис `skills`.
 
-Чего не хватает и после тиров A и B: design-system пакетов
-`@deepseek-ai/dsh-client-ui-*`, React-контекста и состояния шелла, композиции между
-плагинами и SlotMap-семантики (`ownerProps`, framework-hooks, cardinality/scope).
-Тир B даёт только React-рантайм и модульную таблицу (version pinned сервером);
-полная React-совместимость — **тир C** по [ADR-040](adr/040-react-client-half.md).
+C-full закрыт в объёме local owner-scope parity (t8, 16.12.2026): design-system и SlotMap-остаток больше не «ждут тира C» — вендорены официальные пакеты ядра и реализованы shell-context, owner-renderer, store-seats, `hoc`-якоря и полный chat view; принятые границы (`/` и desktop — официальный React-shell с t4, plugin-кадры/слоты в нём — t16 17.12.2026, Leptos — fallback `/legacy`; golden-diff — ручной; все 24 feature-пакета вендорены t2 17.12.2026; builtin-capture реализован t3 17.12.2026) зафиксированы в [C-FULL-ACCEPTANCE](C-FULL-ACCEPTANCE.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md).
 
 Маршруты:
 
@@ -1032,20 +1310,14 @@ opt-in `--allow-unsafe-eval`, по умолчанию выключен; в n=11 
   перед бандлом;
 - `GET /v1/plugins/{name}/asset/{capability}/{path}` — файлы пакета по capability
   (без bearer-токена; путь канонизируется и не выходит за пакет; ≤ 8 МиБ);
-- `GET /v1/runtime/react-18.3.1.js` — общий модульный рантайм (React 18.3.1 +
-  `bootstrap.js`, ~143 КБ); публичный, `immutable`-кэш; исходники и контрольные
-  суммы — `crates/server/assets/runtime/` (`scripts/check-runtime-assets.sh`);
+- `GET /v1/runtime/react-19.3.1.js` — общий модульный рантайм (React 19.3.1 +
+  `bootstrap.js`); публичный, `immutable`-кэш, `X-DSHR-Runtime-Sha256`; исходники и
+  контрольные суммы — `crates/server/assets/runtime/` (`scripts/check-runtime-assets.sh`);
 - `GET /v1/plugins/{name}/client.js?token=…` — бандл отдельным файлом для отладки;
 - deep link `/?token=…&plugin=demo` открывает панель; страница подключается
   автоматически, когда токен есть в URL или localStorage.
 
-Ограничения: React-компоненты не поддерживаются (ADR-013 §5) — бандл должен
-экспортировать `default`/`apply`/`activate` или использовать шим
-`__ModuleLoader__.load({ id, factory })` и сам строить DOM; `ownerProps`/hooks/
-chain/hoc-семантика слотов DSH не воспроизводится — `props` ограничены
-`{theme, slot, id, plugin, context}`; внешние модули (`dsh.client.external`) не
-подключаются — бандл должен быть самодостаточным; произвольная инъекция в DOM
-шелла недоступна (только регионы из таблицы).
+Ограничения: `dsh.client.external` не подключается — бандл самодостаточен или берёт модули из `dsh.client.runtime`/`host_modules`; произвольная инъекция в DOM шелла недоступна (только регионы из таблицы); `ownerProps`/hooks/chain/hoc-семантика реализована в объёме C-full (t8), все 24 официальных feature-пакета вендорены (t2), но их монтирование в шелле по умолчанию — объём t4; контракт 1.2 и checksum описаны в `/v1/health.client_contract`.
 
 ### Установка npm-плагинов
 
@@ -1078,8 +1350,10 @@ dshr plugin npm info cordis
 (entry — абсолютный путь к каталогу пакета, `enabled: true`) пишется в user config, а
 при `--profile <name>` — в `<home>/profiles/<name>/profile.yaml`. Так же ведут себя
 `plugin add/remove` для MCP.
-Для `file:`, git- и URL-спеков имя пакета нужно указать через `--name`. После
-установки перезапустите harness, чтобы sidecar подхватил плагин.
+Для `file:` и git-спеков имя берётся из `package.json` пакета; `--name` задаёт
+имя конфига (для legacy URL-спек он нужен и тогда, когда имя не выводится из
+спеки). После установки конфиг
+подхватывает watcher (или `POST /v1/plugins/reload` / кнопка Reload).
 
 ## Sidecar
 
@@ -1095,6 +1369,48 @@ dshr plugin add remote --url https://mcp.example.com/mcp
 ## Ограничения
 
 - Два ABI: legacy JSON core-модуль на wasmi и component model/WIT на wasmtime (оба — JSON через строку).
-- WASM: нет hot reload (перезагрузка только рестартом), нет кэша грантов; memory cap, sha256 и Ed25519-подпись есть, но нет отзыва ключей и прозрачного журнала (CT-подобного).
-- Cordis: hot reload есть (watcher + endpoint), capability-гранты есть; клиентская половина — iframe-мост с eager registry, региональным монтажом слотов (полный словарь DSH → 31 регион, неизвестное имя → панель), capability-ассетами, host-действиями, `dsh.client.runtime` (свой UI-стек), общим рантаймом `dsh.client.host_modules` (React 18.3.1 с сервера) и C-lite-совместимостью: React-компоненты слотов с host-hooks/`ctx.get('sessions')`, частичный design-system шим, один реальный DSH-плагин в conformance; полный design-system, React-контекст шелла и SlotMap-семантика (`ownerProps`/framework-hooks) остаются тиром C-full по [ADR-040](adr/040-react-client-half.md).
+- WASM: нет hot reload (перезагрузка только рестартом), нет кэша грантов; memory cap, sha256 и Ed25519-подпись есть, но нет отзыва ключей и прозрачного журнала (CT-подобного) — принятая граница t9/AB-5.
+- Cordis: hot reload есть (watcher + endpoint), capability-гранты есть; клиентская половина — 38 официальных вендоренных ui-пакетов (14 ядра + 24 feature; React 19.3.1), контракт 1.2, shell-context v1, SlotMap/owner-renderer/store-seats, conformance n=11; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 AB-2), `/` и desktop — официальный React-shell (t4), Leptos — fallback `/legacy`; golden-diff — принятая граница, builtin-capture реализован (t3); host-сервисы/config/thread — эквиваленты с границами (t5/t6), pnpm-менеджер (bundle-патчи/registry-планы/version-exemptions) не портирован, резолвер пакетов — pnpm-совместимый (t8).
+- Установка: собственный резолвер с CAS/lock/npm-алиасами, `workspace:` (в локальном монорепозитории и rewrite для registry), `file:`/`link:`/`portal:` и git-спеками (включая транзитивные git-зависимости); legacy `npm` fallback — только для `http(s)://…tgz` и root `workspace:`; lifecycle — `build-policy.json` (только opt-in); native addons — opt-in.
+- Market: format-1 индексы (http(s)+git), preview/confirm, официальные bundles (1 совместимый); отзывы — локальные + peer-to-peer фиды `plugins.review_federation` (центрального сервиса нет).
 - Sidecar не имеет отдельного manifest-формата — конфиг MCP.
+- Внешних блокеров нет: Windows Authenticode и Apple Developer ID не планируются (решения владельца, личное использование; B1/B2 сняты); полный реестр — [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md).
+
+## Клиентские контракты после t8 (16.12.2026)
+
+- **Версия контракта.** Контракт `dsh.client.runtime` / `dsh.client.host_modules`
+  версии `1.2` (bridge protocol `1.2`, major `1`) публикуется в
+  `GET /v1/health` → `client_contract`: `version`, `major`, `bridge_protocol`,
+  `host_runtime_version`, `host_modules`, `runtime_max_bytes`,
+  `host_runtime_sha256`, `branches` (`plugin_runtime`/`host_modules` — обе
+  `active`), `signature: "package-integrity"`. Кадр видит версию в
+  `window.__DSHR_CLIENT_CONTRACT__` и `ctx.contract`.
+- **Размер и checksum.** `dsh.client.runtime` ограничен 8 МиБ уже на discovery
+  (и повторно при выдаче host-страницы); discovery публикует `runtime_bytes` и
+  `runtime_sha256` в `GET /v1/plugins/clients`. Артефакт общего рантайма
+  отдаёт `X-DSHR-Runtime-Sha256`, тот же digest есть в `/v1/health`.
+  Отдельной подписи JS-runtime нет: целостность обеспечивается пакетом
+  (npm/integrity) и checksum; это записанная граница.
+- **План устаревания.** Обе ветки остаются активными; удаление ветки —
+  только вместе с bump major-версии контракта и отдельным ADR. Legacy-имя
+  сообщения `host-state` принимается мостом как алиас `shell-context`.
+- **`dsh.client.external`.** Явно не поддерживается: discovery возвращает
+  ошибку «dsh.client.external is not supported: the client half must be
+  self-contained …» (AB-3). Бандл самодостаточен или использует
+  `dsh.client.runtime`/`host_modules`.
+- **Единый shell-контекст.** Шелл — единственный владелец состояния и шлёт
+  кадрам `shell-context` (`version: 1`, `source: "shell"`: тема, `wide`,
+  текущая сессия, список сессий). Мост публикует read-only сервис
+  `ctx.get('shellContext')` (`getSnapshot`/`subscribe`, без `mutate`) и хук
+  `useShellContext(selector)`; `ctx.get('sessions')` и остальные host-hooks
+  читают тот же store. Локальной мутируемой копии в кадре нет.
+- **Design-system vendor.** Вендорены 38 официальных ui-пакетов: 14 ядра
+  (primitives/react/theme/slots/renderer/layout/session/sidebar/workspace/
+  conversation/chat/context-menu/shortcuts/responsive) и все 24 feature-пакета
+  (`ui-account-notifications` … `ui-workflow-run`) версии `0.2.3-alpha.4` c
+  LICENSE, checksums, README.dshr.md и provenance в `decisions.json`. Пинованный
+  список reference (`reference-ui-packages.txt`), решения владельца по оставшимся
+  29 пакетам (`decisions.json`: 28 equivalent-in-shell, 1 external-boundary AB-2)
+  и гейт `scripts/check-vendor-inventory.py` лежат в
+  `crates/server/assets/vendor/`; `scripts/vendor-ui-smoke.mjs` материализует
+  entry каждого вендоренного пакета. Отсутствующие feature-пакеты не обещаются.

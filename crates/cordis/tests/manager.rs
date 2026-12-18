@@ -61,6 +61,7 @@ fn spec(root: &Path, name: &str) -> CordisPluginSpec {
         root: root.to_path_buf(),
         env: Default::default(),
         grants: CordisGrants::default(),
+        sandbox: dshr_cordis::CordisSandbox::Unconfined,
     }
 }
 
@@ -552,6 +553,7 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
         root: fixture,
         env: Default::default(),
         grants: CordisGrants::default(),
+        sandbox: dshr_cordis::CordisSandbox::Unconfined,
     };
     manager
         .start(probe)
@@ -659,6 +661,7 @@ async fn the_plugin_manager_service_reaches_the_server_endpoints() {
         root: fixture,
         env: Default::default(),
         grants: CordisGrants::default(),
+        sandbox: dshr_cordis::CordisSandbox::Unconfined,
     };
     manager.start(probe).await.expect("start");
     let list = format!("{TOOL_PREFIX}probe__plugin_manager_probe");
@@ -668,6 +671,26 @@ async fn the_plugin_manager_service_reaches_the_server_endpoints() {
     let toggle = format!("{TOOL_PREFIX}probe__plugin_manager_toggle");
     let output = call(&registry, &toggle).await;
     assert!(output.contains("toggled"), "{output}");
+
+    let bundles = format!("{TOOL_PREFIX}probe__plugin_manager_bundles");
+    let tool = registry.get(&bundles).expect("bundles tool");
+    let output = tool
+        .execute(&tool_ctx(), json!({"names": ["probe"]}))
+        .await
+        .expect("call")
+        .content;
+    let listed: serde_json::Value = serde_json::from_str(&output).expect("json");
+    assert_eq!(listed.as_array().map(Vec::len), Some(1), "{output}");
+    assert_eq!(listed[0]["name"], json!("probe"));
+    assert_eq!(listed[0]["installed"], json!(true));
+    assert_eq!(listed[0]["official"], json!(false));
+    let output = tool
+        .execute(&tool_ctx(), json!({"names": ["missing"]}))
+        .await
+        .expect("call")
+        .content;
+    let listed: serde_json::Value = serde_json::from_str(&output).expect("json");
+    assert_eq!(listed.as_array().map(Vec::len), Some(0), "{output}");
     manager.stop("probe").await;
 }
 

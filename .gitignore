@@ -35,3 +35,6 @@ formal/states/
 /.openidea/
 # temporary split chunks for large bilingual doc translations
 .doc-parts/
+
+# AgentTeams runtime state
+.agent-teams/

@@ -64,4 +64,53 @@ HTTP sampling работает через GET-SSE вне клиентского 
 - GET-SSE используется для HTTP sampling; прочие server-notifications игнорируются.
 - Prompts поддерживаются для stdio и HTTP.
 - HTTP-сессия живёт в памяти клиента; реконнект — новый `initialize`.
-- MCP-серверы запускаются как обычные процессы/соединения без собственного sandbox.
+
+## Песочница
+
+stdio-серверы по умолчанию запускаются в платформенной песочнице
+(Seatbelt/Landlock/AppContainer). Политика задаётся на сервер:
+
+```yaml
+mcp:
+  servers:
+    - name: filesystem
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+      sandbox:
+        mode: workspace-write   # read-only | workspace-write | danger-full-access
+        network: allow          # по умолчанию allow на macOS/Linux, deny на Windows
+```
+
+- `workspace-write` (по умолчанию) разрешает запись в workspace, temp и выданные
+  roots; `read-only` запрещает запись; `danger-full-access` — явный opt-out:
+  сервер запускается вне песочницы и печатает предупреждение.
+- `network` по умолчанию `allow` на macOS/Linux и `deny` на Windows
+  (AppContainer не выдаёт сеть). Явный `network: allow` на Windows отклоняется
+  fail-closed с предупреждением; молчаливого ослабления политики нет.
+- Если backend недоступен (старое ядро Linux без Landlock, нет `sandbox-exec`),
+  сервер не запускается: печатается предупреждение, а MCP-сервер пропускается.
+  `sandbox.mode: danger-full-access` — единственный способ явно отключить
+  песочницу.
+- HTTP-транспорт — удалённый endpoint; локального процесса для изоляции нет,
+  `sandbox` для него игнорируется.
+- На Windows AppContainer читает только выданные roots, поэтому dshr выдаёт
+  read-only доступ к каталогу команды (или каталогам `PATH` для команды без
+  пути), `cwd` и workspace. На macOS/Linux действует политика чтения t10:
+  `sandbox.read_scope: protected` по умолчанию закрывает секретные пути/имена
+  (`.env`, `credentials.json`, `~/.ssh`, …), оставляя системные каталоги,
+  кэши и workspace; `sandbox.allow_read`/`deny_read`/`deny_names` настраивают
+  набор, `unrestricted` — явный opt-out ([LIMITATIONS](LIMITATIONS.md) §2.3).
+- На проверенной Windows 11 24H2 VM AppContainer запускал системные бинарники
+  (`cmd`, `curl`), но отказывал в исполнении пользовательских/скопированных
+  `.exe`, включая Node и `npx` (см. отчёт
+  [reports/mcp-cordis-sandbox-2026-12-17.md](reports/mcp-cordis-sandbox-2026-12-17.md)).
+  Такой сервер не стартует fail-closed с явным предупреждением; молчаливого
+  запуска вне песочницы нет, `sandbox.mode: danger-full-access` остаётся
+  единственным явным opt-out.
+- MCP-серверы остаются доверенным пользовательским кодом (OR-4): песочница
+  ограничивает последствия, но не делает недоверенный сервер безопасным.
+  `dshr plugin add` печатает выбранную политику, а при opt-out или недоступном
+  backend — явное предупреждение.
+- ACP применяет ту же политику по умолчанию к stdio-серверам, которые передаёт
+  редактор; встраиваемый хост может явно передать `Unconfined`, только если
+  изоляцию обеспечивает сам.

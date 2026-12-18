@@ -45,6 +45,7 @@ fn state(dir: &std::path::Path) -> AppState {
             internal_token: None,
             wasm: None,
             language: "ru".into(),
+            sandbox: dshr_config::SandboxConfig::default(),
         },
         provider.clone() as Arc<dyn LlmProvider>,
         Arc::new(ToolRegistry::with_builtin()),
@@ -203,4 +204,61 @@ async fn ui_settings_require_auth() {
         .expect("request");
     let response = app.oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn ui_writes_are_revision_fenced() {
+    let dir = tempfile::tempdir().expect("dir");
+    let app = router(state(dir.path()));
+
+    let (status, value) = call(&app, "GET", "/v1/config/ui", None).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["revision"], 0);
+
+    let (status, value) = call(
+        &app,
+        "POST",
+        "/v1/config/ui",
+        Some(json!({"language": "en", "expected_revision": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["revision"], 1);
+
+    let before = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config");
+    let (status, answer) = call(
+        &app,
+        "POST",
+        "/v1/config/ui",
+        Some(json!({"language": "ru", "expected_revision": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(
+        answer["error"]
+            .as_str()
+            .is_some_and(|text| text.contains("revision")),
+        "{answer}"
+    );
+    assert_eq!(answer["revision"], 1);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("config.yaml")).expect("config"),
+        before
+    );
+
+    // A valid fence writes and bumps the revision again.
+    let (status, value) = call(
+        &app,
+        "POST",
+        "/v1/config/ui",
+        Some(json!({"default_preset": "plan", "expected_revision": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["revision"], 2);
+    assert_eq!(value["default_preset"], "plan");
+    let (_, value) = call(&app, "GET", "/v1/config/ui", None).await;
+    assert_eq!(value["revision"], 2);
+    assert_eq!(value["language"], "en");
+    assert_eq!(value["default_preset"], "plan");
 }

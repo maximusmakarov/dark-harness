@@ -284,11 +284,17 @@ foreach ($p in $paths) {
   $present = 0
   try {
     $acl = Get-Acl -LiteralPath $p -ErrorAction Stop
-    foreach ($rule in $acl.Access) {
-      try {
-        $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-        if ($sid -eq 'S-1-15-2-2') { $present = 1 }
-      } catch { }
+    # An ACE created from SDDL can surface as NTAccount
+    # (APPLICATION PACKAGE AUTHORITY\ALL RESTRICTED APPLICATION PACKAGES)
+    # whose Translate() lookup fails; the SDDL string always keeps the SID.
+    if ($acl.Sddl -match ';S-1-15-2-2\)') { $present = 1 }
+    if ($present -eq 0) {
+      foreach ($rule in $acl.Access) {
+        try {
+          $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+          if ($sid -eq 'S-1-15-2-2') { $present = 1 }
+        } catch { }
+      }
     }
   } catch { $present = 0 }
   Write-Output ("{0} {1}" -f $i, $present)
@@ -936,7 +942,7 @@ export default {
         .collect();
     assert!(
         aces_after_missing.is_empty(),
-        "helper did not grant ancestor metadata ACE to: {aces_after_missing:?}"
+        "helper did not grant ancestor metadata ACE to: {aces_after_missing:?}\nfirst stderr:\n{first_stderr}"
     );
 
     // B-repeat: a second run on the same home/workspace must succeed too.

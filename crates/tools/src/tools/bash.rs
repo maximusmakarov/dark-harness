@@ -633,14 +633,39 @@ mod windows_tests {
         assert_eq!(env("DSHR_SANDBOX_RW_DIR"), Some(work_dir.as_os_str()));
     }
 
+    fn sandbox_wrapper() -> PathBuf {
+        if let Some(path) =
+            std::env::var_os("DSHR_SANDBOX_WRAPPER").filter(|value| !value.is_empty())
+        {
+            return PathBuf::from(path);
+        }
+        // `cargo test -p dshr-tools` runs target/debug/deps/dshr_tools-*.exe.
+        // The AppContainer wrapper is the CLI binary built beside deps
+        // (target/debug/dshr.exe) by the dshr-cli test builds; using the test
+        // harness itself as the wrapper would never implement __sandbox-exec.
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                exe.parent()
+                    .and_then(|deps| deps.parent())
+                    .map(|dir| dir.join("dshr.exe"))
+            })
+            .unwrap_or_default()
+    }
+
     #[tokio::test]
     async fn persistent_bash_runs_under_appcontainer_and_helper_dies_with_session() {
-        if !Sandbox::platform_backend().available() {
+        let wrapper = sandbox_wrapper();
+        if !wrapper.is_file() {
             if std::env::var("DSHR_REQUIRE_LIVE").is_ok_and(|value| value == "1") {
-                panic!("DSHR_REQUIRE_LIVE=1 but the AppContainer sandbox backend is unavailable");
+                panic!(
+                    "DSHR_REQUIRE_LIVE=1 but the AppContainer helper wrapper {} is missing (set DSHR_SANDBOX_WRAPPER or build the dshr CLI)",
+                    wrapper.display()
+                );
             }
             eprintln!(
-                "skip: AppContainer sandbox backend is unavailable (persistent_bash_runs_under_appcontainer_and_helper_dies_with_session)"
+                "skip: AppContainer helper wrapper {} is unavailable (persistent_bash_runs_under_appcontainer_and_helper_dies_with_session)",
+                wrapper.display()
             );
             return;
         }
@@ -648,8 +673,9 @@ mod windows_tests {
         let workspace = dir.path().join("workspace");
         std::fs::create_dir_all(&workspace).expect("workspace");
         let ctx = ctx(&workspace);
-        let sandbox = Arc::new(Sandbox::platform(
+        let sandbox = Arc::new(Sandbox::with_wrapper(
             dshr_sandbox::SandboxPolicy::workspace_write(&workspace),
+            wrapper,
         ));
         let tool = BashTool::new(Some(sandbox));
         let outcome = tool

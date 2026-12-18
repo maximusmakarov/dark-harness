@@ -888,6 +888,30 @@ impl Sandbox {
         }
     }
 
+    /// Platform sandbox with an explicit helper binary path. Integration tests
+    /// of other crates run in their own test harness, where `current_exe()` is
+    /// not the dshr CLI that implements `__sandbox-exec`; they pass the built
+    /// CLI wrapper here.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[must_use]
+    pub fn with_wrapper(policy: SandboxPolicy, wrapper: impl Into<PathBuf>) -> Self {
+        let wrapper = wrapper.into();
+        #[cfg(target_os = "windows")]
+        {
+            Self {
+                backend: Arc::new(WindowsBackend { wrapper }),
+                policy,
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            Self {
+                backend: Arc::new(LinuxBackend { wrapper }),
+                policy,
+            }
+        }
+    }
+
     #[must_use]
     pub fn with_backend(policy: SandboxPolicy, backend: Arc<dyn SandboxBackend>) -> Self {
         Self { backend, policy }

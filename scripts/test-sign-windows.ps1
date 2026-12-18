@@ -49,6 +49,7 @@ try {
     }
 
     # 3. Sign a real PE with a throwaway certificate and verify it.
+    Write-Host 'test-sign-windows: creating throwaway code-signing certificate'
     $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject `
         -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1) `
         -KeyExportPolicy Exportable
@@ -56,8 +57,10 @@ try {
     $secure = ConvertTo-SecureString -String $password -AsPlainText -Force
     Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $secure | Out-Null
     Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
+    Write-Host 'test-sign-windows: trusting the throwaway certificate'
     Import-Certificate -FilePath $cerPath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
     Import-Certificate -FilePath $cerPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
+    Write-Host 'test-sign-windows: signing the copied PE'
     $env:WINDOWS_CERTIFICATE = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pfxPath))
     $env:WINDOWS_CERTIFICATE_PASSWORD = $password
     # The dry-run is offline: no timestamp authority is contacted.
@@ -66,6 +69,7 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "sign-windows failed with a test certificate (exit $LASTEXITCODE)"
     }
+    Write-Host 'test-sign-windows: verifying the Authenticode signature'
     $sig = Get-AuthenticodeSignature -FilePath $exe
     if ($sig.Status -ne 'Valid') {
         throw "signature status is $($sig.Status): $($sig.StatusMessage)"

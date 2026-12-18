@@ -5531,6 +5531,18 @@ def run(args: argparse.Namespace) -> int:
             "theme:dark" in str(overlay_text),
             str(overlay_text),
         )
+        # Let the frame finish its first theme/ready round-trip and flush React
+        # passive effects before interacting; a click that lands on the first
+        # paint can race the store seat becoming interactive on slow runners.
+        poll_frame(
+            debug_port,
+            "!!document.querySelector('[data-testid=official-probe-inc]')",
+            lambda value: bool(value),
+            plugin="official-probe",
+            slot="shell.overlay",
+            label="official shell plugin store button",
+        )
+        time.sleep(1.0)
         poll_frame(
             debug_port,
             "(() => { const button = document.querySelector('[data-testid=official-probe-inc]'); if (!button) return false; button.click(); return true; })()",

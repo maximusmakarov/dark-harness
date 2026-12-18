@@ -4197,6 +4197,24 @@ window.__ModuleLoader__.load({
             dt,
             "[...document.querySelectorAll('.chat-node.message.user')].map(n => n.textContent).join('|')",
         )
+        # The queue dock disappears when the server takes the queued message;
+        # its user transcript card can render a moment later on a slow runner.
+        if "queued second" not in users:
+            smoke.wait_until(
+                lambda: "queued second"
+                in evaluate(
+                    smoke,
+                    dt,
+                    "[...document.querySelectorAll('.chat-node.message.user')].map(n => n.textContent).join('|')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="queued message appears in the transcript",
+            )
+            users = evaluate(
+                smoke,
+                dt,
+                "[...document.querySelectorAll('.chat-node.message.user')].map(n => n.textContent).join('|')",
+            )
         check("the queued message is sent after the running turn", "queued second" in users, users)
         smoke.wait_until(
             lambda: queue_file_is_empty(),

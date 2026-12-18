@@ -58,8 +58,19 @@ try {
     Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $secure | Out-Null
     Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
     Write-Host 'test-sign-windows: trusting the throwaway certificate'
-    Import-Certificate -FilePath $cerPath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
-    Import-Certificate -FilePath $cerPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
+    # Import-Certificate uses the CryptUI trust path and can block on an
+    # unreachable confirmation prompt on a headless runner. certutil's forced
+    # store add is non-interactive.
+    # Trust into the machine stores: the CI runner is elevated, and a
+    # per-user Root add is rejected/non-interactive on Windows 11.
+    & certutil.exe -f -addstore Root $cerPath | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "certutil failed to trust the throwaway root certificate (exit $LASTEXITCODE)"
+    }
+    & certutil.exe -f -addstore TrustedPublisher $cerPath | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "certutil failed to trust the throwaway publisher certificate (exit $LASTEXITCODE)"
+    }
     Write-Host 'test-sign-windows: signing the copied PE'
     $env:WINDOWS_CERTIFICATE = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pfxPath))
     $env:WINDOWS_CERTIFICATE_PASSWORD = $password
@@ -77,9 +88,9 @@ try {
     Write-Host "test-sign-windows: signed and verified $exe with a throwaway certificate"
 } finally {
     if ($thumbprint) {
-        foreach ($store in @('Cert:\CurrentUser\My', 'Cert:\CurrentUser\Root', 'Cert:\CurrentUser\TrustedPublisher')) {
-            Remove-Item -Path (Join-Path $store $thumbprint) -Force -ErrorAction SilentlyContinue
-        }
+        & certutil.exe -delstore Root $thumbprint | Out-Null
+        & certutil.exe -delstore TrustedPublisher $thumbprint | Out-Null
+        Remove-Item -Path (Join-Path 'Cert:\CurrentUser\My' $thumbprint) -Force -ErrorAction SilentlyContinue
     }
     foreach ($file in @($pfxPath, $cerPath, $exe)) {
         if (Test-Path $file) { Remove-Item -Force $file -ErrorAction SilentlyContinue }

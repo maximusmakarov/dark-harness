@@ -19,6 +19,8 @@
 //! # Ok::<(), sandboxrs_windows::SandboxError>(())
 //! ```
 
+#[cfg(windows)]
+mod ancestor_acl;
 mod backend;
 mod builder;
 mod child;
@@ -30,6 +32,8 @@ mod job;
 mod output;
 mod sandbox;
 
+#[cfg(windows)]
+pub use ancestor_acl::grant_ancestor_read_attributes;
 pub use builder::SandboxBuilder;
 pub use child::SandboxChild;
 pub use command::SandboxCommand;

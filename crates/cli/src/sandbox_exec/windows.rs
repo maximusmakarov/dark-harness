@@ -257,8 +257,9 @@ fn run_child(prepared: &mut Prepared) -> Result<ExitCode, String> {
 /// FILE_READ_ATTRIBUTES ACE to `ALL RESTRICTED APPLICATION PACKAGES` on each
 /// ancestor directory: metadata/traversal only, no listing or file reads. The
 /// well-known SID keeps the ACE idempotent across runs; best effort because an
-/// ancestor may be owned by an administrator. We call icacls here instead of
-/// SetNamedSecurityInfoW, which re-walks the whole tree (C:\ would hang).
+/// ancestor may be owned by an administrator. Grant the ACE directly with
+/// `SetFileSecurityW`: `icacls /grant` walks the subtree and on a cold runner
+/// spends minutes on `C:\`, while the product MCP startup budget is 30 s.
 fn grant_ancestor_metadata(roots: &[PathBuf]) {
     let mut ancestors: BTreeSet<PathBuf> = BTreeSet::new();
     for root in roots {
@@ -277,28 +278,11 @@ fn grant_ancestor_metadata(roots: &[PathBuf]) {
         }
     }
     for ancestor in ancestors {
-        let system_root = std::env::var_os("SystemRoot")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        let icacls = system_root.join("System32").join("icacls.exe");
-        let result = std::process::Command::new(&icacls)
-            .arg(&ancestor)
-            .args(["/grant", "*S-1-15-2-2:(S,RA)"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .output();
-        match result {
-            Ok(output) if output.status.success() => {}
-            Ok(output) => eprintln!(
-                "dshr sandbox: ancestor metadata {}: {}",
-                ancestor.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
-            Err(error) => eprintln!(
+        if let Err(error) = sandboxrs_windows::grant_ancestor_read_attributes(&ancestor) {
+            eprintln!(
                 "dshr sandbox: ancestor metadata {}: {error}",
                 ancestor.display()
-            ),
+            );
         }
     }
 }

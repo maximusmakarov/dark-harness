@@ -1066,6 +1066,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
     let output = prompt_command(&workspace, &home, &node)
         .env("DSHR_SANDBOX_SETUP_TIMEOUT_SECS", "300")
+        .env("DSHR_SANDBOX_TIMING", "1")
         .output()
         .expect("dshr prompt");
     let stdout = String::from_utf8_lossy(&output.stdout);

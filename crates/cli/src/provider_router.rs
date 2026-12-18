@@ -15,15 +15,20 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use dshr_config::credentials;
 use dshr_config::{
     Config, ModelsDocument, Protocol, ResolvedProvider, RetryMode as ConfigRetryMode,
 };
 use dshr_core::{DshrError, Result};
-use dshr_llm::{LlmError, LlmProvider, RetryMode as LlmRetryMode, RetryPlan};
+use dshr_llm::{
+    Capabilities, ChunkStream, LlmError, LlmProvider, Request as LlmRequest,
+    RetryMode as LlmRetryMode, RetryPlan,
+};
 use dshr_llm_deepseek::{Auth, DeepSeekConfig, DeepSeekProvider};
 use dshr_llm_mock::ReplayProvider;
 use dshr_llm_openai::{OpenAiConfig, OpenAiProvider};
+use tokio_util::sync::CancellationToken;
 
 /// Default output-token ceiling per model request: enough for reasoning plus a
 /// large code answer without truncating it.
@@ -42,6 +47,84 @@ pub struct Request<'a> {
     pub max_tokens: Option<u32>,
 }
 
+/// A real adapter together with the configured route it was built for.
+///
+/// The adapters keep their historical `name()` (both DeepSeek routes answer
+/// `deepseek`), so without this the server could not tell a `--provider`
+/// override from the merged default when it reports the active route.
+struct RoutedProvider {
+    inner: Arc<dyn LlmProvider>,
+    route: String,
+}
+
+impl RoutedProvider {
+    fn new(inner: Arc<dyn LlmProvider>, route: String) -> Self {
+        Self { inner, route }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for RoutedProvider {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn model(&self) -> &str {
+        self.inner.model()
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        self.inner.capabilities()
+    }
+
+    fn is_unconfigured(&self) -> bool {
+        self.inner.is_unconfigured()
+    }
+
+    fn route(&self) -> Option<&str> {
+        Some(&self.route)
+    }
+
+    async fn stream(
+        &self,
+        request: LlmRequest,
+        cancel: CancellationToken,
+    ) -> std::result::Result<ChunkStream, LlmError> {
+        self.inner.stream(request, cancel).await
+    }
+}
+
+/// Why a provider could not be built.
+enum BuildError {
+    /// The route resolved, but no credential exists for it. `serve` turns this
+    /// into an unconfigured placeholder instead of refusing to start.
+    MissingCredential {
+        provider: String,
+        model: String,
+        message: String,
+    },
+    Other(DshrError),
+}
+
+impl From<DshrError> for BuildError {
+    fn from(error: DshrError) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl BuildError {
+    /// The error local commands (`run`, `tui`, `acp`, ...) print. Missing
+    /// credentials keep the same wording `LlmError::MissingCredentials` had.
+    fn into_dshr(self) -> DshrError {
+        match self {
+            Self::MissingCredential { message, .. } => {
+                DshrError::config(format!("llm: missing credentials: {message}"))
+            }
+            Self::Other(error) => error,
+        }
+    }
+}
+
 /// Builds the provider the command should talk to.
 ///
 /// Returns the error a command should show the user when the route is not in
@@ -51,6 +134,40 @@ pub fn build(
     config: &Config,
     home: &std::path::Path,
 ) -> Result<Arc<dyn LlmProvider>> {
+    build_inner(request, config, home).map_err(BuildError::into_dshr)
+}
+
+/// Like [`build`], but a route without a credential yields an
+/// [`dshr_server::UnconfiguredProvider`] placeholder instead of an error.
+///
+/// `serve` uses this so a clean home starts and the settings API stays
+/// reachable; the reloader calls it again after a key is saved or removed, so
+/// the running server switches unconfigured <-> configured without a restart.
+/// Real configuration errors (unknown route, invalid profile, bad reasoning
+/// level) are still errors.
+pub fn build_or_unconfigured(
+    request: &Request<'_>,
+    config: &Config,
+    home: &std::path::Path,
+) -> Result<Arc<dyn LlmProvider>> {
+    match build_inner(request, config, home) {
+        Ok(provider) => Ok(provider),
+        Err(BuildError::MissingCredential {
+            provider,
+            model,
+            message,
+        }) => Ok(Arc::new(dshr_server::UnconfiguredProvider::new(
+            provider, model, message,
+        ))),
+        Err(BuildError::Other(error)) => Err(error),
+    }
+}
+
+fn build_inner(
+    request: &Request<'_>,
+    config: &Config,
+    home: &std::path::Path,
+) -> std::result::Result<Arc<dyn LlmProvider>, BuildError> {
     if let Some(path) = request.cassette {
         return Ok(Arc::new(
             ReplayProvider::from_file(path).map_err(llm_error)?,
@@ -100,22 +217,23 @@ pub fn build(
         .unwrap_or_else(|| default_key_reference(&route).to_owned());
     let retry = retry_plan(&resolved);
     let reasoning_effort = reasoning_effort(&resolved, &model, config)?;
-    let (secret, account_token) = read_secret(&reference, &resolved, home)
-        .ok_or_else(|| {
-            LlmError::MissingCredentials(format!(
-                "set {reference} in the environment or save it in Settings -> Models"
-            ))
-        })
-        .map_err(llm_error)?;
+    let Some((secret, account_token)) = read_secret(&reference, &resolved, home) else {
+        return Err(BuildError::MissingCredential {
+            provider: resolved.route.clone(),
+            model,
+            message: format!("set {reference} in the environment or save it in Settings -> Models"),
+        });
+    };
 
-    match resolved.protocol {
+    let route = resolved.route.clone();
+    let provider: Arc<dyn LlmProvider> = match resolved.protocol {
         Protocol::AnthropicMessages => {
             let auth = if account_token {
                 Auth::AccountToken(secret)
             } else {
                 Auth::ApiKey(secret)
             };
-            Ok(Arc::new(
+            Arc::new(
                 DeepSeekProvider::new(DeepSeekConfig {
                     base_url,
                     model,
@@ -125,9 +243,9 @@ pub fn build(
                     reasoning_effort: reasoning_effort.clone(),
                 })
                 .map_err(llm_error)?,
-            ))
+            )
         }
-        Protocol::OpenAiChat => Ok(Arc::new(
+        Protocol::OpenAiChat => Arc::new(
             OpenAiProvider::new(OpenAiConfig {
                 base_url,
                 model,
@@ -137,8 +255,9 @@ pub fn build(
                 reasoning_effort,
             })
             .map_err(llm_error)?,
-        )),
-    }
+        ),
+    };
+    Ok(Arc::new(RoutedProvider::new(provider, route)))
 }
 
 /// Turns the configured level into the value the endpoint expects.
@@ -298,6 +417,30 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("unknown provider route 'no-such-route'"));
         assert!(message.contains("Settings -> Models"));
+    }
+
+    #[test]
+    fn an_unknown_route_is_still_a_configuration_error_for_serve() {
+        // Only a missing credential becomes the unconfigured placeholder; a
+        // route the catalog and models.yaml do not know must not be hidden as
+        // "just needs a key".
+        let config = Config::default();
+        let Err(error) = build_or_unconfigured(
+            &Request {
+                provider: Some("no-such-route"),
+                ..Request::default()
+            },
+            &config,
+            &home(),
+        ) else {
+            panic!("an unknown route must not build the placeholder");
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains("unknown provider route 'no-such-route'"),
+            "{message}"
+        );
+        assert!(message.contains("Settings -> Models"), "{message}");
     }
 
     #[test]

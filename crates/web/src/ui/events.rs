@@ -612,6 +612,27 @@ pub(crate) struct TurnSignals {
     pub(crate) lang: RwSignal<Lang>,
 }
 
+/// Body for `POST /v1/sessions/{id}/turns`. Starting a turn with an explicit
+/// `danger_full` is an escalation too and needs the same D-4 acknowledgement
+/// as the permission PUT; every other access level never carries the field.
+pub(crate) fn turn_payload(
+    preset: &str,
+    access: &str,
+    text: &str,
+    attachment_values: Vec<Value>,
+) -> Value {
+    let mut payload = serde_json::json!({
+        "prompt": text,
+        "preset": preset,
+        "access": access,
+        "attachments": attachment_values,
+    });
+    if access == "danger_full" {
+        payload["acknowledge"] = serde_json::json!(crate::shell_state::FULL_ACCESS_ACK);
+    }
+    payload
+}
+
 pub(crate) fn dispatch_turn(submission: TurnSubmission, ui: TurnSignals) {
     let TurnSubmission {
         session,
@@ -657,18 +678,10 @@ pub(crate) fn dispatch_turn(submission: TurnSubmission, ui: TurnSignals) {
             })
         })
         .collect();
+    let payload = turn_payload(&preset, &access, &text, attachment_values);
     spawn_local(async move {
-        let result = post_json::<Value>(
-            &format!("/v1/sessions/{session}/turns"),
-            &token,
-            &serde_json::json!({
-                "prompt": text,
-                "preset": preset,
-                "access": access,
-                "attachments": attachment_values,
-            }),
-        )
-        .await;
+        let result =
+            post_json::<Value>(&format!("/v1/sessions/{session}/turns"), &token, &payload).await;
         if let Err(error) = result {
             status.set(lang.get_untracked().error_status(&error));
             busy.set(false);

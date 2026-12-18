@@ -91,14 +91,15 @@ pub(crate) fn run() {
             let local_mode =
                 settings.mode == "local" || std::env::args().any(|argument| argument == "--local");
             let (base_url, token, child) = if local_mode {
-                // Self-contained first run: no credentials yet means the
-                // Settings window opens (official-style), not a native dialog.
+                // The embedded server starts even without a credential. Only
+                // `desktop.env` is forwarded (when present); whether this is a
+                // first run is the server's `needs_provider`, never a local
+                // guess from env/desktop.env.
                 let provider = match ensure_provider(&home) {
                     Ok(provider) => provider,
                     Err(error) => {
-                        log_line(&home, &format!("{error}: opening settings"));
-                        show_settings(app.handle())?;
-                        return Ok(());
+                        log_line(&home, &format!("desktop.env unreadable: {error}"));
+                        None
                     }
                 };
                 let (port, token, child) =
@@ -110,7 +111,35 @@ pub(crate) fn run() {
                         }
                     };
                 save_last_good(&home, &profile);
-                (format!("http://127.0.0.1:{port}"), token, Some(child))
+                let base_url = format!("http://127.0.0.1:{port}");
+                // The server owns the first-run decision (it sees
+                // credentials.json and the login environment forwarded to the
+                // child). The main window opens `/`, whose onboarding follows
+                // the same `/v1/setup`; native Settings stays an alternative.
+                match fetch_setup(&base_url, &token) {
+                    Ok(setup) => {
+                        let onboarding = first_run_onboarding(Some(&setup));
+                        log_line(
+                            &home,
+                            &format!(
+                                "server setup: needs_provider={} ready={} onboarding={}",
+                                setup.needs_provider, setup.ready, onboarding
+                            ),
+                        );
+                        if onboarding {
+                            log_line(&home, "provider needed: onboarding is shown on /");
+                        }
+                    }
+                    Err(error) => {
+                        log_line(
+                            &home,
+                            &format!(
+                                "server setup state unavailable: {error}; / decides onboarding"
+                            ),
+                        );
+                    }
+                }
+                (base_url, token, Some(child))
             } else {
                 // Attach mode (default): no child server, no provider setup —
                 // the remote server owns both.

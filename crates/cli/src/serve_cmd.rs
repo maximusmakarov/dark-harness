@@ -76,6 +76,12 @@ pub struct ServeArgs {
 
 pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
     let config = loader.load()?.config;
+    if args.danger {
+        eprintln!(
+            "dshr: warning: --danger enables full access: tools run outside the platform sandbox and shell approvals are auto-approved"
+        );
+        dshr_server::security_audit::record_cli_full_access(loader.home(), "serve");
+    }
     let limits = crate::agent_limits::resolve(&config, args.max_steps, args.max_tokens, 64);
     if args.allow_unsafe_eval {
         eprintln!(
@@ -277,25 +283,35 @@ fn build_reloader(loader: &ConfigLoader, args: &ServeArgs) -> Option<dshr_server
             .or(config.agent.max_tokens)
             .unwrap_or(4096)
             .max(1);
+        // `loader.load()` always names a provider/model because it merges the
+        // defaults. The flags are the fallback for a configuration whose user
+        // layer names neither, so compare against the raw user document:
+        // otherwise `serve --provider ... --model ...` would be dropped on the
+        // first live reload.
+        let user = dshr_config::read_user_config(loader.home());
+        let user_provider = user["model"]["provider"]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
+        let user_model = user["model"]["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned);
+        let provider = user_provider.or_else(|| provider_flag.clone());
+        let model = user_model.or_else(|| model_flag.clone());
         let request = provider_router::Request {
             cassette: None,
-            provider: config
-                .model
-                .provider
-                .trim()
-                .is_empty()
-                .then_some(provider_flag.as_deref())
-                .flatten(),
-            model: config
-                .model
-                .name
-                .trim()
-                .is_empty()
-                .then_some(model_flag.as_deref())
-                .flatten(),
+            provider: provider.as_deref(),
+            model: model.as_deref(),
             max_tokens: Some(max_tokens),
         };
-        provider_router::build(&request, &config, loader.home()).map_err(|error| error.to_string())
+        // A missing credential yields the unconfigured placeholder instead of
+        // an error: saving or deleting a key switches the running server
+        // between configured and unconfigured without a restart.
+        provider_router::build_or_unconfigured(&request, &config, loader.home())
+            .map_err(|error| error.to_string())
     }))
 }
 
@@ -305,7 +321,10 @@ fn build_provider(
     home: &std::path::Path,
     max_tokens: u32,
 ) -> Result<Arc<dyn LlmProvider>> {
-    provider_router::build(
+    // `serve` starts on a clean home: no credential means the placeholder
+    // adapter, not a startup failure. The settings API can then save a key and
+    // the reloader swaps in the real provider.
+    provider_router::build_or_unconfigured(
         &provider_router::Request {
             cassette: args.cassette.as_deref(),
             provider: args.provider.as_deref(),

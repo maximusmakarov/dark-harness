@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dshr_sandbox::{SandboxMode, SandboxPolicy, denied_read_matches, ensure_network_supported};
-use sandboxrs_windows::{Sandbox, Stdio};
+use sandboxrs_windows::{Sandbox, SandboxChild, Stdio};
+
+const DEFAULT_SETUP_TIMEOUT_SECS: u64 = 300;
 
 pub fn execute(
     policy: &SandboxPolicy,
@@ -20,18 +22,57 @@ pub fn execute(
     let timeout = std::env::var("DSHR_SANDBOX_SETUP_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(300);
+        .unwrap_or(DEFAULT_SETUP_TIMEOUT_SECS);
     let policy = policy.clone();
-    crate::sandbox_exec::run_with_timeout(std::time::Duration::from_secs(timeout), move || {
-        execute_inner(&policy, &program, &args)
-    })
+    let (setup_tx, setup_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let (result_tx, result_rx) = std::sync::mpsc::channel::<Result<ExitCode, String>>();
+    // The setup deadline covers preparation and spawn only. The child stays
+    // owned by this worker thread for its whole life: after `setup_tx` reports
+    // the successful spawn, waiting has no deadline. The child's own lifetime
+    // limit is `DSHR_SANDBOX_TIMEOUT_SECS` (`0` means no limit) and is enforced
+    // by the sandbox Job Object. A setup failure or timeout stays fail-closed:
+    // the worker never spawns after reporting an error, and dropping a child
+    // that was created after the deadline terminates its Job Object.
+    std::thread::spawn(move || {
+        let mut prepared = match prepare(&policy, &program, &args) {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                let _ = setup_tx.send(Err(error));
+                return;
+            }
+        };
+        if setup_tx.send(Ok(())).is_err() {
+            // The parent already gave up on setup: fail closed.
+            return;
+        }
+        let result = run_child(&mut prepared);
+        restore_secret_inheritance(&prepared.hardened);
+        let _ = result_tx.send(result);
+    });
+    match setup_rx.recv_timeout(std::time::Duration::from_secs(timeout)) {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(error),
+        Err(_) => return Err(format!("sandbox setup exceeded {timeout}s")),
+    }
+    result_rx
+        .recv()
+        .map_err(|_| "sandbox child waiter stopped unexpectedly".to_owned())?
 }
 
-fn execute_inner(
+struct Prepared {
+    child: SandboxChild,
+    hardened: Vec<PathBuf>,
+    timing: bool,
+    inherited: bool,
+}
+
+fn prepare(
     policy: &SandboxPolicy,
     program: &OsString,
     args: &[OsString],
-) -> Result<ExitCode, String> {
+) -> Result<Prepared, String> {
+    let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
+    let setup_started = std::time::Instant::now();
     let workspace = policy.workspace.as_path();
     let read_only = policy.mode == SandboxMode::ReadOnly;
     let base = if read_only {
@@ -89,9 +130,6 @@ fn execute_inner(
     if let Some(dir) = std::env::var_os("DSHR_SANDBOX_RW_DIR").filter(|dir| !dir.is_empty()) {
         builder = builder.read_write(dir);
     }
-    // Opt-in phase timing: AppContainer setup dominates cramped Windows hosts,
-    // and the numbers decide whether a persistent helper is paying off.
-    let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
     let started = std::time::Instant::now();
     let mut metadata_roots = vec![workspace.to_path_buf(), base.clone()];
     metadata_roots.extend(policy.writable_roots.iter().cloned());
@@ -100,10 +138,15 @@ fn execute_inner(
         metadata_roots.push(PathBuf::from(dir));
     }
     let sandbox = builder.build().map_err(|error| error.to_string())?;
-    grant_ancestor_metadata(&metadata_roots);
     if timing {
         eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
     }
+    let started = std::time::Instant::now();
+    grant_ancestor_metadata(&metadata_roots);
+    if timing {
+        eprintln!("dshr sandbox timing: ancestors {:?}", started.elapsed());
+    }
+    let started = std::time::Instant::now();
     // AppContainer tokens include the user's `Users`/`Authenticated Users`
     // groups, so a file in the workspace inherits read access from the parent
     // directory regardless of a deny ACE for the package SID. Secret files
@@ -129,6 +172,9 @@ fn execute_inner(
             hardened.push(path);
         }
     }
+    if timing {
+        eprintln!("dshr sandbox timing: hardening {:?}", started.elapsed());
+    }
 
     // `inherit` is used by the persistent bash shell: the helper is only a
     // launcher and must not own the pipes, so the shell keeps its stdio for the
@@ -147,7 +193,7 @@ fn execute_inner(
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| workspace.to_path_buf());
-    let mut child = match sandbox
+    let child = match sandbox
         .command(program)
         .args(args)
         .current_dir(&cwd)
@@ -164,27 +210,32 @@ fn execute_inner(
     };
     if timing {
         eprintln!("dshr sandbox timing: spawn {:?}", started.elapsed());
+        eprintln!("dshr sandbox timing: setup {:?}", setup_started.elapsed());
     }
+    Ok(Prepared {
+        child,
+        hardened,
+        timing,
+        inherited,
+    })
+}
+
+fn run_child(prepared: &mut Prepared) -> Result<ExitCode, String> {
+    let inherited = prepared.inherited;
+    let timing = prepared.timing;
+    let started = std::time::Instant::now();
     if inherited {
-        let status = match child.wait() {
-            Ok(status) => status,
-            Err(error) => {
-                restore_secret_inheritance(&hardened);
-                return Err(error.to_string());
-            }
-        };
-        restore_secret_inheritance(&hardened);
+        let status = prepared.child.wait().map_err(|error| error.to_string())?;
         if timing {
             eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
         }
         let code = status.code().unwrap_or(1);
         return Ok(ExitCode::from((code & 0xff) as u8));
     }
-    let started = std::time::Instant::now();
-    let output = child
+    let output = prepared
+        .child
         .wait_with_output()
         .map_err(|error| error.to_string())?;
-    restore_secret_inheritance(&hardened);
     if timing {
         eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
     }

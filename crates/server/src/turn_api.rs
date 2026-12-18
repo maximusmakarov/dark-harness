@@ -31,6 +31,7 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::errors;
+use crate::security_audit::{self, FULL_ACCESS_ACK};
 use crate::sessions_api;
 use crate::turn_runtime::{
     BroadcastObserver, FileReviewAudit, HttpApprover, LlmReviewer, Runtime, ServerEvent,
@@ -55,6 +56,10 @@ pub(crate) struct TurnRequest {
     /// Access level selected in the composer; cannot exceed the server mode.
     #[serde(default)]
     access: Option<String>,
+    /// Explicit confirmation for `access: "danger_full"` (D-4). The value is
+    /// exactly `"full-access"`; any other/missing value is a `400`.
+    #[serde(default)]
+    acknowledge: Option<String>,
     /// Inline images; text-only turns leave this empty.
     #[serde(default)]
     attachments: Vec<AttachmentRequest>,
@@ -164,6 +169,19 @@ fn validate_access(state: &AppState, value: &str) -> Result<PermissionMode, Stat
         return Err(StatusCode::FORBIDDEN);
     }
     Ok(level)
+}
+
+/// `danger_full` needs the explicit D-4 acknowledgement. An acknowledgement
+/// never relaxes another rule: validation of the access level (for example the
+/// read-only server `403`) runs before this check.
+fn require_full_access_ack(
+    requested: Option<PermissionMode>,
+    acknowledge: Option<&str>,
+) -> Result<(), StatusCode> {
+    if requested == Some(PermissionMode::DangerFull) && acknowledge != Some(FULL_ACCESS_ACK) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(())
 }
 
 const MAX_ATTACHMENTS: usize = 5;
@@ -485,6 +503,9 @@ pub(crate) struct PermissionBody {
     preset: Option<String>,
     #[serde(default)]
     access: Option<String>,
+    /// Required as `"full-access"` when `access` is `danger_full` (D-4).
+    #[serde(default)]
+    acknowledge: Option<String>,
 }
 
 pub(crate) async fn set_session_permission(
@@ -501,6 +522,7 @@ pub(crate) async fn set_session_permission(
         .as_deref()
         .map(|value| validate_access(&state, value))
         .transpose()?;
+    require_full_access_ack(requested_access, body.acknowledge.as_deref())?;
     let runtime = state.runtime(&id).await;
     let current_preset = (*runtime.preset.lock().await).or_else(|| {
         session
@@ -545,6 +567,15 @@ pub(crate) async fn set_session_permission(
             access.map(PermissionMode::key),
         )
         .map_err(not_found)?;
+    if requested_access.is_some() {
+        security_audit::record_access_change(
+            &state.config.home,
+            &id,
+            current_access.map(PermissionMode::key),
+            access.map(PermissionMode::key),
+            (requested_access == Some(PermissionMode::DangerFull)).then_some(FULL_ACCESS_ACK),
+        );
+    }
     Ok(Json(permission_json(preset, access)))
 }
 
@@ -582,6 +613,8 @@ pub(crate) async fn start_turn(
         .as_deref()
         .map(|value| validate_access(&state, value))
         .transpose()?;
+    require_full_access_ack(access, body.acknowledge.as_deref())?;
+    let acknowledge = body.acknowledge.clone();
     let mut session = state.store.open(&id).map_err(not_found)?;
     // Sessions are bound to the folder they were created in. Opening an older
     // session from another project must run its tools in that project, not in
@@ -630,6 +663,17 @@ pub(crate) async fn start_turn(
                 access.map(PermissionMode::key),
             )
             .map_err(not_found)?;
+        security_audit::record_access_change(
+            &state.config.home,
+            &id,
+            stored_access.map(PermissionMode::key),
+            access.map(PermissionMode::key),
+            if access == Some(PermissionMode::DangerFull) {
+                acknowledge.as_deref()
+            } else {
+                None
+            },
+        );
     }
     if runtime
         .busy

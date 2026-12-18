@@ -141,6 +141,20 @@ jobs:
               BOTTLE_ROOT_URL="https://ghcr.io/v2/${GITHUB_REPOSITORY_OWNER,,}/${GITHUB_REPOSITORY#*/}" \
               scripts/render-formula.sh "$version" dist/SHA256SUMS dist/dshr-ghcr.rb
           fi
+      - name: render release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          scripts/release-notes.sh "$version" notes.md
+          cat >> notes.md <<'EOF'
+
+          Known boundaries: macOS builds are ad-hoc signed and not notarized;
+          Windows binaries and the NSIS installer are not Authenticode-signed
+          (the installer ships as dshr-<version>-setup.exe, per-user);
+          see docs/LIMITATIONS.md and docs/TECH-DEBT.md.
+          EOF
+          test -s notes.md
       - name: create release
         shell: bash
         env:
@@ -157,16 +171,5 @@ jobs:
           if [ -f dist/dshr-ghcr.rb ]; then files+=(dist/dshr-ghcr.rb); fi
           if [ -f dist/SHA256SUMS.sig ]; then files+=(dist/SHA256SUMS.sig dist/SHA256SUMS.pub); fi
           mapfile -t unique < <(printf '%s\n' "${files[@]}" | sort -u)
-          cat > notes.md <<EOF
-          dshr ${version} release.
-
-          Plugin host routes follow the reference WebServer auth policy with a
-          per-frame capability (ADR-052). See CHANGELOG.md for this version.
-
-          Known boundaries: macOS builds are ad-hoc signed and not notarized;
-          Windows binaries and the NSIS installer are not Authenticode-signed
-          (the installer ships as dshr-<version>-setup.exe, per-user);
-          see docs/LIMITATIONS.md and docs/TECH-DEBT.md.
-          EOF
           gh release create "$tag" "${unique[@]}" --verify-tag \
             --title "dshr $version" --notes-file notes.md

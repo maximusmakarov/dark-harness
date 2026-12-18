@@ -398,3 +398,30 @@ mod store_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod permission_ack_tests {
+    #[test]
+    fn danger_full_carries_the_server_acknowledgement() {
+        let full = crate::shell_state::permission_payload("coding", "danger_full");
+        assert_eq!(full["access"], "danger_full");
+        assert_eq!(full["acknowledge"], "full-access");
+
+        let scoped = crate::shell_state::permission_payload("plan", "workspace_write");
+        assert_eq!(scoped["access"], "workspace_write");
+        assert!(scoped.get("acknowledge").is_none(), "{scoped}");
+    }
+
+    #[test]
+    fn danger_full_turn_carries_the_server_acknowledgement() {
+        let full = crate::ui::events::turn_payload("coding", "danger_full", "hello", Vec::new());
+        assert_eq!(full["prompt"], "hello");
+        assert_eq!(full["access"], "danger_full");
+        assert_eq!(full["acknowledge"], "full-access");
+
+        let scoped =
+            crate::ui::events::turn_payload("coding", "workspace_write", "hello", Vec::new());
+        assert_eq!(scoped["access"], "workspace_write");
+        assert!(scoped.get("acknowledge").is_none(), "{scoped}");
+    }
+}

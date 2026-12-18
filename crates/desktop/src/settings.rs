@@ -586,17 +586,6 @@ pub(crate) fn desktop_env_path(home: &Path) -> PathBuf {
     home.join("desktop.env")
 }
 
-pub(crate) fn has_process_credentials() -> bool {
-    [
-        "DEEPSEEK_API_KEY",
-        "DSH_DEEPSEEK_TOKEN",
-        "OPENAI_API_KEY",
-        "ROUTERAI_API_KEY",
-    ]
-    .iter()
-    .any(|key| std::env::var_os(key).is_some())
-}
-
 pub(crate) fn load_provider_settings(home: &Path) -> Option<ProviderSettings> {
     let text = std::fs::read_to_string(desktop_env_path(home)).ok()?;
     let mut settings = ProviderSettings::default();
@@ -705,12 +694,216 @@ pub(crate) fn migrate_provider_selection(home: &Path) {
     }
 }
 
+/// Provider environment saved in `desktop.env`, passed to the embedded server
+/// when present. A missing `desktop.env` is not an error and never decides the
+/// first run: the embedded server starts unconfigured and reports its real
+/// state through `GET /v1/setup` (`needs_provider`).
 pub(crate) fn ensure_provider(home: &Path) -> Result<Option<ProviderSettings>, String> {
-    if has_process_credentials() {
-        return Ok(None);
+    Ok(load_provider_settings(home).filter(|settings| !settings.env.is_empty()))
+}
+
+/// The part of `GET /v1/setup` the desktop shell needs: whether the server's
+/// active provider still has no usable credential, and whether it considers
+/// itself ready. This is the server's answer, so it already accounts for
+/// `credentials.json`, the login environment forwarded to the child and the
+/// environment the embedded server inherited.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct SetupState {
+    #[serde(default)]
+    pub(crate) needs_provider: bool,
+    #[serde(default)]
+    pub(crate) ready: bool,
+}
+
+/// Reads `GET /v1/setup` from the server the window will open. Never falls
+/// back to local guesses: an error means "unknown", not "not configured".
+pub(crate) fn fetch_setup(base_url: &str, token: &str) -> Result<SetupState, String> {
+    let url = format!("{}/v1/setup", server_base(base_url));
+    let mut command = Command::new("curl");
+    command
+        .args(["-fsS", "--max-time", "10"])
+        .arg("-H")
+        .arg(format!("Authorization: Bearer {token}"))
+        .arg(&url);
+    let output = command.output().map_err(|error| format!("curl: {error}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("GET {url} failed: {}", stderr.trim()));
     }
-    if let Some(settings) = load_provider_settings(home) {
-        return Ok(Some(settings));
+    serde_json::from_slice::<SetupState>(&output.stdout)
+        .map_err(|error| format!("GET {url}: invalid setup response: {error}"))
+}
+
+/// First-run onboarding is presented only when the server says its active
+/// provider needs one. `None` (state unavailable) also yields `false`: the web
+/// page itself asks `/v1/setup` and decides, so the desktop never opens a
+/// false first run from stale local files or process environment.
+pub(crate) fn first_run_onboarding(setup: Option<&SetupState>) -> bool {
+    setup.is_some_and(|state| state.needs_provider)
+}
+
+#[cfg(test)]
+mod setup_state_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    const UNCONFIGURED: &str = r#"{
+        "needs_provider": true,
+        "ready": false,
+        "active": {
+            "provider": "deepseek-account",
+            "model": "deepseek-flash",
+            "reasoning_effort": null,
+            "display_name": "DeepSeek Account",
+            "protocol": "anthropic-messages",
+            "base_url": "https://api.deepseek.com/anthropic",
+            "unconfigured": true,
+            "usable": false,
+            "account": true,
+            "key_reference": "DSH_DEEPSEEK_TOKEN",
+            "credential_configured": false,
+            "credential_source": null,
+            "credential_masked": null,
+            "error": null
+        },
+        "last_error": {
+            "code": "credential_missing",
+            "message": "no credential configured",
+            "provider": "deepseek-account",
+            "checked_at": "2026-12-18T09:00:00Z"
+        },
+        "credentials_checked_at": "2026-12-18T09:00:00Z"
+    }"#;
+
+    const CONFIGURED: &str = r#"{
+        "needs_provider": false,
+        "ready": true,
+        "active": {
+            "provider": "deepseek-account",
+            "model": "deepseek-flash",
+            "reasoning_effort": null,
+            "display_name": "DeepSeek Account",
+            "protocol": "anthropic-messages",
+            "base_url": "https://api.deepseek.com/anthropic",
+            "unconfigured": false,
+            "usable": true,
+            "account": true,
+            "key_reference": "DSH_DEEPSEEK_TOKEN",
+            "credential_configured": true,
+            "credential_source": "config",
+            "credential_masked": "sk-a…wxyz",
+            "error": null
+        },
+        "last_error": null,
+        "credentials_checked_at": "2026-12-18T09:01:00Z"
+    }"#;
+
+    fn state(json: &str) -> SetupState {
+        serde_json::from_str(json).expect("setup state")
     }
-    Err("provider is not configured: open Settings and sign in".to_owned())
+
+    #[test]
+    fn setup_state_parses_the_server_contract() {
+        let unconfigured = state(UNCONFIGURED);
+        assert!(unconfigured.needs_provider);
+        assert!(!unconfigured.ready);
+        let configured = state(CONFIGURED);
+        assert!(!configured.needs_provider);
+        assert!(configured.ready);
+    }
+
+    #[test]
+    fn first_run_uses_server_state_not_desktop_env() {
+        let home = tempfile::tempdir().expect("home");
+        let path = home.path();
+        let unconfigured = state(UNCONFIGURED);
+        let configured = state(CONFIGURED);
+
+        // A key in desktop.env is forwarded to the embedded server, but the
+        // old local rule ("desktop.env exists => configured") must not decide
+        // the first run: the server still reports needs_provider.
+        std::fs::write(path.join("desktop.env"), "DEEPSEEK_API_KEY=desktop-only\n")
+            .expect("desktop.env");
+        assert!(ensure_provider(path).expect("read desktop.env").is_some());
+        assert!(first_run_onboarding(Some(&unconfigured)));
+
+        // Conversely, a key saved in credentials.json or exported by the login
+        // shell is invisible to desktop.env, which is why the old check showed
+        // a false first run. The server sees it and reports no provider needed.
+        std::fs::remove_file(path.join("desktop.env")).expect("remove desktop.env");
+        let document = serde_json::json!({
+            "version": 1,
+            "revision": 1,
+            "values": { "DEEPSEEK_API_KEY": "sk-stored" },
+        });
+        std::fs::write(
+            path.join("credentials.json"),
+            serde_json::to_string_pretty(&document).expect("credentials"),
+        )
+        .expect("credentials.json");
+        assert!(ensure_provider(path).expect("read local env").is_none());
+        assert!(!first_run_onboarding(Some(&configured)));
+
+        // A login-environment credential is not on disk at all.
+        let login_only = tempfile::tempdir().expect("login home");
+        assert!(
+            ensure_provider(login_only.path())
+                .expect("read local env")
+                .is_none()
+        );
+        assert!(!first_run_onboarding(Some(&configured)));
+
+        // Unknown server state never fabricates a first run; `/` asks the
+        // server itself and decides from the same `/v1/setup`.
+        assert!(!first_run_onboarding(None));
+    }
+
+    #[test]
+    fn fetch_setup_reads_the_authenticated_server_endpoint() {
+        if Command::new("curl").arg("--version").output().is_err() {
+            if std::env::var("DSHR_REQUIRE_LIVE").is_ok_and(|value| value == "1") {
+                panic!(
+                    "DSHR_REQUIRE_LIVE=1 but curl is not installed (fetch_setup_reads_the_authenticated_server_endpoint)"
+                );
+            }
+            eprintln!("skip: curl is not installed");
+            return;
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
+        let address = listener.local_addr().expect("address");
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 1024];
+            while !String::from_utf8_lossy(&request).contains("\r\n\r\n") {
+                let read = stream.read(&mut buffer).expect("read request");
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&buffer[..read]);
+            }
+            let body = CONFIGURED;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("write response");
+            String::from_utf8_lossy(&request).to_string()
+        });
+        let fetched = fetch_setup(&format!("http://{address}"), "secret-token").expect("setup");
+        let request = handle.join().expect("stub thread");
+        let request_lower = request.to_ascii_lowercase();
+        assert!(
+            request_lower.starts_with("get /v1/setup "),
+            "request: {request}"
+        );
+        assert!(
+            request_lower.contains("authorization: bearer secret-token"),
+            "request: {request}"
+        );
+        assert_eq!(fetched, state(CONFIGURED));
+    }
 }

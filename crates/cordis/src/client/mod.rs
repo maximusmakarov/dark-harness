@@ -186,6 +186,7 @@ mod tests {
             env: Default::default(),
             grants: CordisGrants::default(),
             sandbox: crate::CordisSandbox::Unconfined,
+            startup_timeout_secs: crate::DEFAULT_STARTUP_TIMEOUT_SECS,
         }
     }
 
@@ -399,6 +400,7 @@ mod tests {
             env: Default::default(),
             grants: CordisGrants::default(),
             sandbox: crate::CordisSandbox::Unconfined,
+            startup_timeout_secs: crate::DEFAULT_STARTUP_TIMEOUT_SECS,
         };
         assert!(matches!(
             discover_client_half(&spec),
@@ -727,6 +729,7 @@ mod bundle_mode_tests {
             env: Default::default(),
             grants: crate::CordisGrants::default(),
             sandbox: crate::CordisSandbox::Unconfined,
+            startup_timeout_secs: crate::DEFAULT_STARTUP_TIMEOUT_SECS,
         }
     }
 

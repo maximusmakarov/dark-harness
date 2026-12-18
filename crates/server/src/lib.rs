@@ -25,7 +25,9 @@ mod plugin_proxy;
 mod plugin_registry;
 mod plugin_reviews;
 mod plugin_web;
+pub mod security_audit;
 mod sessions_api;
+mod setup_api;
 mod turn_api;
 mod turn_runtime;
 mod web_assets;
@@ -41,6 +43,7 @@ pub(crate) use auth::{authorize, authorize_service};
 pub(crate) use settings_api::{read_user_config, search_settings};
 mod skills_bridge;
 
+pub use setup_api::UnconfiguredProvider;
 pub use skills_bridge::{SidecarSkills, refresh_plugin_skills};
 
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -183,6 +186,9 @@ pub struct AppState {
     jobs: Arc<std::sync::OnceLock<Arc<dshr_jobs::JobManager>>>,
     /// WASM manager attached after construction (serve embeds it in config).
     wasm: Arc<std::sync::OnceLock<Arc<dshr_wasm::WasmManager>>>,
+    /// When credentials were last evaluated and the last provider error, for
+    /// `GET /v1/setup`.
+    setup: setup_api::SetupHandle,
 }
 
 impl AppState {
@@ -236,6 +242,7 @@ impl AppState {
             feed: broadcast::channel(256).0,
             jobs: Arc::new(std::sync::OnceLock::new()),
             wasm: Arc::new(std::sync::OnceLock::new()),
+            setup: setup_api::SetupHandle::new(),
         }
     }
 
@@ -550,6 +557,11 @@ pub fn router(state: AppState) -> Router {
             get(settings_api::get_quality_config).post(settings_api::set_quality_config),
         )
         .route("/v1/config/providers", get(models_api::get_providers))
+        .route("/v1/setup", get(setup_api::get_setup))
+        .route(
+            "/v1/config/providers/{id}/check",
+            post(setup_api::check_provider),
+        )
         .route(
             "/v1/config/providers/events",
             get(sessions_api::provider_events_feed),
@@ -992,6 +1004,10 @@ async fn health(State(state): State<AppState>, headers: HeaderMap) -> impl IntoR
         "permission_mode": state.config.mode.key(),
         // Opt-in frame CSP relaxation; the shell never gets it.
         "unsafe_eval": state.config.allow_unsafe_eval,
+        // Access handshake (D-4/C-5): the acknowledgement token required to
+        // switch a session to `danger_full`, plus the banners the shell must
+        // keep visible while a dangerous server mode is active.
+        "access": access_handshake(&state),
         "client_contract": client_contract,
     });
     if authorized {
@@ -1003,6 +1019,37 @@ async fn health(State(state): State<AppState>, headers: HeaderMap) -> impl IntoR
         body["license"] = json!(env!("CARGO_PKG_LICENSE"));
     }
     Json(body)
+}
+
+/// Public access facts for the shell handshake. `acknowledge` is the exact
+/// value the client must send as `acknowledge` when selecting `danger_full`
+/// (`PUT /v1/sessions/{id}/permission`); the token is not a secret, it is a
+/// deliberate confirmation step. `banners` lists only active dangerous modes,
+/// so the shell can keep them visible on every view.
+fn access_handshake(state: &AppState) -> Value {
+    let mode = state.config.mode;
+    let full_access = mode == PermissionMode::DangerFull;
+    let unsafe_eval = state.config.allow_unsafe_eval;
+    let unrestricted_reads =
+        state.config.sandbox.read_scope == dshr_sandbox::ReadScope::Unrestricted;
+    let mut banners = Vec::new();
+    if full_access {
+        banners.push(json!({ "code": "full_access", "severity": "danger" }));
+    }
+    if unsafe_eval {
+        banners.push(json!({ "code": "unsafe_eval", "severity": "warning" }));
+    }
+    if unrestricted_reads {
+        banners.push(json!({ "code": "unrestricted_reads", "severity": "warning" }));
+    }
+    json!({
+        "mode": mode.key(),
+        "full_access": full_access,
+        "unsafe_eval": unsafe_eval,
+        "unrestricted_reads": unrestricted_reads,
+        "acknowledge": { "danger_full": security_audit::FULL_ACCESS_ACK },
+        "banners": banners,
+    })
 }
 
 fn not_found(error: DshrError) -> StatusCode {

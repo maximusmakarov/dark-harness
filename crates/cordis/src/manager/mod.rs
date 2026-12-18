@@ -23,7 +23,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use dshr_tools::ToolRegistry;
 use tokio::sync::broadcast;
 
-use crate::{CordisConnection, CordisError, CordisPluginSpec, SidecarHttp, connect, sidecar_http};
+use crate::{
+    CordisConnection, CordisError, CordisPluginSpec, SidecarHttp, connect_with_startup_timeout,
+    sidecar_http,
+};
 
 /// Tool name prefix for every Cordis plugin tool.
 pub const TOOL_PREFIX: &str = "cordis__";
@@ -374,7 +377,10 @@ impl CordisManager {
         // new connection is up: `replace_prefix` swaps both in one write-lock
         // section, so a reader never sees the plugin's tools disappear mid-reload.
         let previous = lock(&self.running).remove(&spec.name);
-        match connect(spec.clone(), &self.home).await {
+        // The supervisor is the `dshr serve`/hot-reload path: honour the
+        // configured startup budget instead of silently using the default.
+        let startup_timeout_secs = spec.startup_timeout_secs;
+        match connect_with_startup_timeout(spec.clone(), &self.home, startup_timeout_secs).await {
             Ok(connection) => {
                 let tools: Vec<_> = connection
                     .tools

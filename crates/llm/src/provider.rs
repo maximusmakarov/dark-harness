@@ -39,6 +39,25 @@ pub trait LlmProvider: Send + Sync {
     fn model(&self) -> &str;
     fn capabilities(&self) -> Capabilities;
 
+    /// True only for the placeholder adapter that stands in for a provider
+    /// without a usable credential. `serve` starts with it on a clean home and
+    /// swaps in the real adapter when a key is saved; `GET /v1/setup` reports
+    /// it as `needs_provider`.
+    fn is_unconfigured(&self) -> bool {
+        false
+    }
+
+    /// The configured provider route this adapter was built for when the
+    /// router knows it (`deepseek-official`, a hand-declared gateway id, ...).
+    /// Adapters built directly, and test doubles, leave it `None`.
+    ///
+    /// Adapter `name()` values are historical (`deepseek` for both DeepSeek
+    /// routes), so the server reads this to report the route that is actually
+    /// live, including `serve --provider` overrides.
+    fn route(&self) -> Option<&str> {
+        None
+    }
+
     async fn stream(
         &self,
         request: Request,

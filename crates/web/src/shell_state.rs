@@ -10,6 +10,9 @@ use crate::ui::slots::{HostSession, push_host_state_all};
 
 use serde_json::Value;
 
+/// The D-4 acknowledgement accepted by the server for `danger_full`.
+pub(crate) const FULL_ACCESS_ACK: &str = "full-access";
+
 #[derive(Clone, Copy)]
 pub(crate) struct StateCtx {
     pub(crate) access: RwSignal<String>,
@@ -104,11 +107,21 @@ pub(crate) fn save_permission(ctx: StateCtx) {
         let _ = put_json::<Value>(
             &format!("/v1/sessions/{id}/permission"),
             &value,
-            &serde_json::json!({
-                "preset": preset_value,
-                "access": access_value,
-            }),
+            &permission_payload(&preset_value, &access_value),
         )
         .await;
     });
+}
+
+/// Body for `PUT /v1/sessions/{id}/permission`. Selecting `danger_full`
+/// carries the D-4 acknowledgement; other levels never need one.
+pub(crate) fn permission_payload(preset: &str, access: &str) -> Value {
+    let mut payload = serde_json::json!({
+        "preset": preset,
+        "access": access,
+    });
+    if access == "danger_full" {
+        payload["acknowledge"] = serde_json::json!(FULL_ACCESS_ACK);
+    }
+    payload
 }

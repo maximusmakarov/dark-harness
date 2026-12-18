@@ -33,6 +33,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -44,6 +45,14 @@ LOAD_TIMEOUT = 90.0
 STEP_TIMEOUT = 60.0
 PROMPT = "write the artifact file and report back"
 SECOND_PROMPT = "fix the notes file"
+# Clean-home onboarding scenario on the default `/` route: a deterministic
+# OpenAI-compatible stub provider and the key the flow stores write-only.
+CLEAN_PROMPT = "hello over the onboarding stub"
+STUB_MODEL = "stub-model"
+STUB_KEY = "sk-e2e-dummy-123456"
+STUB_WRONG_KEY = "sk-e2e-wrong-000000"
+STUB_REPLY = "Hello from the e2e stub provider."
+RU_PROMPT = "привет через RU onboarding stub"
 
 CASSETTE = {
     "model": "deepseek-flash",
@@ -349,7 +358,201 @@ def start_model_endpoint() -> tuple[ThreadingHTTPServer, str]:
     return server, f"http://127.0.0.1:{server.server_address[1]}/v1"
 
 
-def start_serve(binary: Path, home: Path, workspace: Path, port: int, cassette: Path) -> subprocess.Popen:
+def start_stub_provider(port: int = 0) -> tuple[ThreadingHTTPServer, str, dict]:
+    """OpenAI-compatible stub for the clean-home onboarding e2e.
+
+    GET /v1/models and POST /v1/chat/completions require the configured bearer
+    key; any other key gets 401. The chat request streams one short SSE answer
+    so the first turn on `/` can complete without any external network. The
+    returned state records the last authorized request for assertions and
+    holds a mutable `mode` that shapes the authorized model listing:
+
+    - ``ok``: 200 with one model;
+    - ``listing_unsupported``: 404 (a provider without a model listing);
+    - ``http_error``: 500 (a provider-side failure);
+    - ``protocol_error``: 200 with a body that is not a JSON listing.
+
+    A wrong key still gets 401 in every mode, so auth_rejected stays a
+    property of the credential rather than of the listing shape.
+    """
+
+    state = {
+        "chat_requests": 0,
+        "authorized_requests": 0,
+        "last_model": "",
+        "last_key_ok": False,
+        "mode": "ok",
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def _authorized(self) -> bool:
+            return self.headers.get("Authorization", "") == f"Bearer {STUB_KEY}"
+
+        def _json(self, status: int, payload: dict) -> None:
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _text(self, status: int, body: str, content_type: str) -> None:
+            raw = body.encode()
+            self.send_response(status)
+            self.send_header("content-type", content_type)
+            self.send_header("content-length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _path(self) -> str:
+            return self.path.split("?", 1)[0].rstrip("/")
+
+        def do_GET(self) -> None:  # noqa: N802 - http.server API
+            if self._path() != "/v1/models":
+                self._json(404, {"error": {"message": "not found"}})
+                return
+            if not self._authorized():
+                self._json(401, {"error": {"message": "invalid api key", "type": "authentication_error"}})
+                return
+            state["authorized_requests"] += 1
+            mode = str(state.get("mode") or "ok")
+            if mode == "listing_unsupported":
+                self._json(404, {"error": {"message": "model listing is not supported"}})
+                return
+            if mode == "http_error":
+                self._json(500, {"error": {"message": "stub provider failure", "type": "server_error"}})
+                return
+            if mode == "protocol_error":
+                self._text(
+                    200,
+                    "<html><body>not a JSON model listing</body></html>",
+                    "text/html; charset=utf-8",
+                )
+                return
+            self._json(
+                200,
+                {"object": "list", "data": [{"id": STUB_MODEL, "object": "model", "owned_by": "e2e"}]},
+            )
+
+        def do_POST(self) -> None:  # noqa: N802 - http.server API
+            length = int(self.headers.get("content-length") or 0)
+            raw = self.rfile.read(length) if length > 0 else b""
+            if self._path() != "/v1/chat/completions":
+                self._json(404, {"error": {"message": "not found"}})
+                return
+            state["chat_requests"] += 1
+            ok = self._authorized()
+            state["last_key_ok"] = ok
+            if not ok:
+                self._json(401, {"error": {"message": "invalid api key", "type": "authentication_error"}})
+                return
+            try:
+                request = json.loads(raw or b"{}")
+                state["last_model"] = str(request.get("model") or "")
+            except (ValueError, AttributeError):
+                state["last_model"] = ""
+            state["authorized_requests"] += 1
+            chunks = [
+                {"id": "chatcmpl-e2e", "object": "chat.completion.chunk",
+                 "choices": [{"index": 0, "delta": {"role": "assistant", "content": STUB_REPLY},
+                              "finish_reason": None}]},
+                {"id": "chatcmpl-e2e", "object": "chat.completion.chunk",
+                 "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+            ]
+            try:
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.send_header("cache-control", "no-cache")
+                self.send_header("connection", "close")
+                self.end_headers()
+                for chunk in chunks:
+                    self.wfile.write(("data: " + json.dumps(chunk) + "\n\n").encode())
+                    self.wfile.flush()
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            self.close_connection = True
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}/v1", state
+
+
+def start_clean_serve(
+    binary: Path, home: Path, workspace: Path, port: int, log_path: Path
+) -> subprocess.Popen:
+    """Start `serve` on a home with no credential and no model selection.
+
+    Unlike `start_serve` this passes neither `--model` nor `--cassette`: the
+    server must come up unconfigured so `/v1/setup` reports `needs_provider`,
+    and the saved key/model must apply live without a restart. Provider keys
+    from the outer environment are removed so the scenario is deterministic.
+    """
+    env = os.environ.copy()
+    for name in (
+        "DSH_DEEPSEEK_TOKEN",
+        "DEEPSEEK_API_KEY",
+        "OPENAI_API_KEY",
+        "ROUTERAI_API_KEY",
+        "E2E_STUB_API_KEY",
+        "DEEPSEEK_BASE_URL",
+        "OPENAI_BASE_URL",
+    ):
+        env.pop(name, None)
+    with open(log_path, "w", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            [
+                str(binary),
+                "--home",
+                str(home),
+                "serve",
+                "--port",
+                str(port),
+                "--token",
+                TOKEN,
+                "--profile",
+                "default",
+                *(["--danger"] if os.environ.get("DSHR_E2E_DANGER") == "1" else []),
+            ],
+            cwd=workspace,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+        )
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"clean server exited early:\n{log_path.read_text(encoding='utf-8', errors='replace')}")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/health", timeout=1):
+                return process
+        except OSError:
+            time.sleep(0.2)
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+    raise RuntimeError("clean server did not become healthy")
+
+
+def start_serve(
+    binary: Path,
+    home: Path,
+    workspace: Path,
+    port: int,
+    cassette: Path,
+    extra_args: list[str] | None = None,
+) -> subprocess.Popen:
+    serve_args = list(extra_args or [])
+    if os.environ.get("DSHR_E2E_DANGER") == "1" and "--danger" not in serve_args:
+        # Local verification inside a nested sandbox may opt into danger-full-access.
+        serve_args.append("--danger")
     process = subprocess.Popen(
         [
             str(binary),
@@ -366,9 +569,7 @@ def start_serve(binary: Path, home: Path, workspace: Path, port: int, cassette: 
             "default",
             "--model",
             "deepseek-flash",
-            # Nested sandboxes (a CI container or an agent sandbox) cannot run
-            # macOS seatbelt; local verification may opt into danger-full-access.
-            *(["--danger"] if os.environ.get("DSHR_E2E_DANGER") == "1" else []),
+            *serve_args,
         ],
         cwd=workspace,
         stdout=subprocess.PIPE,
@@ -393,13 +594,15 @@ def start_serve(binary: Path, home: Path, workspace: Path, port: int, cassette: 
     raise RuntimeError("server did not become healthy")
 
 
-def start_serve_with_retry(smoke, binary, home, workspace, cassette, attempts=3):
+def start_serve_with_retry(
+    smoke, binary, home, workspace, cassette, attempts=3, extra_args: list[str] | None = None
+):
     """Start a throwaway serve on a fresh port, retrying a transient hang."""
     last = None
     for _ in range(attempts):
         port = smoke.free_port()
         try:
-            return start_serve(binary, home, workspace, port, cassette), port
+            return start_serve(binary, home, workspace, port, cassette, extra_args), port
         except RuntimeError as error:  # noqa: BLE001 - retried below
             last = error
             time.sleep(1)
@@ -458,7 +661,8 @@ WEB_E2E_CHECK_GROUPS = (
     "settings: general, account, models, agent presets, plugin settings, revision fence",
     "chat: turn, approval, tool execution, journal, command palette, sidebar search/rename",
     "queue dock, auto review, composer draft, session creation and deletion",
-    "localization: Russian Models tab",
+    "localization: Russian Models tab, Russian/English onboarding and provider-check states",
+    "clean-home onboarding: welcome, keys, typed checks, model, first answer",
 )
 
 
@@ -489,6 +693,21 @@ def run(args: argparse.Namespace) -> int:
     smoke_server = smoke_chrome = ru_server = None
     model_server = None
     market_server = None
+    clean_server = None
+    stub_server = None
+    clean_home: Path | None = None
+    clean_workspace: Path | None = None
+    clean_port = 0
+    stub_url = ""
+    stub_state: dict = {}
+    ru_clean_server = None
+    ru_stub_server = None
+    ru_clean_home: Path | None = None
+    ru_clean_workspace: Path | None = None
+    ru_clean_port = 0
+    danger_server = None
+    danger_home: Path | None = None
+    danger_workspace: Path | None = None
     market_index_url = ""
     market_registry_url = ""
     market_port = 0
@@ -1719,6 +1938,21 @@ window.__ModuleLoader__.load({
             )
             is True,
         )
+
+        def security_audit_entries() -> list[dict]:
+            audit_path = home / "security-audit.jsonl"
+            if not audit_path.exists():
+                return []
+            entries = []
+            for line in audit_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    entries.append(json.loads(line))
+                except ValueError:
+                    pass
+            return entries
+
         evaluate(smoke, dt, "document.querySelector('.access-chip').click()")
         choose_menu_option(smoke, dt, '.access-option', 'Workspace write')
         evaluate(smoke, dt, "document.querySelector('.access-chip').click()")
@@ -4001,6 +4235,70 @@ window.__ModuleLoader__.load({
             todo_panel,
         )
 
+        # D-4 on the legacy shell with an active session: the risk gate must
+        # not only show the checkbox, the PUT after confirmation has to carry
+        # the server acknowledgement and the server has to audit it.
+        evaluate(smoke, dt, "document.querySelector('.access-chip')?.click()")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('.access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="access menu for legacy full ack",
+        )
+        choose_menu_option(smoke, dt, '.access-option', 'Full access')
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('.confirm-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="legacy full access gate with session",
+        )
+        check(
+            "legacy full access gate is unchecked and disabled with an active session",
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const dialog = document.querySelector('.confirm-dialog');
+                    const check = dialog.querySelector('input[type=checkbox]');
+                    const confirm = dialog.querySelector('button.primary');
+                    return !check.checked && confirm.disabled;
+                })()""",
+            )
+            is True,
+        )
+        evaluate(smoke, dt, "document.querySelector('.confirm-check input').click()")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.querySelector('.confirm-dialog button.primary')?.disabled",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="legacy full access confirm enabled",
+        )
+        evaluate(smoke, dt, "document.querySelector('.confirm-dialog button.primary').click()")
+        smoke.wait_until(
+            lambda: any(
+                entry.get("event") == "permission_change"
+                and entry.get("to") == "danger_full"
+                and entry.get("acknowledge") == "full-access"
+                for entry in security_audit_entries()
+            ),
+            timeout=STEP_TIMEOUT,
+            label="legacy full access ack audited",
+        )
+        legacy_full_events = [
+            entry
+            for entry in security_audit_entries()
+            if entry.get("event") == "permission_change" and entry.get("to") == "danger_full"
+        ]
+        check(
+            "legacy Full access sends acknowledge: full-access to the server",
+            bool(legacy_full_events)
+            and legacy_full_events[-1].get("acknowledge") == "full-access"
+            and legacy_full_events[-1].get("full_access") is True
+            and legacy_full_events[-1].get("surface") == "server",
+            legacy_full_events[-1] if legacy_full_events else None,
+        )
+
         # Auto review: the same bash call would open an approval dialog under
         # workspace-write; with the reviewer it runs without asking, and the
         # decision lands in the durable audit file.
@@ -4638,6 +4936,2389 @@ window.__ModuleLoader__.load({
             == {"panel": "settings", "shell": "ready"},
         )
 
+        # ------------------------------------------------------------------
+        # Task 3 access/preset UI on the official `/` shell.
+        #
+        # The access and preset chips live in the official composer slot
+        # `conversation.input.permission`. Full access is behind an explicit
+        # consequences dialog + checkbox; the PUT carries
+        # `acknowledge: "full-access"` and the server-side audit proves it.
+        # Every accepted dangerous level leaves a persistent session banner,
+        # and the server-level banners come from /v1/health access.banners.
+        # ------------------------------------------------------------------
+        def official_api(
+            method: str, path: str, body: dict | None = None
+        ) -> tuple[int, dict]:
+            data = None if body is None else json.dumps(body).encode()
+            headers = {"Authorization": f"Bearer {TOKEN}"}
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}{path}",
+                data=data,
+                method=method,
+                headers=headers,
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    raw = response.read()
+                    return response.status, (json.loads(raw) if raw else {})
+            except urllib.error.HTTPError as error:
+                raw = error.read()
+                try:
+                    return error.code, (json.loads(raw) if raw else {})
+                except ValueError:
+                    return error.code, {"text": raw.decode("utf-8", "replace")}
+
+        def access_eval(script: str):
+            return json.loads(
+                evaluate(smoke, dt, "JSON.stringify((() => {" + script + "})())")
+            )
+
+        def access_snapshot() -> dict:
+            return access_eval(
+                """
+                const options = [...document.querySelectorAll('#dshr-access-menu [data-access-option]')];
+                const presetOptions = [...document.querySelectorAll('#dshr-preset-menu [data-preset-option]')];
+                const banner = document.querySelector('[data-session-access-banner]');
+                const rect = document.getElementById('dshr-access-menu')?.getBoundingClientRect();
+                return {
+                    path: location.pathname,
+                    access: document.getElementById('dshr-access-chip')?.getAttribute('data-access') || '',
+                    serverMode: document.getElementById('dshr-access-chip')?.getAttribute('data-server-mode') || '',
+                    accessText: document.getElementById('dshr-access-chip')?.textContent || '',
+                    preset: document.getElementById('dshr-preset-chip')?.getAttribute('data-preset') || '',
+                    presetText: document.getElementById('dshr-preset-chip')?.textContent || '',
+                    accessMenu: !!document.getElementById('dshr-access-menu'),
+                    accessKeys: options.map((o) => o.getAttribute('data-access-option')),
+                    accessLabels: options.map((o) => o.textContent || ''),
+                    accessSelected: options.filter((o) => o.getAttribute('aria-selected') === 'true')
+                        .map((o) => o.getAttribute('data-access-option')),
+                    accessDisabled: options.filter((o) => o.disabled)
+                        .map((o) => o.getAttribute('data-access-option')),
+                    accessRect: rect ? {width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom} : null,
+                    autoBadge: (options.find((o) => o.getAttribute('data-access-option') === 'auto_review')?.textContent || '').includes('EXP'),
+                    fullText: options.find((o) => o.getAttribute('data-access-option') === 'danger_full')?.textContent || '',
+                    presetMenu: !!document.getElementById('dshr-preset-menu'),
+                    presetKeys: presetOptions.map((o) => o.getAttribute('data-preset-option')),
+                    presetLabels: presetOptions.map((o) => o.textContent || ''),
+                    presetSelected: presetOptions.filter((o) => o.getAttribute('aria-selected') === 'true')
+                        .map((o) => o.getAttribute('data-preset-option')),
+                    dialog: !!document.getElementById('dshr-full-access-dialog'),
+                    dialogTitle: document.getElementById('dshr-full-access-title')?.textContent || '',
+                    dialogDesc: document.getElementById('dshr-full-access-dialog')?.innerText || '',
+                    ackChecked: document.getElementById('dshr-full-access-ack')?.checked === true,
+                    confirmDisabled: document.getElementById('dshr-full-access-confirm')?.disabled !== false,
+                    sessionBanner: banner
+                        ? {
+                            code: banner.getAttribute('data-session-access-banner') || '',
+                            severity: banner.getAttribute('data-severity') || '',
+                            text: banner.innerText || '',
+                        }
+                        : null,
+                };
+                """
+            )
+
+        def wait_access_state(expected: str) -> None:
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-access-chip')?.getAttribute('data-access') || ''",
+                )
+                == expected,
+                timeout=STEP_TIMEOUT,
+                label=f"official access {expected}",
+            )
+
+        def wait_preset_state(expected: str) -> None:
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-preset-chip')?.getAttribute('data-preset') || ''",
+                )
+                == expected,
+                timeout=STEP_TIMEOUT,
+                label=f"official preset {expected}",
+            )
+
+        main_sessions = official_api("GET", "/v1/sessions")[1].get("sessions") or []
+        if not main_sessions:
+            raise RuntimeError("official access scenario needs at least one session")
+        official_session_id = str(main_sessions[0]["id"])
+        reset_code, _ = official_api(
+            "PUT",
+            f"/v1/sessions/{official_session_id}/permission",
+            {"preset": "coding", "access": "workspace_write"},
+        )
+        check(
+            "official shell session permission reset to Coding + Workspace write",
+            reset_code == 200,
+            reset_code,
+        )
+        audit_before = len(security_audit_entries())
+
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="official access shell",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-access-chip')?.getAttribute('data-access') || ''",
+            )
+            == "workspace_write"
+            and evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-preset-chip')?.getAttribute('data-preset') || ''",
+            )
+            == "coding",
+            timeout=LOAD_TIMEOUT,
+            label="official access chips",
+        )
+        access_chip_initial = access_snapshot()
+        check(
+            "official `/` renders preset and access chips in the composer",
+            access_chip_initial["path"] == "/"
+            and access_chip_initial["access"] == "workspace_write"
+            and access_chip_initial["preset"] == "coding"
+            and "Workspace write" in access_chip_initial["accessText"]
+            and "Coding" in access_chip_initial["presetText"]
+            and access_chip_initial["serverMode"] in ("workspace_write", "danger_full"),
+            access_chip_initial,
+        )
+
+        # Health handshake: the acknowledge token and banner list come from
+        # the public /v1/health access object, not from a UI constant.
+        health_code, health_body = official_api("GET", "/v1/health")
+        access_handshake = health_body.get("access") or {}
+        check(
+            "official `/` consumes the /v1/health access handshake",
+            health_code == 200
+            and access_handshake.get("mode") in ("workspace_write", "danger_full")
+            and (access_handshake.get("acknowledge") or {}).get("danger_full") == "full-access"
+            and isinstance(access_handshake.get("banners"), list)
+            and evaluate(
+                smoke,
+                dt,
+                "window.__dshrAccessStore?.getSnapshot?.().health?.access?.mode || ''",
+            )
+            == access_handshake.get("mode"),
+            {"health": access_handshake},
+        )
+
+        # Access menu: all four modes, current selected, Full/auto descriptions.
+        evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official access menu",
+        )
+        access_menu = access_snapshot()
+        check(
+            "official access menu lists all four levels with the current one selected",
+            access_menu["accessKeys"]
+            == ["read_only", "workspace_write", "danger_full", "auto_review"]
+            and access_menu["accessSelected"] == ["workspace_write"]
+            and access_menu["accessDisabled"] == []
+            and access_menu["autoBadge"]
+            and "Full access" in access_menu["fullText"]
+            and "without approval" in access_menu["fullText"]
+            and "Auto review" in " ".join(access_menu["accessLabels"])
+            and access_menu["accessRect"] is not None
+            and access_menu["accessRect"]["width"] > 200
+            and access_menu["accessRect"]["height"] > 100,
+            access_menu,
+        )
+
+        # Selecting Full opens the consequences dialog without sending a PUT.
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-access-option-danger_full').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-full-access-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="official full access dialog",
+        )
+        full_dialog = access_snapshot()
+        check(
+            "official Full access dialog shows consequences and starts unchecked",
+            full_dialog["dialog"]
+            and full_dialog["dialogTitle"] == "Enable full access?"
+            and "sensitive operations" in full_dialog["dialogDesc"]
+            and "external commands" in full_dialog["dialogDesc"]
+            and "I understand the risks" in full_dialog["dialogDesc"]
+            and not full_dialog["ackChecked"]
+            and full_dialog["confirmDisabled"]
+            and not full_dialog["accessMenu"],
+            {k: full_dialog[k] for k in ("dialogTitle", "dialogDesc", "ackChecked", "confirmDisabled")},
+        )
+        _, permission_open = official_api(
+            "GET", f"/v1/sessions/{official_session_id}/permission"
+        )
+        check(
+            "opening the Full access dialog changes neither permission nor audit",
+            permission_open.get("access") == "workspace_write"
+            and evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-access-chip')?.getAttribute('data-access') || ''",
+            )
+            == "workspace_write"
+            and len(security_audit_entries()) == audit_before,
+            permission_open,
+        )
+
+        # Cancel leaves the state untouched and sends no ack.
+        evaluate(smoke, dt, "document.getElementById('dshr-full-access-cancel').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-full-access-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="official full access dialog cancelled",
+        )
+        _, permission_cancel = official_api(
+            "GET", f"/v1/sessions/{official_session_id}/permission"
+        )
+        check(
+            "cancelling the Full access dialog leaves access unchanged",
+            permission_cancel.get("access") == "workspace_write"
+            and evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-access-chip')?.getAttribute('data-access') || ''",
+            )
+            == "workspace_write"
+            and len(security_audit_entries()) == audit_before,
+            permission_cancel,
+        )
+
+        # Reopen the dialog, tick the explicit acknowledgement and confirm.
+        evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official access menu reopened for full",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-access-option-danger_full').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-full-access-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="official full access dialog reopened",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-full-access-ack').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-full-access-confirm')?.disabled === false",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="official full access confirm enabled",
+        )
+        checked_dialog = access_snapshot()
+        check(
+            "acknowledging the consequences enables the Full access confirm button",
+            checked_dialog["ackChecked"] and not checked_dialog["confirmDisabled"],
+            {k: checked_dialog[k] for k in ("ackChecked", "confirmDisabled")},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-full-access-confirm').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-full-access-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="official full access dialog closed",
+        )
+        wait_access_state("danger_full")
+        smoke.wait_until(
+            lambda: official_api(
+                "GET", f"/v1/sessions/{official_session_id}/permission"
+            )[1].get("access")
+            == "danger_full",
+            timeout=STEP_TIMEOUT,
+            label="official full access persisted",
+        )
+        smoke.wait_until(
+            lambda: len(security_audit_entries()) > audit_before
+            and security_audit_entries()[-1].get("to") == "danger_full"
+            and security_audit_entries()[-1].get("acknowledge") == "full-access",
+            timeout=STEP_TIMEOUT,
+            label="official full access ack audited",
+        )
+        audit_after_full = security_audit_entries()
+        full_entry = audit_after_full[-1]
+        check(
+            "official Full access sends acknowledge: full-access and is audited",
+            len(audit_after_full) == audit_before + 1
+            and full_entry.get("event") == "permission_change"
+            and full_entry.get("surface") == "server"
+            and full_entry.get("session") == official_session_id
+            and full_entry.get("from") == "workspace_write"
+            and full_entry.get("to") == "danger_full"
+            and full_entry.get("full_access") is True
+            and full_entry.get("acknowledge") == "full-access",
+            full_entry,
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('#dshr-session-access-banner[data-session-access-banner=\"full_access\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="official session full access banner",
+        )
+        full_snapshot = access_snapshot()
+        session_banner = full_snapshot["sessionBanner"] or {}
+        check(
+            "persistent session banner shows the active Full access consequences",
+            "Full access" in full_snapshot["accessText"]
+            and full_snapshot["access"] == "danger_full"
+            and session_banner.get("code") == "full_access"
+            and session_banner.get("severity") == "danger"
+            and "Full access is active for this session" in session_banner.get("text", "")
+            and "without the sandbox" in session_banner.get("text", ""),
+            {"chip": full_snapshot["accessText"], "banner": session_banner},
+        )
+
+        # The permission and the persistent indicator survive a page reload.
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="official full access reload",
+        )
+        wait_access_state("danger_full")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('#dshr-session-access-banner[data-session-access-banner=\"full_access\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="official session banner after reload",
+        )
+        check(
+            "Full access permission and its banner persist across reload",
+            access_snapshot()["access"] == "danger_full"
+            and access_snapshot()["sessionBanner"] is not None
+            and "Full access is active for this session"
+            in access_snapshot()["sessionBanner"].get("text", ""),
+            access_snapshot()["sessionBanner"],
+        )
+
+        # Leaving Full access is audited (from danger_full, no ack) and clears
+        # the session banner.
+        audit_before_leave = len(security_audit_entries())
+        evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official access menu after reload",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-access-option-workspace_write').click(); true",
+        )
+        wait_access_state("workspace_write")
+        smoke.wait_until(
+            lambda: len(security_audit_entries()) > audit_before_leave
+            and security_audit_entries()[-1].get("from") == "danger_full"
+            and security_audit_entries()[-1].get("to") == "workspace_write",
+            timeout=STEP_TIMEOUT,
+            label="official leaving full access audited",
+        )
+        leave_entry = security_audit_entries()[-1]
+        check(
+            "leaving Full access is audited and clears the session banner",
+            leave_entry.get("full_access") is False
+            and leave_entry.get("acknowledge") is None
+            and leave_entry.get("session") == official_session_id
+            and not evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-session-access-banner]')",
+            ),
+            leave_entry,
+        )
+
+        # Preset chips: four roles, switching persists through /permission.
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-preset-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official preset menu",
+        )
+        preset_menu = access_snapshot()
+        check(
+            "official preset menu lists the four roles with Coding selected",
+            preset_menu["presetKeys"] == ["plan", "coding", "question", "orchestration"]
+            and preset_menu["presetSelected"] == ["coding"]
+            and all(label in " ".join(preset_menu["presetLabels"]) for label in (
+                "Plan",
+                "Coding",
+                "Question",
+                "Orchestration",
+            )),
+            {k: preset_menu[k] for k in ("presetKeys", "presetSelected")},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-option-plan').click(); true")
+        wait_preset_state("plan")
+        smoke.wait_until(
+            lambda: official_api(
+                "GET", f"/v1/sessions/{official_session_id}/permission"
+            )[1].get("preset")
+            == "plan",
+            timeout=STEP_TIMEOUT,
+            label="official preset plan persisted",
+        )
+        check(
+            "official preset chip switches to Plan and persists it",
+            access_snapshot()["preset"] == "plan"
+            and "Plan" in access_snapshot()["presetText"]
+            and official_api("GET", f"/v1/sessions/{official_session_id}/permission")[1].get(
+                "access"
+            )
+            == "workspace_write",
+            access_snapshot()["presetText"],
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-preset-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official preset menu reopened",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-option-coding').click(); true")
+        wait_preset_state("coding")
+        check(
+            "official preset chip switches back to Coding",
+            official_api("GET", f"/v1/sessions/{official_session_id}/permission")[1].get(
+                "preset"
+            )
+            == "coding",
+            access_snapshot()["presetText"],
+        )
+
+        # Auto review is selectable without a full-access ack and shows its own
+        # persistent session warning.
+        audit_before_auto = len(security_audit_entries())
+        evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official access menu for auto review",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-access-option-auto_review').click(); true",
+        )
+        wait_access_state("auto_review")
+        smoke.wait_until(
+            lambda: official_api(
+                "GET", f"/v1/sessions/{official_session_id}/permission"
+            )[1].get("access")
+            == "auto_review",
+            timeout=STEP_TIMEOUT,
+            label="official auto review persisted",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('#dshr-session-access-banner[data-session-access-banner=\"auto_review\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="official session auto review banner",
+        )
+        auto_snapshot = access_snapshot()
+        auto_banner = auto_snapshot["sessionBanner"] or {}
+        check(
+            "Auto review is applied without a full-access ack and keeps a session warning",
+            auto_snapshot["access"] == "auto_review"
+            and "EXP" in auto_snapshot["accessText"]
+            and auto_banner.get("code") == "auto_review"
+            and auto_banner.get("severity") == "warning"
+            and "Auto review is active for this session" in auto_banner.get("text", "")
+            and len(security_audit_entries()) == audit_before_auto,
+            {"chip": auto_snapshot["accessText"], "banner": auto_banner},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="official access menu back to workspace write",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-access-option-workspace_write').click(); true",
+        )
+        wait_access_state("workspace_write")
+        check(
+            "official access chip restores Workspace write from Auto review",
+            official_api("GET", f"/v1/sessions/{official_session_id}/permission")[1].get(
+                "access"
+            )
+            == "workspace_write"
+            and not evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-session-access-banner]')",
+            ),
+            access_snapshot()["accessText"],
+        )
+
+        # ------------------------------------------------------------------
+        # Clean-home onboarding on the default `/` route (task2c).
+        #
+        # The server starts unconfigured on a fresh home (no credential, no
+        # model section, only a stub provider profile), and the UI has to walk
+        # welcome -> provider -> key -> check -> model -> first answer without
+        # a restart and without ever navigating to `/legacy`.
+        # ------------------------------------------------------------------
+        def clean_eval(script: str):
+            return json.loads(
+                evaluate(smoke, dt, "JSON.stringify((() => {" + script + "})())")
+            )
+
+        def clean_api(path: str) -> dict:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{clean_port}{path}",
+                headers={"Authorization": f"Bearer {TOKEN}"},
+            )
+            return json.loads(urllib.request.urlopen(request, timeout=10).read())
+
+        clean_paths: set[str] = set()
+
+        def clean_path() -> str:
+            path = str(evaluate(smoke, dt, "location.pathname"))
+            clean_paths.add(path)
+            return path
+
+        def clean_key_leak(key: str) -> dict:
+            return clean_eval(
+                """
+                const key = %s;
+                const html = document.documentElement.outerHTML || '';
+                const text = document.body.innerText || '';
+                return { html: html.includes(key), text: text.includes(key) };
+                """ % json.dumps(key)
+            )
+
+        stub_server, stub_url, stub_state = start_stub_provider()
+        stub_port = stub_server.server_address[1]
+        clean_home = Path(tempfile.mkdtemp(prefix="dshr-web-clean-home-"))
+        clean_workspace = Path(tempfile.mkdtemp(prefix="dshr-web-clean-work-"))
+        (clean_home / "config.yaml").write_text(
+            "version: 1\n"
+            "ui:\n"
+            "  language: en\n",
+            encoding="utf-8",
+        )
+        (clean_home / "models.yaml").write_text(
+            "version: 1\n"
+            "providers:\n"
+            "  e2e-stub:\n"
+            "    protocol: openai-chat\n"
+            f'    base_url: "{stub_url}"\n'
+            "    api_key_env: E2E_STUB_API_KEY\n"
+            "    models:\n"
+            "      - id: stub-model\n"
+            "        name: Stub Model\n",
+            encoding="utf-8",
+        )
+        clean_port = smoke.free_port()
+        while clean_port in (serve_port, chrome_port, stub_port, market_port):
+            clean_port = smoke.free_port()
+        clean_server = start_clean_serve(
+            binary, clean_home, clean_workspace, clean_port, clean_home / "serve.log"
+        )
+        initial_setup = clean_api("/v1/setup")
+        check(
+            "clean-home server starts unconfigured without a key",
+            initial_setup.get("needs_provider") is True
+            and initial_setup.get("ready") is False
+            and STUB_KEY
+            not in (
+                (clean_home / "credentials.json").read_text(encoding="utf-8")
+                if (clean_home / "credentials.json").exists()
+                else ""
+            ),
+            {k: initial_setup.get(k) for k in ("needs_provider", "ready", "active")},
+        )
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{clean_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="clean-home official shell",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding')"),
+            timeout=LOAD_TIMEOUT,
+            label="clean-home onboarding",
+        )
+        clean_initial = clean_eval(
+            """
+            const dialog = document.getElementById('dshr-onboarding');
+            const options = [...document.querySelectorAll('#dshr-onboarding-providers [data-provider-id]')];
+            return {
+                path: location.pathname,
+                overlay: !!document.getElementById('dshr-onboarding-overlay'),
+                needs: dialog ? dialog.getAttribute('data-needs-provider') : '',
+                title: document.getElementById('dshr-onboarding-title')?.textContent || '',
+                providers: options.map((b) => b.getAttribute('data-provider-id')),
+                selected: options.filter((b) => b.getAttribute('data-selected') === 'true')
+                    .map((b) => b.getAttribute('data-provider-id')),
+                text: dialog ? dialog.innerText : '',
+                shell: document.getElementById('next-official-shell')?.dataset.nextShell || '',
+            };
+            """
+        )
+        check(
+            "clean-home `/` shows welcome onboarding on the official React shell",
+            clean_path() == "/"
+            and clean_initial["overlay"]
+            and clean_initial["needs"] == "true"
+            and clean_initial["shell"] == "ready"
+            and "Welcome" in clean_initial["text"]
+            and "Choose a provider" in clean_initial["text"]
+            and "e2e-stub" in clean_initial["providers"]
+            and bool(clean_initial["title"]),
+            clean_initial,
+        )
+
+        # Dismissing the welcome notice leaves the composer banner in place;
+        # its button reopens the onboarding.
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-later').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-onboarding')"),
+            timeout=STEP_TIMEOUT,
+            label="onboarding dismissed",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-composer-banner')"),
+            timeout=STEP_TIMEOUT,
+            label="composer onboarding banner",
+        )
+        banner = clean_eval(
+            """
+            const banner = document.getElementById('dshr-composer-banner');
+            const card = document.querySelector('[data-composer-card]');
+            const b = banner ? banner.getBoundingClientRect() : null;
+            const c = card ? card.getBoundingClientRect() : null;
+            return {
+                path: location.pathname,
+                text: banner ? banner.innerText : '',
+                button: !!document.getElementById('dshr-composer-banner-open'),
+                composer: !!card,
+                aboveComposer: !!(b && c && b.bottom <= c.top + 1),
+            };
+            """
+        )
+        check(
+            "composer banner without a key sits above the composer and leads to onboarding",
+            clean_path() == "/"
+            and "No API key configured" in banner["text"]
+            and banner["button"]
+            and banner["composer"]
+            and banner["aboveComposer"],
+            banner,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-composer-banner-open').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding')"),
+            timeout=STEP_TIMEOUT,
+            label="onboarding reopened from composer banner",
+        )
+
+        # Start chatting before a key exists gives a clear credential message.
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-continue').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-error')?.getAttribute('data-kind') || ''",
+            )
+            == "credential",
+            timeout=STEP_TIMEOUT,
+            label="key required validation",
+        )
+        key_required_text = str(
+            evaluate(smoke, dt, "document.getElementById('dshr-onboarding-error')?.textContent || ''")
+        )
+        check(
+            "onboarding asks for an API key before the first chat",
+            "API key" in key_required_text,
+            key_required_text,
+        )
+
+        # Pick the stub provider explicitly (welcome makes the choice available
+        # even though it is not the active route on a clean home).
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('#dshr-onboarding-providers [data-provider-id=\"e2e-stub\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('#dshr-onboarding-providers [data-provider-id=\"e2e-stub\"]')?.getAttribute('data-selected') || ''",
+            )
+            == "true",
+            timeout=STEP_TIMEOUT,
+            label="stub provider selected",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding-key')"),
+            timeout=STEP_TIMEOUT,
+            label="key input for stub provider",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-model')?.value || ''",
+            )
+            == STUB_MODEL,
+            timeout=STEP_TIMEOUT,
+            label="stub model choices",
+        )
+
+        # Save a wrong key first: the endpoint must store it write-only, mask
+        # it and let the connection check classify the rejection.
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const input = document.getElementById('dshr-onboarding-key');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(input, %s);
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                return true;
+            })()""" % json.dumps(STUB_WRONG_KEY),
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-key')?.value || ''"
+            )
+            == STUB_WRONG_KEY,
+            timeout=STEP_TIMEOUT,
+            label="wrong key typed",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-save-key').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''",
+            )
+            != "",
+            timeout=STEP_TIMEOUT,
+            label="wrong key masked",
+        )
+        masked_wrong = str(
+            evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''"
+            )
+        )
+        wrong_leak = clean_key_leak(STUB_WRONG_KEY)
+        check(
+            "saving an API key shows only the server mask and clears the input",
+            "\u2026" in masked_wrong
+            and masked_wrong.endswith("0000")
+            and not wrong_leak["text"]
+            and not wrong_leak["html"]
+            and evaluate(smoke, dt, "!document.getElementById('dshr-onboarding-key')"),
+            {"masked": masked_wrong, "leak": wrong_leak},
+        )
+
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || ''",
+            )
+            == "auth_rejected",
+            timeout=STEP_TIMEOUT,
+            label="auth_rejected check",
+        )
+        auth_text = str(
+            evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check-result')?.innerText || ''")
+        )
+        check(
+            "test connection classifies a rejected key as an authentication error",
+            "Authentication failed" in auth_text and "401" in auth_text,
+            auth_text[:240],
+        )
+
+        # Replace the key in-place with the one the stub accepts.
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-replace-key').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding-key')"),
+            timeout=STEP_TIMEOUT,
+            label="replace key input",
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const input = document.getElementById('dshr-onboarding-key');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(input, %s);
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                return true;
+            })()""" % json.dumps(STUB_KEY),
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-key')?.value || ''"
+            )
+            == STUB_KEY,
+            timeout=STEP_TIMEOUT,
+            label="replacement key typed",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-save-key').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''"
+            ).endswith("3456"),
+            timeout=STEP_TIMEOUT,
+            label="replacement key masked",
+        )
+        masked_key = str(
+            evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''"
+            )
+        )
+        key_leak = clean_key_leak(STUB_KEY)
+        check(
+            "replacing the key keeps only its mask and never leaks the value",
+            "\u2026" in masked_key
+            and masked_key != STUB_KEY
+            and not key_leak["text"]
+            and not key_leak["html"]
+            and evaluate(smoke, dt, "!document.getElementById('dshr-onboarding-key')"),
+            {"masked": masked_key, "leak": key_leak},
+        )
+
+        # A closed port is a network error, not a rejected key.
+        stub_server.shutdown()
+        stub_server.server_close()
+        stub_server = None
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || ''",
+            )
+            == "network_error",
+            timeout=STEP_TIMEOUT,
+            label="network_error check",
+        )
+        network_text = str(
+            evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check-result')?.innerText || ''")
+        )
+        check(
+            "test connection classifies an unreachable provider as a network error",
+            "Network error" in network_text,
+            network_text[:240],
+        )
+        stub_server, _stub_url_again, stub_state = start_stub_provider(stub_port)
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || ''",
+            )
+            == "ok",
+            timeout=STEP_TIMEOUT,
+            label="ok check",
+        )
+        ok_text = str(
+            evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check-result')?.innerText || ''")
+        )
+        check(
+            "test connection reports the stub model listing as OK",
+            "Connection OK" in ok_text and "1 model(s)" in ok_text,
+            ok_text[:240],
+        )
+
+        # Typed non-auth failures from the same authorized stub: a provider
+        # without a model listing is reachable, an HTTP 5xx is a provider
+        # error, and a 200 that is not a JSON listing is a protocol error.
+        def wait_check_status(status: str) -> str:
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || ''",
+                )
+                == status,
+                timeout=STEP_TIMEOUT,
+                label=f"{status} check",
+            )
+            return str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-check-result')?.innerText || ''",
+                )
+            )
+
+        stub_state["mode"] = "listing_unsupported"
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        listing_text = wait_check_status("listing_unsupported")
+        check(
+            "test connection treats a provider without a model listing as reachable",
+            "Connection reachable" in listing_text and "key was not rejected" in listing_text,
+            listing_text[:240],
+        )
+
+        stub_state["mode"] = "http_error"
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        http_text = wait_check_status("http_error")
+        check(
+            "test connection classifies an HTTP 5xx from the provider as a provider error",
+            "Provider error" in http_text
+            and "HTTP 500" in http_text
+            and "retryable" in http_text,
+            http_text[:240],
+        )
+
+        stub_state["mode"] = "protocol_error"
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        protocol_text = wait_check_status("protocol_error")
+        check(
+            "test connection classifies a non-JSON model listing as a protocol error",
+            "Unexpected model response" in protocol_text
+            and "JSON model listing" in protocol_text,
+            protocol_text[:240],
+        )
+
+        stub_state["mode"] = "ok"
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        recovered_text = wait_check_status("ok")
+        check(
+            "test connection recovers to OK after the typed failures",
+            "Connection OK" in recovered_text,
+            recovered_text[:240],
+        )
+
+        # Remove the stored key: the input comes back and the credential file
+        # no longer carries the value.
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-remove-key').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding-key')"),
+            timeout=STEP_TIMEOUT,
+            label="key removed",
+        )
+        credentials_text = (
+            (clean_home / "credentials.json").read_text(encoding="utf-8")
+            if (clean_home / "credentials.json").exists()
+            else ""
+        )
+        check(
+            "onboarding removes the stored key",
+            STUB_KEY not in credentials_text and STUB_KEY not in str(key_leak),
+            credentials_text[:200],
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-check').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || ''",
+            )
+            == "credential_missing",
+            timeout=STEP_TIMEOUT,
+            label="credential_missing check",
+        )
+        check(
+            "test connection without a key reports the missing credential",
+            "API key missing" in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-check-result')?.innerText || ''",
+                )
+            ),
+        )
+
+        # Save the accepted key again, then exercise the model validation.
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const input = document.getElementById('dshr-onboarding-key');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(input, %s);
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                return true;
+            })()""" % json.dumps(STUB_KEY),
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-save-key').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''"
+            ).endswith("3456"),
+            timeout=STEP_TIMEOUT,
+            label="final key saved",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''"
+            )
+            == STUB_MODEL,
+            timeout=STEP_TIMEOUT,
+            label="model select restored",
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const select = document.getElementById('dshr-onboarding-model');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, '');
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''") == "",
+            timeout=STEP_TIMEOUT,
+            label="model cleared",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-continue').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-error')?.getAttribute('data-kind') || ''",
+            )
+            == "model",
+            timeout=STEP_TIMEOUT,
+            label="model required validation",
+        )
+        model_error = str(
+            evaluate(smoke, dt, "document.getElementById('dshr-onboarding-error')?.textContent || ''")
+        )
+        check(
+            "onboarding asks for a model before starting the chat",
+            "Choose a model" in model_error,
+            model_error,
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const select = document.getElementById('dshr-onboarding-model');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'stub-model');
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''")
+            == STUB_MODEL,
+            timeout=STEP_TIMEOUT,
+            label="stub model selected",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-onboarding-continue').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-onboarding')"),
+            timeout=STEP_TIMEOUT,
+            label="onboarding closed after saving the model",
+        )
+        smoke.wait_until(
+            lambda: clean_api("/v1/setup").get("needs_provider") is False,
+            timeout=STEP_TIMEOUT,
+            label="clean setup ready without restart",
+        )
+        ready_setup = clean_api("/v1/setup")
+        config_text = (clean_home / "config.yaml").read_text(encoding="utf-8")
+        check(
+            "saving the model configures the running server without a restart",
+            ready_setup.get("ready") is True
+            and ready_setup.get("active", {}).get("provider") == "e2e-stub"
+            and ready_setup.get("active", {}).get("model") == STUB_MODEL
+            and "provider: e2e-stub" in config_text
+            and "name: stub-model" in config_text
+            and clean_server.poll() is None,
+            {
+                "ready": ready_setup.get("ready"),
+                "active": ready_setup.get("active"),
+                "model_written": "name: stub-model" in config_text,
+            },
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-composer-banner')"),
+            timeout=STEP_TIMEOUT,
+            label="composer banner cleared",
+        )
+        check("onboarding stayed on `/` without legacy navigation", clean_path() == "/", sorted(clean_paths))
+
+        # First answer on `/` through the official composer and the stub.
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const input = document.querySelector('[data-composer-input]');
+                if (!input) throw new Error('composer input missing');
+                input.focus();
+                return document.activeElement === input;
+            })()""",
+        )
+        dt.call("Input.insertText", {"text": CLEAN_PROMPT})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "(document.querySelector('[data-composer-input]')?.innerText || '')"
+            )
+            .find(CLEAN_PROMPT) >= 0,
+            timeout=STEP_TIMEOUT,
+            label="clean prompt typed",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const button = document.querySelector('[data-composer-card] button[aria-label="Send message"]');
+                    return !!button && !button.disabled;
+                })()""",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="clean composer ready to send",
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const button = document.querySelector('[data-composer-card] button[aria-label="Send message"]');
+                if (!button) throw new Error('send button missing');
+                button.click();
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: STUB_REPLY in str(evaluate(smoke, dt, "document.body.innerText || ''")),
+            timeout=STEP_TIMEOUT,
+            label="first answer from stub provider",
+        )
+        clean_sessions = clean_api("/v1/sessions").get("sessions") or []
+        clean_detail = clean_api(f"/v1/sessions/{clean_sessions[0]['id']}") if clean_sessions else {}
+        transcript_text = json.dumps(clean_detail.get("messages") or [], ensure_ascii=False)
+        check(
+            "first answer on `/` comes from the configured stub model",
+            STUB_REPLY in str(evaluate(smoke, dt, "document.body.innerText || ''"))
+            and STUB_REPLY in transcript_text
+            and stub_state.get("chat_requests", 0) >= 1
+            and stub_state.get("last_key_ok") is True
+            and stub_state.get("last_model") == STUB_MODEL,
+            {
+                "chat_requests": stub_state.get("chat_requests"),
+                "last_key_ok": stub_state.get("last_key_ok"),
+                "last_model": stub_state.get("last_model"),
+            },
+        )
+        final_leak = clean_key_leak(STUB_KEY)
+        serve_log = (clean_home / "serve.log").read_text(encoding="utf-8", errors="replace")
+        check(
+            "the saved key never appears in the page or server log",
+            not final_leak["text"]
+            and not final_leak["html"]
+            and STUB_KEY not in serve_log
+            and STUB_KEY not in str(evaluate(smoke, dt, "location.href")),
+            {"page": final_leak, "log_has_key": STUB_KEY in serve_log},
+        )
+
+        # A reload of `/` goes straight to the configured chat; the welcome
+        # notice and composer banner stay gone.
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="configured `/` reload",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.getElementById('dshr-onboarding') && !document.getElementById('dshr-composer-banner')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="onboarding stays closed after reload",
+        )
+        check(
+            "reloading `/` after onboarding shows the normal chat, not onboarding",
+            clean_path() == "/"
+            and evaluate(smoke, dt, "!!document.querySelector('[data-composer-card]')")
+            and clean_paths == {"/"},
+            sorted(clean_paths),
+        )
+
+        # ------------------------------------------------------------------
+        # Russian clean-home onboarding on `/` (Task 2 i18n): welcome,
+        # provider cards, key input/save/replace/remove, validation, model
+        # selection and every typed connection-check state in Russian. The
+        # language switch goes through the official Settings panel and keeps
+        # provider/model/mask, the open check result and an unsaved draft key.
+        # ------------------------------------------------------------------
+        def ru_onboarding_eval(script: str):
+            return json.loads(
+                evaluate(smoke, dt, "JSON.stringify((() => {" + script + "})())")
+            )
+
+        def ru_click(selector: str) -> None:
+            evaluate(
+                smoke,
+                dt,
+                "(() => { const el = document.querySelector(%s);"
+                " if (!el) throw new Error('missing ' + %s); el.click(); return true; })()"
+                % (json.dumps(selector), json.dumps(selector)),
+            )
+
+        def ru_set_value(selector: str, value: str, element: str = "input") -> None:
+            proto = "HTMLSelectElement" if element == "select" else "HTMLInputElement"
+            event = "change" if element == "select" else "input"
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const el = document.querySelector(%s);
+                    if (!el) throw new Error('missing ' + %s);
+                    const setter = Object.getOwnPropertyDescriptor(window.%s.prototype, 'value').set;
+                    setter.call(el, %s);
+                    el.dispatchEvent(new Event(%s, {bubbles: true}));
+                    return true;
+                })()"""
+                % (
+                    json.dumps(selector),
+                    json.dumps(selector),
+                    proto,
+                    json.dumps(value),
+                    json.dumps(event),
+                ),
+            )
+
+        def ru_text(selector: str) -> str:
+            return str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "(document.querySelector(%s)?.innerText || '')" % json.dumps(selector),
+                )
+            )
+
+        def ru_api(path: str) -> dict:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{ru_clean_port}{path}",
+                headers={"Authorization": f"Bearer {TOKEN}"},
+            )
+            return json.loads(urllib.request.urlopen(request, timeout=10).read())
+
+        def ru_key_leak(key: str) -> dict:
+            return ru_onboarding_eval(
+                """
+                const key = %s;
+                const html = document.documentElement.outerHTML || '';
+                const text = document.body.innerText || '';
+                return { html: html.includes(key), text: text.includes(key) };
+                """ % json.dumps(key)
+            )
+
+        def ru_wait_status(status: str) -> str:
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || ''",
+                )
+                == status,
+                timeout=STEP_TIMEOUT,
+                label=f"ru check {status}",
+            )
+            return ru_text("#dshr-onboarding-check-result")
+
+        def ru_switch_language(language: str) -> None:
+            # The onboarding overlay covers the toolbar for pointer input, so
+            # open the official Settings panel programmatically, then change
+            # its visible General select like a user would.
+            evaluate(smoke, dt, "document.getElementById('dshr-open-settings').click(); true")
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke, dt, "!!document.getElementById('dshr-settings-language')"
+                ),
+                timeout=STEP_TIMEOUT,
+                label=f"settings panel for {language}",
+            )
+            ru_set_value("#dshr-settings-language", language, "select")
+            smoke.wait_until(
+                lambda: f"language: {language}"
+                in (ru_clean_home / "config.yaml").read_text(encoding="utf-8"),
+                timeout=STEP_TIMEOUT,
+                label=f"ui.language {language} written",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-settings-language')?.value || ''",
+                )
+                == language,
+                timeout=STEP_TIMEOUT,
+                label=f"settings select shows {language}",
+            )
+            ru_click("#dshr-panel-close")
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke, dt, "!document.getElementById('dshr-settings-panel')"
+                ),
+                timeout=STEP_TIMEOUT,
+                label=f"settings closed after {language}",
+            )
+
+        ru_paths: set[str] = set()
+
+        def ru_path() -> str:
+            path = str(evaluate(smoke, dt, "location.pathname"))
+            ru_paths.add(path)
+            return path
+
+        ru_stub_server, ru_stub_url, ru_stub_state = start_stub_provider()
+        ru_stub_port = ru_stub_server.server_address[1]
+        ru_clean_home = Path(tempfile.mkdtemp(prefix="dshr-web-clean-ru-home-"))
+        ru_clean_workspace = Path(tempfile.mkdtemp(prefix="dshr-web-clean-ru-work-"))
+        (ru_clean_home / "config.yaml").write_text(
+            "version: 1\n"
+            "ui:\n"
+            "  language: ru\n",
+            encoding="utf-8",
+        )
+        (ru_clean_home / "models.yaml").write_text(
+            "version: 1\n"
+            "providers:\n"
+            "  e2e-stub:\n"
+            "    protocol: openai-chat\n"
+            f'    base_url: "{ru_stub_url}"\n'
+            "    api_key_env: E2E_STUB_API_KEY\n"
+            "    models:\n"
+            "      - id: stub-model\n"
+            "        name: Stub Model\n",
+            encoding="utf-8",
+        )
+        ru_clean_port = smoke.free_port()
+        while ru_clean_port in (
+            serve_port,
+            chrome_port,
+            market_port,
+            clean_port,
+            stub_port,
+            ru_stub_port,
+        ):
+            ru_clean_port = smoke.free_port()
+        ru_clean_server = start_clean_serve(
+            binary,
+            ru_clean_home,
+            ru_clean_workspace,
+            ru_clean_port,
+            ru_clean_home / "serve.log",
+        )
+        ru_initial_setup = ru_api("/v1/setup")
+        check(
+            "ru clean-home server starts unconfigured on `/`",
+            ru_initial_setup.get("needs_provider") is True
+            and ru_initial_setup.get("ready") is False,
+            {k: ru_initial_setup.get(k) for k in ("needs_provider", "ready")},
+        )
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{ru_clean_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="ru clean-home official shell",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding')"),
+            timeout=LOAD_TIMEOUT,
+            label="ru clean-home onboarding",
+        )
+        smoke.wait_until(
+            lambda: "Добро пожаловать"
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-title')?.textContent || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="ru onboarding language",
+        )
+        ru_initial = ru_onboarding_eval(
+            """
+            const dialog = document.getElementById('dshr-onboarding');
+            const options = [...document.querySelectorAll('#dshr-onboarding-providers [data-provider-id]')];
+            return {
+                path: location.pathname,
+                title: document.getElementById('dshr-onboarding-title')?.textContent || '',
+                text: dialog ? dialog.innerText : '',
+                providers: options.map((b) => b.getAttribute('data-provider-id')),
+                selected: options.filter((b) => b.getAttribute('data-selected') === 'true')
+                    .map((b) => b.getAttribute('data-provider-id')),
+                card: document.getElementById('dshr-onboarding-provider-e2e-stub')?.innerText || '',
+                keyType: document.getElementById('dshr-onboarding-key')?.getAttribute('type') || '',
+                keyPlaceholder: document.getElementById('dshr-onboarding-key')?.getAttribute('placeholder') || '',
+                model: document.getElementById('dshr-onboarding-model')?.value || '',
+            };
+            """
+        )
+        check(
+            "RU onboarding on `/` renders the Russian welcome, provider cards and steps",
+            ru_path() == "/"
+            and ru_initial["title"] == "Добро пожаловать в Dark Harness"
+            and "Настройте провайдера модели" in ru_initial["text"]
+            and "1. Выберите провайдера" in ru_initial["text"]
+            and "2. API-ключ" in ru_initial["text"]
+            and "3. Проверка подключения" in ru_initial["text"]
+            and "4. Выберите модель" in ru_initial["text"]
+            and "Настроить позже" in ru_initial["text"]
+            and "Начать диалог" in ru_initial["text"]
+            and "Save key" not in ru_initial["text"]
+            and "Welcome to Dark Harness" not in ru_initial["text"]
+            and "e2e-stub" in ru_initial["providers"]
+            and len(ru_initial["selected"]) == 1
+            and "ключа нет" in ru_initial["card"]
+            and ru_initial["keyType"] == "password"
+            and "Вставьте ключ для " in ru_initial["keyPlaceholder"]
+            and bool(ru_initial["model"]),
+            ru_initial,
+        )
+
+        # The official locale face is driven by the same `ui.language`: a key
+        # that exists only in English falls back to English while Russian is
+        # active, and an unknown key comes back unchanged.
+        ru_locale_fallback = ru_onboarding_eval(
+            """
+            const face = window.__dshrOfficialLocale
+                || (window.__nextShellContext && typeof window.__nextShellContext.get === 'function'
+                    ? window.__nextShellContext.get('locale')
+                    : null);
+            if (!face) return { available: false };
+            face.register('onboarding-e2e-fallback', { en: { 'only.english': 'English fallback' } });
+            const snapshot = face.getSnapshot();
+            return {
+                available: true,
+                active: snapshot.active,
+                locale: snapshot.locale,
+                enOnly: face.bind('onboarding-e2e-fallback')('only.english'),
+                ruKnown: face.bind('onboarding')('banner.open'),
+                missing: face.bind('onboarding')('does.not.exist'),
+            };
+            """
+        )
+        check(
+            "official locale face uses Russian and falls back to English for missing keys",
+            ru_locale_fallback.get("available") is True
+            and ru_locale_fallback.get("active") == "ru"
+            and ru_locale_fallback.get("locale") == "ru"
+            and ru_locale_fallback.get("enOnly") == "English fallback"
+            and ru_locale_fallback.get("ruKnown") == "Открыть настройку"
+            and ru_locale_fallback.get("missing") == "does.not.exist",
+            ru_locale_fallback,
+        )
+
+        # Dismissing keeps the composer banner (Russian) and its button reopens.
+        ru_click("#dshr-onboarding-later")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-onboarding')"),
+            timeout=STEP_TIMEOUT,
+            label="ru onboarding dismissed",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-composer-banner')"),
+            timeout=STEP_TIMEOUT,
+            label="ru composer banner",
+        )
+        ru_banner = ru_text("#dshr-composer-banner")
+        check(
+            "RU composer banner is localized and reopens onboarding",
+            "API-ключ не настроен" in ru_banner
+            and "Открыть настройку" in ru_banner
+            and evaluate(smoke, dt, "!!document.getElementById('dshr-composer-banner-open')"),
+            ru_banner,
+        )
+        ru_click("#dshr-composer-banner-open")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding')"),
+            timeout=STEP_TIMEOUT,
+            label="ru onboarding reopened",
+        )
+
+        # Pick the stub provider explicitly: its Russian key prompt, catalog
+        # model and empty-key status come from the refreshed provider row.
+        ru_click("#dshr-onboarding-provider-e2e-stub")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('#dshr-onboarding-providers [data-provider-id=\"e2e-stub\"]')?.getAttribute('data-selected') || ''",
+            )
+            == "true",
+            timeout=STEP_TIMEOUT,
+            label="ru stub provider selected",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-key')?.getAttribute('placeholder') || ''",
+            )
+            == "Вставьте ключ для E2E_STUB_API_KEY",
+            timeout=STEP_TIMEOUT,
+            label="ru stub key prompt",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''"
+            )
+            == STUB_MODEL,
+            timeout=STEP_TIMEOUT,
+            label="ru stub model choices",
+        )
+
+        # Validation without a credential.
+        ru_click("#dshr-onboarding-continue")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-error')?.getAttribute('data-kind') || ''",
+            )
+            == "credential",
+            timeout=STEP_TIMEOUT,
+            label="ru key required validation",
+        )
+        ru_key_required = ru_text("#dshr-onboarding-error")
+        check(
+            "RU onboarding asks for an API key before the first chat",
+            "Сохраните API-ключ для e2e-stub" in ru_key_required,
+            ru_key_required,
+        )
+        ru_click("#dshr-onboarding-provider-e2e-stub")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-onboarding-error')"),
+            timeout=STEP_TIMEOUT,
+            label="ru validation cleared",
+        )
+
+        # A wrong key is stored write-only, masked and classified as rejected.
+        ru_set_value("#dshr-onboarding-key", STUB_WRONG_KEY)
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-key')?.value || ''"
+            )
+            == STUB_WRONG_KEY,
+            timeout=STEP_TIMEOUT,
+            label="ru wrong key typed",
+        )
+        ru_click("#dshr-onboarding-save-key")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''",
+            )
+            != "",
+            timeout=STEP_TIMEOUT,
+            label="ru wrong key masked",
+        )
+        smoke.wait_until(
+            lambda: "Ключ сохранён" in ru_text("#dshr-onboarding-notice"),
+            timeout=STEP_TIMEOUT,
+            label="ru key saved notice",
+        )
+        smoke.wait_until(
+            lambda: "ключ сохранён" in ru_text("#dshr-onboarding-provider-e2e-stub"),
+            timeout=STEP_TIMEOUT,
+            label="ru card key saved status",
+        )
+        ru_masked_wrong = ru_text("#dshr-onboarding-credential-masked")
+        ru_wrong_leak = ru_key_leak(STUB_WRONG_KEY)
+        check(
+            "RU onboarding saves a key write-only and shows only the mask",
+            "…" in ru_masked_wrong
+            and ru_masked_wrong.endswith("0000")
+            and "Ключ сохранён" in ru_text("#dshr-onboarding-notice")
+            and not ru_wrong_leak["text"]
+            and not ru_wrong_leak["html"]
+            and evaluate(smoke, dt, "!document.getElementById('dshr-onboarding-key')"),
+            {"masked": ru_masked_wrong, "leak": ru_wrong_leak},
+        )
+        ru_click("#dshr-onboarding-check")
+        ru_auth_text = ru_wait_status("auth_rejected")
+        check(
+            "RU test connection classifies a rejected key as an authentication error",
+            "Ошибка аутентификации" in ru_auth_text and "HTTP 401" in ru_auth_text,
+            ru_auth_text[:240],
+        )
+
+        # Live language switch through Settings while the saved key, the
+        # selected provider/model and the open auth_rejected result stay put.
+        ru_switch_language("en")
+        smoke.wait_until(
+            lambda: "Welcome to Dark Harness"
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-title')?.textContent || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="onboarding switched to english",
+        )
+        switched_en = ru_onboarding_eval(
+            """
+            const options = [...document.querySelectorAll('#dshr-onboarding-providers [data-provider-id]')];
+            return {
+                title: document.getElementById('dshr-onboarding-title')?.textContent || '',
+                selected: options.filter((b) => b.getAttribute('data-selected') === 'true')
+                    .map((b) => b.getAttribute('data-provider-id')),
+                masked: document.getElementById('dshr-onboarding-credential-masked')?.textContent || '',
+                source: document.getElementById('dshr-onboarding-credential-source')?.textContent || '',
+                model: document.getElementById('dshr-onboarding-model')?.value || '',
+                checkStatus: document.getElementById('dshr-onboarding-check-result')?.getAttribute('data-status') || '',
+                checkText: document.getElementById('dshr-onboarding-check-result')?.innerText || '',
+                notice: document.getElementById('dshr-onboarding-notice')?.textContent || '',
+                card: document.getElementById('dshr-onboarding-provider-e2e-stub')?.innerText || '',
+                checkButton: document.getElementById('dshr-onboarding-check')?.textContent || '',
+                continueButton: document.getElementById('dshr-onboarding-continue')?.textContent || '',
+                text: document.getElementById('dshr-onboarding')?.innerText || '',
+            };
+            """
+        )
+        check(
+            "switching onboarding to English keeps provider, model, mask and the check result",
+            switched_en["title"] == "Welcome to Dark Harness"
+            and switched_en["selected"] == ["e2e-stub"]
+            and switched_en["masked"].endswith("0000")
+            and switched_en["source"] == "saved on this machine"
+            and switched_en["model"] == STUB_MODEL
+            and switched_en["checkStatus"] == "auth_rejected"
+            and "Authentication failed" in switched_en["checkText"]
+            and "HTTP 401" in switched_en["checkText"]
+            and "key saved" in switched_en["card"]
+            and switched_en["checkButton"] == "Test connection"
+            and switched_en["continueButton"] == "Start chatting"
+            and "2. API key" in switched_en["text"]
+            and "4. Choose a model" in switched_en["text"],
+            switched_en,
+        )
+
+        # Switch back to Russian, start replacing the key and type an unsaved
+        # draft: switching to English and back must not clear it. The draft
+        # lives only in the password input and the store, never in the log.
+        ru_switch_language("ru")
+        smoke.wait_until(
+            lambda: "Добро пожаловать в Dark Harness"
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-title')?.textContent || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="onboarding switched back to russian",
+        )
+        ru_click("#dshr-onboarding-replace-key")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding-key')"),
+            timeout=STEP_TIMEOUT,
+            label="ru replace key input",
+        )
+        ru_set_value("#dshr-onboarding-key", STUB_KEY)
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-key')?.value || ''"
+            )
+            == STUB_KEY,
+            timeout=STEP_TIMEOUT,
+            label="ru draft key typed",
+        )
+        ru_switch_language("en")
+        smoke.wait_until(
+            lambda: "Welcome to Dark Harness"
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-title')?.textContent || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="draft edit switched to english",
+        )
+        draft_en = ru_onboarding_eval(
+            """
+            const options = [...document.querySelectorAll('#dshr-onboarding-providers [data-provider-id]')];
+            const input = document.getElementById('dshr-onboarding-key');
+            return {
+                value: input?.value || '',
+                type: input?.getAttribute('type') || '',
+                selected: options.filter((b) => b.getAttribute('data-selected') === 'true')
+                    .map((b) => b.getAttribute('data-provider-id')),
+                model: document.getElementById('dshr-onboarding-model')?.value || '',
+                saveLabel: document.getElementById('dshr-onboarding-save-key')?.textContent || '',
+                masked: !!document.getElementById('dshr-onboarding-credential-masked'),
+            };
+            """
+        )
+        check(
+            "switching language while replacing a key keeps the unsaved draft and provider state",
+            draft_en["value"] == STUB_KEY
+            and draft_en["type"] == "password"
+            and draft_en["selected"] == ["e2e-stub"]
+            and draft_en["model"] == STUB_MODEL
+            and draft_en["saveLabel"] == "Save new key"
+            and not draft_en["masked"],
+            {
+                "value_preserved": draft_en["value"] == STUB_KEY,
+                "type": draft_en["type"],
+                "selected": draft_en["selected"],
+                "model": draft_en["model"],
+                "saveLabel": draft_en["saveLabel"],
+                "masked": draft_en["masked"],
+            },
+        )
+        ru_switch_language("ru")
+        smoke.wait_until(
+            lambda: "Добро пожаловать в Dark Harness"
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('dshr-onboarding-title')?.textContent || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="draft edit switched back to russian",
+        )
+        draft_ru = ru_onboarding_eval(
+            """
+            const input = document.getElementById('dshr-onboarding-key');
+            return {
+                value: input?.value || '',
+                type: input?.getAttribute('type') || '',
+                saveLabel: document.getElementById('dshr-onboarding-save-key')?.textContent || '',
+            };
+            """
+        )
+        check(
+            "unsaved draft key survives switching back to Russian",
+            draft_ru["value"] == STUB_KEY
+            and draft_ru["type"] == "password"
+            and draft_ru["saveLabel"] == "Сохранить новый ключ",
+            {
+                "value_preserved": draft_ru["value"] == STUB_KEY,
+                "type": draft_ru["type"],
+                "saveLabel": draft_ru["saveLabel"],
+            },
+        )
+
+        # Save the accepted key: the input disappears, only the mask remains
+        # and the value is in neither the DOM nor the server log.
+        ru_click("#dshr-onboarding-save-key")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''",
+            ).endswith("3456"),
+            timeout=STEP_TIMEOUT,
+            label="ru replacement key masked",
+        )
+        smoke.wait_until(
+            lambda: "Ключ сохранён" in ru_text("#dshr-onboarding-notice"),
+            timeout=STEP_TIMEOUT,
+            label="ru replacement notice",
+        )
+        ru_masked_key = ru_text("#dshr-onboarding-credential-masked")
+        ru_key_leak_dom = ru_key_leak(STUB_KEY)
+        ru_serve_log = (ru_clean_home / "serve.log").read_text(encoding="utf-8", errors="replace")
+        check(
+            "RU onboarding replaces the key, shows only the mask and never leaks it",
+            "…" in ru_masked_key
+            and ru_masked_key.endswith("3456")
+            and not ru_key_leak_dom["text"]
+            and not ru_key_leak_dom["html"]
+            and STUB_KEY not in ru_serve_log
+            and STUB_KEY not in str(evaluate(smoke, dt, "location.href"))
+            and evaluate(smoke, dt, "!document.getElementById('dshr-onboarding-key')"),
+            {
+                "masked": ru_masked_key,
+                "page": ru_key_leak_dom,
+                "log_has_key": STUB_KEY in ru_serve_log,
+            },
+        )
+
+        # Typed check results in Russian through the same authorized stub.
+        ru_stub_state["mode"] = "listing_unsupported"
+        ru_click("#dshr-onboarding-check")
+        ru_listing_text = ru_wait_status("listing_unsupported")
+        check(
+            "RU test connection reports a provider without a model listing as reachable",
+            "Соединение доступно" in ru_listing_text
+            and "ключ не был отклонён" in ru_listing_text,
+            ru_listing_text[:240],
+        )
+        ru_stub_state["mode"] = "http_error"
+        ru_click("#dshr-onboarding-check")
+        ru_http_text = ru_wait_status("http_error")
+        check(
+            "RU test connection classifies an HTTP 5xx as a provider error",
+            "Ошибка провайдера" in ru_http_text
+            and "HTTP 500" in ru_http_text
+            and "можно повторить" in ru_http_text,
+            ru_http_text[:240],
+        )
+        ru_stub_state["mode"] = "protocol_error"
+        ru_click("#dshr-onboarding-check")
+        ru_protocol_text = ru_wait_status("protocol_error")
+        check(
+            "RU test connection classifies a non-JSON model listing as a protocol error",
+            "Неожиданный ответ модели" in ru_protocol_text
+            and "JSON-список моделей" in ru_protocol_text,
+            ru_protocol_text[:240],
+        )
+        ru_stub_state["mode"] = "ok"
+        ru_click("#dshr-onboarding-check")
+        ru_ok_text = ru_wait_status("ok")
+        check(
+            "RU test connection reports the stub listing as OK",
+            "Подключение работает" in ru_ok_text and "моделей: 1" in ru_ok_text,
+            ru_ok_text[:240],
+        )
+
+        # A closed port is a network error; restarting the stub recovers to OK.
+        ru_stub_server.shutdown()
+        ru_stub_server.server_close()
+        ru_stub_server = None
+        ru_click("#dshr-onboarding-check")
+        ru_network_text = ru_wait_status("network_error")
+        check(
+            "RU test connection classifies an unreachable provider as a network error",
+            "Сетевая ошибка" in ru_network_text,
+            ru_network_text[:240],
+        )
+        ru_stub_server, _ru_stub_url_again, ru_stub_state = start_stub_provider(ru_stub_port)
+        ru_click("#dshr-onboarding-check")
+        ru_ok_again_text = ru_wait_status("ok")
+        check(
+            "RU test connection recovers to OK after the stub is reachable again",
+            "Подключение работает" in ru_ok_again_text,
+            ru_ok_again_text[:240],
+        )
+
+        # Remove the key: input returns, the file drops the value and the
+        # check without a credential has its own Russian state.
+        ru_click("#dshr-onboarding-remove-key")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-onboarding-key')"),
+            timeout=STEP_TIMEOUT,
+            label="ru key removed",
+        )
+        smoke.wait_until(
+            lambda: "Ключ удалён" in ru_text("#dshr-onboarding-notice"),
+            timeout=STEP_TIMEOUT,
+            label="ru key removed notice",
+        )
+        ru_credentials_text = (
+            (ru_clean_home / "credentials.json").read_text(encoding="utf-8")
+            if (ru_clean_home / "credentials.json").exists()
+            else ""
+        )
+        check(
+            "RU onboarding removes the stored key",
+            STUB_KEY not in ru_credentials_text,
+            {"credentials_has_key": STUB_KEY in ru_credentials_text},
+        )
+        ru_click("#dshr-onboarding-check")
+        ru_missing_text = ru_wait_status("credential_missing")
+        check(
+            "RU test connection without a key reports the missing credential",
+            "API-ключ отсутствует" in ru_missing_text
+            and "Сохраните API-ключ для этого провайдера" in ru_missing_text,
+            ru_missing_text[:240],
+        )
+
+        # Save the accepted key again and exercise the model validation.
+        ru_set_value("#dshr-onboarding-key", STUB_KEY)
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-key')?.value || ''"
+            )
+            == STUB_KEY,
+            timeout=STEP_TIMEOUT,
+            label="ru final key typed",
+        )
+        ru_click("#dshr-onboarding-save-key")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-credential-masked')?.textContent || ''",
+            ).endswith("3456"),
+            timeout=STEP_TIMEOUT,
+            label="ru final key saved",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''"
+            )
+            == STUB_MODEL,
+            timeout=STEP_TIMEOUT,
+            label="ru model select restored",
+        )
+        ru_set_value("#dshr-onboarding-model", "", "select")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''"
+            )
+            == "",
+            timeout=STEP_TIMEOUT,
+            label="ru model cleared",
+        )
+        ru_click("#dshr-onboarding-continue")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-error')?.getAttribute('data-kind') || ''",
+            )
+            == "model",
+            timeout=STEP_TIMEOUT,
+            label="ru model required validation",
+        )
+        ru_model_error = ru_text("#dshr-onboarding-error")
+        check(
+            "RU onboarding asks for a model before starting the chat",
+            "Выберите модель для e2e-stub" in ru_model_error,
+            ru_model_error,
+        )
+        ru_set_value("#dshr-onboarding-model", STUB_MODEL, "select")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-onboarding-model')?.value || ''"
+            )
+            == STUB_MODEL,
+            timeout=STEP_TIMEOUT,
+            label="ru stub model selected",
+        )
+        ru_click("#dshr-onboarding-continue")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-onboarding')"),
+            timeout=STEP_TIMEOUT,
+            label="ru onboarding closed after saving the model",
+        )
+        smoke.wait_until(
+            lambda: ru_api("/v1/setup").get("needs_provider") is False,
+            timeout=STEP_TIMEOUT,
+            label="ru clean setup ready without restart",
+        )
+        ru_ready_setup = ru_api("/v1/setup")
+        ru_config_text = (ru_clean_home / "config.yaml").read_text(encoding="utf-8")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-composer-banner')"),
+            timeout=STEP_TIMEOUT,
+            label="ru composer banner cleared",
+        )
+        check(
+            "RU onboarding saves the model and configures the running server without a restart",
+            ru_ready_setup.get("ready") is True
+            and ru_ready_setup.get("active", {}).get("provider") == "e2e-stub"
+            and ru_ready_setup.get("active", {}).get("model") == STUB_MODEL
+            and "provider: e2e-stub" in ru_config_text
+            and "name: stub-model" in ru_config_text
+            and ru_clean_server.poll() is None,
+            {
+                "ready": ru_ready_setup.get("ready"),
+                "active": ru_ready_setup.get("active"),
+                "model_written": "name: stub-model" in ru_config_text,
+            },
+        )
+
+        # The first Russian-session turn still runs through the configured stub.
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const input = document.querySelector('[data-composer-input]');
+                if (!input) throw new Error('composer input missing');
+                input.focus();
+                return document.activeElement === input;
+            })()""",
+        )
+        dt.call("Input.insertText", {"text": RU_PROMPT})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "(document.querySelector('[data-composer-input]')?.innerText || '')"
+            ).find(RU_PROMPT)
+            >= 0,
+            timeout=STEP_TIMEOUT,
+            label="ru prompt typed",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const button = document.querySelector('[data-composer-card] button[aria-label="Отправить сообщение"]')
+                        || document.querySelector('[data-composer-card] button[aria-label="Send message"]');
+                    return !!button && !button.disabled;
+                })()""",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="ru composer ready to send",
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const button = document.querySelector('[data-composer-card] button[aria-label="Отправить сообщение"]')
+                    || document.querySelector('[data-composer-card] button[aria-label="Send message"]');
+                if (!button) throw new Error('send button missing');
+                button.click();
+                return true;
+            })()""",
+        )
+        smoke.wait_until(
+            lambda: STUB_REPLY in str(evaluate(smoke, dt, "document.body.innerText || ''")),
+            timeout=STEP_TIMEOUT,
+            label="ru first answer from stub provider",
+        )
+        check(
+            "RU first answer on `/` comes from the configured stub model",
+            STUB_REPLY in str(evaluate(smoke, dt, "document.body.innerText || ''"))
+            and ru_stub_state.get("chat_requests", 0) >= 1
+            and ru_stub_state.get("last_key_ok") is True
+            and ru_stub_state.get("last_model") == STUB_MODEL,
+            {
+                "chat_requests": ru_stub_state.get("chat_requests"),
+                "last_key_ok": ru_stub_state.get("last_key_ok"),
+                "last_model": ru_stub_state.get("last_model"),
+            },
+        )
+        ru_final_leak = ru_key_leak(STUB_KEY)
+        ru_serve_log = (ru_clean_home / "serve.log").read_text(encoding="utf-8", errors="replace")
+        check(
+            "RU onboarding never leaks the saved key into the page or server log",
+            not ru_final_leak["text"]
+            and not ru_final_leak["html"]
+            and STUB_KEY not in ru_serve_log
+            and STUB_KEY not in str(evaluate(smoke, dt, "location.href")),
+            {"page": ru_final_leak, "log_has_key": STUB_KEY in ru_serve_log},
+        )
+
+        # A reload of the Russian `/` keeps the onboarding closed.
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="ru configured `/` reload",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.getElementById('dshr-onboarding') && !document.getElementById('dshr-composer-banner')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="ru onboarding stays closed after reload",
+        )
+        check(
+            "reloading `/` in Russian after onboarding shows the normal chat, not onboarding",
+            ru_path() == "/"
+            and ru_paths == {"/"}
+            and evaluate(smoke, dt, "!!document.querySelector('[data-composer-card]')"),
+            sorted(ru_paths),
+        )
+
+        # Access/preset chips follow the same ui.language on `/`: Russian
+        # labels, Russian Full access consequences and the same risk gate.
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.getElementById('dshr-access-chip') && !!document.getElementById('dshr-preset-chip')",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="ru access chips",
+        )
+        ru_access = ru_onboarding_eval(
+            """
+            return {
+                access: document.getElementById('dshr-access-chip')?.getAttribute('data-access') || '',
+                accessText: document.getElementById('dshr-access-chip')?.textContent || '',
+                preset: document.getElementById('dshr-preset-chip')?.getAttribute('data-preset') || '',
+                presetText: document.getElementById('dshr-preset-chip')?.textContent || '',
+            };
+            """
+        )
+        ru_click("#dshr-access-chip")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="ru access menu",
+        )
+        ru_access_menu = ru_onboarding_eval(
+            """
+            const options = [...document.querySelectorAll('#dshr-access-menu [data-access-option]')];
+            return {
+                keys: options.map((o) => o.getAttribute('data-access-option')),
+                labels: options.map((o) => o.textContent || ''),
+                disabled: options.filter((o) => o.disabled)
+                    .map((o) => o.getAttribute('data-access-option')),
+            };
+            """
+        )
+        ru_click("#dshr-access-option-danger_full")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-full-access-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="ru full access dialog",
+        )
+        ru_full_dialog = ru_onboarding_eval(
+            """
+            return {
+                title: document.getElementById('dshr-full-access-title')?.textContent || '',
+                text: document.getElementById('dshr-full-access-dialog')?.innerText || '',
+                confirmDisabled: document.getElementById('dshr-full-access-confirm')?.disabled !== false,
+            };
+            """
+        )
+        ru_click("#dshr-full-access-cancel")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-full-access-dialog')"),
+            timeout=STEP_TIMEOUT,
+            label="ru full access dialog cancelled",
+        )
+        check(
+            "Russian `/` localizes access and preset chips, the menu and the Full access gate",
+            ru_access["access"] == "workspace_write"
+            and ru_access["preset"] == "coding"
+            and "Доступ" in ru_access["accessText"]
+            and "Запись в рабочей папке" in ru_access["accessText"]
+            and "Пресет" in ru_access["presetText"]
+            and "Кодинг" in ru_access["presetText"]
+            and ru_access_menu["keys"]
+            == ["read_only", "workspace_write", "danger_full", "auto_review"]
+            and all(
+                label in " ".join(ru_access_menu["labels"])
+                for label in (
+                    "Только чтение",
+                    "Запись в рабочей папке",
+                    "Полный доступ",
+                    "Автопроверка",
+                )
+            )
+            and ru_access_menu["disabled"] == []
+            and ru_full_dialog["title"] == "Включить полный доступ?"
+            and "чувствительные операции" in ru_full_dialog["text"]
+            and "Я понимаю риски" in ru_full_dialog["text"]
+            and ru_full_dialog["confirmDisabled"]
+            and evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-access-chip')?.getAttribute('data-access') || ''",
+            )
+            == "workspace_write",
+            {"access": ru_access, "dialog": ru_full_dialog},
+        )
+
+        # ------------------------------------------------------------------
+        # Dangerous server modes stay visible on `/` (Task 3, D-4/C-5).
+        #
+        # A dedicated server starts with --danger, --allow-unsafe-eval and
+        # sandbox.read_scope: unrestricted, so /v1/health access.banners
+        # carries all three stable codes. The official shell keeps them on
+        # screen and shows the inherited Full access as a session banner.
+        # ------------------------------------------------------------------
+        danger_home = Path(tempfile.mkdtemp(prefix="dshr-web-danger-home-"))
+        danger_workspace = Path(tempfile.mkdtemp(prefix="dshr-web-danger-work-"))
+        (danger_home / "cassette.json").write_text(json.dumps(CASSETTE))
+        (danger_home / "config.yaml").write_text(
+            "version: 1\n"
+            "model:\n"
+            "  provider: deepseek-account\n"
+            "  name: deepseek-flash\n"
+            "ui:\n"
+            "  language: en\n"
+            "sandbox:\n"
+            "  read_scope: unrestricted\n",
+            encoding="utf-8",
+        )
+        danger_server, danger_port = start_serve_with_retry(
+            smoke,
+            binary,
+            danger_home,
+            danger_workspace,
+            danger_home / "cassette.json",
+            extra_args=["--danger", "--allow-unsafe-eval"],
+        )
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{danger_port}/v1/health", timeout=10
+        ) as response:
+            danger_health = json.loads(response.read())
+        danger_access = danger_health.get("access") or {}
+        danger_pairs = [
+            (banner.get("code"), banner.get("severity"))
+            for banner in (danger_access.get("banners") or [])
+        ]
+        check(
+            "danger server /v1/health lists only the three active banner codes",
+            danger_pairs
+            == [
+                ("full_access", "danger"),
+                ("unsafe_eval", "warning"),
+                ("unrestricted_reads", "warning"),
+            ]
+            and danger_access.get("mode") == "danger_full"
+            and danger_access.get("full_access") is True
+            and danger_access.get("unsafe_eval") is True
+            and danger_access.get("unrestricted_reads") is True
+            and (danger_access.get("acknowledge") or {}).get("danger_full") == "full-access",
+            danger_access,
+        )
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{danger_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="danger server official shell",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-access-banners [data-access-banner]').length",
+            )
+            == 3,
+            timeout=LOAD_TIMEOUT,
+            label="danger server banners",
+        )
+        danger_banners = access_eval(
+            """
+            const banners = [...document.querySelectorAll('#dshr-access-banners [data-access-banner]')];
+            const session = document.querySelector('[data-session-access-banner]');
+            return {
+                banners: banners.map((b) => {
+                    const rect = b.getBoundingClientRect();
+                    return {
+                        code: b.getAttribute('data-access-banner'),
+                        severity: b.getAttribute('data-severity'),
+                        text: b.innerText,
+                        width: rect.width,
+                        height: rect.height,
+                    };
+                }),
+                session: session
+                    ? {
+                        code: session.getAttribute('data-session-access-banner'),
+                        severity: session.getAttribute('data-severity'),
+                        text: session.innerText,
+                    }
+                    : null,
+                chip: document.getElementById('dshr-access-chip')?.getAttribute('data-access') || '',
+                preset: document.getElementById('dshr-preset-chip')?.getAttribute('data-preset') || '',
+            };
+            """
+        )
+        by_code = {item["code"]: item for item in danger_banners["banners"]}
+        check(
+            "dangerous server modes stay visible on `/` with stable banner codes and severities",
+            set(by_code) == {"full_access", "unsafe_eval", "unrestricted_reads"}
+            and by_code["full_access"]["severity"] == "danger"
+            and by_code["unsafe_eval"]["severity"] == "warning"
+            and by_code["unrestricted_reads"]["severity"] == "warning"
+            and "Full access" in by_code["full_access"]["text"]
+            and "Unsafe eval" in by_code["unsafe_eval"]["text"]
+            and "Unrestricted reads" in by_code["unrestricted_reads"]["text"]
+            and all(
+                item["width"] > 100 and item["height"] > 10
+                for item in danger_banners["banners"]
+            )
+            and danger_banners["chip"] == "danger_full"
+            and danger_banners["preset"] == "coding"
+            and danger_banners["session"] is not None
+            and danger_banners["session"]["code"] == "full_access"
+            and danger_banners["session"]["severity"] == "danger"
+            and danger_server.poll() is None,
+            danger_banners,
+        )
+
         dt.close()
     except Exception as error:  # noqa: BLE001 - e2e reports the failure verbatim
         failures.append(f"exception: {error}")
@@ -4665,7 +7346,20 @@ window.__ModuleLoader__.load({
         if market_server is not None:
             market_server.shutdown()
             market_server.server_close()
-        for process in (smoke_chrome, smoke_server, ru_server):
+        if stub_server is not None:
+            stub_server.shutdown()
+            stub_server.server_close()
+        if ru_stub_server is not None:
+            ru_stub_server.shutdown()
+            ru_stub_server.server_close()
+        for process in (
+            smoke_chrome,
+            smoke_server,
+            ru_server,
+            clean_server,
+            ru_clean_server,
+            danger_server,
+        ):
             if process is not None and process.poll() is None:
                 process.terminate()
                 try:
@@ -4673,8 +7367,20 @@ window.__ModuleLoader__.load({
                 except subprocess.TimeoutExpired:
                     process.kill()
         if not args.keep:
-            for path in (home, ru_home, workspace, profile):
-                shutil.rmtree(path, ignore_errors=True)
+            for path in (
+                home,
+                ru_home,
+                workspace,
+                profile,
+                clean_home,
+                clean_workspace,
+                ru_clean_home,
+                ru_clean_workspace,
+                danger_home,
+                danger_workspace,
+            ):
+                if path is not None:
+                    shutil.rmtree(path, ignore_errors=True)
 
     print(f"web-e2e: {checks - len(failures)}/{checks} checks passed")
     return 0 if not failures else 1

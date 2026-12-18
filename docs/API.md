@@ -17,7 +17,7 @@ dshr serve --bind 127.0.0.1 --port 55678
 
 | Метод | Путь | Тело / параметры | Ответ |
 |---|---|---|---|
-| GET | `/v1/health` | — | `{status, version, language, desktop, credential_onboarding, default_preset, enter_to_send, permission_mode, unsafe_eval}`; `home`/`workspace`/`profile`/`license` добавляются только с валидным токеном/cookie |
+| GET | `/v1/health` | — | `{status, version, language, desktop, credential_onboarding, default_preset, enter_to_send, permission_mode, unsafe_eval, access}`; `access` — `{mode, full_access, unsafe_eval, unrestricted_reads, acknowledge:{danger_full}, banners:[{code, severity}]}` (контракт — в § «Доступ, ack и опасные режимы»); `home`/`workspace`/`profile`/`license` добавляются только с валидным токеном/cookie |
 | GET | `/v1/tools` | — | `{tools: [{name, description, input_schema}]}` |
 | GET | `/v1/plugins/search` | `?q=` | `{packages: [{name, version, description}]}` (npm registry) |
 | GET | `/v1/plugins/info` | `?name=` | npm metadata (version/description/homepage/repository) |
@@ -52,6 +52,8 @@ dshr serve --bind 127.0.0.1 --port 55678
 | GET | `/v1/desktop/update` | — | `{available, channel, status}` — read-only зеркало `<home>/desktop-update-state.json` (десктопный updater; `status.phase`, `status.errorKind` — `network`/`disk`/`checksum`/`signature`/`asset`/`install`/`other`) |
 | POST | `/v1/config/ui` | `{language?, credential_onboarding?, default_preset?, enter_to_send?, expected_revision?}` (`expected_revision` также принимается в query) | `{ok, revision, language, default_preset}` (язык — `en`/`ru`, preset — `plan`/`coding`/`question`/`orchestration`; пишет `config.yaml`, 0600, и ту же ревизию, что Quality; устаревшая ревизия → `409`; следующее рукопожатие/перезагрузка видит новое значение) |
 | GET | `/v1/config/providers` | — | `{revision, credentials_revision, active, catalog, providers[], note}`; строка несёт `key_reference`, `key_env_fallbacks`, `missing_variable`, `credential_*` |
+| GET | `/v1/setup` | — | `{needs_provider, ready, active, last_error, credentials_checked_at}` — состояние первого запуска без провайдера; всегда `200`; форма и коды — в § «Setup и проверка провайдера» |
+| POST | `/v1/config/providers/{id}/check` | — (тело не требуется) | `200` для известного route: `{ok, provider, status, checked_at, elapsed_ms, http_status, url, models[], model_count, credential, error}`; `404 {error}` для неизвестного; статусы — в § «Setup и проверка провайдера» |
 | GET | `/v1/config/providers/events` | `?token=` | SSE: `providers` (snapshot), `apply_error`, `resync` |
 | PUT/DELETE | `/v1/config/providers/{id}` | профиль / `?expected_revision=` | `{ok, revision, applied, active_provider, apply_error}` (`409` при устаревшей ревизии) |
 | PUT/DELETE | `/v1/credentials/{reference}` | `{value, expected_revision?}` / ревизия | write-only ключ; та же тройка `applied`/`active_provider`/`apply_error` |
@@ -61,7 +63,9 @@ dshr serve --bind 127.0.0.1 --port 55678
 | PATCH | `/v1/sessions/{id}` | `{title}` (1–200 chars, без control) | `{session}` — заголовок пишется в journal header и уходит в SSE-фид сессий |
 | DELETE | `/v1/sessions/{id}` | — | `204` — удаляет каталог сессии (занятая сессия → `409`); строка уходит из кэша списка и SSE-фида (`{"removed": id}`) |
 | GET | `/v1/sessions/{id}/export?token=…` | — | `text/markdown` (`Content-Disposition: attachment`) — транскрипт: заголовок, метаданные, реплики, tool-вызовы/результаты (результаты обрезаны до 4000 символов), reasoning в `<details>` |
-| POST | `/v1/sessions/{id}/turns` | `{prompt, preset?, access?, attachments?}` | `{accepted: true}` (при `session.auto_title` заголовок генерируется в фоне); `preset` — `plan`/`coding`/`question`/`orchestration`; `access` — `read_only`/`workspace_write`/`danger_full`/`auto_review` (решения по approvals принимает LLM-ревьюер, каждое — строка в `<home>/review-audit.jsonl`) |
+| GET | `/v1/sessions/{id}/permission` | — | `{preset, access}` — текущие preset/access сессии; `access` может быть `null`, пока уровень не выбран (действует режим сервера) |
+| PUT | `/v1/sessions/{id}/permission` | `{preset?, access?, acknowledge?}` | `{preset, access}`; для `access: "danger_full"` обязателен `acknowledge: "full-access"`, иначе `400` без изменения состояния; ack не обходит `403` read-only сервера. Смена в/из `danger_full` пишется в `<home>/security-audit.jsonl` |
+| POST | `/v1/sessions/{id}/turns` | `{prompt, preset?, access?, acknowledge?, attachments?}` | `{accepted: true}` (при `session.auto_title` заголовок генерируется в фоне); `preset` — `plan`/`coding`/`question`/`orchestration`; `access` — `read_only`/`workspace_write`/`danger_full`/`auto_review` (решения по approvals принимает LLM-ревьюер, каждое — строка в `<home>/review-audit.jsonl`); явный `access: "danger_full"` в этом запросе тоже требует `acknowledge: "full-access"` |
 | GET | `/v1/sessions/{id}/events` | SSE | поток `ServerEvent` |
 | GET | `/v1/sessions/{id}/queue` | — | `{turns: [{prompt, preset?, access?, attachments?}]}` — сохранённая очередь follow-up'ов |
 | PUT | `/v1/sessions/{id}/queue` | `{turns: [...]}` (≤ 20, ≤ 64 МиБ) | `{turns: n}` — атомарная запись `<session>/queue.json` (0600) |
@@ -79,6 +83,58 @@ dshr serve --bind 127.0.0.1 --port 55678
 расширения вроде `.md`/`.rs`/`.log`) инлайнятся как
 `Attached file: <name>` (≤ 128 КиБ символов на файл); остальные типы → `415`.
 
+## Доступ, ack и опасные режимы
+
+`access` принимает `read_only`, `workspace_write`, `danger_full`, `auto_review`.
+Полный доступ — явный opt-out от песочницы, поэтому сервер требует
+подтверждение (D-4):
+
+- `PUT /v1/sessions/{id}/permission` с `access: "danger_full"` обязан нести
+  `acknowledge: "full-access"`. Без поля или с другим значением — `400`,
+  состояние сессии не меняется и аудит не пишется.
+- `POST /v1/sessions/{id}/turns` с явным `access: "danger_full"` в теле требует
+  тот же `acknowledge: "full-access"` — иначе эскалацию можно было бы обойти
+  мимо permission-эндпоинта.
+- Ack — только подтверждение выбора: read-only сервер по-прежнему отвечает
+  `403` даже с правильным токеном, неизвестный preset/access — `400`,
+  preset- и sandbox-ограничения не меняются.
+- Каждое принятое изменение, входящее в `danger_full` или выходящее из него,
+  дописывается JSON-строкой в `<home>/security-audit.jsonl` (0600 на Unix):
+  `{at, event:"permission_change", surface:"server", session, from, to,
+  full_access, acknowledge}`. Запуск `dshr run|serve|tui --danger` пишет
+  `{at, event:"cli_full_access", surface, mode:"danger_full",
+  execution:"unconfined", acknowledge:"--danger"}`. Ошибка записи логируется
+  и не меняет HTTP-ответ; секреты и тела запросов в аудит не попадают.
+
+`/v1/health` отдаёт публичный объект `access` для шелла:
+
+```json
+{
+  "mode": "danger_full",
+  "full_access": true,
+  "unsafe_eval": false,
+  "unrestricted_reads": false,
+  "acknowledge": { "danger_full": "full-access" },
+  "banners": [{ "code": "full_access", "severity": "danger" }]
+}
+```
+
+`banners` перечисляет только активные опасные режимы сервера; коды:
+`full_access` (`danger`) — режим сервера `danger_full`;
+`unsafe_eval` (`warning`) — `--allow-unsafe-eval`;
+`unrestricted_reads` (`warning`) — `sandbox.read_scope: unrestricted`.
+`unsafe_eval` и `permission_mode` верхнего уровня сохранены для совместимости.
+Текущий уровень конкретной сессии по-прежнему возвращает
+`GET /v1/sessions/{id}/permission`.
+
+CLI: `dshr run|serve|tui --danger` печатают предупреждение в stderr до запуска
+инструментов. `dshr doctor --json` добавляет секцию `access` с `mode`,
+`full_access`, `unsafe_eval`, `read_scope`, `unrestricted_reads`,
+`unconfined_sandbox`, `native_addons`, `insecure_market_indexes` и `banners`
+(опасные значения merged-конфига видны всегда); `doctor --danger` и
+`doctor --allow-unsafe-eval` показывают режим с теми же флагами, ничего не
+запуская.
+
 Пример:
 
 ```sh
@@ -89,6 +145,92 @@ curl -s -X POST $BASE/v1/sessions/$SID/turns -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"prompt":"hello"}'
 curl -N "$BASE/v1/sessions/$SID/events?token=$TOKEN"
 ```
+
+## Setup и проверка провайдера
+
+`dshr serve` стартует на чистом home без провайдера: пока для активного route нет пригодного ключа, живой провайдер — placeholder (`UnconfiguredProvider`), а LLM-ход завершается SSE-ошибкой `{"type":"error","code":"turn.credential_missing","message_key":"turn.credential_missing",...}`. Оба endpoint ниже требуют обычную аутентификацию (`Authorization: Bearer <token>` или loopback cookie) и без неё отвечают `401`; значения ключей не попадают в ответы, сообщения и логи.
+
+### `GET /v1/setup`
+
+Всегда `200`, в том числе без провайдера и без `credentials.json`:
+
+```json
+{
+  "needs_provider": true,
+  "ready": false,
+  "active": {
+    "provider": "deepseek-account",
+    "model": "deepseek-flash",
+    "reasoning_effort": null,
+    "display_name": "DeepSeek Account",
+    "protocol": "anthropic-messages",
+    "base_url": "https://api.deepseek.com/anthropic",
+    "unconfigured": true,
+    "usable": false,
+    "account": true,
+    "key_reference": "DSH_DEEPSEEK_TOKEN",
+    "credential_configured": false,
+    "credential_source": null,
+    "credential_masked": null,
+    "error": null
+  },
+  "last_error": {
+    "code": "credential_missing",
+    "message": "no credential configured for provider 'deepseek-account' (set DSH_DEEPSEEK_TOKEN in the environment or save it in Settings -> Models)",
+    "provider": "deepseek-account",
+    "checked_at": "2026-12-18T09:00:00Z"
+  },
+  "credentials_checked_at": "2026-12-18T09:00:00Z"
+}
+```
+
+- `needs_provider` — `true`, пока живой провайдер является placeholder'ом без пригодного credential для активного route; `ready` — `!needs_provider`. Сохранение ключа или выбор модели применяются без рестарта (live reload через `apply_settings`), удаление ключа или внешняя правка `credentials.json` возвращает `needs_provider: true`.
+- `active` — активный route/model и его credential-факты: `provider`, `model`, `reasoning_effort`, `display_name`, `protocol`, `base_url` (эффективный), `unconfigured` (живой адаптер — placeholder), `usable` (credential resolvable), `account` (каталоговый account route), `key_reference`, `credential_configured`, `credential_source` (`"env"`/`"config"`/`null`), `credential_masked` (маска `credentials::mask`, например `sk-l…7890`; полное значение не отдаётся), `error` (ошибка профиля `models.yaml` или `null`). На чистом home `provider` — `deepseek-account`, `model` — `deepseek-flash`; явный `serve --provider/--model` и сохранённый `config.yaml` имеют приоритет.
+- `last_error` — `null` или ошибка **активного** провайдера `{code, message, provider, checked_at}`; `code`: `credential_missing`, `auth_rejected`, `network_error`, `http_error`, `protocol_error`, `apply_failed`. Для unconfigured-активного без сохранённой ошибки синтезируется `credential_missing`. Успешный reload (`apply_settings`) очищает ошибку; ошибка check другого route не становится `last_error` активного.
+- `credentials_checked_at` — RFC 3339 UTC; обновляется при старте, каждом `apply_settings` и каждом `check`.
+- `message` не содержит секретов и значений ключей.
+
+### `POST /v1/config/providers/{id}/check`
+
+Проверяет credential одного route, запрашивая список моделей с теми же заголовками, что и адаптер. Тело запроса не требуется (`{}` игнорируется); значение ключа в запросе не передаётся. Для известного route всегда `200`, даже если проверка не прошла; неизвестный route — `404 {"error": "unknown provider route '<id>'"}`.
+
+```json
+{
+  "ok": true,
+  "provider": "deepseek-official",
+  "status": "ok",
+  "checked_at": "2026-12-18T09:02:00Z",
+  "elapsed_ms": 123,
+  "http_status": 200,
+  "url": "https://api.deepseek.com/models",
+  "models": [{"id": "deepseek-chat", "name": "deepseek-chat", "context_window": null, "max_tokens": null, "input": []}],
+  "model_count": 1,
+  "credential": {
+    "configured": true,
+    "source": "config",
+    "masked": "sk-a…wxyz",
+    "key_reference": "DEEPSEEK_API_KEY",
+    "account": false
+  },
+  "error": null
+}
+```
+
+- `status` (и `error.code` при неуспехе):
+  - `ok` — листинг получен (`ok: true`, `error: null`).
+  - `listing_unsupported` — endpoint не отдаёт список моделей (`404`/`405`/`501` по всем кандидатам); это не ошибка: `ok: true`, `error: null`, `models: []`.
+  - `credential_missing` — ключ не найден; сетевой запрос не выполняется; `error.retryable: false`.
+  - `auth_rejected` — `401`/`403`; `error.retryable: false`.
+  - `network_error` — таймаут/DNS/соединение; `error.retryable: true`.
+  - `http_error` — прочие не-2xx; `http_status` заполнен, `error.retryable: true` для `429` и `5xx`.
+  - `protocol_error` — `2xx` не JSON-листинг (нет `data`/`models`); `error.retryable: false`.
+- `error` — `null` при `ok: true`, иначе `{code, message, retryable}`. `message` — фиксированный текст без тела ответа провайдера и без значения ключа.
+- `credential` — `{configured, source, masked, key_reference, account}`; `masked` — маска (`credentials::mask`, `""` если ключа нет); полное значение ключа не возвращается и не логируется.
+- `models[]` — `{id, name, context_window, max_tokens, input}`, `model_count` — их число.
+- Таймаут одного запроса — 8 с (connect — 5 с).
+- Заголовки как у адаптеров: Anthropic-протокол — account token (`DSH_DEEPSEEK_TOKEN`) в `x-dsh-auth-token`, API key — в `x-api-key`, плюс `anthropic-version: 2023-06-01`; OpenAI-chat — `Authorization: Bearer <key>`. Fallback-цепочка ссылок та же, что у `provider_router`.
+- URL листинга: OpenAI-chat — `{base}/models`; Anthropic — `{root}/models` и `{base}/v1/models` для base с суффиксом `/anthropic`, `{base}/models` для base с `/v1`, иначе `{base}/v1/models` и `{base}/models` (кандидаты пробуются по очереди при `404`/`405`/`501`).
+- Неуспешный check активного route попадает в `last_error` в `GET /v1/setup`; успешный check активного route очищает его. Check другого route на setup не влияет.
 
 ## Internal host bridge
 

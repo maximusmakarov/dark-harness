@@ -22,7 +22,7 @@ open dist/dshr.app
 
 Like the official DSH Desktop, `dshr-desktop` is **self-contained** by default: on launch it starts an embedded `dshr serve` on a loopback port with a fresh bearer token, waits for `/v1/health`, and opens the UI in the system webview. No separate server needs to be started; on exit the server stops.
 
-Settings live in the **Settings** window (tray → **Settings…**, and on first launch it opens by itself if there is neither a token nor a saved provider):
+Settings live in the **Settings** window (tray → **Settings…**); it no longer opens by itself on first launch. The app always opens `/`, and onboarding there follows the server's `GET /v1/setup` (`needs_provider`). The native Settings window remains for privileged actions (provider and key, OAuth sign-in, server, updates):
 
 | Where | Sections | Where it is saved |
 |---|---|---|
@@ -112,7 +112,7 @@ Disable plugins writes `<home>/plugins-disabled` and the server starts with `--s
 
 Safe mode writes the `<home>/desktop-safe-mode` marker and passes `--safe-mode` to the server (skips MCP/Cordis/WASM plugins); "Restart normally" removes the marker.
 
-First launch creates the home, `desktop-profile=default` and README. If the provider is not configured in the environment, the native setup opens on startup (provider, model, API key, base URL for OpenAI-compatible); the settings are written to `<home>/desktop.env` with `0600` permissions and passed to the child `dshr serve`. Tray → Provider setup… changes them and restarts the shell. A startup failure opens a separate recovery window (data URL): Retry, Safe mode, Export diagnostics, Open config folder, Disable/Enable plugins, Quit, profile buttons and per-plugin Cordis buttons (Disable/Enable <name>); the buttons invoke the Tauri command `recovery_action` (a profile switch restarts the shell). `--export-diagnostics` collects `system-info.txt`, `desktop.log`, the output of `dshr doctor` and packs it into `dshr-diagnostics-*.tar.gz`.
+First launch creates the home, `desktop-profile=default` and README. In local mode the shell always starts the embedded `dshr serve` (even without a key) and always opens `/`; onboarding on `/` follows the server's `GET /v1/setup` (`needs_provider`), so a key from the environment/login env, `<home>/credentials.json` or `<home>/desktop.env` is honoured and no false first run appears. The native Settings window does not open on startup by itself and remains for privileged actions (provider and key, OAuth sign-in, server, updates); its settings are still written to `<home>/desktop.env` with `0600` permissions and passed to the child `dshr serve`. Tray → Provider setup… changes them and restarts the shell. A startup failure opens a separate recovery window (data URL): Retry, Safe mode, Export diagnostics, Open config folder, Disable/Enable plugins, Quit, profile buttons and per-plugin Cordis buttons (Disable/Enable <name>); the buttons invoke the Tauri command `recovery_action` (a profile switch restarts the shell). `--export-diagnostics` collects `system-info.txt`, `desktop.log`, the output of `dshr doctor` and packs it into `dshr-diagnostics-*.tar.gz`.
 
 Building the `.app` (macOS):
 

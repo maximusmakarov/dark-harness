@@ -27,10 +27,14 @@ fn disable_runtime_download() {
 
 fn node_available() -> bool {
     disable_runtime_download();
-    std::process::Command::new("node")
+    let available = std::process::Command::new("node")
         .arg("--version")
         .output()
-        .is_ok()
+        .is_ok_and(|output| output.status.success());
+    if !available && std::env::var("DSHR_REQUIRE_LIVE").is_ok_and(|value| value == "1") {
+        panic!("DSHR_REQUIRE_LIVE=1 but node is not installed (Cordis manager tests)");
+    }
+    available
 }
 
 fn plugin_source(version: &str) -> String {
@@ -62,6 +66,7 @@ fn spec(root: &Path, name: &str) -> CordisPluginSpec {
         env: Default::default(),
         grants: CordisGrants::default(),
         sandbox: dshr_cordis::CordisSandbox::Unconfined,
+        startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
     }
 }
 
@@ -554,6 +559,7 @@ async fn host_package_imports_resolve_to_the_compat_shim() {
         env: Default::default(),
         grants: CordisGrants::default(),
         sandbox: dshr_cordis::CordisSandbox::Unconfined,
+        startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     manager
         .start(probe)
@@ -662,6 +668,7 @@ async fn the_plugin_manager_service_reaches_the_server_endpoints() {
         env: Default::default(),
         grants: CordisGrants::default(),
         sandbox: dshr_cordis::CordisSandbox::Unconfined,
+        startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     manager.start(probe).await.expect("start");
     let list = format!("{TOOL_PREFIX}probe__plugin_manager_probe");
@@ -764,4 +771,65 @@ export default {
 
     assert!(manager.stop("skills-demo").await, "the plugin was running");
     assert!(manager.skill_candidates().await.is_empty());
+}
+
+#[tokio::test]
+async fn manager_honours_configured_startup_timeout() {
+    if !node_available() {
+        eprintln!("node is not installed; skipping Cordis manager startup timeout test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("plugin.mjs"),
+        r#"
+export default {
+  async apply(ctx) {
+    await new Promise((resolve) => setTimeout(resolve, 15000));
+    ctx.tool({
+      name: "late",
+      description: "late",
+      inputSchema: { type: "object" },
+      handler: () => "late",
+    });
+  },
+};
+"#,
+    )
+    .expect("plugin");
+    let registry = Arc::new(ToolRegistry::new());
+    let manager = CordisManager::new(
+        Arc::clone(&registry),
+        dir.path().to_path_buf(),
+        dir.path().to_path_buf(),
+        ToolFilter::default(),
+    );
+    let mut configured = spec(dir.path(), "slow-start");
+    // A 5 s diagnostic override with a 15 s plugin.apply: the cold Node start
+    // and scheduler noise still fit the budget, the plugin cannot, and the
+    // product default (30 s) would have succeeded. Keeping the starter well
+    // below 30 s proves the manager honours the configured value.
+    configured.startup_timeout_secs = 5;
+    let started = std::time::Instant::now();
+    let error = manager
+        .start(configured)
+        .await
+        .expect_err("a 15 s plugin.apply must not fit a 5 s startup timeout");
+    let elapsed = started.elapsed();
+    assert!(
+        error.to_string().contains("startup") || error.to_string().contains("timed out"),
+        "unexpected error: {error}"
+    );
+    // With the old behaviour (manager always used the default 30 s) the 15 s
+    // plugin would have started successfully instead. 20 s still leaves room
+    // for a cold Node start/scheduler stall while remaining well below 30 s.
+    assert!(
+        elapsed < Duration::from_secs(20),
+        "manager used the default 30 s startup budget instead of the configured 5 s ({elapsed:?}): {error}"
+    );
+    // The supervisor keeps the configured budget in its desired spec for
+    // retries and hot reloads.
+    let desired = manager.specs();
+    assert_eq!(desired.len(), 1);
+    assert_eq!(desired[0].startup_timeout_secs, 5);
 }

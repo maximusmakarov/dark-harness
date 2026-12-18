@@ -114,6 +114,7 @@ async fn http_server_can_request_sampling() {
         headers: BTreeMap::new(),
         oauth: None,
         sandbox: dshr_mcp::McpSandbox::Unconfined,
+        startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     let _ = connect_server_with_sampling(spec, Some(provider))
         .await

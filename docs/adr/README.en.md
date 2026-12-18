@@ -58,5 +58,7 @@ Decisions that affect more than one crate or a public contract. New ADRs are add
 | [050](050-plugin-skill-providers.en.md) | Plugin skill providers via the sidecar control tool | Accepted |
 | [051](051-formal-verification.en.md) | Formal verification: TLA+ for protocols, Anneal for the pure approvals kernel | Accepted |
 | [052](052-plugin-route-auth.en.md) | Plugin route authentication as in the reference: auth policy and a per-frame capability | Accepted |
+| [053](053-doctor-readiness.en.md) | `dshr doctor` readiness: `ready`, `validated` and exit codes (D-7) | Accepted |
+| [054](054-full-access-ack.en.md) | Full access: server-side ack, audit and visible dangerous modes (D-4) | Accepted |
 
 Template: [000-template.md](000-template.en.md).

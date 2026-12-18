@@ -34,6 +34,10 @@ pub use manager::{
 
 const BOOTSTRAP: &str = include_str!("bootstrap.mjs");
 
+/// Product default for sidecar startup (`initialize` + `tools/list`, including
+/// helper/Node/`plugin.apply`), shared with the MCP client and config.
+pub const DEFAULT_STARTUP_TIMEOUT_SECS: u64 = dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS;
+
 #[derive(Debug, Error)]
 pub enum CordisError {
     #[error("cordis plugin I/O: {0}")]
@@ -89,6 +93,12 @@ pub struct CordisPluginSpec {
     pub grants: dshr_config::CordisGrants,
     /// Platform sandbox policy for the sidecar process.
     pub sandbox: CordisSandbox,
+    /// Startup budget in seconds for this sidecar (`initialize` + `tools/list`,
+    /// including helper/Node/`plugin.apply`). Comes from
+    /// `plugins.cordis[].sandbox.startup_timeout_secs` (product default 30);
+    /// any other value is an explicit override that prints a warning and is
+    /// forbidden in acceptance runs.
+    pub startup_timeout_secs: u64,
 }
 
 impl CordisPluginSpec {
@@ -251,6 +261,28 @@ pub async fn sidecar_http(connection: &CordisConnection) -> Option<SidecarHttp> 
 /// Connects a Cordis plugin sidecar and returns its tools, named
 /// `cordis__<plugin>__<tool>`.
 pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnection, CordisError> {
+    let startup_timeout_secs = spec.startup_timeout_secs;
+    connect_with_startup_timeout(spec, home, startup_timeout_secs).await
+}
+
+/// Connects a Cordis plugin sidecar with an explicit startup budget
+/// (`initialize` + `tools/list`, including helper/Node/plugin.apply time).
+/// `startup_timeout_secs` comes from `plugin.sandbox.startup_timeout_secs`
+/// (product default 30 s); any other value warns in the MCP client.
+pub async fn connect_with_startup_timeout(
+    spec: CordisPluginSpec,
+    home: &Path,
+    startup_timeout_secs: u64,
+) -> Result<CordisConnection, CordisError> {
+    // Opt-in phase timing (`DSHR_CORDIS_TIMING=1`) separates helper setup,
+    // Node start, plugin.apply, `initialize` and `tools/list`.
+    let timing = std::env::var_os("DSHR_CORDIS_TIMING").is_some();
+    let started = std::time::Instant::now();
+    let mark = |phase: &str| {
+        if timing {
+            eprintln!("dshr cordis timing: {phase} {:?}", started.elapsed());
+        }
+    };
     // The sidecar reads settings.json during boot, so a legacy YAML document
     // must be converted before the process starts (C5.6d).
     match crate::settings_import::import_legacy_settings(home) {
@@ -262,6 +294,7 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
             tracing::warn!(%error, "cordis legacy settings import skipped");
         }
     }
+    mark("settings");
     let bootstrap = bootstrap_path(home);
     if let Some(parent) = bootstrap.parent() {
         std::fs::create_dir_all(parent).map_err(|error| CordisError::Io(error.to_string()))?;
@@ -271,9 +304,11 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
         std::fs::write(&bootstrap, BOOTSTRAP)
             .map_err(|error| CordisError::Io(error.to_string()))?;
     }
+    mark("bootstrap");
     // `DSHR_NODE` wins, then an installed `node` runtime pack, then PATH.
     let node = runtime::node_program(home);
     let using_path_node = node == runtime::NODE_ENGINE;
+    mark("node");
     let entry = spec.resolved_entry();
     let mut env = spec.env.clone();
     env.insert("DSHR_CORDIS_ROOT".into(), spec.root.display().to_string());
@@ -314,6 +349,7 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
     node_args.push(bootstrap.display().to_string());
     node_args.push(entry.display().to_string());
     let sandbox = sidecar_sandbox(&spec, home, &node);
+    mark("sandbox");
     let server = McpServerSpec {
         name: format!("cordis-{}", spec.name),
         command: node,
@@ -324,10 +360,11 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
         headers: BTreeMap::new(),
         oauth: None,
         sandbox,
+        startup_timeout_secs,
     };
-    let (backend, tools) = connect_server(server)
-        .await
-        .map_err(|error| {
+    let connected = connect_server(server).await;
+    mark("mcp-startup");
+    let (backend, tools) = connected.map_err(|error| {
             // A missing `node` is the common failure when no runtime pack is
             // installed and PATH has no Node; name the fix in the error.
             let mut hint = if using_path_node {
@@ -379,6 +416,7 @@ pub async fn connect(spec: CordisPluginSpec, home: &Path) -> Result<CordisConnec
             }) as Arc<dyn Tool>
         })
         .collect();
+    mark("ready");
     Ok(CordisConnection { backend, tools })
 }
 
@@ -603,6 +641,7 @@ mod tests {
                 write: vec![PathBuf::from("granted-write")],
             },
             sandbox: CordisSandbox::default(),
+            startup_timeout_secs: crate::DEFAULT_STARTUP_TIMEOUT_SECS,
         };
         let McpSandbox::Confined(policy) = sidecar_sandbox(&spec, &home, "/opt/node/bin/node")
         else {
@@ -649,6 +688,7 @@ mod tests {
             env: BTreeMap::new(),
             grants: CordisGrants::default(),
             sandbox: CordisSandbox::Unconfined,
+            startup_timeout_secs: crate::DEFAULT_STARTUP_TIMEOUT_SECS,
         };
         assert!(matches!(
             sidecar_sandbox(&spec, dir.path(), "node"),

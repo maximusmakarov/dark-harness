@@ -82,6 +82,7 @@ pub async fn register(
                 scope: oauth.scope.clone(),
             }),
             sandbox: sandbox_for(server, &workspace, &config.sandbox),
+            startup_timeout_secs: server.sandbox.startup_timeout_secs,
         };
         match connect_server_with_sampling(spec, sampling.clone()).await {
             Ok((_client, tools)) => {

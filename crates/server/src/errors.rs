@@ -124,6 +124,13 @@ pub(crate) fn agent_turn_error(language: Lang, error: &AgentError) -> ServerErro
         AgentError::Denied(detail) => ("denied", detail.as_str()),
         AgentError::MaxSteps => ("max_steps", ""),
         AgentError::BudgetExceeded => ("budget", ""),
+        // The placeholder adapter (and any adapter built without a key) fails
+        // with `LlmError::MissingCredentials`, which the agent carries as its
+        // display text. Keep that failure typed so the shell can point at the
+        // Models onboarding instead of showing a generic LLM error.
+        AgentError::Llm(detail) if detail.starts_with("missing credentials") => {
+            ("credential_missing", detail.as_str())
+        }
         AgentError::Llm(detail) => ("llm", detail.as_str()),
         AgentError::Session(detail) => ("session", detail.as_str()),
         AgentError::Tool(detail) => ("tool", detail.as_str()),

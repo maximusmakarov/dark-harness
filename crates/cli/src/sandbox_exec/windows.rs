@@ -117,6 +117,7 @@ fn prepare(
             && !writable_roots
                 .iter()
                 .any(|allowed| root.starts_with(allowed.as_path()))
+            && !appcontainer_reads_by_default(root)
         {
             builder = builder.read_only(root);
         }
@@ -218,6 +219,19 @@ fn prepare(
         timing,
         inherited,
     })
+}
+
+/// Windows system roots already grant AppContainer read/execute through their
+/// default ACLs (as the vendored sandbox crate notes). Explicitly granting a
+/// read ACE on `C:\Windows\System32` or `C:\Program Files*` would make the
+/// sandbox builder propagate that ACE across the whole tree, which on a cold
+/// runner costs more than the 30 s MCP startup budget. PATH entries for bare
+/// MCP commands include those roots, so skip the redundant grant.
+fn appcontainer_reads_by_default(root: &Path) -> bool {
+    let lower = format!("{}\\", root.to_string_lossy().to_lowercase());
+    lower.contains("\\windows\\")
+        || lower.contains("\\program files\\")
+        || lower.contains("\\program files (x86)\\")
 }
 
 fn run_child(prepared: &mut Prepared) -> Result<ExitCode, String> {

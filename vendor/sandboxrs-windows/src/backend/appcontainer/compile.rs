@@ -8,13 +8,13 @@
 use std::path::Path;
 
 #[cfg(windows)]
-use crate::filesystem::Access;
-#[cfg(windows)]
-use crate::filesystem::FilesystemPlan;
-#[cfg(windows)]
 use crate::BackendKind;
 #[cfg(windows)]
 use crate::SandboxError;
+#[cfg(windows)]
+use crate::filesystem::Access;
+#[cfg(windows)]
+use crate::filesystem::FilesystemPlan;
 
 #[cfg(windows)]
 const FILE_GENERIC_READ: u32 = 0x0012_0089;
@@ -37,12 +37,23 @@ pub(crate) fn apply_grants(
         // One inheritable ACE at the root propagates to existing and future
         // children, so walking the tree set the same ACE per entry for no
         // additional authority (and made setup O(files)).
+        let started = std::time::Instant::now();
         grant_root(rule.path(), profile, access).map_err(|err| {
             SandboxError::PolicyCompileFailed {
                 backend: BackendKind::AppContainer,
                 reason: format!("failed granting {}: {err}", rule.path().display()),
             }
         })?;
+        let elapsed = started.elapsed();
+        if elapsed >= std::time::Duration::from_millis(100)
+            && std::env::var_os("DSHR_SANDBOX_TIMING").is_some()
+        {
+            eprintln!(
+                "dshr sandbox timing: grant {} {:?}",
+                rule.path().display(),
+                elapsed
+            );
+        }
     }
     // No baseline read/execute grant for SystemRoot/ProgramFiles: an inheritable
     // ACE on C:\Windows makes Windows propagate it across the whole tree

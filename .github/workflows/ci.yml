@@ -236,7 +236,9 @@ jobs:
             # The strict B8 clean-baseline test already ran in the strict gate
             # before any other helper invocation; its ancestors now carry the
             # helper-added ACEs, so it is not re-run in this diagnostic sweep.
-            cargo test -p dshr-cli --test windows_sandbox -- --ignored --skip cordis_sidecar_starts_from_helper_only_aces --nocapture
+            # These tests share machine-level directory ACLs; run them one at a
+            # time so concurrent helpers cannot race on the same ancestors.
+            cargo test -p dshr-cli --test windows_sandbox -- --ignored --skip cordis_sidecar_starts_from_helper_only_aces --test-threads=1 --nocapture
           } 2>&1 | tee windows-sandbox.log
       - name: publish windows sandbox failure
         if: always() && runner.os == 'Windows' && (steps.windows-sandbox.outcome == 'failure' || steps.windows-sandbox-strict.outcome == 'failure')

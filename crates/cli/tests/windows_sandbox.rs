@@ -1056,8 +1056,13 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
         "@echo off\r\nnode server.mjs\r\n",
     )
     .expect("run-server.cmd");
+    // Bare-command policies grant only the resolved command directory; this
+    // cmd shim starts `node` from PATH, so name the Node directory explicitly
+    // (the old broad PATH grant propagated ACEs through every tool cache).
+    let node_dir = node.parent().expect("node parent");
     let config = format!(
-        "mcp:\n  servers:\n    - name: cmdshim\n      command: cmd\n      args:\n        - /C\n        - run-server.cmd\n      cwd: {}\n      env:\n        DSHR_TEST_WORKSPACE: {}\n        DSHR_TEST_OUTSIDE: {}\n",
+        "sandbox:\n  allow_read:\n    - {}\nmcp:\n  servers:\n    - name: cmdshim\n      command: cmd\n      args:\n        - /C\n        - run-server.cmd\n      cwd: {}\n      env:\n        DSHR_TEST_WORKSPACE: {}\n        DSHR_TEST_OUTSIDE: {}\n",
+        serde_json::to_string(&node_dir.display().to_string()).expect("node dir"),
         serde_json::to_string(&cwd.display().to_string()).expect("cwd"),
         serde_json::to_string(&workspace.display().to_string()).expect("workspace"),
         serde_json::to_string(&outside.display().to_string()).expect("outside"),

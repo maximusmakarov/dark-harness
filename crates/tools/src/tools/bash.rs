@@ -639,16 +639,23 @@ mod windows_tests {
         {
             return PathBuf::from(path);
         }
-        // `cargo test -p dshr-tools` runs target/debug/deps/dshr_tools-*.exe.
-        // The AppContainer wrapper is the CLI binary built beside deps
-        // (target/debug/dshr.exe) by the dshr-cli test builds; using the test
-        // harness itself as the wrapper would never implement __sandbox-exec.
+        // cargo places this test harness under target/<triple>/debug/build or
+        // target/<triple>/debug/deps; the AppContainer wrapper is the CLI
+        // binary built at target/<triple>/debug/dshr.exe by the dshr-cli test
+        // builds. Using the test harness itself as the wrapper would never
+        // implement __sandbox-exec.
         std::env::current_exe()
             .ok()
             .and_then(|exe| {
-                exe.parent()
-                    .and_then(|deps| deps.parent())
-                    .map(|dir| dir.join("dshr.exe"))
+                let mut dir = exe.parent();
+                while let Some(current) = dir {
+                    let candidate = current.join("dshr.exe");
+                    if candidate.is_file() {
+                        return Some(candidate);
+                    }
+                    dir = current.parent();
+                }
+                None
             })
             .unwrap_or_default()
     }

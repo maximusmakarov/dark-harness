@@ -228,10 +228,15 @@ fn prepare(
 /// runner costs more than the 30 s MCP startup budget. PATH entries for bare
 /// MCP commands include those roots, so skip the redundant grant.
 fn appcontainer_reads_by_default(root: &Path) -> bool {
-    let lower = format!("{}\\", root.to_string_lossy().to_lowercase());
-    lower.contains("\\windows\\")
-        || lower.contains("\\program files\\")
-        || lower.contains("\\program files (x86)\\")
+    let root = root.to_string_lossy().to_lowercase();
+    ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|base| base.to_string_lossy().to_lowercase())
+        .any(|base| {
+            let base = base.trim_end_matches('\\');
+            root == base || root.starts_with(&format!("{base}\\"))
+        })
 }
 
 fn run_child(prepared: &mut Prepared) -> Result<ExitCode, String> {

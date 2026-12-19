@@ -28,6 +28,14 @@ Full access в access-меню открывается после DSH-style risk 
 disabled confirm). Встроенный сервер по умолчанию работает в
 `workspace-write`; read-only сервер пункт отключает.
 
+**Интерактивная macOS-проверка (19.12.2026):** CUA-прогон debug-сборки в
+чистом temp `DSH_HOME` — 15/15 проверок: RU/EN onboarding, живое
+переключение `ui.language` в Settings, RU Settings/Plugins/Market, access
+chip, Full access risk gate + ack + persistent banner и возврат. Проверка
+нашла macOS-краш при возврате языка на русский (tray-refresh из фонового
+потока); после `run_on_main_thread` фикса повторный RU→EN→RU проходит без
+краша. Подробности — [macos-gui-2026-12-19.md](reports/macos-gui-2026-12-19.md).
+
 ## Самодостаточное приложение (по умолчанию)
 
 Как официальный DSH Desktop, `dshr-desktop` по умолчанию **самодостаточен**: при

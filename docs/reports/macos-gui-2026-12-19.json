@@ -1,0 +1,168 @@
+{
+  "schema": "dshr.macos-gui.cua.v1",
+  "generated_at": "2026-12-19T19:57:51Z",
+  "git_head": "ac90b2206168d0b2ffa5077420f6807e526a167f",
+  "working_tree_change": [
+    "crates/desktop/src/app.rs"
+  ],
+  "result": "passed_after_fix",
+  "environment": {
+    "os": "macOS 27.2.1",
+    "build": "26B131",
+    "arch": "arm64",
+    "host": "MacBook Pro"
+  },
+  "isolation": {
+    "method": "CUA obtained after explicit user approval; debug dshr-desktop launched detached with env -i, empty cwd, temp HOME, DSH_HOME, TMPDIR; DSHR_BIN=target/debug/dshr; DSHR_DESKTOP_LOCAL=1; DSHR_DESKTOP_PORT=0",
+    "credentials": "none entered; fresh DSH_HOME had no credential files; no .env values appeared in evidence (0 matches)",
+    "window": "1280x860 official shell window (AXWebArea and screenshot); native macOS AX tree exposed all controls",
+    "cleanup": "app quit via Cmd+Q; embedded server exited; temp evidence copied to target/macos-gui-evidence-20261219-2255"
+  },
+  "binaries": {
+    "dshr_debug_sha256": "01b96030d8e6ab98a63221325a2733485833eff71475bb417a587f3cd927048c",
+    "dshr_desktop_debug_sha256_before_fix": "e1220adac9ebab90ee5aa31a51affd13b5e67977600475b360311688af781853",
+    "dshr_desktop_debug_sha256_after_fix": "f72246ad42603544708d6123385acd182c371cfae6fadfe3ac7a64801dea617f"
+  },
+  "checks": [
+    {
+      "name": "RU Settings panel title and tabs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RU Settings strings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Settings live-rendered in English after language switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN composer banner after closing Settings",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "EN onboarding shown after Open setup",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Full access dialog warns and confirm is disabled until acknowledgment",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Acknowledgment enables the Full access confirm button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Full access enabled shows persistent session banner",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Post-fix language switch RU→EN alive",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Post-fix language switch EN→RU alive (previous crash case)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RU Plugins panel localized",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RU Market panel localized and loaded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RU onboarding shown initially",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "After acknowledgment Full access is active with persistent banner",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Reverting via access chip removes the Full access banner",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "checks_total": 15,
+  "checks_passed": 15,
+  "access_control": {
+    "risk_gate": "Full access dialog: confirm disabled while the acknowledgment checkbox was unchecked; checkbox enabled confirm",
+    "server_permission_after_full": {
+      "access": "danger_full",
+      "preset": "coding"
+    },
+    "ui_after_full": "Access level, current: Full access; persistent banner 'Full access is active for this session: commands run without the sandbox and approvals are skipped.'",
+    "audit_events": [
+      {
+        "from": null,
+        "to": "danger_full",
+        "acknowledge": "full-access",
+        "event": "permission_change"
+      },
+      {
+        "from": "danger_full",
+        "to": "workspace_write",
+        "acknowledge": null,
+        "event": "permission_change"
+      }
+    ],
+    "server_permission_after_revert": {
+      "access": "workspace_write",
+      "preset": "coding"
+    },
+    "ui_after_revert": "Access level, current: Workspace write; full-access banner gone"
+  },
+  "crash_finding": {
+    "severity": "high",
+    "when": "2026-12-19 22:53:43 MSK, switching ui.language EN→RU in Settings after the earlier RU→EN switch",
+    "process": "dshr-desktop debug build before fix",
+    "crash_report": "~/Library/Logs/DiagnosticReports/dshr-desktop-2026-12-19-225346.ips",
+    "exception": "EXC_BREAKPOINT, signal SIGTRAP",
+    "stack": [
+      "-[BSServiceMainRunLoopQueue assertBarrierOnQueue] (BoardServices)",
+      "-[FBSScene sendActions:toExtension:]",
+      "-[NSSceneStatusItem _clearAutosavedState]",
+      "-[NSStatusItem _uninstall]",
+      "-[NSStatusBar _removeStatusItem:]",
+      "tauri tray-icon TrayIcon::remove / Drop",
+      "dshr-desktop language-refresh worker"
+    ],
+    "root_cause": "The background language-refresh thread in crates/desktop/src/app.rs called AppHandle::remove_tray_by_id and rebuild the tray off the main thread; AppKit/BoardServices rejected the main-run-loop barrier.",
+    "fix": "Schedule the tray remove/rebuild via AppHandle::run_on_main_thread; clone home/profile for the closure; log scheduling errors.",
+    "fixed_file": "crates/desktop/src/app.rs",
+    "post_fix": "Rebuilt; repeated RU→EN→RU live switches survived; no new diagnostic report; Cmd+Q quit and embedded server exit clean."
+  },
+  "coverage": [
+    "clean-home RU onboarding and English onboarding via Settings language switch",
+    "official Settings custom panel RU, live re-render to EN, back to RU",
+    "Plugins panel RU, Market panel RU loaded live index",
+    "access chip menu, Full access risk gate + acknowledgment, persistent session banner, revert",
+    "security-audit confirms ack and revert",
+    "no .env value in evidence; no credential files; app stderr empty"
+  ],
+  "not_covered": [
+    "an actual chat/model round-trip (no provider key entered by design)",
+    "native tray menu commands other than the language-refresh path",
+    "DevTools console capture (no uncaught JS errors were visible; stderr empty)",
+    "tray icon visual check is not used as proof; CUA window screenshots/AX text are the evidence"
+  ],
+  "evidence_dir": "target/macos-gui-evidence-20261219-2255",
+  "report": "docs/reports/macos-gui-2026-12-19.md"
+}

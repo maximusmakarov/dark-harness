@@ -219,6 +219,6 @@
   "notes": [
     "The first strict attempt without the temporary WriteDAC grant failed in ancestor metadata setup; it is not counted as a pass. After the ACL precondition, the strict test passed with cleanup/repeat.",
     "The previous D-10 QEMU/TCG report and its blocked_external verdict remain historical; this native run supersedes the acceptance verdict.",
-    "macOS interactive GUI is still blocked_external (CUA app approval timed out); G1 low is not blocking."
+    "macOS interactive GUI was verified via CUA on 2026-12-19 (15/15); the language-change crash found there was fixed (docs/reports/macos-gui-2026-12-19.md); G1 low is not blocking."
   ]
 }

@@ -187,6 +187,19 @@ Dark Harness release (formerly dshr):
   build provenance. Self-building and verification are documented in
   `docs/WINDOWS.md`.
 
+### Desktop / macOS
+
+- macOS interactive GUI (CUA, 2026-12-19): debug `dshr-desktop` in a clean
+  `DSH_HOME` passed 15/15 checks: RU/EN onboarding, live `ui.language`
+  switch in Settings, RU Settings/Plugins/Market, access chip, Full access
+  risk gate + acknowledgment + persistent banner, revert. The run found a
+  crash when switching the language back to Russian: the language-refresh
+  worker called `remove_tray_by_id`/rebuilt the tray off the main thread;
+  AppKit aborted with `EXC_BREAKPOINT` in `NSStatusBar _removeStatusItem`.
+  The refresh is now scheduled via `AppHandle::run_on_main_thread`; after
+  rebuild repeated RU→EN→RU survived and no new crash report appeared.
+  Report: `docs/reports/macos-gui-2026-12-19.md`.
+
 ### Release tooling
 
 - Release descriptions are generated from the matching `CHANGELOG` version

@@ -18,6 +18,15 @@ open dist/dshr.app
 
 `scripts/package-desktop.sh` puts both binaries (`dshr-desktop` and `dshr serve`) into the bundle, so the embedded server serves the current `crates/web/dist`. Full access in the access menu opens after a DSH-style risk gate (checkbox + disabled confirm). The embedded server runs in `workspace-write` by default; the read-only server option disables it.
 
+**Interactive macOS check (2026-12-19):** a CUA run of the debug build in a
+clean temp `DSH_HOME` passed 15/15 checks: RU/EN onboarding, live
+`ui.language` switch in Settings, RU Settings/Plugins/Market, access chip,
+Full access risk gate + ack + persistent banner and revert. The check found
+a macOS crash when switching the language back to Russian (tray refresh from
+a background thread); after the `run_on_main_thread` fix, repeated
+RU→EN→RU succeeds without a crash. Details —
+[macos-gui-2026-12-19.md](reports/macos-gui-2026-12-19.en.md).
+
 ## Self-contained application (default)
 
 Like the official DSH Desktop, `dshr-desktop` is **self-contained** by default: on launch it starts an embedded `dshr serve` on a loopback port with a fresh bearer token, waits for `/v1/health`, and opens the UI in the system webview. No separate server needs to be started; on exit the server stops.

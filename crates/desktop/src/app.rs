@@ -264,11 +264,23 @@ pub(crate) fn run() {
                         continue;
                     }
                     current = next;
-                    language_handle.remove_tray_by_id("dshr");
-                    if let Err(error) =
-                        tray::build_tray(&language_handle, &language_home, &language_profile)
-                    {
-                        eprintln!("dshr-desktop: tray language refresh: {error}");
+                    // NSStatusBar / Tauri tray operations must run on the main
+                    // thread. Doing this from this worker (as this loop used
+                    // to) trips BoardServices' main-run-loop assertion and
+                    // aborts the app on macOS when the language changes back.
+                    let refresh_handle = language_handle.clone();
+                    let refresh_home = language_home.clone();
+                    let refresh_profile = language_profile.clone();
+                    let scheduled = language_handle.run_on_main_thread(move || {
+                        refresh_handle.remove_tray_by_id("dshr");
+                        if let Err(error) =
+                            tray::build_tray(&refresh_handle, &refresh_home, &refresh_profile)
+                        {
+                            eprintln!("dshr-desktop: tray language refresh: {error}");
+                        }
+                    });
+                    if let Err(error) = scheduled {
+                        eprintln!("dshr-desktop: tray language refresh schedule: {error}");
                     }
                 }
             });

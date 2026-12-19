@@ -69,3 +69,9 @@ access: предупреждение, обязательный checkbox и disab
 (`/conversation-probe?demo=shell`): официальные `ui-layout`/`ui-sidebar`/
 `ui-conversation`/`ui-chat` — brand, New Session, header и composer;
 данные — in-memory demo-сессия (раунд 421).
+
+## Бренд
+
+С 20.12.2026 знак и иконки Dark Harness — касатка: [dshr-orca-mark.svg](dshr-orca-mark.svg)
+(монохромный mark) и [dshr-orca-icon.svg](dshr-orca-icon.svg) (иконка приложения).
+Скриншоты, снятые ранее, могут показывать прежний whale mark как исторический baseline.

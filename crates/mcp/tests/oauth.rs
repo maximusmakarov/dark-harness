@@ -86,6 +86,7 @@ async fn fetches_client_credentials_token() {
         cwd: None,
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
+        ca_bundle: None,
         oauth: Some(McpOAuthSpec {
             token_url: format!("http://{address}/token"),
             client_id: "client".into(),
@@ -201,6 +202,7 @@ async fn refreshes_token_on_unauthorized() {
         cwd: None,
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
+        ca_bundle: None,
         oauth: Some(McpOAuthSpec {
             token_url: format!("http://{address}/token"),
             client_id: "client".into(),
@@ -246,6 +248,7 @@ async fn refreshes_expired_token_before_the_first_request() {
         cwd: None,
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
+        ca_bundle: None,
         oauth: Some(McpOAuthSpec {
             token_url: format!("http://{address}/token"),
             client_id: "client".into(),

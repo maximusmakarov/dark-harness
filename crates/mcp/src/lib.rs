@@ -138,6 +138,8 @@ pub struct McpServerSpec {
     /// When set, use Streamable HTTP instead of stdio.
     pub url: Option<String>,
     pub headers: BTreeMap<String, String>,
+    /// Optional extra PEM CA bundle for an HTTPS endpoint.
+    pub ca_bundle: Option<PathBuf>,
     /// Optional OAuth client-credentials flow for HTTP servers.
     pub oauth: Option<McpOAuthSpec>,
     /// Platform sandbox for a stdio server process. HTTP servers and their
@@ -751,8 +753,19 @@ impl McpHttpClient {
             .url
             .clone()
             .ok_or_else(|| McpError::Spawn("HTTP MCP server has no url".into()))?;
-        let client = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
+        let mut builder = reqwest::Client::builder().timeout(REQUEST_TIMEOUT);
+        if let Some(path) = spec.ca_bundle.as_deref() {
+            let pem = std::fs::read(path).map_err(|error| {
+                McpError::Io(format!("read CA bundle {}: {error}", path.display()))
+            })?;
+            let certificates = reqwest::Certificate::from_pem_bundle(&pem).map_err(|error| {
+                McpError::Io(format!("parse CA bundle {}: {error}", path.display()))
+            })?;
+            for certificate in certificates {
+                builder = builder.add_root_certificate(certificate);
+            }
+        }
+        let client = builder
             .build()
             .map_err(|error| McpError::Io(error.to_string()))?;
         let oauth = match spec.oauth {

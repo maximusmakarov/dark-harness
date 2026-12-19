@@ -52,3 +52,10 @@ Reference DSH screenshots are captured manually per the checklist [UI-PARITY-MAT
 `dshr-full-access-confirm-1440-dark.png` — risk gate before enabling Full access: warning, mandatory checkbox, and disabled confirm.
 
 `official-shell-1280-dark.png` — C-full official shell (`/conversation-probe?demo=shell`): official `ui-layout`/`ui-sidebar`/`ui-conversation`/`ui-chat` — brand, New Session, header, and composer; data — in-memory demo session (round 421).
+
+## Branding
+
+Since 20.12.2026 the Dark Harness mark and icons are an orca:
+[dshr-orca-mark.svg](dshr-orca-mark.svg) (monochrome mark) and
+[dshr-orca-icon.svg](dshr-orca-icon.svg) (application icon). Screenshots taken
+earlier may show the previous whale mark as a historical baseline.

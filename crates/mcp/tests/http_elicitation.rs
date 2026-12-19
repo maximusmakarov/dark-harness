@@ -116,6 +116,7 @@ async fn answers_background_get_sse_elicitation() {
         cwd: None,
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
+        ca_bundle: None,
         oauth: None,
         sandbox: dshr_mcp::McpSandbox::Unconfined,
         startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,

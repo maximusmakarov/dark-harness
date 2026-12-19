@@ -358,6 +358,7 @@ pub async fn connect_with_startup_timeout(
         cwd: Some(spec.root.clone()),
         url: None,
         headers: BTreeMap::new(),
+        ca_bundle: None,
         oauth: None,
         sandbox,
         startup_timeout_secs,

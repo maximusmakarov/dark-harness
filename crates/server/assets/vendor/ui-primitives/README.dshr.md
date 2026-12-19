@@ -18,6 +18,9 @@
   (the default id stays on the hand-written shim until the conformance
   assertions are updated for the official DOM). The
   hand-written `primitives.js` remains as a fallback when activation fails.
+- **DSHr branding override (2026-12-20):** `FISH_LOGO_PATH` is the original
+  Dark Harness orca mark instead of the upstream whale path; the exported
+  `FishLogo` name is kept for the vendor API. `client.js` checksum updated.
 - **Update procedure:** download the tarball for the desired version, replace
   `client.js`/`assets`, keep `LICENSE`, strip `sourceMappingURL`, run the
   vendor smoke test, and re-run the conformance suite.

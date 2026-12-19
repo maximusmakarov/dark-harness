@@ -32,6 +32,8 @@ mcp:
 
 `${TOKEN}` is not expanded automatically — substitute the value via an environment variable or a config profile. The client sends `Accept: application/json, text/event-stream`, supports JSON and SSE responses, and remembers `Mcp-Session-Id`.
 
+For an HTTPS server with an internal/self-signed CA, set the server's `ca_bundle` field to a PEM path: those extra roots are added to the built-in roots; other HTTPS servers are unaffected.
+
 ## CLI
 
 ```sh

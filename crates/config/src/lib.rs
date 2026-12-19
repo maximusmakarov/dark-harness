@@ -549,6 +549,9 @@ pub struct McpServerConfig {
     /// Streamable HTTP endpoint; when set, `command` is ignored.
     pub url: Option<String>,
     pub headers: BTreeMap<String, String>,
+    /// Optional extra PEM CA bundle for an HTTPS MCP endpoint (for example an
+    /// internal self-signed root CA). Defaults to the built-in roots.
+    pub ca_bundle: Option<PathBuf>,
     /// Optional OAuth client-credentials flow for HTTP servers.
     pub oauth: Option<McpOAuthConfig>,
     pub enabled: bool,
@@ -568,6 +571,7 @@ impl Default for McpServerConfig {
             cwd: None,
             url: None,
             headers: BTreeMap::new(),
+            ca_bundle: None,
             oauth: None,
             enabled: true,
             sandbox: ProcessSandboxConfig::default(),

@@ -102,6 +102,7 @@ pub async fn register(
             cwd: server.cwd.clone(),
             url: server.url.clone(),
             headers: server.headers.clone(),
+            ca_bundle: server.ca_bundle.clone(),
             oauth: server.oauth.as_ref().map(|oauth| dshr_mcp::McpOAuthSpec {
                 token_url: oauth.token_url.clone(),
                 client_id: oauth.client_id.clone(),

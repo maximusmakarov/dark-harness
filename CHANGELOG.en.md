@@ -33,6 +33,21 @@ Dark Harness release (formerly dshr):
   rounds and old reviews moved to `docs/history/`; closed TECH-DEBT records
   moved to `docs/history/TECH-DEBT-ARCHIVE.en.md`.
 
+### Branding
+
+- The Dark Harness brand mark and application icons are now an orca instead of
+  the upstream whale. Updated: `ui-primitives` brand path, PWA icons (192/512),
+  desktop PNG/ICO, sidebar fallback brand title (`Dark Harness`, `0.3.0`), and
+  vendor checksums. Source artwork — `docs/screenshots/ui/dshr-orca-icon.svg`
+  and `dshr-orca-mark.svg`.
+
+### MCP
+
+- HTTP MCP accepts optional `ca_bundle` (PEM) for an internal/self-signed CA.
+  This was needed to migrate the user's internal Atlassian MCP; all 11 migrated
+  servers (6 from the desktop profile + 5 extra from the orlan profile, with the
+  duplicate `atlassian` deduplicated) connect successfully.
+
 ### First run and diagnostics
 
 - `dshr serve` now starts without a model provider: `GET /v1/setup` reports

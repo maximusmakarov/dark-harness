@@ -91,6 +91,7 @@ async fn http_client_initializes_calls_tools_and_reads_resources() {
         cwd: None,
         url: Some(format!("http://{address}/mcp")),
         headers: BTreeMap::new(),
+        ca_bundle: None,
         oauth: None,
         sandbox: dshr_mcp::McpSandbox::Unconfined,
         startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,

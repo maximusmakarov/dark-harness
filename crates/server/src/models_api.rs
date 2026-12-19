@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, StatusCode};
 use dshr_config::credentials::{self, CredentialsDocument, CredentialsError};
 use dshr_config::models::{CATALOG, ModelsDocument, ModelsError, Protocol, catalog_entry};
 use dshr_config::{ModelEntry, ProviderProfile, RetryPolicy};
+use dshr_i18n::Lang;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -174,6 +175,17 @@ fn key_env_fallbacks(protocol: Protocol, reference: Option<&str>) -> Vec<&'stati
         .collect()
 }
 
+/// Add the localized siblings of a row's English `error` diagnostic.
+fn with_localized_error(mut row: Value, language: Lang, error: Option<&str>) -> Value {
+    if let Some(english) = error {
+        let localized = crate::errors::error_fields(language, StatusCode::BAD_REQUEST, english);
+        row["code"] = localized["code"].clone();
+        row["message"] = localized["message"].clone();
+        row["message_key"] = localized["message_key"].clone();
+    }
+    row
+}
+
 /// One row of the Models page: the profile joined with catalog defaults.
 fn provider_row(
     document: &ModelsDocument,
@@ -182,6 +194,7 @@ fn provider_row(
     config_base_url: Option<&str>,
     home: &std::path::Path,
     error: Option<&str>,
+    language: Lang,
 ) -> Value {
     let configured = document.providers.contains_key(route);
     let entry = catalog_entry(route);
@@ -195,41 +208,45 @@ fn provider_row(
             .get(route)
             .and_then(|profile| profile.protocol)
             .or_else(|| entry.map(|entry| entry.protocol));
-        return json!({
-            "id": route,
-            "display_name": document
-                .providers
-                .get(route)
-                .and_then(|profile| profile.display_name.clone())
-                .unwrap_or_else(|| route.to_owned()),
-            "protocol": protocol.map(|protocol| protocol.id()),
-            "configured": configured,
-            "removable": configured && !entry.is_some_and(|entry| entry.account),
-            "active": route == active,
-            "base_url": null,
-            "effective_base_url": null,
-            "base_url_env": entry.map(|entry| entry.base_url_env).unwrap_or(&[]),
-            "api_key_env": null,
-            "key_reference": credentials::derive_reference(route),
-            "key_reference_source": "derived",
-            "key_env_fallbacks": protocol
-                .map(|protocol| key_env_fallbacks(protocol, None))
-                .unwrap_or_default(),
-            "missing_variable": Value::Null,
-            "credential_configured": null,
-            "credential_masked": null,
-            "credential_source": null,
-            "account": false,
-            "signed_in": false,
-            "usable": false,
-            "declared": entry.is_none(),
-            "summary": "This adapter is not part of the configurable provider catalog.",
-            "models": [],
-            "models_from_profile": false,
-            "retry": Value::Null,
-            "editable": false,
-            "error": error,
-        });
+        return with_localized_error(
+            json!({
+                "id": route,
+                "display_name": document
+                    .providers
+                    .get(route)
+                    .and_then(|profile| profile.display_name.clone())
+                    .unwrap_or_else(|| route.to_owned()),
+                "protocol": protocol.map(|protocol| protocol.id()),
+                "configured": configured,
+                "removable": configured && !entry.is_some_and(|entry| entry.account),
+                "active": route == active,
+                "base_url": null,
+                "effective_base_url": null,
+                "base_url_env": entry.map(|entry| entry.base_url_env).unwrap_or(&[]),
+                "api_key_env": null,
+                "key_reference": credentials::derive_reference(route),
+                "key_reference_source": "derived",
+                "key_env_fallbacks": protocol
+                    .map(|protocol| key_env_fallbacks(protocol, None))
+                    .unwrap_or_default(),
+                "missing_variable": Value::Null,
+                "credential_configured": null,
+                "credential_masked": null,
+                "credential_source": null,
+                "account": false,
+                "signed_in": false,
+                "usable": false,
+                "declared": entry.is_none(),
+                "summary": "This adapter is not part of the configurable provider catalog.",
+                "models": [],
+                "models_from_profile": false,
+                "retry": Value::Null,
+                "editable": false,
+                "error": error,
+            }),
+            language,
+            error,
+        );
     };
     let reference = resolved.api_key_env.as_deref();
     let (credential_configured, credential_masked, credential_source) =
@@ -263,42 +280,47 @@ fn provider_row(
         .iter()
         .map(|model| model_json(route, model))
         .collect::<Vec<_>>();
-    json!({
-        "id": route,
-        "display_name": resolved.display_name,
-        "protocol": resolved.protocol.id(),
-        "configured": configured,
-        "removable": configured && !account,
-        "active": route == active,
-        "base_url": resolved.base_url,
-        "effective_base_url": resolved.effective_base_url,
-        "base_url_env": entry.map(|entry| entry.base_url_env).unwrap_or(&[]),
-        "api_key_env": resolved.api_key_env,
-        "key_reference": key_reference,
-        "key_reference_source": key_reference_source,
-        "key_env_fallbacks": key_env_fallbacks,
-        "missing_variable": missing_variable,
-        "credential_configured": credential_configured,
-        "credential_masked": credential_masked,
-        "credential_source": credential_source,
-        "account": account,
-        "signed_in": account && credential_configured == Some(true),
-        "usable": credential_configured == Some(true),
-        "declared": entry.is_none(),
-        "summary": resolved.summary,
-        "models": models,
-        "models_from_profile": resolved.models_from_profile,
-        "retry": document
-            .providers
-            .get(route)
-            .and_then(|profile| profile.retry.as_ref()),
-        "editable": !account,
-        "error": error,
-    })
+    with_localized_error(
+        json!({
+            "id": route,
+            "display_name": resolved.display_name,
+            "protocol": resolved.protocol.id(),
+            "configured": configured,
+            "removable": configured && !account,
+            "active": route == active,
+            "base_url": resolved.base_url,
+            "effective_base_url": resolved.effective_base_url,
+            "base_url_env": entry.map(|entry| entry.base_url_env).unwrap_or(&[]),
+            "api_key_env": resolved.api_key_env,
+            "key_reference": key_reference,
+            "key_reference_source": key_reference_source,
+            "key_env_fallbacks": key_env_fallbacks,
+            "missing_variable": missing_variable,
+            "credential_configured": credential_configured,
+            "credential_masked": credential_masked,
+            "credential_source": credential_source,
+            "account": account,
+            "signed_in": account && credential_configured == Some(true),
+            "usable": credential_configured == Some(true),
+            "declared": entry.is_none(),
+            "summary": resolved.summary,
+            "models": models,
+            "models_from_profile": resolved.models_from_profile,
+            "retry": document
+                .providers
+                .get(route)
+                .and_then(|profile| profile.retry.as_ref()),
+            "editable": !account,
+            "error": error,
+        }),
+        language,
+        error,
+    )
 }
 
 /// The Models page snapshot, shared by `GET` and the live feed.
 pub(crate) fn providers_snapshot(state: &AppState) -> Result<Value, ApiError> {
+    let language = crate::errors::request_language(state);
     let (document, profile_errors) =
         ModelsDocument::load_lenient(&state.config.home).map_err(|error| models_error(&error))?;
     let credentials_document = CredentialsDocument::load(&state.config.home)
@@ -316,6 +338,7 @@ pub(crate) fn providers_snapshot(state: &AppState) -> Result<Value, ApiError> {
                 config_base_url.as_deref(),
                 &state.config.home,
                 profile_errors.get(route).map(String::as_str),
+                language,
             );
             // Upstream hides the account row while the account lists no
             // models; a static catalog route with an empty list is the same
@@ -362,6 +385,7 @@ pub async fn get_providers(
 pub(crate) async fn apply_settings(state: &AppState) -> crate::ApplyReport {
     let _guard = state.settings_lock().await;
     let checked_at = dshr_session::now_rfc3339();
+    let language = crate::errors::request_language(state);
     match state.reload_provider().await {
         Ok(provider) => {
             // The provider (or the unconfigured placeholder) was rebuilt from
@@ -373,6 +397,7 @@ pub(crate) async fn apply_settings(state: &AppState) -> crate::ApplyReport {
                 applied: true,
                 active_provider: provider.name().to_owned(),
                 apply_error: None,
+                apply_error_fallback: None,
             };
             match providers_snapshot(state) {
                 Ok(snapshot) => state.broadcast_provider_event(json!({
@@ -384,9 +409,13 @@ pub(crate) async fn apply_settings(state: &AppState) -> crate::ApplyReport {
                         .as_str()
                         .unwrap_or("could not read the saved settings")
                         .to_owned();
+                    let text =
+                        language.server_error(StatusCode::INTERNAL_SERVER_ERROR.as_u16(), &message);
                     state.broadcast_provider_event(json!({
                         "type": "apply_error",
-                        "error": message,
+                        "error": text.message,
+                        "message_key": text.key,
+                        "fallback": message,
                     }));
                 }
             }
@@ -405,12 +434,15 @@ pub(crate) async fn apply_settings(state: &AppState) -> crate::ApplyReport {
             );
             state.broadcast_provider_event(json!({
                 "type": "apply_error",
-                "error": error.clone(),
+                "error": language.setup_message("apply_failed", &error),
+                "message_key": "settings.apply_failed",
+                "fallback": error.clone(),
             }));
             crate::ApplyReport {
                 applied: false,
                 active_provider: state.provider().name().to_owned(),
-                apply_error: Some(error),
+                apply_error: Some(language.setup_message("apply_failed", &error)),
+                apply_error_fallback: Some(error),
             }
         }
     }
@@ -547,6 +579,8 @@ pub async fn put_provider(
         "applied": apply.applied,
         "active_provider": apply.active_provider,
         "apply_error": apply.apply_error,
+        "apply_error_key": apply.apply_error.as_ref().map(|_| "settings.apply_failed"),
+        "apply_error_fallback": apply.apply_error_fallback,
     })))
 }
 
@@ -902,6 +936,8 @@ pub async fn store_credential(
         "applied": apply.applied,
         "active_provider": apply.active_provider,
         "apply_error": apply.apply_error,
+        "apply_error_key": apply.apply_error.as_ref().map(|_| "settings.apply_failed"),
+        "apply_error_fallback": apply.apply_error_fallback,
     })))
 }
 
@@ -930,6 +966,8 @@ pub async fn delete_credential(
         "applied": apply.applied,
         "active_provider": apply.active_provider,
         "apply_error": apply.apply_error,
+        "apply_error_key": apply.apply_error.as_ref().map(|_| "settings.apply_failed"),
+        "apply_error_fallback": apply.apply_error_fallback,
     })))
 }
 
@@ -983,5 +1021,7 @@ pub async fn delete_provider(
         "applied": apply.applied,
         "active_provider": apply.active_provider,
         "apply_error": apply.apply_error,
+        "apply_error_key": apply.apply_error.as_ref().map(|_| "settings.apply_failed"),
+        "apply_error_fallback": apply.apply_error_fallback,
     })))
 }

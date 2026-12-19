@@ -10,7 +10,7 @@ use axum::http::{Request, StatusCode};
 use dshr_agent::PermissionMode;
 use dshr_llm::{StopReason, StreamChunk};
 use dshr_llm_mock::ScriptedProvider;
-use dshr_server::{AppState, ServerConfig, router};
+use dshr_server::{AppState, ServerConfig, UnconfiguredProvider, router};
 use dshr_session_jsonl::SessionStore;
 use dshr_tools::ToolRegistry;
 use futures_util::StreamExt;
@@ -69,6 +69,41 @@ fn state(dir: &std::path::Path, language: &str) -> AppState {
             },
         ]],
         0,
+    )
+}
+
+fn unconfigured_state(dir: &std::path::Path, language: &str) -> AppState {
+    let provider = Arc::new(UnconfiguredProvider::new(
+        "deepseek-account",
+        "deepseek-flash",
+        "set DSH_DEEPSEEK_TOKEN in the environment or save it in Settings -> Models",
+    ));
+    AppState::new(
+        ServerConfig {
+            bind: "127.0.0.1:0".parse().expect("addr"),
+            token: "test-token".into(),
+            workspace: PathBuf::from(dir),
+            mode: PermissionMode::DangerFull,
+            system_prompt: "test".into(),
+            max_steps: 4,
+            max_tokens: 64,
+            output_limit: 10_000,
+            rate_limit_per_min: 0,
+            auto_title: false,
+            home: dir.to_path_buf(),
+            profile: "default".into(),
+            cordis_plugins: Vec::new(),
+            plugins: None,
+            allow_plugin_routes_lan: false,
+            allow_unsafe_eval: false,
+            internal_token: None,
+            wasm: None,
+            language: language.into(),
+            sandbox: dshr_config::SandboxConfig::default(),
+        },
+        provider,
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::new(SessionStore::new(dir.join("sessions"))),
     )
 }
 
@@ -403,4 +438,269 @@ async fn error_bodies_do_not_leak_credentials() {
         !unauthorized.to_string().contains("test-token"),
         "auth errors must not echo the configured token: {unauthorized}"
     );
+}
+
+fn has_cyrillic(text: &str) -> bool {
+    text.chars()
+        .any(|character| ('\u{0400}'..='\u{04FF}').contains(&character))
+}
+
+#[tokio::test]
+async fn setup_and_provider_check_error_messages_are_localized() {
+    let mut observed = Vec::new();
+    for language in ["ru", "en"] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("config.yaml"),
+            format!("ui:\n  language: {language}\n"),
+        )
+        .expect("config");
+        // A secret stored for another route must never appear in the localized
+        // setup/check errors.
+        std::fs::write(
+            dir.path().join("credentials.json"),
+            json!({
+                "version": 1,
+                "revision": 1,
+                "values": {"OTHER_SECRET": "sk-local-secret-1234567890"}
+            })
+            .to_string(),
+        )
+        .expect("credentials");
+        let app = router(unconfigured_state(dir.path(), language));
+        let token = Some("test-token");
+
+        let (status, setup) = call(&app, "GET", "/v1/setup", token, None).await;
+        assert_eq!(status, StatusCode::OK, "{setup}");
+        assert_eq!(
+            setup["last_error"]["code"],
+            json!("credential_missing"),
+            "{setup}"
+        );
+        assert_eq!(
+            setup["last_error"]["message_key"],
+            json!("credential_missing"),
+            "{setup}"
+        );
+        assert!(
+            setup["last_error"]["fallback"]
+                .as_str()
+                .is_some_and(|text| text.contains("DSH_DEEPSEEK_TOKEN")),
+            "{setup}"
+        );
+        assert!(
+            !setup.to_string().contains("sk-local-secret-1234567890"),
+            "setup must not leak a stored key: {setup}"
+        );
+
+        let (status, unknown) = call(
+            &app,
+            "POST",
+            "/v1/config/providers/missing-gw/check",
+            token,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+        assert_eq!(
+            unknown["error"],
+            json!("unknown provider route 'missing-gw'"),
+            "{unknown}"
+        );
+        assert_eq!(unknown["code"], json!("http.not_found"), "{unknown}");
+        assert_eq!(unknown["message_key"], json!("http.not_found"), "{unknown}");
+
+        std::fs::write(
+            dir.path().join("models.yaml"),
+            "version: 1\nrevision: 0\nproviders:\n  missing-gw:\n    protocol: openai-chat\n    base_url: http://127.0.0.1:9/v1\n    api_key_env: TEST_MISSING_KEY\n",
+        )
+        .expect("models");
+        let (status, check) = call(
+            &app,
+            "POST",
+            "/v1/config/providers/missing-gw/check",
+            token,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{check}");
+        assert_eq!(check["ok"], json!(false), "{check}");
+        assert_eq!(
+            check["error"]["code"],
+            json!("credential_missing"),
+            "{check}"
+        );
+        assert_eq!(
+            check["error"]["message_key"],
+            json!("credential_missing"),
+            "{check}"
+        );
+        assert!(
+            check["error"]["fallback"]
+                .as_str()
+                .is_some_and(|text| text.contains("TEST_MISSING_KEY")),
+            "{check}"
+        );
+        assert!(
+            !check["error"]["message"]
+                .as_str()
+                .is_some_and(|text| text.contains("credential_missing")),
+            "the message must not leak a raw key: {check}"
+        );
+        assert!(
+            !check.to_string().contains("sk-local-secret-1234567890"),
+            "check must not leak a stored key: {check}"
+        );
+        observed.push((
+            setup["last_error"].clone(),
+            unknown.clone(),
+            check["error"].clone(),
+        ));
+    }
+    let ru = &observed[0];
+    let en = &observed[1];
+
+    assert_ne!(ru.0["message"], en.0["message"]);
+    assert!(has_cyrillic(ru.0["message"].as_str().expect("ru setup")));
+    assert_eq!(ru.0["fallback"], en.0["fallback"]);
+    assert_eq!(en.0["message"], en.0["fallback"]);
+    assert!(!en.0["message"].as_str().expect("en setup").is_empty());
+
+    assert_eq!(ru.1["code"], en.1["code"]);
+    assert_eq!(ru.1["error"], en.1["error"]);
+    assert_eq!(ru.1["message_key"], en.1["message_key"]);
+    assert_ne!(ru.1["message"], en.1["message"]);
+    assert!(has_cyrillic(ru.1["message"].as_str().expect("ru unknown")));
+    assert_eq!(en.1["message"], en.1["error"]);
+
+    assert_eq!(ru.2["code"], en.2["code"]);
+    assert_eq!(ru.2["fallback"], en.2["fallback"]);
+    assert_eq!(ru.2["message_key"], en.2["message_key"]);
+    assert_ne!(ru.2["message"], en.2["message"]);
+    assert!(has_cyrillic(ru.2["message"].as_str().expect("ru check")));
+    assert_eq!(en.2["message"], en.2["fallback"]);
+}
+
+#[tokio::test]
+async fn embedded_settings_and_market_errors_are_localized_with_stable_codes() {
+    let mut observed = Vec::new();
+    for language in ["ru", "en"] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("config.yaml"),
+            format!(
+                "ui:\n  language: {language}\nplugins:\n  review_federation:\n    sources:\n      - url: \"https://127.0.0.1:9/feed\"\n"
+            ),
+        )
+        .expect("config");
+        std::fs::write(
+            dir.path().join("models.yaml"),
+            "version: 1\nrevision: 0\nproviders:\n  openai-gw:\n    protocol: openai-chat\n    base_url: not-a-url\n    api_key_env: TEST_OPENAI_KEY\n",
+        )
+        .expect("models");
+        let app = router(state(dir.path(), language));
+        let token = Some("test-token");
+
+        let (status, providers) = call(&app, "GET", "/v1/config/providers", token, None).await;
+        assert_eq!(status, StatusCode::OK, "{providers}");
+        let row = providers["providers"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|row| row["id"] == json!("openai-gw"))
+            .expect("openai-gw row")
+            .clone();
+        assert_eq!(
+            row["error"],
+            json!("models document: provider 'openai-gw' has an invalid base URL"),
+            "{providers}"
+        );
+        assert_eq!(row["code"], json!("http.bad_request"), "{providers}");
+        assert_eq!(row["message_key"], json!("http.bad_request"), "{providers}");
+
+        let (status, reviews) = call(&app, "GET", "/v1/plugins/reviews", token, None).await;
+        assert_eq!(status, StatusCode::OK, "{reviews}");
+        let source = reviews["federation"][0].clone();
+        assert_eq!(source["ok"], json!(false), "{reviews}");
+        assert!(
+            source["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("could not fetch review feed")),
+            "{reviews}"
+        );
+        assert_eq!(source["code"], json!("http.bad_gateway"), "{reviews}");
+        assert_eq!(
+            source["message_key"],
+            json!("http.bad_gateway"),
+            "{reviews}"
+        );
+
+        let (status, bad) = call(
+            &app,
+            "PUT",
+            "/v1/config/providers/custom-gw",
+            token,
+            Some(json!({
+                "protocol": "openai-chat",
+                "base_url": "not-a-url",
+                "models": []
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+        assert_eq!(
+            bad["error"],
+            json!("the base URL must start with http:// or https://"),
+            "{bad}"
+        );
+        assert_eq!(bad["code"], json!("http.bad_request"), "{bad}");
+        assert_eq!(bad["message_key"], json!("http.bad_request"), "{bad}");
+
+        let (status, bad_ref) = call(
+            &app,
+            "POST",
+            "/v1/credentials/describe",
+            token,
+            Some(json!({"references": ["not a reference"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_ref}");
+        assert_eq!(
+            bad_ref["error"],
+            json!("invalid credential reference"),
+            "{bad_ref}"
+        );
+        assert_eq!(bad_ref["code"], json!("http.bad_request"), "{bad_ref}");
+        observed.push((row, source, bad, bad_ref));
+    }
+    let ru = &observed[0];
+    let en = &observed[1];
+
+    assert_eq!(ru.0["code"], en.0["code"]);
+    assert_eq!(ru.0["message_key"], en.0["message_key"]);
+    assert_eq!(ru.0["error"], en.0["error"]);
+    assert_ne!(ru.0["message"], en.0["message"]);
+    assert!(has_cyrillic(ru.0["message"].as_str().expect("ru row")));
+    assert_eq!(en.0["message"], en.0["error"]);
+
+    assert_eq!(ru.1["code"], en.1["code"]);
+    assert_eq!(ru.1["message_key"], en.1["message_key"]);
+    assert_eq!(ru.1["error"], en.1["error"]);
+    assert_ne!(ru.1["message"], en.1["message"]);
+    assert!(has_cyrillic(ru.1["message"].as_str().expect("ru source")));
+    assert_eq!(en.1["message"], en.1["error"]);
+
+    assert_eq!(ru.2["code"], en.2["code"]);
+    assert_eq!(ru.2["message_key"], en.2["message_key"]);
+    assert_eq!(ru.2["error"], en.2["error"]);
+    assert_ne!(ru.2["message"], en.2["message"]);
+    assert!(has_cyrillic(ru.2["message"].as_str().expect("ru bad")));
+    assert_eq!(en.2["message"], en.2["error"]);
+
+    assert_eq!(ru.3["code"], en.3["code"]);
+    assert_eq!(ru.3["message_key"], en.3["message_key"]);
+    assert_eq!(ru.3["error"], en.3["error"]);
+    assert_ne!(ru.3["message"], en.3["message"]);
+    assert!(has_cyrillic(ru.3["message"].as_str().expect("ru ref")));
+    assert_eq!(en.3["message"], en.3["error"]);
 }

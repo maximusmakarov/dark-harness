@@ -294,6 +294,7 @@ pub(crate) async fn plugin_updates(
             .collect(),
     };
     let registry = Registry::for_home(&state.config.home);
+    let language = crate::errors::request_language(&state);
     let mut plugins = Vec::new();
     for name in names {
         let Some((package, installed)) =
@@ -311,7 +312,7 @@ pub(crate) async fn plugin_updates(
             Err(error) => (None, error.to_string()),
         };
         let update_available = latest.is_some();
-        plugins.push(json!({
+        let mut row = json!({
             "name": name,
             "package": package,
             "installed": installed,
@@ -319,7 +320,14 @@ pub(crate) async fn plugin_updates(
             "latest": latest.clone().unwrap_or_else(|| installed.clone()),
             "update_available": update_available,
             "error": error,
-        }));
+        });
+        if !error.is_empty() {
+            let localized = crate::errors::error_fields(language, StatusCode::BAD_GATEWAY, &error);
+            row["code"] = localized["code"].clone();
+            row["message"] = localized["message"].clone();
+            row["message_key"] = localized["message_key"].clone();
+        }
+        plugins.push(row);
     }
     Ok(Json(json!({"plugins": plugins})))
 }

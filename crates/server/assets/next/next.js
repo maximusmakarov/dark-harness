@@ -329,6 +329,34 @@
   /// The official React shell owns layout, sidebar, sessions and chat; these
   /// dshr-specific workflows are layered on top with the same server APIs the
   /// Leptos fallback uses.
+  // Server error bodies keep the legacy English `error` and add the localized
+  // text in `message`. Prefer the string `message`, then the legacy string
+  // `error` (or a nested `error.message`), and never stringify a structured
+  // object such as the provider-check result's `error`.
+  function recordErrorText(record) {
+    if (!record || typeof record !== "object") return null;
+    if (typeof record.message === "string" && record.message.trim() !== "") {
+      return record.message;
+    }
+    if (typeof record.error === "string" && record.error.trim() !== "") {
+      return record.error;
+    }
+    if (
+      record.error &&
+      typeof record.error === "object" &&
+      typeof record.error.message === "string" &&
+      record.error.message.trim() !== ""
+    ) {
+      return record.error.message;
+    }
+    return null;
+  }
+
+  function responseErrorMessage(data, status) {
+    var message = recordErrorText(data);
+    return message === null ? "HTTP " + status : message;
+  }
+
   function dshrPanelApi(method, path, body) {
     var headers = { Authorization: "Bearer " + token };
     if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -345,10 +373,7 @@
           data = { text: text };
         }
         if (!response.ok) {
-          var message =
-            data && (data.error || data.message)
-              ? String(data.error || data.message)
-              : "HTTP " + response.status;
+          var message = responseErrorMessage(data, response.status);
           throw new Error(message);
         }
         return data;
@@ -357,6 +382,7 @@
   }
 
   function OfficialPanels(props) {
+    React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
     var panelState = React.useState(null);
     var panel = panelState[0];
     var setPanel = panelState[1];
@@ -398,9 +424,9 @@
     var market = marketState[0];
     var setMarket = marketState[1];
 
-    function loadSettings() {
+    function loadSettings(notice) {
       setSettings(function (prev) {
-        return Object.assign({}, prev, { phase: "loading", error: null, notice: "" });
+        return Object.assign({}, prev, { phase: "loading", error: null, notice: notice || "" });
       });
       Promise.all([
         dshrPanelApi("GET", "/v1/config/ui"),
@@ -413,7 +439,7 @@
           setSettings({
             phase: "ready",
             error: null,
-            notice: "",
+            notice: notice || "",
             saving: false,
             ui: results[0] || {},
             model: model,
@@ -445,13 +471,25 @@
       dshrPanelApi("POST", "/v1/config/ui", body)
         .then(function (result) {
           window.__dshrOfficialSettingsSaved = { kind: "language", result: result };
+          // Apply the new language synchronously: the mounted panels read
+          // `panelT` through the language store, so the open Settings panel
+          // (and its draft state) re-renders without a reload or a reset.
+          setUiLanguage(language);
           try {
             window.dispatchEvent(new CustomEvent("dshr-language", { detail: { language: language } }));
           } catch (ignored) {}
           setSettings(function (prev) {
-            return Object.assign({}, prev, { saving: false, notice: "Language saved" });
+            var ui = Object.assign({}, prev.ui || {}, { language: language });
+            if (result && typeof result.revision === "number") ui.revision = result.revision;
+            if (result && typeof result.default_preset === "string") {
+              ui.default_preset = result.default_preset;
+            }
+            return Object.assign({}, prev, {
+              saving: false,
+              notice: panelT("notice.languageSaved"),
+              ui: ui,
+            });
           });
-          loadSettings();
         })
         .catch(function (error) {
           setSettings(function (prev) {
@@ -479,9 +517,12 @@
         .then(function (result) {
           window.__dshrOfficialSettingsSaved = { kind: "model", result: result };
           setSettings(function (prev) {
-            return Object.assign({}, prev, { saving: false, notice: "Model saved" });
+            return Object.assign({}, prev, {
+              saving: false,
+              notice: panelT("notice.modelSaved"),
+            });
           });
-          loadSettings();
+          loadSettings(panelT("notice.modelSaved"));
         })
         .catch(function (error) {
           setSettings(function (prev) {
@@ -537,7 +578,9 @@
     function togglePlugin(name, enabled) {
       setPlugins(function (prev) {
         return Object.assign({}, prev, {
-          notice: (enabled ? "Enabling " : "Disabling ") + name + "…",
+          notice: enabled
+            ? panelT("notice.enabling", { name: name })
+            : panelT("notice.disabling", { name: name }),
           error: null,
         });
       });
@@ -573,7 +616,7 @@
             setMarket({
               phase: "ready",
               error: null,
-              notice: "No market index configured",
+              notice: panelT("market.noIndexConfigured"),
               indexes: indexes,
               url: "",
               plugins: [],
@@ -616,7 +659,7 @@
       var version = versionRow.version || versionRow;
       if (!version) return;
       setMarket(function (prev) {
-        return Object.assign({}, prev, { notice: "Preparing preview…", error: null });
+        return Object.assign({}, prev, { notice: panelT("market.preparing"), error: null });
       });
       dshrPanelApi("POST", "/v1/plugins/market/preview", {
         url: market.url,
@@ -646,7 +689,7 @@
       var preview = market.preview;
       setMarket(function (prev) {
         return Object.assign({}, prev, {
-          notice: "Installing " + preview.item.name + "…",
+          notice: panelT("market.installing", { name: preview.item.name }),
           error: null,
         });
       });
@@ -660,7 +703,7 @@
           setMarket(function (prev) {
             return Object.assign({}, prev, {
               preview: null,
-              notice: "Installed " + preview.item.name,
+              notice: panelT("market.installed", { name: preview.item.name }),
             });
           });
           loadMarket(market.query, market.url);
@@ -734,9 +777,9 @@
     }
 
     var toolbar = [
-      ["settings", "Settings"],
-      ["plugins", "Plugins"],
-      ["market", "Market"],
+      ["settings", "panel.settings"],
+      ["plugins", "panel.plugins"],
+      ["market", "panel.market"],
     ].map(function (pair) {
       return h(
         "button",
@@ -758,7 +801,7 @@
             cursor: "pointer",
           },
         },
-        pair[1],
+        panelT(pair[1]),
       );
     });
 
@@ -772,18 +815,18 @@
         errorBanner(settings.error),
         noticeBanner(settings.notice),
         settings.phase === "loading" && !settings.ui
-          ? h("div", { id: "dshr-settings-loading" }, "Loading settings…")
+          ? h("div", { id: "dshr-settings-loading" }, panelT("loading.settings"))
           : null,
         section(
           "general",
-          "General",
+          panelT("section.general"),
           h(
             "div",
             null,
             h(
               "label",
               { htmlFor: "dshr-settings-language", style: { display: "block", marginBottom: "4px" } },
-              "Language",
+              panelT("label.language"),
             ),
             h(
               "select",
@@ -807,14 +850,14 @@
         ),
         section(
           "models",
-          "Models",
+          panelT("section.models"),
           h(
             "div",
             null,
             h(
               "div",
               { id: "dshr-settings-model-summary" },
-              "Active: " +
+              panelT("label.active") +
                 String(model.active_provider || model.provider || "") +
                 " / " +
                 String(model.model || ""),
@@ -822,7 +865,7 @@
             h(
               "label",
               { htmlFor: "dshr-settings-provider", style: { display: "block", marginTop: "6px" } },
-              "Provider",
+              panelT("label.provider"),
             ),
             h(
               "select",
@@ -843,7 +886,7 @@
             h(
               "label",
               { htmlFor: "dshr-settings-model", style: { display: "block", marginTop: "6px" } },
-              "Model",
+              panelT("label.model"),
             ),
             h("input", {
               id: "dshr-settings-model",
@@ -864,13 +907,13 @@
                 onClick: saveModel,
                 style: { marginTop: "6px" },
               },
-              "Save model",
+              panelT("button.saveModel"),
             ),
           ),
         ),
         section(
           "quality",
-          "Quality",
+          panelT("section.quality"),
           h(
             "pre",
             {
@@ -882,7 +925,7 @@
         ),
         section(
           "search",
-          "Web search",
+          panelT("section.webSearch"),
           h(
             "pre",
             {
@@ -900,13 +943,13 @@
         errorBanner(plugins.error),
         noticeBanner(plugins.notice),
         plugins.phase === "loading" && plugins.plugins.length === 0
-          ? h("div", { id: "dshr-plugins-loading" }, "Loading plugins…")
+          ? h("div", { id: "dshr-plugins-loading" }, panelT("loading.plugins"))
           : null,
         h(
           "div",
           { id: "dshr-plugins-list", "data-count": String(plugins.plugins.length) },
           plugins.plugins.length === 0 && plugins.phase === "ready"
-            ? h("div", { id: "dshr-plugins-empty" }, "No installed plugins")
+            ? h("div", { id: "dshr-plugins-empty" }, panelT("plugins.empty"))
             : null,
           plugins.plugins.map(function (plugin) {
             return h(
@@ -937,10 +980,14 @@
                     className: "dshr-plugin-meta",
                     style: { fontSize: "11px", opacity: 0.7 },
                   },
-                  (plugin.package || "file plugin") +
-                    (plugin.enabled ? " · enabled" : " · disabled") +
-                    (plugin.running ? " · running" : "") +
-                    (plugin.error ? " · " + plugin.error : ""),
+                  [
+                    plugin.package || panelT("plugin.meta.file"),
+                    plugin.enabled ? panelT("plugin.meta.enabled") : panelT("plugin.meta.disabled"),
+                    plugin.running ? panelT("plugin.meta.running") : null,
+                    plugin.error || null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
                 ),
               ),
               h(
@@ -953,7 +1000,7 @@
                     togglePlugin(plugin.name, !plugin.enabled);
                   },
                 },
-                plugin.enabled ? "Disable" : "Enable",
+                plugin.enabled ? panelT("plugin.disable") : panelT("plugin.enable"),
               ),
             );
           }),
@@ -961,7 +1008,7 @@
         h(
           "div",
           { id: "dshr-plugins-clients", style: { marginTop: "8px", fontSize: "11px", opacity: 0.75 } },
-          "Client halves: " +
+          panelT("plugins.clientsPrefix") +
             String((plugins.clients || []).length) +
             ((plugins.clients || []).length
               ? " (" +
@@ -987,7 +1034,7 @@
           h("input", {
             id: "dshr-market-search",
             type: "search",
-            placeholder: "Search plugins…",
+            placeholder: panelT("market.searchPlaceholder"),
             defaultValue: market.query || "",
             onKeyDown: function (event) {
               if (event.key === "Enter") {
@@ -1006,17 +1053,17 @@
                 loadMarket(input ? input.value : "", market.url);
               },
             },
-            "Search",
+            panelT("market.search"),
           ),
         ),
         h(
           "div",
           { id: "dshr-market-status", style: { fontSize: "11px", opacity: 0.75, marginBottom: "6px" } },
           market.phase === "loading"
-            ? "Loading market…"
+            ? panelT("loading.market")
             : market.url
-              ? "Index: " + market.url + " · " + String(market.total) + " plugin(s)"
-              : "No index loaded",
+              ? panelT("market.indexStatus", { url: market.url, total: market.total })
+              : panelT("market.noIndex"),
         ),
         preview
           ? h(
@@ -1033,7 +1080,10 @@
               h(
                 "div",
                 { style: { fontWeight: 600 } },
-                "Preview: " + preview.item.name + "@" + String(preview.version),
+                panelT("market.previewPrefix") +
+                  preview.item.name +
+                  "@" +
+                  String(preview.version),
               ),
               h(
                 "pre",
@@ -1046,7 +1096,7 @@
                 h(
                   "button",
                   { id: "dshr-market-confirm", type: "button", onClick: confirmInstall },
-                  "Confirm install",
+                  panelT("market.confirmInstall"),
                 ),
                 h(
                   "button",
@@ -1059,7 +1109,7 @@
                       });
                     },
                   },
-                  "Cancel",
+                  panelT("market.cancel"),
                 ),
               ),
             )
@@ -1094,7 +1144,8 @@
                   h(
                     "div",
                     { style: { fontSize: "11px", opacity: 0.75 } },
-                    (item.description || "") + (item.installed ? " · installed" : ""),
+                    (item.description || "") +
+                      (item.installed ? " · " + panelT("market.installedSuffix") : ""),
                   ),
                 ),
                 h(
@@ -1106,13 +1157,13 @@
                       previewMarket(item);
                     },
                   },
-                  "Preview",
+                  panelT("market.preview"),
                 ),
               ),
             );
           }),
           market.phase === "ready" && (market.plugins || []).length === 0
-            ? h("div", { id: "dshr-market-empty" }, "No plugins found")
+            ? h("div", { id: "dshr-market-empty" }, panelT("market.noPlugins"))
             : null,
         ),
       );
@@ -1163,7 +1214,7 @@
                 id: "dshr-official-panel",
                 "data-panel": panel,
                 role: "dialog",
-                "aria-label": panel,
+                "aria-label": panelT("panel." + panel),
                 style: {
                   width: "min(860px, 92vw)",
                   maxHeight: "84vh",
@@ -1183,14 +1234,14 @@
                 h(
                   "strong",
                   { style: { flex: 1, fontSize: "15px" } },
-                  panel === "settings" ? "Settings" : panel === "plugins" ? "Plugins" : "Market",
+                  panelT("panel." + panel),
                 ),
                 h(
                   "button",
                   {
                     id: "dshr-panel-close",
                     type: "button",
-                    "aria-label": "Close",
+                    "aria-label": panelT("panel.close"),
                     onClick: closePanel,
                     style: { fontSize: "18px", lineHeight: 1, padding: "2px 8px", cursor: "pointer" },
                   },
@@ -1214,6 +1265,7 @@
     var root = ReactDOM.createRoot(host);
     root.render(h(OfficialPanels, {}));
     window.__dshrOfficialPanels = root;
+    window.__dshrPanelT = panelT;
   }
 
   // ---------------------------------------------------------------------------
@@ -1665,6 +1717,117 @@
     return accessT(message.key, message.params || {});
   }
 
+  // Custom dshr panels (Settings / Plugins / Market) on the official shell.
+  // These are local UI strings; plugin titles, descriptions and server error
+  // bodies remain content returned by the server.
+  var PANEL_MESSAGES = {
+    en: {
+      "panel.settings": "Settings",
+      "panel.plugins": "Plugins",
+      "panel.market": "Market",
+      "panel.close": "Close",
+      "loading.settings": "Loading settings…",
+      "section.general": "General",
+      "label.language": "Language",
+      "section.models": "Models",
+      "label.active": "Active: ",
+      "label.provider": "Provider",
+      "label.model": "Model",
+      "button.saveModel": "Save model",
+      "section.quality": "Quality",
+      "section.webSearch": "Web search",
+      "notice.languageSaved": "Language saved",
+      "notice.modelSaved": "Model saved",
+      "notice.enabling": "Enabling {name}…",
+      "notice.disabling": "Disabling {name}…",
+      "loading.plugins": "Loading plugins…",
+      "plugins.empty": "No installed plugins",
+      "plugin.meta.file": "file plugin",
+      "plugin.meta.enabled": "enabled",
+      "plugin.meta.disabled": "disabled",
+      "plugin.meta.running": "running",
+      "plugin.disable": "Disable",
+      "plugin.enable": "Enable",
+      "plugins.clientsPrefix": "Client halves: ",
+      "loading.market": "Loading market…",
+      "market.indexStatus": "Index: {url} · {total} plugin(s)",
+      "market.noIndex": "No index loaded",
+      "market.noIndexConfigured": "No market index configured",
+      "market.searchPlaceholder": "Search plugins…",
+      "market.search": "Search",
+      "market.preparing": "Preparing preview…",
+      "market.preview": "Preview",
+      "market.previewPrefix": "Preview: ",
+      "market.confirmInstall": "Confirm install",
+      "market.cancel": "Cancel",
+      "market.installing": "Installing {name}…",
+      "market.installed": "Installed {name}",
+      "market.installedSuffix": "installed",
+      "market.noPlugins": "No plugins found",
+      // English-only probe key: a missing Russian entry must fall back to
+      // this value (pinned by scripts/web-e2e.py through window.__dshrPanelT).
+      "fallback.probe": "English fallback",
+    },
+    ru: {
+      "panel.settings": "Настройки",
+      "panel.plugins": "Плагины",
+      "panel.market": "Маркет",
+      "panel.close": "Закрыть",
+      "loading.settings": "Загрузка настроек…",
+      "section.general": "Общие",
+      "label.language": "Язык",
+      "section.models": "Модели",
+      "label.active": "Активно: ",
+      "label.provider": "Провайдер",
+      "label.model": "Модель",
+      "button.saveModel": "Сохранить модель",
+      "section.quality": "Качество",
+      "section.webSearch": "Веб-поиск",
+      "notice.languageSaved": "Язык сохранён",
+      "notice.modelSaved": "Модель сохранена",
+      "notice.enabling": "Включение {name}…",
+      "notice.disabling": "Отключение {name}…",
+      "loading.plugins": "Загрузка плагинов…",
+      "plugins.empty": "Нет установленных плагинов",
+      "plugin.meta.file": "файловый плагин",
+      "plugin.meta.enabled": "включён",
+      "plugin.meta.disabled": "отключён",
+      "plugin.meta.running": "работает",
+      "plugin.disable": "Отключить",
+      "plugin.enable": "Включить",
+      "plugins.clientsPrefix": "Клиентские половины: ",
+      "loading.market": "Загрузка маркета…",
+      "market.indexStatus": "Индекс: {url} · {total} плагин(ов)",
+      "market.noIndex": "Индекс не загружен",
+      "market.noIndexConfigured": "Индекс маркета не настроен",
+      "market.searchPlaceholder": "Поиск плагинов…",
+      "market.search": "Поиск",
+      "market.preparing": "Подготовка предпросмотра…",
+      "market.preview": "Предпросмотр",
+      "market.previewPrefix": "Предпросмотр: ",
+      "market.confirmInstall": "Установить",
+      "market.cancel": "Отмена",
+      "market.installing": "Установка {name}…",
+      "market.installed": "{name} установлен",
+      "market.installedSuffix": "установлен",
+      "market.noPlugins": "Плагины не найдены",
+    },
+  };
+
+  function panelT(key, params) {
+    if (officialLocaleFace) return officialLocaleFace.bind("panels")(key, params);
+    var table = PANEL_MESSAGES[currentUiLanguage()] || {};
+    var fallback = PANEL_MESSAGES.en || {};
+    var template = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : fallback[key];
+    if (typeof template !== "string") return key;
+    if (params && typeof params === "object") {
+      template = template.replace(/\{(\w+)\}/g, function (match, name) {
+        return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
+      });
+    }
+    return template;
+  }
+
   // ---------------------------------------------------------------------------
   // First-run onboarding on `/`: welcome, provider choice, write-only key,
   // connection check and model selection. Everything below talks to the same
@@ -1689,10 +1852,7 @@
           data = { text: text };
         }
         if (!response.ok) {
-          var message =
-            data && (data.error || data.message)
-              ? String(data.error || data.message)
-              : "HTTP " + response.status;
+          var message = responseErrorMessage(data, response.status);
           var failure = new Error(message);
           failure.status = response.status;
           failure.data = data;
@@ -1824,7 +1984,7 @@
           .map(function (model) {
             return { id: model.id, name: model.name || model.id };
           }),
-        error: row.error || null,
+        error: recordErrorText(row),
         declared: row.declared === true,
       };
     }
@@ -3037,10 +3197,7 @@
           data = { text: text };
         }
         if (!response.ok) {
-          var message =
-            data && (data.error || data.message)
-              ? String(data.error || data.message)
-              : "HTTP " + response.status;
+          var message = responseErrorMessage(data, response.status);
           var failure = new Error(message);
           failure.status = response.status;
           failure.data = data;
@@ -4007,6 +4164,7 @@
     window.__dshrOfficialLocale = officialLocaleFace;
     officialLocaleFace.register("onboarding", ONBOARDING_MESSAGES);
     officialLocaleFace.register("access", ACCESS_MESSAGES);
+    officialLocaleFace.register("panels", PANEL_MESSAGES);
     // The server-side `ui.language` decides the first render's language; an
     // unknown or missing value keeps the English fallback.
     fetch("/v1/config/ui", { headers: { Authorization: "Bearer " + token } })

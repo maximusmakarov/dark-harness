@@ -300,6 +300,8 @@ pub(crate) async fn set_model_config(
         "applied": apply.applied,
         "active_provider": apply.active_provider,
         "apply_error": apply.apply_error,
+        "apply_error_key": apply.apply_error.as_ref().map(|_| "settings.apply_failed"),
+        "apply_error_fallback": apply.apply_error_fallback,
         "provider": config["model"]["provider"],
         "model": config["model"]["name"],
         "reasoning_effort": config["model"]["reasoning_effort"],

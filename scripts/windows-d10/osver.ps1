@@ -1,0 +1,1 @@
+$cv=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "Product=$($cv.ProductName) Display=$($cv.DisplayVersion) Build=$($cv.CurrentBuild) UBR=$($cv.UBR) Edition=$($cv.EditionID)"; (Get-CimInstance Win32_OperatingSystem | Select Caption,Version,BuildNumber,OSArchitecture | ConvertTo-Json -Compress); [DateTime]::UtcNow.ToString('o')

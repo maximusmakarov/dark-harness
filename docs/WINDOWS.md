@@ -179,6 +179,34 @@ makensis /DVERSION=<version> /DSOURCE=$stage /DOUT=dist packaging\windows\dshr.n
   `dshr sandbox create <repo>` (клон или копия без `target/`/`node_modules/`) и
   запускайте сессию в нём. Воспроизводимый замер:
   `pwsh -File scripts\bench-windows-sandbox.ps1 -Files 0` и `-Files 2000`.
+- **Журнал ACL, восстановление и repair (A-3).** Перед любым изменением ACL
+  helper пишет `<home>/sandbox-acl/journal/<run_id>.json` (run_id — точное имя
+  профиля AppContainer, SID, workspace, phase, roots и секреты с
+  original/hardened SDDL и точным исходным security descriptor). DACL
+  применяется одной операцией Windows API (`SetFileSecurityW`); `icacls` —
+  только fallback. На выходе восстанавливается исходный DACL (включая
+  `SE_DACL_PROTECTED`) и снимаются per-run ACE AppContainer profile SID `S-1-15-2-<subauthorities>`; фиксированный
+  `S-1-15-2-2` на предках не снимается. Конкурентные helper'ы сериализуются
+  через lock/refcount на workspace (`workspace/<key>.json`): секрет остаётся
+  захардленным, пока жив последний helper. Ошибка hardening откатывает
+  изменения (fail-closed). После kill/краха `dshr sandbox repair [--dry-run]
+  [--json]` идемпотентно восстанавливает baseline/orphan ACE; `dshr doctor`
+  печатает секцию `sandbox.acl` (active/stale runs, hardened paths, orphan ACE
+  paths) и issue `sandbox_acl_stale`. `DSHR_SANDBOX_ACL_DIR` переопределяет
+  каталог состояния (тесты/изолированный home). Принятая граница: секрет,
+  созданный во время работы helper'а, не hardening'ится (набор секретов
+  снимается до старта) — тест
+  `acl_secret_created_during_run_is_not_hardened_boundary`. Home передаётся
+  helper'у явно аргументом `--home <home>` (тот же, что разрешил CLI), поэтому
+  `dshr --home X ...`, `dshr sandbox repair --home X` и
+  `dshr doctor --home X` всегда смотрят в один `X/sandbox-acl`.
+  `dshr sandbox repair` перечитывает state и журналы под lock workspace (новый
+  helper, успевший `begin()`, не будет затёрт) и удаляет оставшиеся `done`
+  журналы; doctor и repair одинаково считают shared baseline с живым holder'ом
+  не-stale.
+  Live ACL-тесты (7/7) на non-elevated b8user D-10 (TCG) — [отчёт](reports/a3-acl-live-2026-12-19.md); per-run SID имеет формат `S-1-15-2-<subauthorities>`, а `S-1-15-2-1`/`S-1-15-2-2` — well-known SIDs. Native-only остаётся приёмочный B8.
+  После возврата команд, владеющих долгоживущими helper'ами (`prompt`, `run`, `tui`, `serve`, `acp`, `schedule`, `plugin`), CLI сам восстанавливает ACL-состояние helper'ов, убитых `kill_on_drop` (`sandbox_acl::reclaim_after_command`: ограниченный retry repair под lock workspace; живой helper не трогается) — ручной `dshr sandbox repair` после `dshr prompt` не нужен. `doctor` и `repair` остаются read-only/явными.
+  `RunGuard::finish` при потерянном state сливает все не-DONE журналы workspace (case-insensitive) в baseline; reclaim выходит рано при только чужом живом helper'е и печатает подсказку `dshr sandbox repair` при оставшемся pending; `doctor` показывает нечитаемое/битое ACL-состояние как stale (`sandbox_acl.errors`). Per-run SID распознаётся только в реальном формате 7 subauthorities, orphan ACE снимаются только для SID из наших журналов workspace. Lossy `icacls /inheritance:e` fallback для restore удалён: ошибка точного restore сохраняет baseline для repair.
 - Read-scope — весь диск, как и на других ОС: см.
   [LIMITATIONS.md](LIMITATIONS.md) §2.3.
 - `start /b` может унаследовать консольные handles и дописать строку в пайп;
@@ -187,6 +215,10 @@ makensis /DVERSION=<version> /DSOURCE=$stage /DOUT=dist packaging\windows\dshr.n
   `windows_tests::background_output_does_not_leak_into_the_next_call`).
 
 Живая проверка HEAD-сборки на Windows 11 VM (17.12.2026): [windows-live-2026-12-17.json](reports/windows-live-2026-12-17.json) — `doctor` печатает `appcontainer (network: deny-only; --network allow is rejected)`, запись внутри workspace разрешена, вне — `Access is denied`, сеть при `deny` не резолвится, `--network allow` отклоняется с exit 125, read-only запрещает запись. GNU-сборка использовалась как верификационная; релиз собирается MSVC.
+
+### Стенд D-10 (non-elevated Windows x64)
+
+Локальный QEMU/TCG стенд: Windows 11 Enterprise Evaluation 24H2 (10.0.26100, x64), пользователь `b8user` (только `Users`, Medium integrity), autologon в консольную сессию; задача `dshr-d10-agent` (AtLogOn, `InteractiveToken`, RunLevel Limited) исполняет `C:\b8\d10\jobs\*.cmd` внутри сессии `b8user` (`WinSta0`, `SessionId=1`). Node 24.21.0 установлен в `C:\b8\d10\node-v24.21.0-win-x64` (`DSHR_NODE`). `doctor` видит `appcontainer`. Изначально `__sandbox-exec` под обычным пользователем падал с `Access is denied` (exit 125): `PrivateDesktop::create` создавал **именованную** window station, а имя может задавать только Administrators. Исправлено: станция создаётся безымянной, её фактическое имя читается через `GetUserObjectInformationW(UOI_NAME)` для `lpDesktop`; именованная форма осталась только compatibility-веткой для неинтерактивных service-сессий (OpenSSH session 0), где она доступна только Administrators. Проверено на стенде: workspace-write inside/outside, protected read, read-only, network deny/allow, `node --version` в AppContainer, два параллельных helper'а; admin-регрессия — OK. Strict B8 остаётся за t3; QEMU/TCG — только диагностика. Отчёт D-10 — [d10-stand-2026-12-19.md](reports/d10-stand-2026-12-19.md), [JSON](reports/d10-stand-2026-12-19.json), фикс — [non-elevated-appcontainer-2026-12-19.md](reports/non-elevated-appcontainer-2026-12-19.md), скрипты — [scripts/windows-d10](../scripts/windows-d10/agent.ps1).
 
 ## Node runtime pack
 

@@ -186,6 +186,33 @@ same path with input checks; CI (`.github/workflows/release.yml`, the
   `target/`/`node_modules/`) and run the session there. Reproducible
   measurement: `pwsh -File scripts\bench-windows-sandbox.ps1 -Files 0` and
   `-Files 2000`.
+- **ACL journal, restore and repair (A-3).** Before changing any ACL the
+  helper writes `<home>/sandbox-acl/journal/<run_id>.json` (run_id is the exact
+  AppContainer profile name, SID, workspace, phase, grant roots and secrets
+  with original/hardened SDDL and the exact original security descriptor). A
+  DACL is applied in one Windows API call (`SetFileSecurityW`); `icacls` is
+  only the fallback. On exit the exact original DACL is restored (including
+  `SE_DACL_PROTECTED`) and the per-run AppContainer profile SIDs `S-1-15-2-<subauthorities>` ACEs are removed; the
+  fixed `S-1-15-2-2` ancestor metadata ACE is never removed. Concurrent
+  helpers serialize through a per-workspace lock and refcounted baseline: the
+  secret stays hardened until the last helper exits. A hardening error rolls
+  back fail-closed. After a kill/crash `dshr sandbox repair [--dry-run]
+  [--json]` idempotently restores baseline/orphan ACEs; `dshr doctor` prints a
+  `sandbox.acl` section (active/stale runs, hardened paths, orphan ACE paths)
+  and a `sandbox_acl_stale` issue. `DSHR_SANDBOX_ACL_DIR` overrides the state
+  directory (tests/isolated home). Accepted boundary: a secret created while
+  the helper runs is not hardened (the secret set is snapshotted before start)
+  — test `acl_secret_created_during_run_is_not_hardened_boundary`.
+  The harness home is passed to the helper explicitly as `--home <home>` (the
+  same one the CLI resolved), so `dshr --home X ...`,
+  `dshr sandbox repair --home X` and `dshr doctor --home X` always use the
+  same `X/sandbox-acl`. `dshr sandbox repair` re-reads state and journals
+  under the workspace lock (a helper that already `begin()`ed is never
+  clobbered) and removes leftover `done` journals; doctor and repair agree
+  that a shared baseline with a live holder is not stale.
+  Live ACL tests (7/7) on non-elevated b8user D-10 (TCG) — [report](reports/a3-acl-live-2026-12-19.en.md); a per-run SID has the form `S-1-15-2-<subauthorities>`, while `S-1-15-2-1`/`S-1-15-2-2` are well-known SIDs. Native-only remains the acceptance B8 run.
+  After commands that own long-lived helpers (`prompt`, `run`, `tui`, `serve`, `acp`, `schedule`, `plugin`) return, the CLI reclaims the ACL state left by helpers killed via `kill_on_drop` (`sandbox_acl::reclaim_after_command`: bounded retry of the repair under the workspace lock; a live helper is never touched) — no manual `dshr sandbox repair` is needed after `dshr prompt`. `doctor` and `repair` stay read-only/explicit.
+  `RunGuard::finish` with a lost state file merges every non-DONE workspace journal (case-insensitive) into the baseline; reclaim exits early when only a foreign live helper remains and prints a `dshr sandbox repair` hint for still-pending state; `doctor` reports unreadable/corrupt ACL state as stale (`sandbox_acl.errors`). Per-run SIDs are matched only in the real seven-subauthority format and orphan ACEs are removed only for SIDs recorded in our workspace journals. The lossy `icacls /inheritance:e` restore fallback was removed: a failed exact restore keeps the baseline for repair.
 - Read scope is the whole disk, as on the other OSes: see
   [LIMITATIONS.md](LIMITATIONS.en.md) §2.3.
 - `start /b` may inherit console handles and append a line to the pipe; for
@@ -194,6 +221,10 @@ same path with input checks; CI (`.github/workflows/release.yml`, the
   `windows_tests::background_output_does_not_leak_into_the_next_call`).
 
 Live verification of a HEAD build on the Windows 11 VM (2026-12-17): [windows-live-2026-12-17.json](reports/windows-live-2026-12-17.json) — `doctor` reports `appcontainer (network: deny-only; --network allow is rejected)`, workspace write allowed, outside `Access is denied`, network deny cannot resolve DNS, `--network allow` is rejected with exit 125, read-only forbids writing. The GNU build was used as a verification vehicle; releases are built with MSVC.
+
+### D-10 stand (non-elevated Windows x64)
+
+Local QEMU/TCG stand: Windows 11 Enterprise Evaluation 24H2 (10.0.26100, x64), user `b8user` (`Users` only, Medium integrity), autologon into a console session; the `dshr-d10-agent` task (AtLogOn, `InteractiveToken`, RunLevel Limited) runs `C:\b8\d10\jobs\*.cmd` inside the `b8user` session (`WinSta0`, `SessionId=1`). Node 24.21.0 is installed in `C:\b8\d10\node-v24.21.0-win-x64` (`DSHR_NODE`). `doctor` reports `appcontainer`. Initially `__sandbox-exec` under a standard user failed with `Access is denied` (exit 125): `PrivateDesktop::create` created a **named** window station, and only Administrators may specify a name. Fixed: the station is created unnamed, its actual name is read back via `GetUserObjectInformationW(UOI_NAME)` for `lpDesktop`; the named form remains only as a compatibility branch for non-interactive service sessions (OpenSSH session 0), where it is available to Administrators only. Verified on the stand: workspace-write inside/outside, protected read, read-only, network deny/allow, `node --version` in AppContainer, two concurrent helpers, admin regression OK. Strict B8 remains t3; QEMU/TCG is diagnostics only. D-10 report — [d10-stand-2026-12-19.en.md](reports/d10-stand-2026-12-19.en.md), [JSON](reports/d10-stand-2026-12-19.json), fix — [non-elevated-appcontainer-2026-12-19.en.md](reports/non-elevated-appcontainer-2026-12-19.en.md), scripts — [scripts/windows-d10](../scripts/windows-d10/agent.ps1).
 
 ## Node runtime pack
 

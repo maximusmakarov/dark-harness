@@ -144,7 +144,11 @@ pub struct QualityOverrides {
 pub(crate) struct ApplyReport {
     pub applied: bool,
     pub active_provider: String,
+    /// Localized diagnostic for the active `ui.language` (the English text is
+    /// kept in `apply_error_fallback`).
     pub apply_error: Option<String>,
+    /// The English reload failure kept as a stable fallback.
+    pub apply_error_fallback: Option<String>,
 }
 
 #[derive(Clone)]

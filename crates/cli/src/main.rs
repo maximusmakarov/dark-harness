@@ -16,8 +16,9 @@ mod release_cmd;
 mod run_cmd;
 mod runtime_cmd;
 mod runtime_flags;
+mod sandbox_acl;
 mod sandbox_cmd;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
 mod sandbox_exec;
 mod schedule_cmd;
 mod serve_cmd;
@@ -138,9 +139,26 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli) -> Result<u8> {
     let home = ConfigLoader::resolve_home(cli.home)?;
-    let loader = ConfigLoader::new(home, cli.profile).with_patches(cli.patch);
+    // The Windows sandbox helper must journal its ACL state under the same
+    // home `dshr sandbox repair` and `dshr doctor` inspect (`--home` aware).
+    dshr_sandbox::set_sandbox_home(home.clone());
+    let loader = ConfigLoader::new(home.clone(), cli.profile).with_patches(cli.patch);
+    // Commands that can own long-lived sandboxed helpers (MCP/Cordis
+    // sidecars). Their clients are dropped before the command future
+    // completes, which kills the helper via kill_on_drop without its
+    // `RunGuard::finish` running; reclaim the journaled ACLs right after.
+    let owns_sandboxed_helpers = matches!(
+        cli.command,
+        Command::Run(_)
+            | Command::Prompt(_)
+            | Command::Tui(_)
+            | Command::Serve(_)
+            | Command::Acp(_)
+            | Command::Schedule(_)
+            | Command::Plugin(_)
+    );
 
-    match cli.command {
+    let result = match cli.command {
         Command::Doctor(args) => doctor::run(&loader, &args),
         Command::Config(args) => config_cmd::run(&loader, &args),
         Command::Run(args) => run_cmd::execute(&loader, &args).await,
@@ -154,5 +172,12 @@ async fn run(cli: Cli) -> Result<u8> {
         Command::Acp(args) => acp_cmd::execute(&loader, &args).await,
         Command::Runtime(args) => runtime_cmd::execute(&loader, &args).await,
         Command::Sandbox(args) => sandbox_cmd::execute(&loader, &args),
+    };
+    if owns_sandboxed_helpers {
+        // After the command future returned, its tool registry (MCP/Cordis
+        // clients) is dropped and the helpers are killed. Restore the ACLs
+        // they journaled without requiring a manual `dshr sandbox repair`.
+        let _ = crate::sandbox_acl::reclaim_after_command(&home);
     }
+    result
 }

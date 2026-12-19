@@ -209,6 +209,7 @@ pub(crate) async fn merged_reviews(state: &AppState) -> BTreeMap<String, Vec<Rev
 }
 
 async fn federation_snapshot(state: &AppState) -> FederationSnapshot {
+    let language = crate::errors::request_language(state);
     let mut reviews = load_reviews(&state.config.home);
     for list in reviews.values_mut() {
         for review in list.iter_mut() {
@@ -253,12 +254,19 @@ async fn federation_snapshot(state: &AppState) -> FederationSnapshot {
                     "reviews": count
                 }));
             }
-            Err(error) => sources.push(json!({
-                "url": url,
-                "ok": false,
-                "error": error,
-                "reviews": 0
-            })),
+            Err(error) => {
+                let localized =
+                    crate::errors::error_fields(language, StatusCode::BAD_GATEWAY, &error);
+                sources.push(json!({
+                    "url": url,
+                    "ok": false,
+                    "error": error,
+                    "reviews": 0,
+                    "code": localized["code"],
+                    "message": localized["message"],
+                    "message_key": localized["message_key"],
+                }));
+            }
         }
     }
     FederationSnapshot { reviews, sources }

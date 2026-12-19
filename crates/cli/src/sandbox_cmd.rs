@@ -65,6 +65,15 @@ pub enum SandboxAction {
         /// Workspace name
         name: String,
     },
+    /// Repair ACL state left by a crashed or killed Windows sandbox helper
+    Repair {
+        /// Report what would be restored without changing any ACL
+        #[arg(long)]
+        dry_run: bool,
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+    },
     /// Delete a workspace and everything in it
     Remove {
         /// Workspace name
@@ -86,8 +95,59 @@ pub fn execute(loader: &ConfigLoader, args: &SandboxArgs) -> Result<u8> {
         } => create(&root, source.as_deref(), name.as_deref(), *copy, *json),
         SandboxAction::List { json } => list(&root, *json),
         SandboxAction::Path { name } => print_path(&root, name),
+        SandboxAction::Repair { dry_run, json } => {
+            let acl_root = crate::sandbox_acl::resolve_root(Some(loader.home()));
+            repair_acl(&acl_root, *dry_run, *json)
+        }
         SandboxAction::Remove { name, force } => remove(&root, name, *force),
     }
+}
+
+/// Restore the DACLs journaled by the Windows AppContainer helper (A-3).
+/// Idempotent; on non-Windows hosts there is nothing to repair and the report
+/// says so instead of pretending a cleanup happened.
+fn repair_acl(acl_root: &Path, dry_run: bool, json: bool) -> Result<u8> {
+    let report = if dry_run {
+        crate::sandbox_acl::repair_dry_run(acl_root)
+    } else {
+        crate::sandbox_acl::repair(acl_root)
+    };
+    if json {
+        let text = serde_json::to_string_pretty(&report)
+            .map_err(|error| DshrError::config(format!("serialize repair report: {error}")))?;
+        println!("{text}");
+    } else {
+        let mode = if dry_run { " (dry run)" } else { "" };
+        println!("sandbox ACL repair{mode}: {}", report.root);
+        if !report.platform_supported {
+            println!("  ACL journal repair applies to the Windows AppContainer sandbox only");
+        }
+        println!(
+            "  active runs: {}, stale runs: {}",
+            report.active_runs.len(),
+            report.stale_runs.len()
+        );
+        for entry in &report.planned {
+            let verb = if dry_run { "would " } else { "" };
+            println!(
+                "  {verb}{}: [{}] {} ({})",
+                entry.action, entry.kind, entry.path, entry.workspace
+            );
+        }
+        for entry in &report.repaired {
+            println!(
+                "  repaired {}: [{}] {}",
+                entry.action, entry.kind, entry.path
+            );
+        }
+        for entry in &report.failed {
+            println!("  error: {}: {}", entry.path, entry.error);
+        }
+        if report.already_clean {
+            println!("  ACL state is clean; nothing to repair");
+        }
+    }
+    Ok(if report.failed.is_empty() { 0 } else { 1 })
 }
 
 fn create(

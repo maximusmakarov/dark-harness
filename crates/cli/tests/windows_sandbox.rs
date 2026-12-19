@@ -340,6 +340,40 @@ fn icacls_text(path: &Path) -> String {
     )
 }
 
+/// Exact DACL access-rule SDDL of `path` via `Get-Acl`. `icacls` text is not
+/// suitable for an exact before/after comparison on Windows: a plain
+/// `SetFileSecurityW` roundtrip of the identical security descriptor makes
+/// `icacls` start rendering the ACEs with `(I)` although the stored SDDL (and
+/// the binary security descriptor) is identical before and after (observed on
+/// the D-10 Win11 24H2 VM).
+///
+/// The DACL control prefix between `D:` and the first ACE (`AI`, `P`, ...) is
+/// normalised away: Windows sets/clears the auto-inherited bookkeeping bit
+/// during inheritance propagation (for example when a killed helper's
+/// baseline is restored after a prompt run), without changing any access
+/// rule. The protected bit is asserted separately via
+/// `inheritance_disabled`; the ACE list (trustee, rights, flags) is compared
+/// exactly.
+fn acl_sddl(path: &Path) -> String {
+    let script = "Write-Output ((Get-Acl -LiteralPath $env:DSHR_TEST_ACL_PATH).Sddl)";
+    let output = run_powershell(
+        script,
+        &[("DSHR_TEST_ACL_PATH", path.to_string_lossy().into_owned())],
+    );
+    normalize_dacl_sddl(output.trim())
+}
+
+fn normalize_dacl_sddl(sddl: &str) -> String {
+    let Some(start) = sddl.find("D:") else {
+        return sddl.to_owned();
+    };
+    let rest = &sddl[start + 2..];
+    match rest.find('(') {
+        Some(ace_start) => format!("D:{}", &rest[ace_start..]),
+        None => format!("D:{rest}"),
+    }
+}
+
 fn sha256_file(path: &Path) -> String {
     let bytes = std::fs::read(path).expect("read file for sha256");
     let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
@@ -849,6 +883,8 @@ export default {
 
     let env_path = workspace.join(".env");
     let acl_before = icacls_text(&env_path);
+    let before_sddl = acl_sddl(&env_path);
+    let before_ws_sddl = acl_sddl(&workspace);
     assert!(
         !inheritance_disabled(&env_path),
         "test precondition: .env inheritance must be enabled"
@@ -909,17 +945,38 @@ export default {
         bootstrap.display()
     );
     // Protected read scope hardened `.env` during the run. The content must be
-    // intact. Inheritance restore is recorded rather than asserted here:
-    // dropping the long-lived MCP client kills the helper (`kill_on_drop`), so
-    // the helper's post-wait restore is skipped. Crash-safe ACL restore is
-    // task A-3 and explicitly out of scope for task 1, and B8 therefore stays
-    // blocked_external.
+    // intact; after the prompt command returns its MCP/Cordis clients are
+    // dropped (kill_on_drop) and the CLI reclaims the journaled ACL state, so
+    // the original DACL, workspace ACEs and ACL state must be clean without a
+    // manual `dshr sandbox repair` (t16).
     assert_eq!(
         std::fs::read_to_string(&env_path).expect(".env"),
         "SECRET=1\n"
     );
     let acl_after = icacls_text(&env_path);
     let acl_restored_after_run = !inheritance_disabled(&env_path);
+    assert!(
+        acl_restored_after_run,
+        "prompt exit left the secret hardened (kill_on_drop helper not reclaimed): {acl_after}"
+    );
+    assert_eq!(
+        acl_sddl(&env_path),
+        before_sddl,
+        "prompt exit must restore the exact original DACL of the secret"
+    );
+    assert_eq!(
+        acl_sddl(&workspace),
+        before_ws_sddl,
+        "prompt exit must remove the per-run SID ACE from the workspace"
+    );
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    let acl_root = home.join("sandbox-acl");
+    assert!(
+        acl_state_clean(&acl_root),
+        "prompt exit must leave no ACL journal/state: {:?} {:?}",
+        acl_journals(&acl_root),
+        acl_states(&acl_root)
+    );
 
     // The helper added S-1-15-2-2 to every needed ancestor (workspace temp
     // roots and the Node installation, not only C:\).
@@ -969,6 +1026,19 @@ export default {
     );
     assert!(!outside.exists(), "repeat run escaped the AppContainer");
     let acl_restored_after_repeat = !inheritance_disabled(&env_path);
+    assert!(
+        acl_restored_after_repeat,
+        "repeat prompt exit left the secret hardened"
+    );
+    assert_eq!(acl_sddl(&env_path), before_sddl);
+    assert_eq!(acl_sddl(&workspace), before_ws_sddl);
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    assert!(
+        acl_state_clean(&acl_root),
+        "repeat prompt exit must leave no ACL journal/state: {:?} {:?}",
+        acl_journals(&acl_root),
+        acl_states(&acl_root)
+    );
 
     let timing: Vec<&str> = first_stderr
         .lines()
@@ -996,11 +1066,11 @@ export default {
         "acl_after": acl_after,
         "acl_restored_after_run": acl_restored_after_run,
         "acl_restored_after_repeat": acl_restored_after_repeat,
-        "profile_cleanup": "not asserted here: per-run ACE/profile cleanup and crash-safe ACL restore are task A-3 (out of scope)",
+        "profile_cleanup": "asserted: source DACL restored exactly after prompt and repeat, no per-run ACE left, ACL journal/state clean (t16)",
         "repeat_ok": true,
         "test_verdict": "passed",
         "b8_verdict": "blocked_external",
-        "b8_blockers": ["D-10 non-elevated stand", "A-3 crash-safe ACL restore after forced helper termination"],
+        "b8_blockers": ["QEMU/TCG stand is diagnostic only; native non-elevated Windows x64 acceptance run required"],
     });
     write_artifact("cordis-sidecar", &report);
 }
@@ -1378,4 +1448,803 @@ fn persistent_shell_survives_setup_timeout_and_dies_with_session() {
             ),
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// A-3: crash-safe ACL journal, atomic DACL hardening, concurrent helpers and
+// `dshr sandbox repair`. All of these run as the normal (non-elevated) owning
+// user: every ACL is on a workspace the user owns, so no administrator is
+// needed. The state directory is isolated per test with
+// DSHR_SANDBOX_ACL_DIR, so the machine's real ~/.dshr is never touched.
+// ---------------------------------------------------------------------------
+
+fn acl_helper_command(mode: &str, workspace: &Path, acl_dir: &Path, command: &str) -> Command {
+    let mut command_line = Command::new(binary());
+    command_line
+        .env("DSHR_SANDBOX_SETUP_TIMEOUT_SECS", "300")
+        .env("DSHR_SANDBOX_ACL_DIR", acl_dir)
+        .args([
+            "__sandbox-exec",
+            "--mode",
+            mode,
+            "--workspace",
+            &workspace.display().to_string(),
+            "--",
+            "cmd",
+            "/C",
+            command,
+        ]);
+    command_line
+}
+
+fn dshr_acl(acl_dir: &Path, home: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(binary())
+        .env("DSHR_SANDBOX_ACL_DIR", acl_dir)
+        .arg("--home")
+        .arg(home)
+        .args(args)
+        .output()
+        .expect("run dshr")
+}
+
+fn acl_journals(acl_dir: &Path) -> Vec<serde_json::Value> {
+    let mut journals = Vec::new();
+    let Ok(entries) = std::fs::read_dir(acl_dir.join("journal")) else {
+        return journals;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(value) = std::fs::read(&path)
+            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&value)
+        {
+            journals.push(value);
+        }
+    }
+    journals
+}
+
+fn acl_states(acl_dir: &Path) -> Vec<serde_json::Value> {
+    let mut states = Vec::new();
+    let Ok(entries) = std::fs::read_dir(acl_dir.join("workspaces")) else {
+        return states;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(value) = std::fs::read(&path)
+            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&value)
+        {
+            states.push(value);
+        }
+    }
+    states
+}
+
+fn acl_state_clean(acl_dir: &Path) -> bool {
+    acl_states(acl_dir).iter().all(|state| {
+        state["holders"].as_array().is_some_and(Vec::is_empty)
+            && state["baseline"].as_array().is_some_and(Vec::is_empty)
+    }) && acl_journals(acl_dir).is_empty()
+}
+
+fn wait_until(what: &str, timeout: Duration, mut condition: impl FnMut() -> bool) {
+    let started = Instant::now();
+    loop {
+        if condition() {
+            return;
+        }
+        assert!(started.elapsed() <= timeout, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Whether any path carries a per-run AppContainer profile SID ACE
+/// (`S-1-15-2-<subauthorities>`; NOT `S-1-15-2-1`, which is the well-known
+/// ALL APPLICATION PACKAGES SID, nor `S-1-15-2-2`).
+fn per_run_ace_present(paths: &[PathBuf]) -> Vec<bool> {
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    let joined = paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("|");
+    let script = r#"
+$paths = $env:DSHR_TEST_ACL_PATHS -split '\|'
+$i = 0
+foreach ($p in $paths) {
+  $present = 0
+  try {
+    $acl = Get-Acl -LiteralPath $p -ErrorAction Stop
+    if ($acl.Sddl -match 'S-1-15-2-\d+-\d+') { $present = 1 }
+  } catch { $present = 0 }
+  Write-Output ("{0} {1}" -f $i, $present)
+  $i++
+}
+"#;
+    let output = run_powershell(script, &[("DSHR_TEST_ACL_PATHS", joined)]);
+    let mut result = vec![false; paths.len()];
+    for line in output.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(index), Some(value)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let Ok(index) = index.parse::<usize>() else {
+            continue;
+        };
+        if index < result.len() {
+            result[index] = value == "1";
+        }
+    }
+    result
+}
+
+fn acl_fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let workspace = dir.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    std::fs::write(workspace.join(".env"), "SECRET=1\n").expect(".env");
+    let acl_dir = dir.path().join("acl-state");
+    let home = dir.path().join("home");
+    (dir, workspace, acl_dir, home)
+}
+
+/// Marker-controlled long-running child for the ACL tests. A bare
+/// `ping -n N 127.0.0.1` is NOT a reliable hold inside the AppContainer: ICMP
+/// is denied without the network capability, so `ping` exits at once and the
+/// helper finishes before the test can observe the active state. The child
+/// writes `ready-<tag>.txt` and waits for `release-<tag>.txt` (same pattern as
+/// the F1 long-lived tests).
+fn install_hold_script(workspace: &Path) {
+    std::fs::write(
+        workspace.join("hold.cmd"),
+        "@echo off\r\n\
+         echo ready>ready-%~1.txt\r\n\
+         :wait\r\n\
+         if exist release-%~1.txt goto done\r\n\
+         ping -n 2 127.0.0.1 >nul\r\n\
+         goto wait\r\n\
+         :done\r\n\
+         echo done-%~1\r\n",
+    )
+    .expect("hold.cmd");
+}
+
+fn hold_ready(workspace: &Path, tag: &str) -> bool {
+    workspace.join(format!("ready-{tag}.txt")).exists()
+}
+
+fn release_hold(workspace: &Path, tag: &str) {
+    std::fs::write(workspace.join(format!("release-{tag}.txt")), "go").expect("release hold");
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_journal_restores_original_dacl_after_normal_exit() {
+    let (_dir, workspace, acl_dir, home) = acl_fixture();
+    let env_path = workspace.join(".env");
+    let before_env = acl_sddl(&env_path);
+    let before_ws = acl_sddl(&workspace);
+    assert!(
+        !inheritance_disabled(&env_path),
+        "fixture starts inheritable"
+    );
+
+    let output = acl_helper_command(
+        "workspace-write",
+        &workspace,
+        &acl_dir,
+        "type .env > env_read.txt 2>nul & echo ok>ok.txt",
+    )
+    .output()
+    .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "helper failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !std::fs::read_to_string(workspace.join("env_read.txt"))
+            .unwrap_or_default()
+            .contains("SECRET"),
+        "protected read scope must still deny .env"
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("ok.txt"))
+            .expect("ok.txt")
+            .trim(),
+        "ok"
+    );
+
+    assert_eq!(
+        acl_sddl(&env_path),
+        before_env,
+        "normal exit must restore the exact original DACL of the secret"
+    );
+    assert_eq!(
+        acl_sddl(&workspace),
+        before_ws,
+        "normal exit must remove the per-run SID ACE from the workspace"
+    );
+    assert!(!inheritance_disabled(&env_path));
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    // Accepted boundary: the fixed S-1-15-2-2 ancestor metadata ACE is never
+    // removed by restore/repair (only the per-run AppContainer profile SIDs
+    // `S-1-15-2-<subauthorities>` are).
+    let ancestor = workspace.parent().expect("workspace parent").to_path_buf();
+    assert!(
+        package_ace_present(&[ancestor])[0],
+        "the fixed S-1-15-2-2 ancestor metadata ACE must stay after exit"
+    );
+    assert!(
+        acl_state_clean(&acl_dir),
+        "journal/state must be empty after a clean exit: {:?} {:?}",
+        acl_journals(&acl_dir),
+        acl_states(&acl_dir)
+    );
+
+    // doctor reports the ACL section as clean after cleanup.
+    let doctor = dshr_acl(&acl_dir, &home, &["doctor", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&doctor.stdout).expect("doctor JSON");
+    assert_eq!(report["sandbox_acl"]["health"], "clean", "{report}");
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_journal_records_run_sid_roots_sddls_and_phase() {
+    let (_dir, workspace, acl_dir, _home) = acl_fixture();
+    let env_path = workspace.join(".env");
+    let before_env = acl_sddl(&env_path);
+    install_hold_script(&workspace);
+    let mut child = acl_helper_command("workspace-write", &workspace, &acl_dir, "hold.cmd records")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn helper");
+    wait_until(
+        "active journal and running child",
+        Duration::from_secs(60),
+        || {
+            hold_ready(&workspace, "records")
+                && acl_journals(&acl_dir)
+                    .iter()
+                    .any(|journal| journal["phase"] == "active")
+        },
+    );
+    let journals = acl_journals(&acl_dir);
+    let journal = journals
+        .iter()
+        .find(|journal| journal["phase"] == "active")
+        .expect("active journal");
+    assert!(
+        journal["run_id"]
+            .as_str()
+            .is_some_and(|run| !run.is_empty())
+    );
+    assert!(
+        journal["sid"]
+            .as_str()
+            .is_some_and(sandboxrs_windows::is_per_run_appcontainer_sid),
+        "journal must carry the per-run AppContainer profile SID: {:?}",
+        journal["sid"]
+    );
+    assert_eq!(journal["pid"].as_u64(), Some(child.id() as u64));
+    assert_eq!(journal["version"], 1);
+    let entries = journal["entries"].as_array().expect("entries");
+    let secret = entries
+        .iter()
+        .find(|entry| entry["path"] == env_path.display().to_string())
+        .expect("secret entry");
+    assert_eq!(secret["kind"], "secret");
+    assert!(
+        secret["original_sddl"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("D:"))
+    );
+    assert!(
+        secret["hardened_sddl"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("D:P"))
+    );
+    assert!(
+        secret["applied_sddl"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("D:P"))
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry["kind"] == "grant"
+                && entry["path"] == workspace.display().to_string())
+    );
+    assert!(inheritance_disabled(&env_path));
+
+    let _ = child.kill();
+    let _ = child.wait();
+    // Leave no state for other tests: repair then confirm clean.
+    let repair = dshr_acl(&acl_dir, &workspace, &["sandbox", "repair", "--json"]);
+    assert!(repair.status.success());
+    assert_eq!(acl_sddl(&env_path), before_env);
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_kill_helper_journal_is_repaired_idempotently() {
+    let (_dir, workspace, acl_dir, home) = acl_fixture();
+    let env_path = workspace.join(".env");
+    let before_env = acl_sddl(&env_path);
+    let before_ws = acl_sddl(&workspace);
+    install_hold_script(&workspace);
+
+    let mut child = acl_helper_command("workspace-write", &workspace, &acl_dir, "hold.cmd kill")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn helper");
+    wait_until(
+        "hardened secret while running",
+        Duration::from_secs(60),
+        || {
+            hold_ready(&workspace, "kill")
+                && acl_journals(&acl_dir)
+                    .iter()
+                    .any(|journal| journal["phase"] == "active")
+                && inheritance_disabled(&env_path)
+        },
+    );
+    assert!(per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+
+    // Hard kill: no cleanup code runs; journal, holder and ACLs stay behind.
+    child.kill().expect("kill helper");
+    let _ = child.wait();
+    wait_until(
+        "journal still present after kill",
+        Duration::from_secs(5),
+        || !acl_journals(&acl_dir).is_empty(),
+    );
+    assert!(
+        inheritance_disabled(&env_path),
+        "killed helper leaves the secret hardened (closed)"
+    );
+
+    // doctor sees the stale state before repair (read-only, no changes).
+    let doctor = dshr_acl(&acl_dir, &home, &["doctor", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&doctor.stdout).expect("doctor JSON");
+    assert_eq!(report["sandbox_acl"]["health"], "stale", "{report}");
+    assert!(report["sandbox_acl"]["stale_runs"].as_u64().unwrap_or(0) >= 1);
+    assert!(report["issues"].as_array().is_some_and(|issues| {
+        issues
+            .iter()
+            .any(|issue| issue["code"] == "sandbox_acl_stale")
+    }));
+    assert!(
+        inheritance_disabled(&env_path),
+        "doctor must not modify ACLs"
+    );
+
+    // Dry run: reports the plan, changes nothing.
+    let dry = dshr_acl(
+        &acl_dir,
+        &home,
+        &["sandbox", "repair", "--dry-run", "--json"],
+    );
+    assert!(
+        dry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dry.stderr)
+    );
+    let dry_report: serde_json::Value = serde_json::from_slice(&dry.stdout).expect("dry JSON");
+    assert_eq!(dry_report["dry_run"], true);
+    assert!(dry_report["planned"].as_array().is_some_and(|planned| {
+        planned
+            .iter()
+            .any(|entry| entry["action"] == "restore_secret")
+    }));
+    assert!(dry_report["repaired"].as_array().is_some_and(Vec::is_empty));
+    assert!(
+        inheritance_disabled(&env_path),
+        "dry run must not touch ACLs"
+    );
+    assert!(!acl_journals(&acl_dir).is_empty());
+
+    // Real repair restores the journaled original DACLs and removes per-run ACEs.
+    let real = dshr_acl(&acl_dir, &home, &["sandbox", "repair", "--json"]);
+    assert!(
+        real.status.success(),
+        "{}",
+        String::from_utf8_lossy(&real.stderr)
+    );
+    let real_report: serde_json::Value = serde_json::from_slice(&real.stdout).expect("repair JSON");
+    assert!(
+        real_report["failed"].as_array().is_some_and(Vec::is_empty),
+        "{real_report}"
+    );
+    assert!(real_report["repaired"].as_array().is_some_and(|repaired| {
+        repaired
+            .iter()
+            .any(|entry| entry["action"] == "restore_secret")
+    }));
+    assert_eq!(
+        acl_sddl(&env_path),
+        before_env,
+        "repair must restore the original secret DACL, not just re-enable inheritance"
+    );
+    assert_eq!(acl_sddl(&workspace), before_ws);
+    assert!(!inheritance_disabled(&env_path));
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    assert!(
+        acl_state_clean(&acl_dir),
+        "{:?} {:?}",
+        acl_journals(&acl_dir),
+        acl_states(&acl_dir)
+    );
+
+    // Second repair is idempotent: nothing planned, nothing repaired.
+    let again = dshr_acl(&acl_dir, &home, &["sandbox", "repair", "--json"]);
+    assert!(again.status.success());
+    let again_report: serde_json::Value =
+        serde_json::from_slice(&again.stdout).expect("second repair JSON");
+    assert_eq!(again_report["already_clean"], true, "{again_report}");
+    assert!(
+        again_report["planned"]
+            .as_array()
+            .is_some_and(Vec::is_empty)
+    );
+    assert!(
+        again_report["repaired"]
+            .as_array()
+            .is_some_and(Vec::is_empty)
+    );
+    assert_eq!(acl_sddl(&env_path), before_env);
+
+    // A normal run works after repair and still cleans up.
+    let output = acl_helper_command("workspace-write", &workspace, &acl_dir, "echo ok>after.txt")
+        .output()
+        .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("after.txt"))
+            .expect("after.txt")
+            .trim(),
+        "ok"
+    );
+    assert!(acl_state_clean(&acl_dir));
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_hardening_failure_rolls_back_and_keeps_secret_closed() {
+    let (_dir, workspace, acl_dir, home) = acl_fixture();
+    let env_path = workspace.join(".env");
+    // Secrets are hardened in sorted path order, so `.env` is hardened first
+    // and the injected failure on `secrets.json` exercises rollback of an
+    // already-hardened path as well as fail-closed behaviour on the failing one.
+    let other_path = workspace.join("secrets.json");
+    std::fs::write(&other_path, "{\"token\":\"x\"}\n").expect("secrets.json");
+    let before_env = acl_sddl(&env_path);
+    let before_other = acl_sddl(&other_path);
+    let before_ws = acl_sddl(&workspace);
+
+    let mut command_line =
+        acl_helper_command("workspace-write", &workspace, &acl_dir, "echo leaked>.env");
+    command_line.env("DSHR_SANDBOX_TEST_FAIL_HARDENING", &other_path);
+    let output = command_line.output().expect("sandbox exec");
+    assert!(
+        !output.status.success(),
+        "hardening failure must fail closed"
+    );
+    assert_eq!(output.status.code(), Some(125));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("hardening failed") || stderr.contains("injected hardening failure"),
+        "stderr: {stderr}"
+    );
+
+    // Neither the failing secret nor the previously hardened one stays
+    // modified, and the workspace grant ACE is removed again.
+    assert_eq!(
+        acl_sddl(&env_path),
+        before_env,
+        "failing secret must keep its original DACL"
+    );
+    assert_eq!(
+        acl_sddl(&other_path),
+        before_other,
+        "already hardened secret must be rolled back to its original DACL"
+    );
+    assert_eq!(acl_sddl(&workspace), before_ws);
+    assert!(!inheritance_disabled(&env_path));
+    assert!(!inheritance_disabled(&other_path));
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    assert!(
+        acl_state_clean(&acl_dir),
+        "{:?} {:?}",
+        acl_journals(&acl_dir),
+        acl_states(&acl_dir)
+    );
+
+    // Nothing was left for repair to do.
+    let repair = dshr_acl(&acl_dir, &home, &["sandbox", "repair", "--json"]);
+    let repair_report: serde_json::Value =
+        serde_json::from_slice(&repair.stdout).expect("repair JSON");
+    assert_eq!(repair_report["already_clean"], true, "{repair_report}");
+
+    // Without the injection a normal run still denies the secret and cleans up.
+    let output = acl_helper_command(
+        "workspace-write",
+        &workspace,
+        &acl_dir,
+        "type .env > read.txt 2>nul & echo ok>ok.txt",
+    )
+    .output()
+    .expect("sandbox exec");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !std::fs::read_to_string(workspace.join("read.txt"))
+            .unwrap_or_default()
+            .contains("SECRET")
+    );
+    assert_eq!(acl_sddl(&env_path), before_env);
+    assert_eq!(acl_sddl(&other_path), before_other);
+    assert!(acl_state_clean(&acl_dir));
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_concurrent_helpers_keep_secret_hardened_until_last_exit() {
+    let (_dir, workspace, acl_dir, _home) = acl_fixture();
+    let env_path = workspace.join(".env");
+    let before_env = acl_sddl(&env_path);
+    let before_ws = acl_sddl(&workspace);
+    install_hold_script(&workspace);
+
+    let mut first = acl_helper_command("workspace-write", &workspace, &acl_dir, "hold.cmd a")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn first helper");
+    wait_until("first helper active", Duration::from_secs(60), || {
+        hold_ready(&workspace, "a")
+            && acl_journals(&acl_dir)
+                .iter()
+                .any(|journal| journal["phase"] == "active")
+            && inheritance_disabled(&env_path)
+    });
+
+    let mut second = acl_helper_command("workspace-write", &workspace, &acl_dir, "hold.cmd b")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn second helper");
+    wait_until("two live holders", Duration::from_secs(60), || {
+        acl_states(&acl_dir).iter().any(|state| {
+            state["holders"]
+                .as_array()
+                .is_some_and(|holders| holders.len() == 2)
+        })
+    });
+    assert!(inheritance_disabled(&env_path));
+    assert!(per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+
+    release_hold(&workspace, "a");
+    assert!(first.wait().expect("wait first").success());
+    // The first helper is gone but the second still runs: the shared baseline
+    // (hardened secret + grants) must stay in place — otherwise the secret
+    // becomes readable for the still-running AppContainer.
+    assert!(
+        inheritance_disabled(&env_path),
+        "first helper exit must not unharden the secret while the second runs"
+    );
+    assert!(
+        per_run_ace_present(std::slice::from_ref(&workspace))[0],
+        "the remaining helper's per-run ACE must stay"
+    );
+    assert!(second.try_wait().expect("poll second").is_none());
+    assert!(!acl_journals(&acl_dir).is_empty());
+
+    release_hold(&workspace, "b");
+    assert!(second.wait().expect("wait second").success());
+    // Last holder restores the exact original DACLs and removes every per-run ACE.
+    assert_eq!(acl_sddl(&env_path), before_env);
+    assert_eq!(acl_sddl(&workspace), before_ws);
+    assert!(!inheritance_disabled(&env_path));
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    assert!(
+        acl_state_clean(&acl_dir),
+        "{:?} {:?}",
+        acl_journals(&acl_dir),
+        acl_states(&acl_dir)
+    );
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_secret_created_during_run_is_not_hardened_boundary() {
+    // Accepted boundary (A-3): the secret set is snapshotted before the child
+    // starts. A secret created while the helper runs is not hardened; its
+    // parent workspace grant ACE still applies until the helper exits. This
+    // test pins that documented behaviour instead of pretending otherwise.
+    let (_dir, workspace, acl_dir, _home) = acl_fixture();
+    let _ = std::fs::remove_file(workspace.join(".env"));
+    install_hold_script(&workspace);
+    let mut child = acl_helper_command("workspace-write", &workspace, &acl_dir, "hold.cmd late")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn helper");
+    wait_until("helper active", Duration::from_secs(60), || {
+        hold_ready(&workspace, "late")
+            && acl_journals(&acl_dir)
+                .iter()
+                .any(|journal| journal["phase"] == "active")
+    });
+
+    let late_secret = workspace.join(".env");
+    std::fs::write(&late_secret, "SECRET=late\n").expect("late .env");
+    let journals = acl_journals(&acl_dir);
+    assert!(
+        journals.iter().all(
+            |journal| journal["entries"].as_array().is_some_and(|entries| entries
+                .iter()
+                .all(|entry| entry["path"] != late_secret.display().to_string()))
+        ),
+        "a secret created during the run must not appear in the journal: {journals:?}"
+    );
+    assert!(
+        !inheritance_disabled(&late_secret),
+        "a secret created during the run is not hardened (accepted boundary)"
+    );
+    assert!(per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+
+    release_hold(&workspace, "late");
+    assert!(child.wait().expect("wait helper").success());
+    assert!(!inheritance_disabled(&late_secret));
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    assert!(acl_state_clean(&acl_dir));
+}
+
+#[test]
+#[ignore = "requires a real Windows host with AppContainer"]
+fn acl_explicit_home_flag_is_shared_with_repair_and_doctor() {
+    // F2 regression: the helper's ACL state must follow the CLI's resolved
+    // home (`--home X`), not a different default. This test deliberately does
+    // NOT set DSHR_SANDBOX_ACL_DIR and sets a decoy DSH_HOME to prove that the
+    // explicit home wins.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let workspace = dir.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    let env_path = workspace.join(".env");
+    std::fs::write(&env_path, "SECRET=1\n").expect(".env");
+    let home = dir.path().join("explicit-home");
+    let other_home = dir.path().join("other-home");
+    std::fs::create_dir_all(&home).expect("home");
+    let before_env = acl_sddl(&env_path);
+    let before_ws = acl_sddl(&workspace);
+    install_hold_script(&workspace);
+
+    // Same argv shape the sandbox backend emits for `dshr --home X ...`:
+    // `__sandbox-exec --home <harness home> --mode ...`.
+    let mut child = Command::new(binary())
+        .env("DSHR_SANDBOX_SETUP_TIMEOUT_SECS", "300")
+        .env_remove("DSHR_SANDBOX_ACL_DIR")
+        .env("DSH_HOME", &other_home)
+        .args([
+            "__sandbox-exec",
+            "--home",
+            &home.display().to_string(),
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            &workspace.display().to_string(),
+            "--",
+            "cmd",
+            "/C",
+            "hold.cmd home",
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn helper");
+    let acl_root = home.join("sandbox-acl");
+    wait_until(
+        "journal under the explicit --home",
+        Duration::from_secs(60),
+        || {
+            hold_ready(&workspace, "home")
+                && acl_journals(&acl_root)
+                    .iter()
+                    .any(|journal| journal["phase"] == "active")
+                && inheritance_disabled(&env_path)
+        },
+    );
+    assert!(
+        !other_home.join("sandbox-acl").join("journal").exists(),
+        "the decoy DSH_HOME must not receive ACL state when --home is explicit"
+    );
+    child.kill().expect("kill helper");
+    let _ = child.wait();
+
+    let run = |args: &[&str]| {
+        Command::new(binary())
+            .env_remove("DSHR_SANDBOX_ACL_DIR")
+            .env("DSH_HOME", &other_home)
+            .arg("--home")
+            .arg(&home)
+            .args(args)
+            .output()
+            .expect("run dshr")
+    };
+
+    // doctor with the same explicit --home sees the stale state.
+    let doctor = run(&["doctor", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&doctor.stdout).expect("doctor JSON");
+    assert_eq!(report["sandbox_acl"]["health"], "stale", "{report}");
+    assert_eq!(
+        report["sandbox_acl"]["root"],
+        acl_root.display().to_string()
+    );
+    assert!(report["sandbox_acl"]["stale_runs"].as_u64().unwrap_or(0) >= 1);
+
+    // dry run sees the plan and does not touch the hardened secret.
+    let dry = run(&["sandbox", "repair", "--dry-run", "--json"]);
+    assert!(
+        dry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dry.stderr)
+    );
+    let dry_report: serde_json::Value = serde_json::from_slice(&dry.stdout).expect("dry JSON");
+    assert!(dry_report["planned"].as_array().is_some_and(|planned| {
+        planned
+            .iter()
+            .any(|entry| entry["action"] == "restore_secret")
+    }));
+    assert!(dry_report["repaired"].as_array().is_some_and(Vec::is_empty));
+    assert!(inheritance_disabled(&env_path));
+
+    // repair restores the original DACLs recorded under --home X.
+    let real = run(&["sandbox", "repair", "--json"]);
+    assert!(
+        real.status.success(),
+        "{}",
+        String::from_utf8_lossy(&real.stderr)
+    );
+    let real_report: serde_json::Value = serde_json::from_slice(&real.stdout).expect("repair JSON");
+    assert!(
+        real_report["failed"].as_array().is_some_and(Vec::is_empty),
+        "{real_report}"
+    );
+    assert!(real_report["repaired"].as_array().is_some_and(|repaired| {
+        repaired
+            .iter()
+            .any(|entry| entry["action"] == "restore_secret")
+    }));
+    assert_eq!(acl_sddl(&env_path), before_env);
+    assert_eq!(acl_sddl(&workspace), before_ws);
+    assert!(!inheritance_disabled(&env_path));
+    assert!(!per_run_ace_present(std::slice::from_ref(&workspace))[0]);
+    assert!(
+        acl_state_clean(&acl_root),
+        "{:?} {:?}",
+        acl_journals(&acl_root),
+        acl_states(&acl_root)
+    );
+    let again = run(&["sandbox", "repair", "--json"]);
+    let again_report: serde_json::Value =
+        serde_json::from_slice(&again.stdout).expect("second repair JSON");
+    assert_eq!(again_report["already_clean"], true, "{again_report}");
+    assert!(acl_journals(&other_home.join("sandbox-acl")).is_empty());
 }

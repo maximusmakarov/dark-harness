@@ -25,6 +25,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import shutil
@@ -269,12 +270,75 @@ def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
             "plugins": plugins,
         }
 
+    def installed_index_document(base: str) -> dict:
+        """A tiny index whose entry is already enabled in the home config.
+
+        The localized panel tests use it to pin the `installed` suffix without
+        touching the 25-entry fixture the legacy market checks count.
+        """
+        registry = f"{base}/registry"
+        return {
+            "format": 1,
+            "title": "E2E Installed Market",
+            "description": "Index with an entry already present in config.",
+            "metadata": {
+                "categories": {"tools": {"title": {"en": "Tools"}}},
+                "labels": {"new": {"title": {"en": "New"}}},
+                "sortKeys": {"stars": {"title": {"en": "Stars"}, "order": "desc"}},
+            },
+            "plugins": [
+                {
+                    "name": "demo",
+                    "title": "E2E Installed",
+                    "description": "Already installed in this home.",
+                    "author": "E2E",
+                    "metadata": {
+                        "category": "tools",
+                        "labels": ["new"],
+                        "sortKeys": {"stars": 10},
+                    },
+                    "versions": [
+                        {
+                            "version": "1.0.0",
+                            "publishTimestamp": 1788000000,
+                            "source": {"type": "npm", "registry": registry},
+                        }
+                    ],
+                },
+                {
+                    "name": MARKET_PACKAGE,
+                    "title": "E2E Installable",
+                    "description": "Installs from the loopback registry.",
+                    "author": "E2E",
+                    "metadata": {
+                        "category": "tools",
+                        "labels": ["new"],
+                        "sortKeys": {"stars": 5},
+                    },
+                    "versions": [
+                        {
+                            "version": "1.0.0",
+                            "publishTimestamp": 1788000000,
+                            "source": {"type": "npm", "registry": registry},
+                        },
+                        {
+                            "version": "1.1.0",
+                            "publishTimestamp": 1790476800,
+                            "source": {"type": "npm", "registry": registry},
+                        },
+                    ],
+                },
+            ],
+        }
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802 - http.server API
             base = f"http://127.0.0.1:{self.server.server_address[1]}"
             path = self.path.split("?", 1)[0]
             content_type = "application/json"
-            if path == "/index.json":
+            if path == "/installed-index.json":
+                payload = json.dumps(installed_index_document(base)).encode()
+            elif path == "/index.json":
                 payload = json.dumps(index_document(base)).encode()
             elif path == f"/registry/{MARKET_PACKAGE}":
                 packument = {
@@ -845,6 +909,9 @@ def run(args: argparse.Namespace) -> int:
         # installs from a fake npm registry: no external network is involved.
         market_server, market_index_url, market_registry_url = start_market_server()
         market_port = market_server.server_address[1]
+        market_installed_index_url = market_index_url.replace(
+            "/index.json", "/installed-index.json"
+        )
         # One npm-installed Cordis plugin so the Installed tab has a real
         # manifest version; the entry is a no-op sidecar plugin.
         # The profile is pinned below (`--profile default`), so the install
@@ -4956,6 +5023,762 @@ window.__ModuleLoader__.load({
             )
             == {"panel": "settings", "shell": "ready"},
         )
+
+        def official_panels_put_indexes(indexes: list[str]) -> None:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}/v1/plugins/market/indexes",
+                method="PUT",
+                data=json.dumps({"indexes": indexes}).encode(),
+                headers={
+                    "Authorization": f"Bearer {TOKEN}",
+                    "Content-Type": "application/json",
+                },
+            )
+            urllib.request.urlopen(request, timeout=10).read()
+
+        # Point the panel at the tiny fixture that contains a plugin already
+        # enabled in this home (`demo`), so the localized `installed` suffix is
+        # deterministic and the 25-entry legacy fixture stays untouched.
+        official_panels_put_indexes([market_installed_index_url])
+        evaluate(smoke, dt, "window.__dshrBeforeIndexReload = true; true")
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "window.__dshrBeforeIndexReload === undefined && !!document.getElementById('dshr-settings-panel')",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="official shell settings hash after index switch",
+        )
+
+        # ------------------------------------------------------------------
+        # Russian custom panels on `/` (Settings / Plugins / Market).
+        #
+        # The language select writes `ui.language` through the server and the
+        # shared language store re-renders the mounted panels immediately —
+        # no reload, the same DOM node, and the unsaved model draft and the
+        # saved notice survive. English stays the fallback for a missing key
+        # and the previous English labels are pinned as a regression.
+        # ------------------------------------------------------------------
+        def official_panels_eval(script: str):
+            return json.loads(
+                evaluate(smoke, dt, "JSON.stringify((() => {" + script + "})())")
+            )
+
+        def official_panels_set(
+            selector: str, value: str, prototype: str, event: str
+        ) -> None:
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const el = document.querySelector(%s);
+                    if (!el) throw new Error('missing ' + %s);
+                    const setter = Object.getOwnPropertyDescriptor(window.%s.prototype, 'value').set;
+                    setter.call(el, %s);
+                    el.dispatchEvent(new Event(%s, {bubbles: true}));
+                    return true;
+                })()"""
+                % (
+                    json.dumps(selector),
+                    json.dumps(selector),
+                    prototype,
+                    json.dumps(value),
+                    json.dumps(event),
+                ),
+            )
+
+        def official_panels_post_json(path: str, body: dict) -> tuple[int, dict]:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}{path}",
+                data=json.dumps(body).encode(),
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {TOKEN}",
+                    "Content-Type": "application/json",
+                },
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    raw = response.read()
+                    return response.status, (json.loads(raw) if raw else {})
+            except urllib.error.HTTPError as error:
+                raw = error.read()
+                try:
+                    return error.code, (json.loads(raw) if raw else {})
+                except ValueError:
+                    return error.code, {"text": raw.decode("utf-8", "replace")}
+
+        def official_panels_invalid_model_alert(model: str) -> dict:
+            official_panels_set("#dshr-settings-model", model, "HTMLInputElement", "input")
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-settings-model-save').click(); true",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('#dshr-settings-panel [role=alert]')?.textContent || ''",
+                )
+                != "",
+                timeout=STEP_TIMEOUT,
+                label="invalid model server error alert",
+            )
+            return official_panels_eval(
+                """
+                const alert = document.querySelector('#dshr-settings-panel [role=alert]');
+                return {
+                    text: alert?.textContent || '',
+                    className: alert?.className || '',
+                };
+                """
+            )
+
+        PANEL_KEY_LEAK = re.compile(
+            r"(?<![A-Za-z0-9_.-])(?:panel|section|label|button|notice|loading|plugin|plugins|market)"
+            r"\.[A-Za-z][A-Za-z0-9.]*"
+        )
+
+        def official_panel_key_leaks(text: str) -> list[str]:
+            leaks = PANEL_KEY_LEAK.findall(text)
+            if "{name}" in text:
+                leaks.append("{name}")
+            return leaks
+
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-language')?.value || ''"
+            )
+            == "en"
+            and evaluate(smoke, dt, "!document.getElementById('dshr-settings-loading')") is True
+            and evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-model')?.value || ''"
+            )
+            != "",
+            timeout=STEP_TIMEOUT,
+            label="default settings ready for the language switch",
+        )
+        initial_model = str(
+            evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-model')?.value || ''"
+            )
+        )
+        ru_draft = "deepseek-flash-ru-draft"
+        official_panels_set("#dshr-settings-model", ru_draft, "HTMLInputElement", "input")
+        before_switch = official_panels_eval(
+            """
+            const panel = document.getElementById('dshr-settings-panel');
+            panel.__localeMarker = 'mounted';
+            window.__dshrPanelNoReload = 'kept';
+            return {draft: document.getElementById('dshr-settings-model')?.value || ''};
+            """
+        )
+        check(
+            "Settings model draft is editable before the language switch",
+            before_switch["draft"] == ru_draft,
+            before_switch,
+        )
+        official_panels_set(
+            "#dshr-settings-language", "ru", "HTMLSelectElement", "change"
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-official-panel')?.querySelector('strong')?.textContent || ''",
+            )
+            == "Настройки",
+            timeout=STEP_TIMEOUT,
+            label="ru settings title",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('#dshr-settings-panel [role=status]')?.textContent || ''",
+            )
+            == "Язык сохранён",
+            timeout=STEP_TIMEOUT,
+            label="ru language-saved notice",
+        )
+        ru_settings = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-official-panel');
+            const panel = document.getElementById('dshr-settings-panel');
+            return {
+                panel: root?.dataset.panel || '',
+                title: root?.querySelector('strong')?.textContent || '',
+                close: document.getElementById('dshr-panel-close')?.getAttribute('aria-label') || '',
+                toolbar: [...document.querySelectorAll('#dshr-official-toolbar button')]
+                    .map((button) => button.textContent || ''),
+                sections: [...document.querySelectorAll('#dshr-settings-panel [data-section] h3')]
+                    .map((heading) => heading.textContent || ''),
+                labels: [...document.querySelectorAll('#dshr-settings-panel label')]
+                    .map((label) => label.textContent || ''),
+                save: document.getElementById('dshr-settings-model-save')?.textContent || '',
+                notice: panel?.querySelector('[role=status]')?.textContent || '',
+                draft: document.getElementById('dshr-settings-model')?.value || '',
+                sameNode: panel?.__localeMarker === 'mounted',
+                noReload: window.__dshrPanelNoReload === 'kept',
+                language: document.getElementById('dshr-settings-language')?.value || '',
+                text: root?.innerText || '',
+            };
+            """
+        )
+        check(
+            "ru Settings panel renders Russian headings, tabs, labels, buttons and notice",
+            ru_settings["panel"] == "settings"
+            and ru_settings["title"] == "Настройки"
+            and ru_settings["close"] == "Закрыть"
+            and ru_settings["toolbar"] == ["Настройки", "Плагины", "Маркет"]
+            and ru_settings["sections"] == ["Общие", "Модели", "Качество", "Веб-поиск"]
+            and ru_settings["labels"] == ["Язык", "Провайдер", "Модель"]
+            and ru_settings["save"] == "Сохранить модель"
+            and ru_settings["notice"] == "Язык сохранён"
+            and ru_settings["language"] == "ru"
+            and not any(
+                english in ru_settings["text"]
+                for english in (
+                    "General",
+                    "Models",
+                    "Quality",
+                    "Web search",
+                    "Language saved",
+                    "Save model",
+                    "Provider",
+                    "Model",
+                )
+            ),
+            ru_settings,
+        )
+        check(
+            "switching the language re-renders the open Settings panel without reload or state loss",
+            ru_settings["sameNode"]
+            and ru_settings["noReload"]
+            and ru_settings["draft"] == ru_draft,
+            {
+                "sameNode": ru_settings["sameNode"],
+                "noReload": ru_settings["noReload"],
+                "draft": ru_settings["draft"],
+            },
+        )
+        check(
+            "ru Settings panel leaks no raw message keys or placeholders",
+            not official_panel_key_leaks(ru_settings["text"])
+            and not official_panel_key_leaks(ru_settings["notice"]),
+            official_panel_key_leaks(ru_settings["text"]),
+        )
+        ru_fallback = official_panels_eval(
+            """
+            const t = window.__dshrPanelT;
+            return {
+                language: window.__dshrOfficialLocale.getSnapshot().active,
+                missing: t('fallback.probe'),
+                unknown: t('probe.unknown'),
+            };
+            """
+        )
+        check(
+            "missing Russian keys fall back to English and unknown keys stay keys",
+            ru_fallback["language"] == "ru"
+            and ru_fallback["missing"] == "English fallback"
+            and ru_fallback["unknown"] == "probe.unknown",
+            ru_fallback,
+        )
+        # The server error envelope keeps the legacy English `error` and adds
+        # the localized `message`; the panel must show the localized text and
+        # the server must keep `error` English (F1).
+        invalid_model = "bad model"
+        ru_provider = str(
+            official_panels_eval(
+                "return document.getElementById('dshr-settings-provider')?.value || '';"
+            )
+        )
+        ru_error_status, ru_error_body = official_panels_post_json(
+            "/v1/config/model", {"provider": ru_provider, "model": invalid_model}
+        )
+        check(
+            "invalid model API keeps the legacy English error and returns a Russian message",
+            ru_error_status == 400
+            and ru_error_body.get("error") == "Bad Request"
+            and isinstance(ru_error_body.get("message"), str)
+            and bool(re.search(r"[А-Яа-яЁё]", ru_error_body["message"]))
+            and ru_error_body["message"] != ru_error_body["error"]
+            and ru_error_body.get("message_key") == "http.bad_request"
+            and ru_error_body.get("code") == "http.bad_request",
+            ru_error_body,
+        )
+        ru_model_alert = official_panels_invalid_model_alert(invalid_model)
+        check(
+            "RU Settings invalid model shows the Russian server message in role=alert",
+            ru_model_alert["className"] == "dshr-official-panel-error"
+            and ru_model_alert["text"] == ru_error_body["message"]
+            and bool(re.search(r"[А-Яа-яЁё]", ru_model_alert["text"]))
+            and ru_error_body["error"] not in ru_model_alert["text"],
+            {"alert": ru_model_alert, "server_error": ru_error_body.get("error")},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="ru settings closed",
+        )
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-plugins-list [data-plugin-name]').length",
+            )
+            > 0,
+            timeout=STEP_TIMEOUT,
+            label="ru plugins list",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-plugins-loading')"),
+            timeout=STEP_TIMEOUT,
+            label="ru plugins loaded",
+        )
+        ru_plugins = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-official-panel');
+            return {
+                panel: root?.dataset.panel || '',
+                title: root?.querySelector('strong')?.textContent || '',
+                rows: [...document.querySelectorAll('#dshr-plugins-list [data-plugin-name]')].map((row) => ({
+                    name: row.getAttribute('data-plugin-name') || '',
+                    meta: row.querySelector('.dshr-plugin-meta')?.textContent || '',
+                    toggle: row.querySelector('[data-plugin-toggle]')?.textContent || '',
+                })),
+                clients: document.getElementById('dshr-plugins-clients')?.textContent || '',
+                text: root?.innerText || '',
+            };
+            """
+        )
+        check(
+            "ru Plugins panel translates the title, plugin meta, toggle buttons and client halves",
+            ru_plugins["panel"] == "plugins"
+            and ru_plugins["title"] == "Плагины"
+            and all(row["toggle"] in ("Отключить", "Включить") for row in ru_plugins["rows"])
+            and all(
+                "включён" in row["meta"] or "отключён" in row["meta"]
+                for row in ru_plugins["rows"]
+            )
+            and any("файловый плагин" in row["meta"] for row in ru_plugins["rows"])
+            and all(
+                "file plugin" not in row["meta"]
+                and " · enabled" not in row["meta"]
+                and " · disabled" not in row["meta"]
+                for row in ru_plugins["rows"]
+            )
+            and ru_plugins["clients"].startswith("Клиентские половины: ")
+            and "Client halves:" not in ru_plugins["text"]
+            and "Loading plugins…" not in ru_plugins["text"]
+            and "No installed plugins" not in ru_plugins["text"],
+            ru_plugins,
+        )
+        check(
+            "ru Plugins panel leaks no raw message keys or placeholders",
+            not official_panel_key_leaks(ru_plugins["text"]),
+            official_panel_key_leaks(ru_plugins["text"]),
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="ru plugins closed",
+        )
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-market-list [data-market-name]').length",
+            )
+            > 0
+            and "Индекс:"
+            in str(evaluate(smoke, dt, "document.getElementById('dshr-market-status')?.textContent || ''")),
+            timeout=STEP_TIMEOUT,
+            label="ru market list",
+        )
+        ru_market = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-official-panel');
+            const rows = [...document.querySelectorAll('#dshr-market-list [data-market-name]')];
+            return {
+                panel: root?.dataset.panel || '',
+                title: root?.querySelector('strong')?.textContent || '',
+                search: document.getElementById('dshr-market-search-button')?.textContent || '',
+                placeholder: document.getElementById('dshr-market-search')?.getAttribute('placeholder') || '',
+                status: document.getElementById('dshr-market-status')?.textContent || '',
+                previews: rows.map((row) => row.querySelector('[data-market-preview]')?.textContent || ''),
+                installed: rows
+                    .filter((row) => row.getAttribute('data-market-name') === %s)
+                    .map((row) => row.innerText || ''),
+                text: root?.innerText || '',
+            };
+            """
+            % json.dumps("demo")
+        )
+        check(
+            "ru Market panel translates the title, search, status, previews and installed suffix",
+            ru_market["panel"] == "market"
+            and ru_market["title"] == "Маркет"
+            and ru_market["search"] == "Поиск"
+            and ru_market["placeholder"] == "Поиск плагинов…"
+            and ru_market["status"].startswith("Индекс: ")
+            and "плагин(ов)" in ru_market["status"]
+            and all(label == "Предпросмотр" for label in ru_market["previews"])
+            and len(ru_market["installed"]) == 1
+            and "установлен" in ru_market["installed"][0]
+            and " · installed" not in ru_market["text"]
+            and "Loading market…" not in ru_market["text"]
+            and "No plugins found" not in ru_market["text"]
+            and "plugin(s)" not in ru_market["text"],
+            ru_market,
+        )
+        check(
+            "ru Market panel leaks no raw message keys or placeholders",
+            not official_panel_key_leaks(ru_market["text"]),
+            official_panel_key_leaks(ru_market["text"]),
+        )
+        evaluate(
+            smoke,
+            dt,
+            f"document.querySelector('#dshr-market-list [data-market-preview=\"{MARKET_PACKAGE}\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-market-preview')"),
+            timeout=STEP_TIMEOUT,
+            label="ru market preview",
+        )
+        ru_preview = official_panels_eval(
+            """
+            const preview = document.getElementById('dshr-market-preview');
+            return {
+                text: preview?.innerText || '',
+                heading: preview?.querySelector('div')?.textContent || '',
+                confirm: document.getElementById('dshr-market-confirm')?.textContent || '',
+                cancel: document.getElementById('dshr-market-cancel')?.textContent || '',
+            };
+            """
+        )
+        check(
+            "ru Market preview and confirmation labels are Russian",
+            ru_preview["heading"].startswith("Предпросмотр: " + MARKET_PACKAGE + "@")
+            and ru_preview["confirm"] == "Установить"
+            and ru_preview["cancel"] == "Отмена"
+            and "Confirm install" not in ru_preview["text"]
+            and "Cancel" not in ru_preview["text"]
+            and "Preview:" not in ru_preview["text"]
+            and not official_panel_key_leaks(ru_preview["text"]),
+            ru_preview,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-market-cancel').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-market-preview')"),
+            timeout=STEP_TIMEOUT,
+            label="ru market preview cancelled",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="ru market closed",
+        )
+
+        # Switch back to English while the Settings panel is open: the same
+        # node and draft survive, the English labels come back, and the
+        # Plugins/Market panels keep their pre-localization English output.
+        evaluate(smoke, dt, "document.getElementById('dshr-open-settings').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-language')?.value || ''"
+            )
+            == "ru"
+            and evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-model')?.value || ''"
+            )
+            == initial_model,
+            timeout=STEP_TIMEOUT,
+            label="ru settings reopened",
+        )
+        en_draft = "deepseek-flash-en-draft"
+        official_panels_set("#dshr-settings-model", en_draft, "HTMLInputElement", "input")
+        official_panels_eval(
+            """
+            const panel = document.getElementById('dshr-settings-panel');
+            panel.__localeMarker = 'mounted';
+            window.__dshrPanelNoReload = 'kept';
+            return true;
+            """
+        )
+        official_panels_set(
+            "#dshr-settings-language", "en", "HTMLSelectElement", "change"
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-official-panel')?.querySelector('strong')?.textContent || ''",
+            )
+            == "Settings",
+            timeout=STEP_TIMEOUT,
+            label="en settings title",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('#dshr-settings-panel [role=status]')?.textContent || ''",
+            )
+            == "Language saved",
+            timeout=STEP_TIMEOUT,
+            label="en language-saved notice",
+        )
+        en_settings = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-official-panel');
+            const panel = document.getElementById('dshr-settings-panel');
+            return {
+                title: root?.querySelector('strong')?.textContent || '',
+                close: document.getElementById('dshr-panel-close')?.getAttribute('aria-label') || '',
+                toolbar: [...document.querySelectorAll('#dshr-official-toolbar button')]
+                    .map((button) => button.textContent || ''),
+                sections: [...document.querySelectorAll('#dshr-settings-panel [data-section] h3')]
+                    .map((heading) => heading.textContent || ''),
+                labels: [...document.querySelectorAll('#dshr-settings-panel label')]
+                    .map((label) => label.textContent || ''),
+                save: document.getElementById('dshr-settings-model-save')?.textContent || '',
+                notice: panel?.querySelector('[role=status]')?.textContent || '',
+                draft: document.getElementById('dshr-settings-model')?.value || '',
+                sameNode: panel?.__localeMarker === 'mounted',
+                noReload: window.__dshrPanelNoReload === 'kept',
+                language: document.getElementById('dshr-settings-language')?.value || '',
+                text: root?.innerText || '',
+            };
+            """
+        )
+        check(
+            "ru→en switch keeps the same Settings panel node and the model draft",
+            en_settings["sameNode"]
+            and en_settings["noReload"]
+            and en_settings["draft"] == en_draft
+            and en_settings["language"] == "en",
+            {
+                "sameNode": en_settings["sameNode"],
+                "noReload": en_settings["noReload"],
+                "draft": en_settings["draft"],
+                "language": en_settings["language"],
+            },
+        )
+        check(
+            "EN Settings panel regression: the previous English labels are unchanged",
+            en_settings["title"] == "Settings"
+            and en_settings["close"] == "Close"
+            and en_settings["toolbar"] == ["Settings", "Plugins", "Market"]
+            and en_settings["sections"] == ["General", "Models", "Quality", "Web search"]
+            and en_settings["labels"] == ["Language", "Provider", "Model"]
+            and en_settings["save"] == "Save model"
+            and en_settings["notice"] == "Language saved"
+            and not any(
+                russian in en_settings["text"]
+                for russian in (
+                    "Настройки",
+                    "Плагины",
+                    "Маркет",
+                    "Общие",
+                    "Модели",
+                    "Качество",
+                    "Веб-поиск",
+                    "Язык сохранён",
+                    "Сохранить модель",
+                    "Провайдер",
+                )
+            )
+            and not official_panel_key_leaks(en_settings["text"]),
+            en_settings,
+        )
+        en_error_status, en_error_body = official_panels_post_json(
+            "/v1/config/model", {"provider": ru_provider, "model": invalid_model}
+        )
+        check(
+            "EN invalid model API keeps the legacy error and an English message",
+            en_error_status == 400
+            and en_error_body.get("error") == ru_error_body.get("error") == "Bad Request"
+            and isinstance(en_error_body.get("message"), str)
+            and not re.search(r"[А-Яа-яЁё]", en_error_body["message"])
+            and en_error_body["message"] != ru_error_body["message"]
+            and en_error_body.get("message_key") == ru_error_body.get("message_key")
+            and en_error_body.get("message_key") == "http.bad_request",
+            en_error_body,
+        )
+        en_model_alert = official_panels_invalid_model_alert(invalid_model)
+        check(
+            "EN Settings invalid model keeps the English server message in role=alert",
+            en_model_alert["className"] == "dshr-official-panel-error"
+            and en_model_alert["text"] == en_error_body["message"]
+            and not re.search(r"[А-Яа-яЁё]", en_model_alert["text"])
+            and en_model_alert["text"] != ru_model_alert["text"],
+            {"alert": en_model_alert, "server_error": en_error_body.get("error")},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="en settings closed",
+        )
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-plugins-list [data-plugin-name]').length",
+            )
+            > 0
+            and evaluate(smoke, dt, "!document.getElementById('dshr-plugins-loading')"),
+            timeout=STEP_TIMEOUT,
+            label="en plugins regression list",
+        )
+        en_plugins = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-official-panel');
+            return {
+                title: root?.querySelector('strong')?.textContent || '',
+                rows: [...document.querySelectorAll('#dshr-plugins-list [data-plugin-name]')].map((row) => ({
+                    meta: row.querySelector('.dshr-plugin-meta')?.textContent || '',
+                    toggle: row.querySelector('[data-plugin-toggle]')?.textContent || '',
+                })),
+                clients: document.getElementById('dshr-plugins-clients')?.textContent || '',
+                text: root?.innerText || '',
+            };
+            """
+        )
+        check(
+            "EN Plugins panel regression: English meta, toggles and client halves",
+            en_plugins["title"] == "Plugins"
+            and all(row["toggle"] in ("Disable", "Enable") for row in en_plugins["rows"])
+            and all(
+                " · enabled" in row["meta"] or " · disabled" in row["meta"]
+                for row in en_plugins["rows"]
+            )
+            and any("file plugin" in row["meta"] for row in en_plugins["rows"])
+            and en_plugins["clients"].startswith("Client halves: ")
+            and "Клиентские половины:" not in en_plugins["text"]
+            and "Отключить" not in en_plugins["text"]
+            and "Включить" not in en_plugins["text"]
+            and "включён" not in en_plugins["text"]
+            and "файловый плагин" not in en_plugins["text"]
+            and not official_panel_key_leaks(en_plugins["text"]),
+            en_plugins,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="en plugins closed",
+        )
+
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-market-list [data-market-name]').length",
+            )
+            > 0
+            and "Index:"
+            in str(evaluate(smoke, dt, "document.getElementById('dshr-market-status')?.textContent || ''")),
+            timeout=STEP_TIMEOUT,
+            label="en market regression list",
+        )
+        en_market = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-official-panel');
+            const rows = [...document.querySelectorAll('#dshr-market-list [data-market-name]')];
+            return {
+                title: root?.querySelector('strong')?.textContent || '',
+                search: document.getElementById('dshr-market-search-button')?.textContent || '',
+                placeholder: document.getElementById('dshr-market-search')?.getAttribute('placeholder') || '',
+                status: document.getElementById('dshr-market-status')?.textContent || '',
+                previews: rows.map((row) => row.querySelector('[data-market-preview]')?.textContent || ''),
+                installed: rows
+                    .filter((row) => row.getAttribute('data-market-name') === %s)
+                    .map((row) => row.innerText || ''),
+                text: root?.innerText || '',
+            };
+            """
+            % json.dumps("demo")
+        )
+        check(
+            "EN Market panel regression: English search, status, previews and installed suffix",
+            en_market["title"] == "Market"
+            and en_market["search"] == "Search"
+            and en_market["placeholder"] == "Search plugins…"
+            and en_market["status"].startswith("Index: ")
+            and "plugin(s)" in en_market["status"]
+            and all(label == "Preview" for label in en_market["previews"])
+            and len(en_market["installed"]) == 1
+            and " · installed" in en_market["installed"][0]
+            and "установлен" not in en_market["text"]
+            and "Предпросмотр" not in en_market["text"]
+            and "Индекс:" not in en_market["text"]
+            and "плагин(ов)" not in en_market["text"]
+            and "Поиск" not in en_market["text"]
+            and not official_panel_key_leaks(en_market["text"]),
+            en_market,
+        )
+        evaluate(
+            smoke,
+            dt,
+            f"document.querySelector('#dshr-market-list [data-market-preview=\"{MARKET_PACKAGE}\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-market-preview')"),
+            timeout=STEP_TIMEOUT,
+            label="en market regression preview",
+        )
+        en_preview = official_panels_eval(
+            """
+            const preview = document.getElementById('dshr-market-preview');
+            return {
+                text: preview?.innerText || '',
+                heading: preview?.querySelector('div')?.textContent || '',
+                confirm: document.getElementById('dshr-market-confirm')?.textContent || '',
+                cancel: document.getElementById('dshr-market-cancel')?.textContent || '',
+            };
+            """
+        )
+        check(
+            "EN Market preview regression: Confirm install, Cancel and Preview: labels",
+            en_preview["heading"].startswith("Preview: " + MARKET_PACKAGE + "@")
+            and en_preview["confirm"] == "Confirm install"
+            and en_preview["cancel"] == "Cancel"
+            and "Предпросмотр:" not in en_preview["text"]
+            and "Установить" not in en_preview["text"]
+            and "Отмена" not in en_preview["text"]
+            and not official_panel_key_leaks(en_preview["text"]),
+            en_preview,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-market-cancel').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-market-preview')"),
+            timeout=STEP_TIMEOUT,
+            label="en market preview cancelled",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            timeout=STEP_TIMEOUT,
+            label="en market closed",
+        )
+        official_panels_put_indexes([market_index_url])
 
         # ------------------------------------------------------------------
         # Task 3 access/preset UI on the official `/` shell.

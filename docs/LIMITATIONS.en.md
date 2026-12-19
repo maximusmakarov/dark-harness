@@ -102,8 +102,16 @@ This document records the applicability limits of `dshr`, technical risks and ex
   scanned and stay readable wholesale (a denied name inside them is not
   blocked); caches are readable wholesale; on Linux `~/.config` is not in the
   allow-list (use `sandbox.allow_read`); on Windows `unrestricted` does not
-  open the whole disk; secrets under other names and untrusted text still call
-  for a VM/container. `workspace-write` still allows temp writes (do not point
+  open the whole disk; on Windows a secret created while the helper runs is
+  not hardened (the secret set is snapshotted before start; until the helper
+  exits the new file inherits the workspace ACE — accepted A-3 boundary, test
+  `acl_secret_created_during_run_is_not_hardened_boundary`), and the fixed
+  `S-1-15-2-2` ancestor ACE is never removed; ACL state left by a kill/crash
+  is restored by `dshr sandbox repair` (or the next helper), there is no
+  background watcher: the secret stays closed (hardened) until repair and
+  per-run ACEs may linger; secrets under other names and untrusted text still
+  call for a VM/container. `workspace-write` still allows temp writes (do not
+  point
   `TMPDIR` at home or root). Tests:
   `protected_read_policy_denies_common_secret_names_and_home_secrets`,
   `linux_read_rules_exclude_secret_files_and_keep_legitimate_paths`,

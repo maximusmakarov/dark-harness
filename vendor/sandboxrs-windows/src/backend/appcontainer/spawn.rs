@@ -39,7 +39,8 @@ use windows_sys::Win32::System::Pipes::{
 };
 use windows_sys::Win32::System::StationsAndDesktops::{
     CloseDesktop, CloseWindowStation, CreateDesktopW, CreateWindowStationW,
-    GetProcessWindowStation, SetProcessWindowStation, HDESK, HWINSTA,
+    GetProcessWindowStation, GetUserObjectInformationW, SetProcessWindowStation, HDESK, HWINSTA,
+    UOI_NAME,
 };
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess,
@@ -93,21 +94,60 @@ impl PrivateDesktop {
             bInheritHandle: 0,
         };
         let sequence = NEXT_DESKTOP_ID.fetch_add(1, Ordering::Relaxed);
-        let station_name = format!("dshr-{}-{sequence}", std::process::id());
-        let station_wide: Vec<u16> = station_name
+        let unique = format!("dshr-{}-{sequence}", std::process::id());
+        // SAFETY: the attributes are initialized and the returned handles are
+        // closed by Drop (or explicitly on the error paths below).
+        //
+        // MSDN CreateWindowStationW: "Only members of the Administrators group
+        // are allowed to specify a name." A caller-chosen station name
+        // therefore fails with ERROR_ACCESS_DENIED for a standard user (the
+        // non-elevated B8 blocker). The standard-user-safe form is an unnamed
+        // station: the system derives a logon-session-scoped name and we read
+        // it back for `lpDesktop`. The object is never WinSta0: it is created
+        // with our security descriptor and disappears when the handle is
+        // closed. Concurrent helpers in one logon session get handles to this
+        // same station; each launch still gets its own uniquely named desktop.
+        //
+        // In a non-interactive service logon session (for example OpenSSH in
+        // session 0) even an Administrator gets ERROR_ACCESS_DENIED for the
+        // unnamed form. There the named form still works for Administrators;
+        // keep it as a compatibility branch for those sessions only. It is not
+        // an elevation path for a standard user: both forms use the same
+        // unelevated token, and a standard user has no working named branch.
+        let mut station =
+            unsafe { CreateWindowStationW(std::ptr::null(), 0, WINSTA_ALL_ACCESS, &attributes) };
+        let station_name = if !station.is_null() {
+            match window_station_name(station) {
+                Ok(name) => name,
+                Err(error) => {
+                    unsafe {
+                        let _ = CloseWindowStation(station);
+                    }
+                    return Err(error);
+                }
+            }
+        } else {
+            let unnamed_error = io::Error::last_os_error();
+            if unnamed_error.raw_os_error() != Some(5) {
+                return Err(SandboxError::Io(unnamed_error));
+            }
+            let named_wide: Vec<u16> = unique.encode_utf16().chain(std::iter::once(0)).collect();
+            station = unsafe {
+                CreateWindowStationW(named_wide.as_ptr(), 0, WINSTA_ALL_ACCESS, &attributes)
+            };
+            if station.is_null() {
+                return Err(SandboxError::Io(io::Error::last_os_error()));
+            }
+            unique.clone()
+        };
+        // Keep the desktop name unique per launch: an unnamed station derives
+        // the same name for every process in the logon session, so a shared
+        // "Default" would collide between concurrent helpers.
+        let desktop_name = unique;
+        let desktop_wide: Vec<u16> = desktop_name
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
-        let desktop_wide: Vec<u16> = "Default".encode_utf16().chain(std::iter::once(0)).collect();
-        // SAFETY: both name pointers are NUL-terminated live buffers, the
-        // attributes are initialized, and the returned handles are closed by
-        // Drop (or explicitly on the error paths below).
-        let station = unsafe {
-            CreateWindowStationW(station_wide.as_ptr(), 0, WINSTA_ALL_ACCESS, &attributes)
-        };
-        if station.is_null() {
-            return Err(SandboxError::Io(io::Error::last_os_error()));
-        }
         let old_station = unsafe { GetProcessWindowStation() };
         let changed = unsafe { SetProcessWindowStation(station) };
         if changed == 0 {
@@ -149,7 +189,7 @@ impl PrivateDesktop {
             }
             return Err(SandboxError::Io(error));
         }
-        let desktop_path = format!("{station_name}\\Default")
+        let desktop_path = format!("{station_name}\\{desktop_name}")
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
@@ -159,6 +199,53 @@ impl PrivateDesktop {
             desktop_path,
         })
     }
+}
+
+/// Read back the session-derived name of a window station created with a null
+/// name. `STARTUPINFO.lpDesktop` must be `"<station>\\<desktop>"` using this
+/// actual name; there is no caller-chosen name to build it from.
+fn window_station_name(station: HWINSTA) -> Result<String, SandboxError> {
+    let mut needed = 0u32;
+    // SAFETY: a null buffer with length 0 is the documented size query; the
+    // API sets `needed` to the required byte count.
+    let ok = unsafe {
+        GetUserObjectInformationW(station, UOI_NAME, std::ptr::null_mut(), 0, &mut needed)
+    };
+    if ok == 0 {
+        let error = io::Error::last_os_error();
+        // ERROR_INSUFFICIENT_BUFFER is the expected outcome of the size query.
+        if error.raw_os_error() != Some(122) {
+            return Err(SandboxError::Io(error));
+        }
+    }
+    if needed < 2 {
+        return Err(SandboxError::PolicyCompileFailed {
+            backend: BackendKind::AppContainer,
+            reason: "GetUserObjectInformationW(UOI_NAME) returned an empty window station name"
+                .into(),
+        });
+    }
+    // `needed` is a byte count including the terminating NUL.
+    let mut buffer = vec![0u16; (needed as usize).div_ceil(2) + 1];
+    // SAFETY: `buffer` is writable for `buffer.len() * size_of::<u16>()` bytes
+    // and outlives the call; the returned string is NUL-terminated.
+    let ok = unsafe {
+        GetUserObjectInformationW(
+            station,
+            UOI_NAME,
+            buffer.as_mut_ptr().cast(),
+            (buffer.len() * std::mem::size_of::<u16>()) as u32,
+            &mut needed,
+        )
+    };
+    if ok == 0 {
+        return Err(SandboxError::Io(io::Error::last_os_error()));
+    }
+    let len = buffer
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(buffer.len());
+    Ok(String::from_utf16_lossy(&buffer[..len]))
 }
 
 impl Drop for PrivateDesktop {

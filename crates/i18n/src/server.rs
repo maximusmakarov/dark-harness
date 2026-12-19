@@ -568,6 +568,31 @@ impl Lang {
                 english,
             );
         }
+        // A status canonical reason (`SettingsError::from(StatusCode)`) keeps
+        // its status-derived key while getting the same Russian text as the
+        // status-only fallback; the English reason stays the English text.
+        if let Some(status) = status_from_reason(english) {
+            let base = self.server_status(status);
+            return ServerErrorText {
+                code: base.code,
+                key: base.key,
+                message: if self.is_ru() {
+                    base.message
+                } else {
+                    english.to_owned()
+                },
+            };
+        }
+        // Newly recognized server diagnostics keep their previous status-based
+        // code/key (only `message` becomes Russian).
+        if let Some(ru) = localize_server_detail(english) {
+            let base = self.server_status(status);
+            return ServerErrorText {
+                code: base.code,
+                key: base.key,
+                message: if self.is_ru() { ru } else { english.to_owned() },
+            };
+        }
 
         let base = self.server_status(status);
         ServerErrorText {
@@ -724,6 +749,708 @@ impl Lang {
             },
         )
     }
+
+    /// Localize one typed setup / provider-check diagnostic message.
+    ///
+    /// The `code` field stays with the caller (it is the stable machine code
+    /// and doubles as `message_key`); the English diagnostic stays available as
+    /// `fallback`. Unknown or future codes keep the English text unchanged in
+    /// both languages instead of leaking an untranslated key.
+    #[must_use]
+    pub fn setup_message(self, code: &str, english: &str) -> String {
+        let english = english.trim();
+        if !self.is_ru() {
+            return english.to_owned();
+        }
+        match code {
+            "credential_missing" => {
+                if let Some(rest) = english.strip_prefix("no credential configured for provider '")
+                    && let Some((route, hint)) = rest.split_once("' (")
+                    && let Some(hint) = hint.strip_suffix(')')
+                {
+                    let hint = if let Some(reference) =
+                        hint.strip_prefix("set ").and_then(|value| {
+                            value.strip_suffix(
+                                " in the environment or save it in Settings -> Models",
+                            )
+                        }) {
+                        format!(
+                            "задайте {reference} в окружении или сохраните его в Settings -> Models"
+                        )
+                    } else if hint == "save an API key in Settings -> Models" {
+                        "сохраните API-ключ в Settings -> Models".to_owned()
+                    } else {
+                        hint.to_owned()
+                    };
+                    return format!(
+                        "Для провайдера '{route}' не настроены учётные данные ({hint})"
+                    );
+                }
+                format!("Учётные данные не настроены: {english}")
+            }
+            "auth_rejected" => {
+                if let Some(status) = english
+                    .strip_prefix("the provider rejected the credential (HTTP ")
+                    .and_then(|value| value.strip_suffix(')'))
+                {
+                    format!("Провайдер отклонил учётные данные (HTTP {status})")
+                } else {
+                    format!("Провайдер отклонил учётные данные: {english}")
+                }
+            }
+            "http_error" => {
+                if let Some(status) = english.strip_prefix("the provider answered HTTP ") {
+                    format!("Провайдер ответил HTTP {status}")
+                } else {
+                    format!("Провайдер вернул ошибку HTTP: {english}")
+                }
+            }
+            "protocol_error" => {
+                if let Some(status) = english
+                    .strip_prefix("the endpoint answered HTTP ")
+                    .and_then(|value| value.strip_suffix(" but not with a JSON model listing"))
+                {
+                    format!("Endpoint ответил HTTP {status}, но не вернул JSON-список моделей")
+                } else if let Some(status) = english
+                    .strip_prefix("the endpoint answered HTTP ")
+                    .and_then(|value| value.strip_suffix(" without a model listing"))
+                {
+                    format!("Endpoint ответил HTTP {status} без списка моделей")
+                } else {
+                    format!("Нарушение протокола при проверке провайдера: {english}")
+                }
+            }
+            "network_error" => {
+                if let Some(seconds) = english
+                    .strip_prefix("the provider check timed out after ")
+                    .and_then(|value| value.strip_suffix(" seconds"))
+                {
+                    format!("Проверка провайдера не завершилась за {seconds} секунд")
+                } else if let Some(detail) = english.strip_prefix("cannot reach the provider: ") {
+                    format!("Не удалось подключиться к провайдеру: {detail}")
+                } else {
+                    format!("Сетевая ошибка при проверке провайдера: {english}")
+                }
+            }
+            "apply_failed" => format!("Не удалось применить настройки: {english}"),
+            // Unknown/future key: keep the English diagnostic untouched.
+            _ => english.to_owned(),
+        }
+    }
+}
+
+/// Map a status canonical reason (any capitalization) to its status code.
+fn status_from_reason(reason: &str) -> Option<u16> {
+    match reason.to_ascii_lowercase().as_str() {
+        "bad request" => Some(400),
+        "unauthorized" => Some(401),
+        "forbidden" => Some(403),
+        "not found" => Some(404),
+        "method not allowed" => Some(405),
+        "conflict" => Some(409),
+        "payload too large" => Some(413),
+        "unsupported media type" => Some(415),
+        "unprocessable entity" => Some(422),
+        "too many requests" => Some(429),
+        "internal server error" => Some(500),
+        "bad gateway" => Some(502),
+        "service unavailable" => Some(503),
+        "gateway timeout" => Some(504),
+        _ => None,
+    }
+}
+
+/// Russian text for server-owned diagnostics that are not part of the old
+/// fixed mapping. Returns `None` for unknown shapes so the caller can keep the
+/// English diagnostic as the fallback.
+fn localize_server_detail(english: &str) -> Option<String> {
+    match english {
+        "plugin route denies access" => return Some("Маршрут плагина запрещает доступ".to_owned()),
+        "plugin route unauthorized" => {
+            return Some("Маршрут плагина требует авторизации".to_owned());
+        }
+        "index URL must not be empty" => {
+            return Some("URL индекса не должен быть пустым".to_owned());
+        }
+        "index URLs must not contain a user name or password" => {
+            return Some("URL индексов не должны содержать имя пользователя или пароль".to_owned());
+        }
+        "index URLs must not contain a # fragment" => {
+            return Some("URL индексов не должны содержать фрагмент #".to_owned());
+        }
+        "index URLs must use https://, http://, git+https://, git+ssh:// or git+file://" => {
+            return Some(
+                "URL индексов должны использовать https://, http://, git+https://, git+ssh:// или git+file://"
+                    .to_owned(),
+            );
+        }
+        "git index addresses must start with git+https://, git+ssh:// or git+file://" => {
+            return Some(
+                "Git-адреса индексов должны начинаться с git+https://, git+ssh:// или git+file://"
+                    .to_owned(),
+            );
+        }
+        "git index addresses must use git+https://, git+ssh:// or git+file://" => {
+            return Some(
+                "Git-адреса индексов должны использовать git+https://, git+ssh:// или git+file://"
+                    .to_owned(),
+            );
+        }
+        "git index addresses must not contain whitespace or backslashes" => {
+            return Some(
+                "Git-адреса индексов не должны содержать пробелы или обратные слэши".to_owned(),
+            );
+        }
+        "git index addresses cannot contain a # fragment" => {
+            return Some("Git-адреса индексов не могут содержать фрагмент #".to_owned());
+        }
+        "git index addresses cannot contain credentials; SSH addresses include an SSH user" => {
+            return Some(
+                "Git-адреса индексов не могут содержать учётные данные; SSH-адрес включает SSH-пользователя"
+                    .to_owned(),
+            );
+        }
+        "use a Git repository address with a host and repository path" => {
+            return Some("Укажите адрес Git-репозитория с хостом и путём к репозиторию".to_owned());
+        }
+        "use the GitHub repository address and specify the index file separately" => {
+            return Some(
+                "Укажите адрес GitHub-репозитория, а файл индекса задайте отдельно".to_owned(),
+            );
+        }
+        "use an index file path relative to the repository root" => {
+            return Some("Укажите путь к файлу индекса относительно корня репозитория".to_owned());
+        }
+        "use a Git branch name or a full commit SHA" => {
+            return Some("Укажите имя Git-ветки или полный SHA коммита".to_owned());
+        }
+        "a Git index address accepts one path and one ref option" => {
+            return Some("Git-адрес индекса принимает только опции path и ref".to_owned());
+        }
+        "unsupported market source type" => {
+            return Some("Неподдерживаемый тип источника рынка".to_owned());
+        }
+        "version source is not an object" => {
+            return Some("Источник версии не является объектом".to_owned());
+        }
+        "invalid index URL" => return Some("Некорректный URL индекса".to_owned()),
+        "invalid review feed URL" => return Some("Некорректный URL ленты отзывов".to_owned()),
+        "review feed URL must have a host and no credentials" => {
+            return Some(
+                "URL ленты отзывов должен содержать хост и не содержать учётных данных".to_owned(),
+            );
+        }
+        // Settings and Models request validation (models_api).
+        "a route outside the catalog must declare its protocol" => {
+            return Some("Маршрут вне каталога должен объявить свой протокол".to_owned());
+        }
+        "the route's protocol is fixed by its adapter" => {
+            return Some(
+                "Протокол маршрута задаётся его адаптером и не может быть изменён".to_owned(),
+            );
+        }
+        "the base URL must start with http:// or https://" => {
+            return Some("Базовый URL должен начинаться с http:// или https://".to_owned());
+        }
+        "a route outside the catalog needs a base URL" => {
+            return Some("Маршруту вне каталога нужен базовый URL".to_owned());
+        }
+        "a catalog route cannot rename itself" => {
+            return Some("Маршрут из каталога нельзя переименовать".to_owned());
+        }
+        "invalid provider display name" => {
+            return Some("Некорректное отображаемое имя провайдера".to_owned());
+        }
+        "invalid credential reference" => {
+            return Some("Некорректная ссылка на учётные данные".to_owned());
+        }
+        "the key must be 1-4096 printable ASCII characters, not a NAME=value line or a quoted value" =>
+        {
+            return Some(
+                "Ключ должен состоять из 1–4096 печатных ASCII-символов; это не строка NAME=value и не значение в кавычках"
+                    .to_owned(),
+            );
+        }
+        "the account route has no editable profile" => {
+            return Some("У аккаунтного маршрута нет редактируемого профиля".to_owned());
+        }
+        "could not read the saved settings" => {
+            return Some("Не удалось прочитать сохранённые настройки".to_owned());
+        }
+        "a model id must be 1-128 characters without whitespace" => {
+            return Some(
+                "Идентификатор модели должен состоять из 1–128 символов без пробелов".to_owned(),
+            );
+        }
+        _ => {}
+    }
+
+    // Plugin host-frame query diagnostics.
+    if let Some(other) = english
+        .strip_prefix("invalid mode '")
+        .and_then(|value| value.strip_suffix("' (expected 'registry' or 'slot')"))
+    {
+        return Some(format!(
+            "Некорректный режим '{other}' (ожидается 'registry' или 'slot')"
+        ));
+    }
+    if let Some(size) = english
+        .strip_prefix("ownerProps is larger than ")
+        .and_then(|value| value.strip_suffix(" characters"))
+    {
+        return Some(format!("ownerProps превышает лимит в {size} символов"));
+    }
+    if let Some(size) = english
+        .strip_prefix("context is larger than ")
+        .and_then(|value| value.strip_suffix(" characters"))
+    {
+        return Some(format!("context превышает лимит в {size} символов"));
+    }
+    if let Some(tail) =
+        english.strip_prefix("a Git index address accepts one path and one ref option, not ")
+    {
+        return Some(format!(
+            "Git-адрес индекса принимает только опции path и ref, а не {tail}"
+        ));
+    }
+    if let Some(tail) = english.strip_prefix("index URL is not absolute: ") {
+        return Some(format!("URL индекса не является абсолютным: {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("git index address is not a valid URL: ") {
+        return Some(format!(
+            "Git-адрес индекса не является корректным URL: {tail}"
+        ));
+    }
+    if let Some(tail) = english.strip_prefix("fetching ") {
+        if let Some(url) = tail.strip_suffix(" timed out") {
+            return Some(format!("Истекло время ожидания загрузки {url}"));
+        }
+        if let Some((url, error)) = tail.split_once(": ") {
+            return Some(format!("Не удалось загрузить {url}: {error}"));
+        }
+    }
+    if let Some(tail) = english.strip_prefix("could not read ")
+        && let Some((url, error)) = tail.split_once(": ")
+    {
+        return Some(format!("Не удалось прочитать {url}: {error}"));
+    }
+    if let Some(tail) = english.strip_prefix("could not run git: ") {
+        return Some(format!("Не удалось запустить git: {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("could not create a temporary directory for git: ") {
+        return Some(format!(
+            "Не удалось создать временный каталог для git: {tail}"
+        ));
+    }
+    if let Some(tail) = english.strip_prefix("could not create a temporary git repository: ") {
+        return Some(format!(
+            "Не удалось создать временный git-репозиторий: {tail}"
+        ));
+    }
+    if let Some(tail) = english.strip_prefix("git fetch resolved no commit for ") {
+        return Some(format!("git fetch не определил коммит для {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("no regular index file at ") {
+        return Some(format!("Обычный файл индекса не найден: {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("git reported an invalid size for ") {
+        return Some(format!("git сообщил некорректный размер для {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("write user config: ") {
+        return Some(format!(
+            "Не удалось записать пользовательскую конфигурацию: {tail}"
+        ));
+    }
+    if let Some(tail) = english
+        .strip_prefix("serialize models: ")
+        .or_else(|| english.strip_prefix("serialize credentials: "))
+    {
+        return Some(format!("Не удалось сериализовать данные настроек: {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("HTTP client: ") {
+        return Some(format!("Ошибка HTTP-клиента: {tail}"));
+    }
+    if let Some(tail) = english.strip_prefix("http client: ") {
+        return Some(format!("Ошибка HTTP-клиента: {tail}"));
+    }
+    if let Some(tail) = english
+        .strip_prefix("unknown provider route '")
+        .and_then(|value| value.strip_suffix('\''))
+    {
+        return Some(format!("Неизвестный маршрут провайдера '{tail}'"));
+    }
+    if let Some(rest) = english.strip_prefix("the endpoint returned no model listing (last status ")
+        && let Some(status) = rest.strip_suffix(')')
+    {
+        return Some(format!(
+            "Endpoint не вернул список моделей (последний статус {status})"
+        ));
+    }
+    if english.starts_with("the endpoint returned no model listing") {
+        return Some("Endpoint не вернул список моделей".to_owned());
+    }
+    if let Some(tail) = english.strip_prefix("could not fetch ")
+        && let Some((url, error)) = tail.split_once(": ")
+    {
+        return Some(format!("Не удалось загрузить {url}: {error}"));
+    }
+    if let Some(tail) = english.strip_prefix("could not read review feed ")
+        && let Some((url, error)) = tail.split_once(": ")
+    {
+        return Some(format!("Не удалось прочитать ленту отзывов {url}: {error}"));
+    }
+    if let Some(tail) = english.strip_prefix("could not fetch review feed ")
+        && let Some((url, error)) = tail.split_once(": ")
+    {
+        return Some(format!("Не удалось загрузить ленту отзывов {url}: {error}"));
+    }
+    if let Some(tail) = english.strip_prefix("invalid review feed URL: ") {
+        return Some(format!("Некорректный URL ленты отзывов: {tail}"));
+    }
+    if let Some(rest) = english.strip_prefix("review feed token_env ") {
+        if let Some(name) = rest.strip_suffix(" is empty") {
+            return Some(format!("Переменная review feed token_env {name} пуста"));
+        }
+        if let Some(name) = rest.strip_suffix(" is not set") {
+            return Some(format!("Переменная review feed token_env {name} не задана"));
+        }
+    }
+    if let Some(tail) = english.strip_prefix("review feed HTTP client: ") {
+        return Some(format!("Ошибка HTTP-клиента ленты отзывов: {tail}"));
+    }
+    if let Some(rest) = english.strip_prefix("review feed ") {
+        if let Some((url, tail)) = rest.split_once(" answered HTTP ") {
+            return Some(format!("Лента отзывов {url} ответила HTTP {tail}"));
+        }
+        if let Some((url, _)) = rest.split_once(" is larger than 2 MiB") {
+            return Some(format!("Лента отзывов {url} больше 2 МиБ"));
+        }
+        if let Some((url, tail)) = rest.split_once(" is not valid JSON: ") {
+            return Some(format!(
+                "Лента отзывов {url} не является корректным JSON: {tail}"
+            ));
+        }
+        if let Some((url, _)) = rest.split_once(" must use https://") {
+            return Some(format!(
+                "Лента отзывов {url} должна использовать https:// (обычный http:// требует plugins.review_federation.allow_insecure_sources: true)"
+            ));
+        }
+        if let Some((url, tail)) = rest.split_once(" has unsupported schema ") {
+            return Some(format!(
+                "Лента отзывов {url} использует неподдерживаемую схему {tail}"
+            ));
+        }
+        if let Some((url, tail)) = rest.split_once(": package ") {
+            if let Some((name, _)) = tail.split_once(" has a rating outside 1..=5") {
+                return Some(format!(
+                    "Лента отзывов {url}: у пакета {name} оценка вне диапазона 1..=5"
+                ));
+            }
+            if let Some((name, _)) = tail.split_once(" has a review longer than 2000 characters") {
+                return Some(format!(
+                    "Лента отзывов {url}: отзыв пакета {name} длиннее 2000 символов"
+                ));
+            }
+        }
+    }
+
+    // `{url} answered HTTP {status}` / `{url} answered {status}: {detail}`.
+    if let Some((url, tail)) = english.split_once(" answered ") {
+        if let Some(status) = tail.strip_prefix("HTTP ") {
+            return Some(format!("{url} ответил HTTP {status}"));
+        }
+        if let Some((status, detail)) = tail.split_once(": ") {
+            return Some(format!("{url} ответил {status}: {detail}"));
+        }
+    }
+    // `{url} exceeds the {n}-byte index limit` and the git file variant.
+    if let Some((subject, tail)) = english.split_once(" exceeds the ")
+        && let Some(size) = tail
+            .strip_suffix("-byte index limit")
+            .or_else(|| tail.strip_suffix("-byte limit"))
+    {
+        return Some(format!("{subject} превышает лимит в {size} байт"));
+    }
+    if let Some((subject, tail)) = english.split_once(" inline icon exceeds ")
+        && let Some(size) = tail.strip_suffix(" bytes")
+    {
+        return Some(format!(
+            "{subject}: встроенная иконка превышает {size} байт"
+        ));
+    }
+    // `{name}@{version} requires DSH {requirement} ..., but this runtime is {runtime} ...`.
+    if let Some((target, rest)) = english.split_once(" requires DSH ")
+        && let Some((requirement, tail)) = rest.split_once(" (engines.dsh), but this runtime is ")
+        && let Some(runtime) = tail.strip_suffix(" and does not satisfy it")
+    {
+        return Some(format!(
+            "{target} требует DSH {requirement} (engines.dsh), но эта версия runtime — {runtime}, и она не удовлетворяет требованию"
+        ));
+    }
+
+    if let Some(rest) = english.strip_prefix("credentials revision conflict: expected ")
+        && let Some((expected, actual)) = rest.split_once(", actual ")
+    {
+        return Some(format!(
+            "Конфликт ревизии credentials: ожидалась {expected}, сохранена {actual}"
+        ));
+    }
+    if let Some(ru) = localize_models_validation(english) {
+        return Some(ru);
+    }
+    if let Some(ru) = localize_index_schema(english) {
+        return Some(ru);
+    }
+    None
+}
+
+/// Profile/model validation diagnostics from the config crate.
+fn localize_models_validation(english: &str) -> Option<String> {
+    if let Some(rest) = english.strip_prefix("models document: ") {
+        return localize_models_validation(rest).map(|ru| format!("Документ models: {ru}"));
+    }
+    if let Some(rest) = english.strip_prefix("models revision conflict: expected ")
+        && let Some((expected, actual)) = rest.split_once(", actual ")
+    {
+        return Some(format!(
+            "Конфликт ревизии models: ожидалась {expected}, сохранена {actual}"
+        ));
+    }
+    if let Some(rest) = english.strip_prefix("unsupported models version ")
+        && let Some((version, tail)) = rest.split_once(" (expected ")
+        && let Some(expected) = tail.strip_suffix(')')
+    {
+        return Some(format!(
+            "Неподдерживаемая версия models {version} (ожидается {expected})"
+        ));
+    }
+    if let Some(route) = english
+        .strip_prefix("invalid provider route '")
+        .and_then(|value| value.strip_suffix('\''))
+    {
+        return Some(format!("Некорректный маршрут провайдера '{route}'"));
+    }
+    if let Some(rest) = english.strip_prefix("provider '")
+        && let Some((route, rest)) = rest.split_once("' ")
+    {
+        let ru = match rest {
+            "is not in the catalog and declares no protocol" => {
+                format!("Провайдер '{route}' отсутствует в каталоге и не объявляет протокол")
+            }
+            "is in the catalog and cannot rename it" => {
+                format!("Провайдер '{route}' есть в каталоге, его нельзя переименовать")
+            }
+            "has an invalid display name" => {
+                format!("Провайдер '{route}' имеет некорректное отображаемое имя")
+            }
+            "has an invalid base URL" => {
+                format!("Провайдер '{route}' имеет некорректный базовый URL")
+            }
+            "has an invalid API key variable name" => {
+                format!("Провайдер '{route}' имеет некорректное имя переменной API-ключа")
+            }
+            "lists more than 200 models" => {
+                format!("Провайдер '{route}' перечисляет больше 200 моделей")
+            }
+            "retry policy lists no retryable codes" => {
+                format!("Провайдер '{route}': политика повторов не перечисляет кодов для повтора")
+            }
+            "has an invalid retry initial delay" => {
+                format!("Провайдер '{route}' имеет некорректную начальную задержку повтора")
+            }
+            "has an invalid retry maximum delay" => {
+                format!("Провайдер '{route}' имеет некорректную максимальную задержку повтора")
+            }
+            "retry initial delay exceeds the maximum delay" => {
+                format!("Провайдер '{route}': начальная задержка повтора превышает максимальную")
+            }
+            "retry jitter must be between 0 and 1" => {
+                format!("Провайдер '{route}': jitter повтора должен быть от 0 до 1")
+            }
+            other => {
+                if let Some(id) = other
+                    .strip_prefix("repeats model '")
+                    .and_then(|value| value.strip_suffix('\''))
+                {
+                    format!("Провайдер '{route}' повторяет модель '{id}'")
+                } else if let Some(code) = other
+                    .strip_prefix("has an invalid retry code '")
+                    .and_then(|value| value.strip_suffix('\''))
+                {
+                    format!("Провайдер '{route}' имеет некорректный код повтора '{code}'")
+                } else {
+                    let code = other
+                        .strip_prefix("repeats retry code '")
+                        .and_then(|value| value.strip_suffix('\''))?;
+                    format!("Провайдер '{route}' повторяет код повтора '{code}'")
+                }
+            }
+        };
+        return Some(ru);
+    }
+    if let Some(rest) = english.strip_prefix("model '")
+        && let Some((id, rest)) = rest.split_once("' ")
+    {
+        let ru = match rest {
+            "has an empty or oversized name" => {
+                format!("Модель '{id}' имеет пустое или слишком длинное имя")
+            }
+            "has a zero context window" => {
+                format!("Модель '{id}' имеет нулевое контекстное окно")
+            }
+            "has a zero output limit" => format!("Модель '{id}' имеет нулевой лимит вывода"),
+            "declares reasoning without any level" => {
+                format!("Модель '{id}' объявляет reasoning без единого уровня")
+            }
+            "declares no reasoning levels" => {
+                format!("Модель '{id}' не объявляет уровней reasoning")
+            }
+            other => {
+                if let Some(input) = other
+                    .strip_prefix("names an unknown input type '")
+                    .and_then(|value| value.strip_suffix('\''))
+                {
+                    format!("Модель '{id}' указывает неизвестный тип входных данных '{input}'")
+                } else if let Some(level) = other
+                    .strip_prefix("names an unknown reasoning level '")
+                    .and_then(|value| value.strip_suffix('\''))
+                {
+                    format!("Модель '{id}' указывает неизвестный уровень reasoning '{level}'")
+                } else if let Some(level) = other
+                    .strip_prefix("has an empty value for reasoning level '")
+                    .and_then(|value| value.strip_suffix('\''))
+                {
+                    format!("Модель '{id}' имеет пустое значение уровня reasoning '{level}'")
+                } else if let Some(level) = other
+                    .strip_prefix("marks reasoning level '")
+                    .and_then(|value| value.strip_suffix("' as unsupported"))
+                {
+                    format!(
+                        "Модель '{id}' помечает уровень reasoning '{level}' как неподдерживаемый"
+                    )
+                } else {
+                    let level = other
+                        .strip_prefix("does not declare reasoning level '")
+                        .and_then(|value| value.strip_suffix('\''))?;
+                    format!("Модель '{id}' не объявляет уровень reasoning '{level}'")
+                }
+            }
+        };
+        return Some(ru);
+    }
+    None
+}
+
+/// Schema/path validation diagnostics of a market index (`$.plugins[0]...`).
+fn localize_index_schema(english: &str) -> Option<String> {
+    if let Some(subject) = english.strip_suffix(" is required")
+        && subject.starts_with("$.")
+    {
+        return Some(format!("{subject} — обязательное поле"));
+    }
+    if let Some((subject, tail)) = english.split_once(" duplicates ")
+        && subject.starts_with("$.")
+    {
+        return Some(format!("{subject} дублирует {tail}"));
+    }
+    if let Some((subject, tail)) = english.split_once(" references undeclared id ")
+        && subject.starts_with("$.")
+    {
+        return Some(format!("{subject} ссылается на необъявленный id {tail}"));
+    }
+    if let Some(subject) = english.strip_suffix(" contains an invalid path segment")
+        && subject.starts_with("$.")
+    {
+        return Some(format!("{subject} содержит некорректный сегмент пути"));
+    }
+    if let Some(subject) = english.strip_suffix(" has invalid base64 payload")
+        && subject.starts_with("$.")
+    {
+        return Some(format!("{subject}: некорректные данные base64"));
+    }
+    let (subject, rest) = english.split_once(" must ")?;
+    if !(subject.starts_with("$.")
+        || subject == "index URL"
+        || subject == "index URLs"
+        || subject == "git index address"
+        || subject == "git index addresses")
+    {
+        return None;
+    }
+    let verb = if subject.ends_with('s') {
+        "должны"
+    } else {
+        "должен"
+    };
+    if let Some(protocols) = rest.strip_prefix("use ") {
+        let phrase = match rest {
+            "use https: or http:" => "использовать https: или http:".to_owned(),
+            "use git+https://, git+ssh:// or git+file://" => {
+                "использовать git+https://, git+ssh:// или git+file://".to_owned()
+            }
+            "use https://, http://, git+https://, git+ssh:// or git+file://" => {
+                "использовать https://, http://, git+https://, git+ssh:// или git+file://"
+                    .to_owned()
+            }
+            _ => format!("использовать {}", protocols.replace(" or ", " или ")),
+        };
+        return Some(format!("{subject} {verb} {phrase}"));
+    }
+    let phrase = match rest {
+        "be 1" => "быть равным 1",
+        "be a SemVer range" => "быть диапазоном SemVer",
+        "be a URL reference" => "быть ссылкой URL",
+        "be a base64 SVG, PNG, JPEG, or WebP data URL" => {
+            "быть data URL в base64 с SVG, PNG, JPEG или WebP"
+        }
+        "be a base64 data URL" => "быть data URL в base64",
+        "be a canonical URL" => "быть каноническим URL",
+        "be a finite number or null" => "быть конечным числом или null",
+        "be a lowercase 40-hex-digit commit SHA" => {
+            "быть commit SHA из 40 шестнадцатеричных цифр в нижнем регистре"
+        }
+        "be a non-empty string" => "быть непустой строкой",
+        "be a relative POSIX path" => "быть относительным POSIX-путём",
+        "be a string" => "быть строкой",
+        "be a valid npm package name" => "быть корректным именем npm-пакета",
+        "be an SVG, PNG, JPEG or WebP data URL" => "быть data URL с SVG, PNG, JPEG или WebP",
+        "be an absolute HTTPS URL or a data URL for git indexes" => {
+            "быть абсолютным HTTPS URL или data URL для git-индексов"
+        }
+        "be an absolute URL" => "быть абсолютным URL",
+        "be an array" => "быть массивом",
+        "be an exact SemVer version" => "быть точной версией SemVer",
+        "be an integer from 1 to 100" => "быть целым числом от 1 до 100",
+        "be an integer number of Unix seconds in [0, 10^11)" => {
+            "быть целым числом секунд Unix в [0, 10^11)"
+        }
+        "be an object" => "быть объектом",
+        "be keyed by a lowercase language id" => {
+            "быть объектом с идентификаторами языков в нижнем регистре"
+        }
+        "contain en" => "содержать en",
+        "list at least one version" => "перечислять хотя бы одну версию",
+        "name a repository with at least two path segments" => {
+            "указывать репозиторий как минимум с двумя сегментами пути"
+        }
+        "name a repository, not a tarball" => "указывать репозиторий, а не tarball",
+        "not be a workspace: range" => "не быть диапазоном workspace:",
+        "not be empty" => "не быть пустым",
+        "not contain a # fragment" => "не содержать фрагмент #",
+        "not contain a query or fragment" => "не содержать query или fragment",
+        "not contain a user name or password" => "не содержать имя пользователя или пароль",
+        "not contain credentials" => "не содержать учётные данные",
+        "not contain empty or dot segments" => "не содержать пустых сегментов или сегментов .",
+        "not contain whitespace or backslashes" => "не содержать пробелы или обратные слэши",
+        "not declare an empty id" => "не объявлять пустой id",
+        "not repeat a label" => "не повторять метку",
+        "resolve to https:// or the index origin" => "указывать на https:// или origin индекса",
+        "start with git+https://, git+ssh:// or git+file://" => {
+            "начинаться с git+https://, git+ssh:// или git+file://"
+        }
+        _ => return None,
+    };
+    Some(format!("{subject} {verb} {phrase}"))
 }
 
 #[cfg(test)]
@@ -877,5 +1604,138 @@ mod tests {
             Lang::En.rpc_error("method 'session.unknown' not found").0,
             "rpc.method_not_found"
         );
+    }
+
+    #[test]
+    fn newly_covered_server_diagnostics_keep_codes_and_english_fallback() {
+        let cases = [
+            (
+                400,
+                "provider 'custom' has an invalid base URL",
+                "http.bad_request",
+            ),
+            (
+                400,
+                "model 'm' has a zero context window",
+                "http.bad_request",
+            ),
+            (400, "index URL must not be empty", "http.bad_request"),
+            (
+                400,
+                "index URLs must not contain a user name or password",
+                "http.bad_request",
+            ),
+            (
+                400,
+                "$.plugins[0].name must be a valid npm package name",
+                "http.bad_request",
+            ),
+            (400, "$.plugins[0].version is required", "http.bad_request"),
+            (
+                502,
+                "could not fetch https://example.test/index.json: connection refused",
+                "http.bad_gateway",
+            ),
+            (
+                502,
+                "https://example.test/index.json answered HTTP 500",
+                "http.bad_gateway",
+            ),
+            (
+                502,
+                "could not fetch review feed https://example.test/feed: timeout",
+                "http.bad_gateway",
+            ),
+            (404, "unknown provider route 'missing-gw'", "http.not_found"),
+            (409, "Conflict", "http.conflict"),
+            (
+                400,
+                "invalid mode 'x' (expected 'registry' or 'slot')",
+                "http.bad_request",
+            ),
+            (
+                400,
+                "a route outside the catalog must declare its protocol",
+                "http.bad_request",
+            ),
+            (400, "invalid credential reference", "http.bad_request"),
+            (
+                400,
+                "review feed https://example.test/feed must use https:// (plain http:// requires plugins.review_federation.allow_insecure_sources: true)",
+                "http.bad_request",
+            ),
+        ];
+        for (status, english, expected_code) in cases {
+            let ru = Lang::Ru.server_error(status, english);
+            let en = Lang::En.server_error(status, english);
+            assert_eq!(ru.code, expected_code, "{english}");
+            assert_eq!(ru.code, en.code, "{english}");
+            assert_eq!(ru.key, en.key, "{english}");
+            assert_eq!(en.message, english, "{english}");
+            assert_ne!(ru.message, en.message, "{english}");
+            assert!(has_cyrillic(&ru.message), "{english}: {}", ru.message);
+            assert!(
+                !has_cyrillic(&en.message),
+                "English message must stay Latin: {}",
+                en.message
+            );
+        }
+    }
+
+    #[test]
+    fn setup_messages_are_localized_with_stable_code_and_english_fallback() {
+        let credential_missing = "no credential configured for provider 'deepseek-account' (set DSH_DEEPSEEK_TOKEN in the environment or save it in Settings -> Models)";
+        let cases = [
+            ("credential_missing", credential_missing),
+            (
+                "auth_rejected",
+                "the provider rejected the credential (HTTP 401)",
+            ),
+            ("http_error", "the provider answered HTTP 500"),
+            (
+                "protocol_error",
+                "the endpoint answered HTTP 200 but not with a JSON model listing",
+            ),
+            (
+                "protocol_error",
+                "the endpoint answered HTTP 200 without a model listing",
+            ),
+            (
+                "network_error",
+                "the provider check timed out after 8 seconds",
+            ),
+            (
+                "network_error",
+                "cannot reach the provider: connection refused",
+            ),
+            ("apply_failed", "models.yaml: invalid profile"),
+        ];
+        for (code, english) in cases {
+            let ru = Lang::Ru.setup_message(code, english);
+            let en = Lang::En.setup_message(code, english);
+            assert_eq!(en, english, "{code}");
+            assert_ne!(ru, en, "{code}");
+            assert!(has_cyrillic(&ru), "{code}: {ru}");
+            assert!(!ru.contains(code), "no raw key in text: {code}: {ru}");
+            assert!(!has_cyrillic(&en), "{code}: {en}");
+        }
+        let ru = Lang::Ru.setup_message("credential_missing", credential_missing);
+        assert!(ru.contains("deepseek-account"), "{ru}");
+        assert!(ru.contains("DSH_DEEPSEEK_TOKEN"), "{ru}");
+        assert!(
+            !ru.contains("sk-"),
+            "must not invent or echo key values: {ru}"
+        );
+    }
+
+    #[test]
+    fn unknown_setup_codes_fall_back_to_english() {
+        let english = "a future provider diagnostic";
+        assert_eq!(
+            Lang::Ru.setup_message("future_code", english),
+            english,
+            "unknown keys keep the English fallback instead of leaking the key"
+        );
+        assert_eq!(Lang::En.setup_message("future_code", english), english);
     }
 }

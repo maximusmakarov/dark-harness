@@ -50,6 +50,30 @@ Dark Harness release (formerly dshr):
   desktop first-run flow and the `doctor` contract are documented in the API,
   configuration, desktop and ADR pages.
 
+### Localization
+
+- Server user-facing `error.message` now covers `ui.language=ru|en`:
+  provider-check and `/v1/setup` messages (`error.message`,
+  `last_error.message`), profile/model diagnostics in `/v1/config/providers`
+  rows, settings-apply errors (`apply_error`), nested review-feed and plugin
+  update-check errors. Stable `code`/status/`message_key` are unchanged and the
+  English diagnostic stays in `error`/`fallback`; unknown future keys fall back
+  to English without leaking the key. Provider/model names, plugin and catalog
+  content and arbitrary provider responses are not translated (the turn SSE
+  error localizes the envelope; the provider technical detail stays as-is).
+- The official custom panels Settings / Plugins / Market on `/` follow
+  `ui.language`. With Russian selected, their local titles, tabs, labels,
+  buttons, loading/empty/notice states, plugin metadata, “Client halves” and
+  “plugin(s)”/“installed” counters are Russian; switching the language in
+  Settings re-renders the open panel immediately without reloading or losing
+  its draft, and English keeps the previous text and stays the fallback for a
+  missing key. Server error bodies show the localized `message` field (the
+  legacy English `error` stays unchanged) in panel alerts, onboarding and
+  access; plugin content and provider/model names stay as returned.
+  `scripts/web-e2e.py` pins both locales, the invalid-model alerts in RU and
+  EN with the legacy English `error` intact, and checks that no raw message
+  keys leak into the DOM.
+
 ### Access control
 
 - `dshr serve --read-only` starts the server in read-only mode (mutually
@@ -79,8 +103,71 @@ Dark Harness release (formerly dshr):
   and verifies that the strict tests actually ran. B8 remains `blocked_external`
   until the non-elevated Windows stand (D-10) confirms the full helper-only ACE
   path.
+- Crash-safe Windows ACL state (A-3): the AppContainer helper writes a
+  per-run journal (run id, profile SID, workspace, phase, original/hardened
+  SDDL and the exact original security descriptor) before changing any ACL,
+  replaces DACLs through the Windows security API in one call (`icacls` is a
+  fallback) and restores the exact original DACL on exit instead of only
+  `inheritance:e`, removing the per-run AppContainer SID ACEs. Concurrent
+  helpers serialize through a per-workspace lock and refcounted baseline: the
+  secret stays hardened until the last helper exits. A hardening error rolls
+  back fail-closed. `dshr sandbox repair [--dry-run] [--json]` idempotently
+  restores orphaned state, and `dshr doctor` reports a `sandbox.acl` section
+  (active/stale runs, hardened paths, orphan ACE paths) plus a
+  `sandbox_acl_stale` issue. State lives in `<home>/sandbox-acl`
+  (`DSHR_SANDBOX_ACL_DIR` overrides it). Accepted boundaries: the fixed
+  `S-1-15-2-2` ancestor metadata ACE is never removed, and a secret created
+  while the helper runs is not hardened.
+- Windows ACL state follow-up (A-3 review): the sandbox helper receives the
+  CLI-resolved harness home as `--home <dir>`, so `dshr --home X ...`,
+  `dshr sandbox repair --home X` and `dshr doctor --home X` share
+  `X/sandbox-acl` even when `DSH_HOME` differs. `dshr sandbox repair` re-reads
+  state and journals under the workspace lock, so a helper that begins
+  concurrently is never undone and only the last holder restores the shared
+  baseline; failed cleanups are retryable, leftover `done` journals are
+  removed, and doctor/repair agree on a live shared baseline (no stale/
+  orphan report while a holder still owns it). Run-guard refcount, finish,
+  hardening rollback and begin-recovery are now covered by host unit tests.
+- A-3 live ACL fixes after the first D-10 run (7/7 live tests pass):
+  per-run AppContainer SID detection now matches the real
+  `S-1-15-2-<subauthorities>` profile format (not `S-1-15-2-1-`, which is
+  ALL APPLICATION PACKAGES) for doctor/repair orphan cleanup and tests; the
+  hardening fault-injection used by the fail-closed rollback test works in
+  release helpers; ACL tests hold the child with marker files instead of
+  `ping -n` (ICMP is denied inside the AppContainer, so ping exited at once)
+  and compare exact DACL SDDL before/after (`icacls` starts printing `(I)`
+  after any SetFileSecurity roundtrip even with a byte-identical descriptor);
+  a failed post-hardening journal write now rolls back via the shared
+  baseline. Report: docs/reports/a3-acl-live-2026-12-19.md.
+- Prompt/session ACL cleanup (A-3/B8): after commands that own long-lived
+  sandboxed helpers (`prompt`, `run`, `tui`, `serve`, `acp`, `schedule`,
+  `plugin`) return, the CLI reclaims the ACL state left by helpers killed via
+  `kill_on_drop` (`sandbox_acl::reclaim_after_command`: bounded retry of the
+  journal/baseline repair under the workspace lock; a genuinely live helper is
+  never touched). `dshr prompt` no longer leaves `.env` hardened or the
+  per-run ACE after exit/repeat without a manual `dshr sandbox repair`; the
+  strict Cordis B8 test asserts exact DACL restore, no per-run ACE and clean
+  journal/state after both runs. `dshr doctor` and `dshr sandbox repair` stay
+  read-only/explicit (they do not auto-reclaim).
+- A-3 review low findings (t19): `RunGuard::finish` with a lost state file
+  merges every non-DONE journal of the workspace (case-insensitive) into the
+  shared baseline, so a second live helper's grant roots are restored too; the
+  post-command reclaim exits early when only a foreign live helper remains and
+  prints an explicit `dshr sandbox repair` hint for still-pending state;
+  `dshr doctor` reports unreadable/corrupt ACL state (`sandbox_acl.errors`) as
+  stale instead of clean; per-run AppContainer SIDs are matched only in the
+  real seven-subauthority format and orphan ACE removal only touches SIDs
+  recorded in our journals for that workspace; the lossy
+  `icacls /inheritance:e` restore fallback was removed — a failed exact DACL
+  restore keeps the baseline for repair instead of dropping it.
 
 ### Windows
+
+- B8 retest t17 on D-10 (2026-12-19, after t15/t16), final build `dshr.exe` sha256 `6c6b97e1…c796`: strict Cordis B8 PASSED (105.96 s) with `acl_restored_after_run=true` and `acl_restored_after_repeat=true` (cleanup assertions); A-3 ACL live 7/7 passed; `npx_cmd_shim_is_executable` failed on TCG due to the test-level 60 s `DSHR_SANDBOX_TIMEOUT_SECS` and passed in a diagnostic run with 240 s (47.74 s, not a product defect). `b8_verdict` remains `blocked_external`: the only boundary is that QEMU/TCG is not an acceptance stand per §5.1 — a native/self-hosted non-elevated Windows x64 run is required. Report: `docs/reports/b8-non-elevated-2026-12-19.md`.
+
+- B8 strict on non-elevated D-10 (2026-12-19): `cordis_sidecar_starts_from_helper_only_aces` passed under `b8user` (`outside=DENIED secret=DENIED node=v24.21.0`, repeat, helper-only ACE, default 30); A `direct_node_plugin_in_appcontainer`, C `mcp_cmd_shim_outside_workspace`, all 4 F1 and 3 AppContainer tests also passed. B8 is NOT closed (`blocked_external`): the QEMU/TCG stand is diagnostics only; after `dshr prompt` `.env` stays hardened (`acl_restored_after_run/repeat=false`), all 7 A-3 ACL live tests failed, and `npx_cmd_shim_is_executable` failed. Report: `docs/reports/b8-non-elevated-2026-12-19.md`.
+
+- Windows AppContainer under a standard (non-elevated) user: `PrivateDesktop::create` no longer passes a name to `CreateWindowStationW` (only Administrators may specify a name, so `dshr __sandbox-exec` failed with `Access is denied` at spawn for `b8user`). The station is created unnamed and its actual name is read back via `GetUserObjectInformationW(UOI_NAME)` for `lpDesktop`; the desktop stays unique and private, the security descriptor/isolation/cleanup are unchanged. For non-interactive service sessions (OpenSSH session 0), where the unnamed form is denied even to an administrator, the named form is kept as a compatibility branch (Administrators only; a standard user gains nothing from it). Verified on D-10 (`b8user`, Medium): workspace-write inside/outside, protected read, read-only, network deny/allow, `node --version` in AppContainer, two concurrent helpers; admin SSH regression OK. Report: `docs/reports/non-elevated-appcontainer-2026-12-19.md`.
 
 - Windows: the NSIS installer `dshr-<version>-setup.exe` (per-user, no
   administrator rights) is built by the `desktop-windows` job of `release.yml`

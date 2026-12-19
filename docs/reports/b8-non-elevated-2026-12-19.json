@@ -1,0 +1,414 @@
+{
+  "schema": "dshr.b8.run.v1",
+  "generated_at": "2026-12-19T16:32:08Z",
+  "task": "t3 [b8-non-elevated]",
+  "run_artifact": "docs/reports/b8-non-elevated-2026-12-19.md",
+  "b8_verdict": "blocked_external",
+  "test_verdict": "strict Cordis B8 passed with cleanup assertions; ACL live 7/7 passed; npx passed in the diagnostic rerun (TCG timeout artifact); acceptance still blocked by stand type",
+  "verdict_note": "B8 is NOT passed. Retest t17 on the final tree: strict Cordis B8 test passed with cleanup asserted (acl_restored_after_run=true, acl_restored_after_repeat=true), A-3 ACL live 7/7 passed, npx C-test passes with a raised diagnostic test-level timeout. The only remaining blocker is environmental: the D-10 stand is QEMU/TCG, which §5.1 accepts only as diagnostics; a native/self-hosted non-elevated Windows x64 run is required.",
+  "stand": {
+    "name": "D-10 local QEMU Windows 11 x64 (b8user, interactive console session)",
+    "kind": "qemu-tcg",
+    "acceptance_eligible": false,
+    "acceptance_note": "PRODUCT-READINESS-PLAN §5.1: QEMU/TCG is diagnostic only and does not replace the acceptance B8 gate; acceptance requires native Windows x64 / a self-hosted runner with a standard user.",
+    "qemu": "QEMU 11.1.4, -machine q35 -accel tcg,thread=multi -cpu max -smp 4 -m 8192; swtpm 0.10.2; macOS arm64 host",
+    "accelerator": "tcg (multi-threaded, emulated)"
+  },
+  "os": {
+    "caption": "Microsoft Windows 11 Enterprise Evaluation",
+    "display_version": "24H2",
+    "version": "10.0.26100",
+    "ubr": 10251,
+    "os_build": "Microsoft Windows [Version 10.0.26100.10251]",
+    "architecture": "x64",
+    "note": "UBR moved from 1742 to 10251 while the VM sat idle (Windows Update) before this run"
+  },
+  "image": {
+    "path": ".vm/win11.qcow2",
+    "mutable": true,
+    "sha256": null,
+    "iso_sha256": "755a90d43e826a74b9e1932a34788b898e028272439b777e5593dee8d53622ae"
+  },
+  "user": {
+    "account": "DESKTOP-SUFJGS1\\b8user",
+    "sid": "S-1-5-21-820469401-2596527755-2021168384-1002",
+    "administrators_member": false,
+    "integrity": "Medium",
+    "is_admin": false,
+    "session_id": 1,
+    "user_interactive": true,
+    "winsta": "WinSta0",
+    "note": "non-elevated interactive session via autologon + AtLogOn task dshr-d10-agent (InteractiveToken, Limited)"
+  },
+  "node": {
+    "version": "v24.21.0",
+    "path": "C:\\b8\\d10\\node-v24.21.0-win-x64\\node.exe",
+    "sha256": "ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32",
+    "env": "DSHR_NODE (absolute), DSHR_RUNTIME_AUTO=0"
+  },
+  "binary": {
+    "git_head": "3119e84753399d36436174fd6a9dbc2b06112b3a",
+    "target": "x86_64-pc-windows-gnu",
+    "release_dshr_sha256": "764e9a9691ad1b123595801b0c25317ed93a96bffd8951e80a07041dc18341a0",
+    "release_dshr_bytes": 78291456,
+    "note": "built 19:00 local from HEAD + uncommitted A-3/t12/… working tree; copied to the guest at the debug CARGO_BIN_EXE path the test exe embeds",
+    "test_exe_sha256": "15c47462a3821f71e0624f603ec8ebda7bcab65f1fd2cd8e5c529ee952788d01",
+    "test_exe": "target/x86_64-pc-windows-gnu/debug/build/dshr-cli/0f5b5412cfeac7f0/out/windows_sandbox-0f5b5412cfeac7f0.exe",
+    "guest_test_exe": "C:\\b8\\d10\\b8test\\windows_sandbox.exe",
+    "guest_bin_path": "C:\\Users\\maksim\\DeepSeekHarnessRust\\target\\x86_64-pc-windows-gnu\\debug\\dshr.exe",
+    "guest_driver": "C:\\b8\\d10\\run-b8-test.cmd (DSHR_REQUIRE_LIVE=1, absolute DSHR_NODE, DSHR_CORDIS_TIMING=1, DSHR_SANDBOX_TIMING=1)"
+  },
+  "timeouts": {
+    "startup_timeout_secs": 30,
+    "startup_timeout_overridden": false,
+    "per_request_mcp_timeout": "default 30s, not raised",
+    "note": "the strict test asserts startup_timeout_secs == 30 and that config has no override; only the test-level DSHR_SANDBOX_SETUP_TIMEOUT_SECS=300 and DSHR_SANDBOX_TIMEOUT_SECS=60 (per test) are set"
+  },
+  "baseline": {
+    "manual_aces_before": [],
+    "cleanup_before_run": "S-1-15-2-2 metadata ACEs (0x100080) left by earlier helper rounds were removed from C:\\, C:\\Users and the b8user Temp ancestors; after cleanup every ancestor reported S-1-15-2-2=0. Only that ACE was removed (clean-baseline*.ps1).",
+    "manual_aces_after": [
+      "C:\\Users\\b8user\\AppData\\Local\\Temp\\.tmpnTWF4h",
+      "C:\\Users\\b8user\\AppData\\Local\\Temp",
+      "C:\\Users\\b8user\\AppData\\Local",
+      "C:\\Users\\b8user\\AppData",
+      "C:\\Users\\b8user",
+      "C:\\Users",
+      "C:\\",
+      "C:\\Users\\b8user\\AppData\\Local\\Temp\\.tmpnTWF4h\\home",
+      "C:\\b8\\d10",
+      "C:\\b8"
+    ]
+  },
+  "strict_cordis_b8": {
+    "test": "cordis_sidecar_starts_from_helper_only_aces",
+    "command": "windows_sandbox.exe --ignored --exact cordis_sidecar_starts_from_helper_only_aces --nocapture",
+    "started_utc": "2026-12-19T16:18:53Z",
+    "finished_utc": "2026-12-19T16:22:24Z",
+    "duration_secs": 135.88,
+    "test_verdict": "passed",
+    "assertions_observed": {
+      "tool_registered": "cordis__probe__probe",
+      "marker": "outside=DENIED secret=DENIED node=v24.21.0",
+      "outside_exists": false,
+      "bootstrap_mjs": "present (non-empty)",
+      "repeat_ok": true,
+      "startup_timeout_secs": 30,
+      "startup_timeout_overridden": false,
+      "manual_aces_before": [],
+      "manual_aces_after": "helper added S-1-15-2-2 to the expected ancestors (see baseline.manual_aces_after)",
+      "helper_timing": [
+        "dshr cordis timing: settings 454µs",
+        "dshr cordis timing: bootstrap 139.154ms",
+        "dshr cordis timing: node 140.753ms",
+        "dshr cordis timing: sandbox 144.168ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: grant C:\\b8\\d10\\node-v24.21.0-win-x64 5.469434s",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: build 6.270398s",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: ancestors 34.429ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: hardening 46.069ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: spawn 209.083ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: setup 7.536351s",
+        "dshr cordis timing: mcp-startup 12.806299s",
+        "dshr cordis timing: ready 12.808716s"
+      ]
+    },
+    "assertions_not_met": {
+      "acl_restored_after_run": false,
+      "acl_restored_after_repeat": false,
+      "detail": "after the prompt exits .env keeps DESKTOP-SUFJGS1\\b8user:(F) BUILTIN\\Administrators:(F) SYSTEM:(F) (inheritance disabled); icacls after shows (F) without (I). The helper is killed when the long-lived MCP client is dropped, so its post-wait restore is skipped and the prompt flow does not invoke dshr sandbox repair; the next helper start/repair can restore it, but §5.1 requires the ACL restored after exit.",
+      "test_artifact_b8_verdict": "blocked_external",
+      "test_artifact_b8_blockers_are_stale": [
+        "D-10 non-elevated stand",
+        "A-3 crash-safe ACL restore after forced helper termination"
+      ],
+      "note": "the strict test hard-codes b8_verdict=blocked_external and a static b8_blockers list; the real blockers are those listed in this manifest"
+    },
+    "historical_first_run_t3": true
+  },
+  "targeted_tests": [
+    {
+      "name": "direct_node_plugin_in_appcontainer",
+      "class": "A",
+      "result": "passed",
+      "secs": 13.52
+    },
+    {
+      "name": "mcp_cmd_shim_outside_workspace",
+      "class": "C",
+      "result": "passed",
+      "secs": 10.45
+    },
+    {
+      "name": "npx_cmd_shim_is_executable",
+      "class": "C",
+      "result": "failed",
+      "secs": 95.6,
+      "detail": "assertion at windows_sandbox.rs:1256: npx failed without an explicit network/cache error; combined output was only the helper timing line (looks like the 60s DSHR_SANDBOX_TIMEOUT_SECS hit on TCG; needs re-check on native)"
+    },
+    {
+      "name": "setup_timeout_does_not_kill_long_lived_child",
+      "class": "F1",
+      "result": "passed",
+      "secs": 8.6
+    },
+    {
+      "name": "setup_failure_stays_fail_closed",
+      "class": "F1",
+      "result": "passed",
+      "secs": 1.02
+    },
+    {
+      "name": "mcp_sidecar_survives_past_setup_timeout",
+      "class": "F1",
+      "result": "passed",
+      "secs": 22.21
+    },
+    {
+      "name": "persistent_shell_survives_setup_timeout_and_dies_with_session",
+      "class": "F1",
+      "result": "passed",
+      "secs": 7.58
+    },
+    {
+      "name": "appcontainer_protected_read_scope_denies_workspace_secrets",
+      "class": "AppContainer",
+      "result": "passed",
+      "secs": 3.85
+    },
+    {
+      "name": "appcontainer_allows_workspace_write_and_denies_outside",
+      "class": "AppContainer",
+      "result": "passed",
+      "secs": 2.72
+    },
+    {
+      "name": "the_helper_rejects_network_allow",
+      "class": "AppContainer",
+      "result": "passed",
+      "secs": 0.25
+    }
+  ],
+  "acl_live_tests": {
+    "passed": 0,
+    "failed": 7,
+    "results": [
+      {
+        "name": "acl_journal_restores_original_dacl_after_normal_exit",
+        "result": "failed",
+        "secs": 16.21,
+        "detail": "windows_sandbox.rs:1564: icacls of .env after normal exit != before: after has (I) on SYSTEM/Administrators/b8user, before had no (I). Exact-original-DACL restore assertion fails."
+      },
+      {
+        "name": "acl_journal_records_run_sid_roots_sddls_and_phase",
+        "result": "failed",
+        "secs": 1.35,
+        "detail": "windows_sandbox.rs:1627: journal[\"sid\"] does not start with S-1-15-2-1-"
+      },
+      {
+        "name": "acl_kill_helper_journal_is_repaired_idempotently",
+        "result": "failed",
+        "secs": 30.47,
+        "detail": "windows_sandbox.rs:1471: timed out waiting for hardened secret while running (30s wait_until)"
+      },
+      {
+        "name": "acl_hardening_failure_rolls_back_and_keeps_secret_closed",
+        "result": "failed",
+        "secs": 3.68,
+        "detail": "windows_sandbox.rs:1844: helper exit code Some(1), expected Some(125) for injected hardening failure"
+      },
+      {
+        "name": "acl_concurrent_helpers_keep_secret_hardened_until_last_exit",
+        "result": "failed",
+        "secs": 30.42,
+        "detail": "windows_sandbox.rs:1471: timed out waiting for first helper active (30s wait_until)"
+      },
+      {
+        "name": "acl_secret_created_during_run_is_not_hardened_boundary",
+        "result": "failed",
+        "secs": 23.44,
+        "detail": "windows_sandbox.rs:2018: per_run_ace_present(workspace) was false while the helper was active"
+      },
+      {
+        "name": "acl_explicit_home_flag_is_shared_with_repair_and_doctor",
+        "result": "failed",
+        "secs": 30.67,
+        "detail": "windows_sandbox.rs:1471: timed out waiting for journal under the explicit --home"
+      }
+    ],
+    "note": "these A-3 Windows live tests had never been executed before (only host unit tests + GNU check on macOS); the failures are reported as findings, not fixed here",
+    "historical_first_run_t3": true
+  },
+  "blockers": [
+    "Acceptance stand only: §5.1 requires a native or self-hosted Windows x64 non-elevated run; D-10 is QEMU/TCG (diagnostic only). All functional checks on D-10 pass in retest t17."
+  ],
+  "artifacts": {
+    "repo": [
+      "docs/reports/b8-non-elevated-2026-12-19.md",
+      "docs/reports/b8-non-elevated-2026-12-19.en.md",
+      "docs/reports/b8-non-elevated-2026-12-19.json",
+      "scripts/windows-d10/run-b8-test.cmd",
+      "scripts/windows-d10/jobs/0010-b8-strict.cmd",
+      "scripts/windows-d10/jobs/0011-strict-ac.cmd",
+      "scripts/windows-d10/jobs/0012-f1.cmd",
+      "scripts/windows-d10/jobs/0013-acl.cmd",
+      "scripts/windows-d10/jobs/0014-appcontainer.cmd",
+      "scripts/windows-d10/clean-baseline.ps1",
+      "scripts/windows-d10/clean-baseline2.ps1"
+    ],
+    "host_local": [
+      ".vm/d10/artifacts/b8-cordis-run.txt",
+      ".vm/d10/artifacts/cordis-sidecar.json",
+      ".vm/d10/artifacts/0011-strict-ac.out.txt",
+      ".vm/d10/artifacts/0012-f1.out.txt",
+      ".vm/d10/artifacts/0013-acl.out.txt",
+      ".vm/d10/artifacts/0014-appcontainer.out.txt",
+      ".vm/d10/artifacts/b8-npx_cmd_shim_is_executable.out.txt",
+      ".vm/d10/artifacts/b8-acl-normal-exit.out.txt",
+      ".vm/d10/artifacts/baseline-before.txt",
+      ".vm/d10/artifacts/baseline-after2.txt",
+      "t17-0031-strict-cordis.out.txt",
+      "t17-0033-npx.out.txt",
+      "t17-0034-npx-diag.out.txt",
+      "cordis-sidecar-t17.json",
+      "t17-acl-and-cordis.txt"
+    ],
+    "guest": [
+      "C:\\b8\\d10\\logs\\b8-*.out",
+      "C:\\Users\\maksim\\DeepSeekHarnessRust\\target\\x86_64-pc-windows-gnu\\tmp\\windows-b8\\cordis-sidecar.json",
+      "C:\\b8\\d10\\b8test\\windows_sandbox.exe",
+      "C:\\b8\\d10\\logs\\0010..0014-*.out"
+    ]
+  },
+  "retest_t17": {
+    "generated_at": "2026-12-19T18:09:44Z",
+    "why": "retest after t15 (A-3 live fixes), t16 (prompt cleanup reclaim) and t13 (docs)",
+    "git_head": "3119e84753399d36436174fd6a9dbc2b06112b3a",
+    "binary": {
+      "release_dshr_sha256": "6c6b97e132c6983d765dffc788710bf9ad60f3d67011031ef90b6a3c8b98c796",
+      "release_dshr_bytes": 78304768,
+      "test_exe_sha256": "d753e9cc9a6293c3e1f68a94480a65148ac122d8f4ab4efa217a112f493eaa1d",
+      "guest_hashes_matched": true,
+      "built_at_local": "2026-12-19T20:48:00+03:00"
+    },
+    "baseline": {
+      "manual_aces_before": [],
+      "cleaned_before_run": "S-1-15-2-2 metadata ACEs left by earlier helper rounds removed again with clean-baseline.ps1 + clean-baseline2.ps1; all inspected ancestors reported 0 before the run"
+    },
+    "strict_cordis": {
+      "command": "windows_sandbox.exe --ignored --exact cordis_sidecar_starts_from_helper_only_aces --nocapture",
+      "result": "passed",
+      "duration_secs": 105.96,
+      "test_verdict": "passed",
+      "marker": "outside=DENIED secret=DENIED node=v24.21.0",
+      "outside_exists": false,
+      "repeat_ok": true,
+      "acl_restored_after_run": true,
+      "acl_restored_after_repeat": true,
+      "profile_cleanup": "asserted: source DACL restored exactly after prompt and repeat, no per-run ACE left, ACL journal/state clean (t16)",
+      "manual_aces_before": [],
+      "manual_aces_after": [
+        "C:\\Users\\b8user\\AppData\\Local\\Temp\\.tmpmVpeTY",
+        "C:\\Users\\b8user\\AppData\\Local\\Temp",
+        "C:\\Users\\b8user\\AppData\\Local",
+        "C:\\Users\\b8user\\AppData",
+        "C:\\Users\\b8user",
+        "C:\\Users",
+        "C:\\",
+        "C:\\Users\\b8user\\AppData\\Local\\Temp\\.tmpmVpeTY\\home",
+        "C:\\b8\\d10",
+        "C:\\b8"
+      ],
+      "startup_timeout_secs": 30,
+      "startup_timeout_overridden": false,
+      "tools": [
+        "cordis__probe__probe"
+      ],
+      "policy": {
+        "mode": "workspace-write",
+        "network": "deny",
+        "read_scope": "protected"
+      },
+      "node_version": "v24.21.0",
+      "node_sha256": "ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32",
+      "binary_sha256": "6c6b97e132c6983d765dffc788710bf9ad60f3d67011031ef90b6a3c8b98c796",
+      "os_build": "Microsoft Windows [Version 10.0.26100.10251]",
+      "helper_timing": [
+        "dshr cordis timing: settings 629µs",
+        "dshr cordis timing: bootstrap 20.603ms",
+        "dshr cordis timing: node 21.47ms",
+        "dshr cordis timing: sandbox 25.273ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: grant C:\\b8\\d10\\node-v24.21.0-win-x64 5.713984s",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: build 6.374238s",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: ancestors 51.513ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: hardening 80.621ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: spawn 285.241ms",
+        "dshr mcp[cordis-probe]: dshr sandbox timing: setup 7.539858s",
+        "dshr cordis timing: mcp-startup 11.562434s",
+        "dshr cordis timing: ready 11.564033s"
+      ],
+      "artifact": ".vm/d10/artifacts/cordis-sidecar-t17.json",
+      "test_artifact_b8_verdict": "blocked_external",
+      "test_artifact_b8_blockers": [
+        "QEMU/TCG stand is diagnostic only; native non-elevated Windows x64 acceptance run required"
+      ],
+      "acl_before_equals_after_icacls": true
+    },
+    "acl_live": {
+      "passed": 7,
+      "failed": 0,
+      "results": [
+        {
+          "name": "acl_journal_restores_original_dacl_after_normal_exit",
+          "result": "passed",
+          "secs": 26.09
+        },
+        {
+          "name": "acl_journal_records_run_sid_roots_sddls_and_phase",
+          "result": "passed",
+          "secs": 11.52
+        },
+        {
+          "name": "acl_kill_helper_journal_is_repaired_idempotently",
+          "result": "passed",
+          "secs": 42.85
+        },
+        {
+          "name": "acl_hardening_failure_rolls_back_and_keeps_secret_closed",
+          "result": "passed",
+          "secs": 35.62
+        },
+        {
+          "name": "acl_concurrent_helpers_keep_secret_hardened_until_last_exit",
+          "result": "passed",
+          "secs": 41.13
+        },
+        {
+          "name": "acl_secret_created_during_run_is_not_hardened_boundary",
+          "result": "passed",
+          "secs": 17.86
+        },
+        {
+          "name": "acl_explicit_home_flag_is_shared_with_repair_and_doctor",
+          "result": "passed",
+          "secs": 27.68
+        }
+      ]
+    },
+    "npx": {
+      "as_is": {
+        "result": "failed",
+        "secs": 85.97,
+        "detail": "windows_sandbox.rs:1326: npx failed without an explicit network/cache error; combined output only the helper grant timing line — the test-level DSHR_SANDBOX_TIMEOUT_SECS=60 was hit under TCG"
+      },
+      "diagnostic": {
+        "result": "passed",
+        "secs": 47.74,
+        "how": "same tree, test binary rebuilt with only the three test-level DSHR_SANDBOX_TIMEOUT_SECS in npx_cmd_shim_is_executable changed 60→240; source reverted after build; production 30s defaults untouched",
+        "diag_test_exe_sha256": "8631b5829a1e1e5a7226f972c31828cf24927f8973b585fa30d5f77e488c8e67",
+        "conclusion": "TCG timing artifact of the 60s test-level process timeout, not a product defect"
+      }
+    },
+    "verdict": "blocked_external",
+    "remaining_external": "§5.1 requires a native or self-hosted Windows x64 acceptance run under a standard non-elevated user; D-10 is QEMU/TCG, diagnostic only"
+  }
+}

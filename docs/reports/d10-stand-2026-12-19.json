@@ -1,0 +1,233 @@
+{
+  "schema": "dshr.d10.stand-manifest.v1",
+  "task": "t2 [d10-stand]",
+  "generated_at": "2026-12-19T15:37:00Z",
+  "verdict": "blocked_external",
+  "verdict_note": "D-10 interactive non-elevated stand is provisioned and interactive, but non-elevated AppContainer/B8 is blocked by a product defect; QEMU/TCG is diagnostic only per PRODUCT-READINESS-PLAN §5.1, so B8 is not closed.",
+  "b8_verdict": "blocked_external",
+  "stand": {
+    "name": "D-10 local QEMU Windows 11 x64 (non-elevated b8user, interactive console session)",
+    "kind": "qemu-tcg",
+    "acceptance_eligible": false,
+    "acceptance_note": "PRODUCT-READINESS-PLAN §5.1: QEMU/TCG is diagnostic only and does not replace the acceptance B8 gate; acceptance requires native Windows x64 / self-hosted runner under a standard user.",
+    "qemu": "QEMU emulator version 11.1.4",
+    "qemu_args": "-machine q35 -accel tcg,thread=multi -cpu max -smp 4 -m 8192 -device tpm-tis (swtpm 0.10.2)",
+    "host": "macOS arm64 (Apple Silicon), no HVF/WHPX/KVM nested acceleration",
+    "accelerator": "tcg (multi-threaded, emulated; diagnostic)",
+    "console": "VNC 127.0.0.1:5901 + QMP unix:.vm/qmp.sock",
+    "ssh": "127.0.0.1:2222 -> guest :22 (dshr bootstrap account; flaky under TCG)"
+  },
+  "os": {
+    "caption": "Microsoft Windows 11 Enterprise Evaluation",
+    "version": "10.0.26100",
+    "build": 26100,
+    "ubr": 1742,
+    "build_source": ".vm/README.md (10.0.26100.1742); guest CIM reports Caption/Version/BuildNumber 26100",
+    "architecture": "x86_64",
+    "edition_id": "EnterpriseEval"
+  },
+  "image": {
+    "path": ".vm/win11.qcow2",
+    "virtual_size_bytes": 85912715264,
+    "on_disk_at_generation": "37G",
+    "sha256": null,
+    "sha256_note": "not computed: the image is a mutable 85 GB (37 GB on disk) test qcow2 and hashing was stopped to give CPU back to TCG; ISO provenance is pinned below",
+    "iso": ".vm/iso/win11-enterprise-eval-x64.iso",
+    "iso_bytes": 5387960320,
+    "iso_sha256": "755a90d43e826a74b9e1932a34788b898e028272439b777e5593dee8d53622ae"
+  },
+  "user": {
+    "account": "DESKTOP-SUFJGS1\\b8user",
+    "sid": "S-1-5-21-820469401-2596527755-2021168384-1002",
+    "groups": [
+      "Everyone",
+      "BUILTIN\\Users",
+      "NT AUTHORITY\\INTERACTIVE",
+      "CONSOLE LOGON",
+      "NT AUTHORITY\\Authenticated Users",
+      "NT AUTHORITY\\This Organization",
+      "NT AUTHORITY\\Local account",
+      "LOCAL",
+      "NT AUTHORITY\\NTLM Authentication"
+    ],
+    "administrators_member": false,
+    "is_admin": false,
+    "integrity": "Medium Mandatory Level",
+    "net_session_exit": 2,
+    "session_id": 1,
+    "session_state": "console / Active",
+    "user_interactive": true,
+    "winsta": "WinSta0",
+    "create_window_station_null": "ok",
+    "autologon": {
+      "auto_admin_logon": 1,
+      "default_user_name": "b8user",
+      "default_domain_name": "DESKTOP-SUFJGS1",
+      "force_auto_logon": 1,
+      "password_note": "not stored in the repository: setup-stand*.ps1 take a mandatory -B8UserPassword parameter from the caller, convert it to SecureString and never print it; AutoAdminLogon keeps the plaintext value only in the guest Winlogon registry (DefaultPassword)",
+      "password_in_repo": false
+    },
+    "agent": {
+      "task": "dshr-d10-agent",
+      "trigger": "AtLogOn (b8user)",
+      "principal": "S-1-5-21-820469401-2596527755-2021168384-1002",
+      "logon_type": "InteractiveToken",
+      "run_level": "Limited (default, no RunLevel element)",
+      "action": "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\\b8\\d10\\agent.ps1",
+      "pid_seen": 4124,
+      "state": "Running",
+      "last_run_time_local": "2026-12-19 14:30:11"
+    }
+  },
+  "node": {
+    "version": "v24.21.0",
+    "platform": "win-x64",
+    "path": "C:\\b8\\d10\\node-v24.21.0-win-x64\\node.exe",
+    "dshr_node": "C:\\b8\\d10\\node-v24.21.0-win-x64\\node.exe",
+    "node_exe_sha256": "ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32",
+    "zip": "node-v24.21.0-win-x64.zip",
+    "zip_sha256": "158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541",
+    "version_check": "v24.21.0 | C:\\b8\\d10\\node-v24.21.0-win-x64\\node.exe | x64"
+  },
+  "binary": {
+    "git_head": "3119e84753399d36436174fd6a9dbc2b06112b3a",
+    "target": "x86_64-pc-windows-gnu",
+    "version_output": "dshr 0.3.0",
+    "verification_vehicle_note": "GNU cross-build is a verification vehicle; releases ship MSVC",
+    "builds": [
+      {
+        "name": "dshr.exe (HEAD 3119e84 + in-flight dirty tree)",
+        "built_at_local": "2026-12-19T12:07:00+03:00",
+        "bytes": 78055936,
+        "sha256": "92ea34d359bd77efe1577b25884d70c484345036c22e90927bebae64446e633a",
+        "note": "built 11:52-12:07M while other tasks had only just started editing; treat as HEAD vehicle. Used for 0001/0002 smoke."
+      },
+      {
+        "name": "dshr-a3.exe (HEAD 3119e84 + A-3 working tree)",
+        "built_at_local": "2026-12-19T17:15:00+03:00",
+        "bytes": 78426624,
+        "sha256": "4decc1b49b2ac0a1f906c010946b8be65b75ae3367351ad2725abc2ee134b556",
+        "note": "current main + A-3 (uncommitted) at 17:15M; guest copy hash matched. Used for 0003 smoke."
+      }
+    ]
+  },
+  "appcontainer": {
+    "reported_available": true,
+    "doctor": "appcontainer (network: deny-only; --network allow is rejected)",
+    "doctor_sandbox_info": {
+      "backend": "appcontainer",
+      "available": true,
+      "network_allow_supported": false,
+      "network": "deny-only",
+      "policy": "workspace-write"
+    },
+    "exec_works": false,
+    "exec_exit": 125,
+    "exec_error": "dshr sandbox: I/O error: Access is denied. (os error 5)",
+    "phase": "spawn (after build/ancestors/hardening timings; journal + lock created; workspace ACL restored on abort)",
+    "root_cause": "vendor/sandboxrs-windows/src/backend/appcontainer/spawn.rs PrivateDesktop::create calls NAMED CreateWindowStationW(station_name,...). Windows API: only members of Administrators may specify a window-station name -> ERROR_ACCESS_DENIED (5) for a standard user.",
+    "probe": {
+      "b8user": {
+        "named_no_sd": "FAIL err=5",
+        "named_dacl_only": "FAIL err=5",
+        "named_helper_sddl": "FAIL err=5",
+        "unnamed": "OK"
+      },
+      "admin_dshr": {
+        "named_no_sd": "OK",
+        "named_dacl_only": "OK",
+        "named_helper_sddl": "OK"
+      }
+    },
+    "reference": "https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-createwindowstationw"
+  },
+  "time": {
+    "agent_start_utc": "2026-12-19T11:35:31Z",
+    "probe_job_utc": "2026-12-19T11:36:08Z",
+    "appcontainer_smoke_utc": "2026-12-19T11:36:18Z",
+    "a3_smoke_utc": "2026-12-19T11:40:49Z",
+    "winsta_probe_utc": "2026-12-19T11:42:41Z",
+    "manifest_generated_utc": "2026-12-19T15:37:00Z"
+  },
+  "checks": [
+    {
+      "name": "privileges",
+      "passed": true,
+      "detail": "whoami /groups: only BUILTIN\\Users (no Administrators), Medium Mandatory Level, IsAdmin=False, net session exit 2"
+    },
+    {
+      "name": "interactive-session",
+      "passed": true,
+      "detail": "SessionId=1, UserInteractive=True, window station WinSta0, console session b8user Active"
+    },
+    {
+      "name": "window-station-unnamed",
+      "passed": true,
+      "detail": "CreateWindowStationW(NULL) ok in b8user interactive session"
+    },
+    {
+      "name": "node",
+      "passed": true,
+      "detail": "v24.21.0 x64 at absolute DSHR_NODE, sha256 ba4e6d11…c6c32 (zip 158f7685…e541)"
+    },
+    {
+      "name": "doctor-json",
+      "passed": true,
+      "detail": "exit 0; sandbox_info.backend=appcontainer, available=true; ready=false only because credential_missing in clean home"
+    },
+    {
+      "name": "appcontainer-workspace-write-inside",
+      "passed": false,
+      "detail": "exit 125 Access is denied; inside.txt absent (HEAD and A-3 builds)"
+    },
+    {
+      "name": "appcontainer-outside-denied",
+      "passed": true,
+      "detail": "outside file absent (but no child process was started, so this is not an isolation proof)"
+    },
+    {
+      "name": "appcontainer-protected-read",
+      "passed": false,
+      "detail": "exit 125; ok.txt not readable because spawn failed"
+    },
+    {
+      "name": "appcontainer-read-only",
+      "passed": false,
+      "detail": "exit 125; no child"
+    },
+    {
+      "name": "appcontainer-network-deny",
+      "passed": false,
+      "detail": "exit 125; no child"
+    },
+    {
+      "name": "a3-journal-and-abort-cleanup",
+      "passed": true,
+      "detail": "journal/ and workspaces/<key>.json+.lock created; after failed spawn workspace ACL has no per-run ACE (restored)"
+    }
+  ],
+  "blocker": {
+    "kind": "product_defect",
+    "summary": "non-elevated AppContainer spawn fails: PrivateDesktop::create names the window station, which only Administrators may do",
+    "file": "vendor/sandboxrs-windows/src/backend/appcontainer/spawn.rs",
+    "function": "PrivateDesktop::create",
+    "required_fix": "do not pass a name to CreateWindowStationW for a standard user (NULL/unnamed station, or get a station handle another way), then rerun strict B8 on this interactive b8user stand (t3)",
+    "note_for_t3": "the interactive non-elevated session part of D-10 now works (WinSta0 + unnamed CreateWindowStationW ok); the previous CreateWindowStationW Access denied is explained by the named-station call, not by the SSH session per se"
+  },
+  "artifacts": {
+    "guest_root": "C:\\b8\\d10\\",
+    "guest_logs": "C:\\b8\\d10\\logs\\ (agent.log, 0001..0004 .out/.err/.exit, doctor-json.txt)",
+    "guest_acllog": "C:\\b8\\d10\\acl-stand-smoke\\ (journal, workspaces/<key>.json+.lock after A-3 smoke)",
+    "local": ".vm/d10/ (scripts, jobs, artifacts/0001-probe.out.txt, artifacts/0003-a3-smoke.out.txt, artifacts/0004-winsta-probe.out.txt, artifacts/guest-logs.txt)",
+    "in_repo_scripts": "scripts/windows-d10/ (agent.ps1, setup-stand.ps1, setup-stand2.ps1, winsta-probe.ps1, manifest-probe.ps1, jobs/0001..0004)",
+    "report": "docs/reports/d10-stand-2026-12-19.md"
+  },
+  "limitations": [
+    "QEMU/TCG is diagnostic only (§5.1): even a green AppContainer smoke here would not close B8 acceptance.",
+    "Windows image is mutable and not hashed; ISO is pinned by sha256.",
+    "SSH to the guest (admin bootstrap dshr) is flaky under TCG: occasional 'Permission denied'/'Connection closed'; an established session works. The stand's agent runs via the scheduled task, not SSH.",
+    "The dshr-a3.exe witness contains uncommitted A-3 work; strict B8 should be rebuilt from the final tree by t3.",
+    "Agent .exit files are empty because PowerShell's Start-Process ExitCode was not captured; job outputs contain the actual 'exec-exit=' and error lines.",
+    "C:\\b8 is ACL'd b8user:(OI)(CI)(F) from earlier rounds; the stand relies on that writable directory. No elevation was granted to b8user."
+  ]
+}

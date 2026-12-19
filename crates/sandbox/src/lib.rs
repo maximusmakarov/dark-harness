@@ -858,6 +858,41 @@ pub struct ConfinedCommand {
     pub backend: String,
 }
 
+/// Harness home resolved by the CLI (`--home` / `$DSH_HOME` / `~/.dshr`).
+///
+/// The Windows sandbox helper receives it as `--home <dir>` so that its ACL
+/// journal (`<home>/sandbox-acl`) is the same directory `dshr sandbox repair`
+/// and `dshr doctor` inspect. Set once by the CLI process; the helper gets it
+/// through argv, not through a mutated process environment.
+static SANDBOX_HOME: std::sync::OnceLock<std::sync::Mutex<Option<PathBuf>>> =
+    std::sync::OnceLock::new();
+
+/// Record the harness home the CLI resolved for this process.
+pub fn set_sandbox_home(home: impl Into<PathBuf>) {
+    let slot = SANDBOX_HOME.get_or_init(|| std::sync::Mutex::new(None));
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(home.into());
+    }
+}
+
+/// The harness home recorded by [`set_sandbox_home`], if any.
+#[must_use]
+pub fn sandbox_home() -> Option<PathBuf> {
+    SANDBOX_HOME
+        .get()
+        .and_then(|slot| slot.lock().ok().and_then(|guard| guard.clone()))
+}
+
+/// Append the helper's `--home <dir>` argument. Without a recorded home the
+/// helper keeps its own `$DSH_HOME` / `~/.dshr` fallback.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn push_state_home_args(argv: &mut Vec<String>, home: Option<&Path>) {
+    if let Some(home) = home {
+        argv.push("--home".to_owned());
+        argv.push(home.display().to_string());
+    }
+}
+
 /// Appends the policy's extra roots as helper arguments. Unknown flags make
 /// the helper fail closed, so an older helper cannot silently ignore a grant.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -1116,6 +1151,7 @@ impl SandboxBackend for WindowsBackend {
             "--network".to_owned(),
             network.to_owned(),
         ];
+        push_state_home_args(&mut confined, sandbox_home().as_deref());
         append_policy_roots(&mut confined, policy);
         confined.push("--".to_owned());
         confined.push(program.to_owned());
@@ -1524,6 +1560,32 @@ mod tests {
         assert_eq!(command.backend, "landlock");
         assert_eq!(command.args[0], "__sandbox-exec");
         assert_eq!(command.enforcement, Enforcement::Full);
+    }
+
+    #[test]
+    fn helper_argv_carries_the_resolved_sandbox_home() {
+        let mut argv = vec!["__sandbox-exec".to_owned()];
+        push_state_home_args(&mut argv, Some(Path::new(r"C:\Users\me\dshr-home")));
+        assert_eq!(
+            argv,
+            vec![
+                "__sandbox-exec".to_owned(),
+                "--home".to_owned(),
+                r"C:\Users\me\dshr-home".to_owned()
+            ]
+        );
+        // Without a recorded home the helper keeps its own fallback and the
+        // argv stays exactly as before.
+        let mut plain = vec!["__sandbox-exec".to_owned()];
+        push_state_home_args(&mut plain, None);
+        assert_eq!(plain, vec!["__sandbox-exec".to_owned()]);
+    }
+
+    #[test]
+    fn sandbox_home_roundtrips_through_the_process_slot() {
+        let home = std::env::temp_dir().join("dshr-sandbox-home-test");
+        set_sandbox_home(home.clone());
+        assert_eq!(sandbox_home(), Some(home));
     }
 
     #[test]

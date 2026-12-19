@@ -272,7 +272,17 @@ async fn failed_reload_keeps_the_old_provider_and_reports_last_error() {
     assert_eq!(answer["applied"], json!(false), "{answer}");
     assert_eq!(
         answer["apply_error"],
+        json!("Не удалось применить настройки: models.yaml: invalid profile"),
+        "{answer}"
+    );
+    assert_eq!(
+        answer["apply_error_fallback"],
         json!("models.yaml: invalid profile"),
+        "{answer}"
+    );
+    assert_eq!(
+        answer["apply_error_key"],
+        json!("settings.apply_failed"),
         "{answer}"
     );
 
@@ -282,8 +292,19 @@ async fn failed_reload_keeps_the_old_provider_and_reports_last_error() {
     assert_eq!(body["ready"], json!(true), "{body}");
     assert_eq!(body["last_error"]["code"], json!("apply_failed"), "{body}");
     assert_eq!(
-        body["last_error"]["message"],
+        body["last_error"]["fallback"],
         json!("models.yaml: invalid profile"),
+        "{body}"
+    );
+    assert_eq!(
+        body["last_error"]["message_key"],
+        json!("apply_failed"),
+        "{body}"
+    );
+    assert!(
+        body["last_error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("models.yaml: invalid profile")),
         "{body}"
     );
     assert!(!body.to_string().contains("sk-reload-failure-123456"));
@@ -630,10 +651,20 @@ async fn providers_extra_fields_and_check_auth() {
     assert_eq!(result["http_status"], json!(401), "{result}");
     assert_eq!(result["error"]["code"], json!("auth_rejected"), "{result}");
     assert_eq!(result["error"]["retryable"], json!(false), "{result}");
+    assert_eq!(
+        result["error"]["fallback"],
+        json!("the provider rejected the credential (HTTP 401)"),
+        "{result}"
+    );
+    assert_eq!(
+        result["error"]["message_key"],
+        json!("auth_rejected"),
+        "{result}"
+    );
     assert!(
-        result["error"]["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("rejected the credential (HTTP 401)")),
+        result["error"]["message"].as_str().is_some_and(|message| {
+            message.contains("Провайдер отклонил") && message.contains("HTTP 401")
+        }),
         "{result}"
     );
     assert!(!text.contains("sk-unauth-secret-1234567890"), "{text}");

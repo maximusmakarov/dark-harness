@@ -20,6 +20,8 @@
 //! ```
 
 #[cfg(windows)]
+pub mod acl;
+#[cfg(windows)]
 mod ancestor_acl;
 mod backend;
 mod builder;
@@ -33,7 +35,24 @@ mod output;
 mod sandbox;
 
 #[cfg(windows)]
+pub use acl::{
+    apply_dacl_sddl, dacl_contains_sid, is_per_run_appcontainer_sid, process_is_alive,
+    restore_dacl, snapshot_dacl, DaclSnapshot,
+};
+#[cfg(windows)]
 pub use ancestor_acl::grant_ancestor_read_attributes;
+
+/// The AppContainer SID a profile named `identity` receives.
+///
+/// Derived without creating the profile, so the helper can write the ACL
+/// journal (run id, SID, original DACLs) before `Sandbox::build()` grants
+/// anything.
+#[cfg(windows)]
+pub fn appcontainer_sid_for_identity(identity: &str) -> Result<String, String> {
+    rappct::derive_sid_from_name(identity)
+        .map(|sid| sid.to_string())
+        .map_err(|error| error.to_string())
+}
 pub use builder::SandboxBuilder;
 pub use child::SandboxChild;
 pub use command::SandboxCommand;

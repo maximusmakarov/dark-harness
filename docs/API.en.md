@@ -262,6 +262,10 @@ User-facing server error texts are localized ru/en by the active `ui.language` (
 - Nested errors (for example `indexes[].error` in `/v1/plugins/market/indexes`) get the same `code`/`message`/`message_key` beside the existing `error`.
 - SSE turn error event: `{"type":"error","code":"turn.*","message_key":"turn.*","message":"…"}` — `code`/`message_key` are stable and `message` is localized.
 - JSON-RPC: the numeric `error.code` is unchanged, `error.message` is localized, and `error.data.message_key`/`fallback` keep the key and the English diagnostic.
+- Typed provider-check errors (`POST /v1/config/providers/{id}/check`) and `/v1/setup`: `error.message` and `last_error.message` are localized by `ui.language`; `error.code` (and `status`) is unchanged, `error.message_key` equals the code and `error.fallback` (and `last_error.fallback`) carries the English diagnostic. An unknown future code leaves the English text in `message` and never leaks a key value.
+- Nested errors in successful responses get `code`/`message`/`message_key` beside the existing English `error`: provider rows of `GET /v1/config/providers` (`providers[].error` — profile/model diagnostics), review-federation sources (`federation[].error`) and plugin update checks (`plugins[].error`).
+- Settings-apply errors: `apply_error` is localized, `apply_error_key` is the stable key and `apply_error_fallback` is the previous English text; an `apply_error` SSE event carries the localized `error`, `message_key` and `fallback`.
+- Provider/model names, plugin and catalog content and arbitrary provider responses are not translated: only the server-owned error envelope is localized, while the provider/tool technical detail stays as it arrived.
 - `DshrError`/`ToolError` and CLI `--json` remain English machine formats and are not localized.
 
 ## Web UI

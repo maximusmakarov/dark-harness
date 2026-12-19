@@ -2975,3 +2975,32 @@ fn run_reads_the_key_saved_in_the_home() {
         "expected the request to fail past the key check: {stderr}"
     );
 }
+
+#[test]
+fn sandbox_repair_reports_clean_state_without_touching_any_acl() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("home");
+    let acl = dir.path().join("acl-state");
+    let output = dshr()
+        .env("DSHR_SANDBOX_ACL_DIR", &acl)
+        .arg("--home")
+        .arg(&home)
+        .args(["sandbox", "repair", "--dry-run", "--json"])
+        .output()
+        .expect("run repair");
+    assert!(
+        output.status.success(),
+        "repair failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("repair JSON");
+    assert_eq!(report["platform_supported"], cfg!(target_os = "windows"));
+    assert_eq!(report["dry_run"], true);
+    assert_eq!(report["already_clean"], true);
+    assert_eq!(report["root"], acl.display().to_string());
+    assert!(report["planned"].as_array().is_some_and(Vec::is_empty));
+    assert!(report["repaired"].as_array().is_some_and(Vec::is_empty));
+    assert!(report["failed"].as_array().is_some_and(Vec::is_empty));
+    // A dry run never creates state.
+    assert!(!acl.exists(), "dry-run repair must not create ACL state");
+}

@@ -19,6 +19,7 @@ pub struct SandboxBuilder {
     max_processes: Option<u32>,
     preferred_backend: BackendPreference,
     identity: Option<String>,
+    exact_identity: bool,
 }
 
 impl SandboxBuilder {
@@ -32,6 +33,7 @@ impl SandboxBuilder {
             max_processes: None,
             preferred_backend: BackendPreference::Auto,
             identity: None,
+            exact_identity: false,
         }
     }
 
@@ -80,6 +82,15 @@ impl SandboxBuilder {
         self
     }
 
+    /// Use `identity` as the exact AppContainer profile name (no unique
+    /// suffix). The caller must make it unique; the dshr helper derives the
+    /// profile SID from it and journals the ACL changes before `build()`.
+    pub fn exact_identity(mut self, identity: impl Into<String>) -> Self {
+        self.identity = Some(identity.into());
+        self.exact_identity = true;
+        self
+    }
+
     /// Validate policy, probe/select a backend, and perform setup.
     ///
     /// This is a real initialization boundary. If any required step fails, no
@@ -88,7 +99,13 @@ impl SandboxBuilder {
         let plan = FilesystemPlan::compile(&self.workspace, &self.read_only, &self.read_write)?;
         let backend_kind = backend::select(self.preferred_backend)?;
         backend::validate(&backend_kind, &plan)?;
-        let identity = generate_sandbox_identity(self.identity.as_deref());
+        let identity = if self.exact_identity {
+            self.identity
+                .clone()
+                .unwrap_or_else(|| generate_sandbox_identity(None))
+        } else {
+            generate_sandbox_identity(self.identity.as_deref())
+        };
 
         #[cfg(windows)]
         let appcontainer = if backend_kind == BackendKind::AppContainer {

@@ -22,7 +22,31 @@ pub fn run() -> ExitCode {
 }
 
 fn run_inner() -> Result<ExitCode, String> {
-    let mut args = std::env::args_os().skip(2);
+    let invocation = parse_invocation(std::env::args_os().skip(2))?;
+    platform_execute(
+        &invocation.policy,
+        invocation.program,
+        invocation.args,
+        invocation.acl_home,
+    )
+}
+
+/// Parsed helper argv. `acl_home` is the harness home the CLI passed as
+/// `--home <dir>`: the ACL journal lives in `<home>/sandbox-acl`, the same
+/// directory `dshr sandbox repair` / `dshr doctor` read. `None` keeps the
+/// helper's own `$DSH_HOME` / `~/.dshr` fallback for direct invocations.
+struct Invocation {
+    policy: SandboxPolicy,
+    acl_home: Option<PathBuf>,
+    program: OsString,
+    args: Vec<OsString>,
+}
+
+fn parse_invocation<I>(args: I) -> Result<Invocation, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut args = args.into_iter();
     let mut mode = "workspace-write".to_owned();
     let mut workspace = std::env::current_dir().map_err(|error| error.to_string())?;
     let mut network = "deny".to_owned();
@@ -31,6 +55,7 @@ fn run_inner() -> Result<ExitCode, String> {
     let mut readable: Vec<PathBuf> = Vec::new();
     let mut denied_read: Vec<PathBuf> = Vec::new();
     let mut denied_names: Vec<String> = Vec::new();
+    let mut acl_home: Option<PathBuf> = None;
 
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -45,6 +70,13 @@ fn run_inner() -> Result<ExitCode, String> {
                     .next()
                     .map(PathBuf::from)
                     .ok_or("missing --workspace value")?;
+            }
+            Some("--home") => {
+                acl_home = Some(
+                    args.next()
+                        .map(PathBuf::from)
+                        .ok_or("missing --home value")?,
+                );
             }
             Some("--network") => {
                 network = args
@@ -108,7 +140,12 @@ fn run_inner() -> Result<ExitCode, String> {
         denied_read_paths: denied_read,
         denied_read_names: denied_names,
     };
-    platform_execute(&policy, program, rest)
+    Ok(Invocation {
+        policy,
+        acl_home,
+        program,
+        args: rest,
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -116,6 +153,7 @@ fn platform_execute(
     policy: &SandboxPolicy,
     program: OsString,
     args: Vec<OsString>,
+    _acl_home: Option<PathBuf>,
 ) -> Result<ExitCode, String> {
     linux::execute(policy, program, args)
 }
@@ -125,6 +163,73 @@ fn platform_execute(
     policy: &SandboxPolicy,
     program: OsString,
     args: Vec<OsString>,
+    acl_home: Option<PathBuf>,
 ) -> Result<ExitCode, String> {
-    windows::execute(policy, program, args)
+    windows::execute(policy, program, args, acl_home)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn platform_execute(
+    _policy: &SandboxPolicy,
+    _program: OsString,
+    _args: Vec<OsString>,
+    _acl_home: Option<PathBuf>,
+) -> Result<ExitCode, String> {
+    Err("the sandbox helper is only available on Linux and Windows".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn os(values: &[&str]) -> Vec<OsString> {
+        values.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn helper_parses_explicit_home_argument() {
+        let invocation = parse_invocation(os(&[
+            "--home",
+            r"C:\Users\me\dshr-home",
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            r"C:\work",
+            "--",
+            "cmd",
+            "/C",
+            "echo ok",
+        ]))
+        .expect("parse");
+        assert_eq!(
+            invocation.acl_home,
+            Some(PathBuf::from(r"C:\Users\me\dshr-home"))
+        );
+        assert_eq!(invocation.policy.workspace, PathBuf::from(r"C:\work"));
+        assert_eq!(invocation.program, OsString::from("cmd"));
+        assert_eq!(invocation.args, os(&["/C", "echo ok"]));
+    }
+
+    #[test]
+    fn helper_without_home_keeps_its_fallback() {
+        let invocation = parse_invocation(os(&[
+            "--mode",
+            "workspace-write",
+            "--workspace",
+            r"C:\work",
+            "--",
+            "cmd",
+        ]))
+        .expect("parse");
+        assert_eq!(invocation.acl_home, None);
+        assert_eq!(invocation.program, OsString::from("cmd"));
+    }
+
+    #[test]
+    fn helper_refuses_a_missing_home_value() {
+        let error = parse_invocation(os(&["--home"]))
+            .err()
+            .expect("missing --home value must fail");
+        assert!(error.contains("missing --home value"), "{error}");
+    }
 }

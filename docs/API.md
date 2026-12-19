@@ -268,6 +268,10 @@ curl -N "$BASE/v1/sessions/$SID/events?token=$TOKEN"
 - Вложенные ошибки (например, `indexes[].error` в `/v1/plugins/market/indexes`) получают те же `code`/`message`/`message_key` рядом с прежним `error`.
 - SSE-событие ошибки хода: `{"type":"error","code":"turn.*","message_key":"turn.*","message":"…"}` — `code`/`message_key` стабильны, `message` локализован.
 - JSON-RPC: числовой `error.code` не меняется, `error.message` локализован, `error.data.message_key`/`fallback` сохраняют ключ и английский диагностический текст.
+- Типизированные ошибки проверки провайдера (`POST /v1/config/providers/{id}/check`) и `/v1/setup`: `error.message` и `last_error.message` локализованы по `ui.language`; `error.code` (и `status`) прежний, `error.message_key` равен коду, `error.fallback` (и `last_error.fallback`) — английский диагностический текст. Неизвестный будущий код оставляет английский текст в `message` без утечки значения ключа.
+- Вложенные ошибки в успешных ответах получают `code`/`message`/`message_key` рядом с прежним английским `error`: строки провайдеров `GET /v1/config/providers` (`providers[].error` — ошибки профиля/модели), источники федерации отзывов (`federation[].error`), ошибки проверки обновлений плагинов (`plugins[].error`).
+- Ошибка применения настроек: `apply_error` локализован, `apply_error_key` — стабильный ключ, `apply_error_fallback` — прежний английский текст; SSE-событие `apply_error` несёт локализованный `error`, `message_key` и `fallback`.
+- Не переводятся имена провайдеров/моделей, содержимое плагинов и каталога и произвольные ответы провайдера: локализуется серверный конверт ошибки, техническая деталь провайдера/инструмента остаётся как пришла.
 - `DshrError`/`ToolError` и `--json` CLI остаются английскими машинными форматами; локализация их не затрагивает.
 
 ## Web UI

@@ -17,6 +17,7 @@ use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use dshr_config::credentials;
 use dshr_config::models::{ModelsDocument, Protocol, ResolvedProvider};
+use dshr_i18n::Lang;
 use dshr_llm::{Capabilities, ChunkStream, LlmError, LlmProvider, Request};
 use dshr_session::now_rfc3339;
 use serde_json::{Value, json};
@@ -156,9 +157,33 @@ pub(crate) fn setup_error(
     })
 }
 
+/// Localize one stored setup error (the stored object keeps the English
+/// `message`; the response adds `message_key` and `fallback` and replaces
+/// `message` with the text for the active `ui.language`).
+fn localize_setup_error(language: Lang, mut value: Value) -> Value {
+    if let Some(object) = value.as_object_mut() {
+        let code = object
+            .get("code")
+            .and_then(Value::as_str)
+            .unwrap_or("setup.error")
+            .to_owned();
+        if let Some(english) = object.get("message").and_then(Value::as_str) {
+            let english = english.to_owned();
+            object.insert(
+                "message".into(),
+                json!(language.setup_message(&code, &english)),
+            );
+            object.insert("message_key".into(), json!(code));
+            object.insert("fallback".into(), json!(english));
+        }
+    }
+    value
+}
+
 /// The `GET /v1/setup` body: whether the server has a working provider, which
 /// route/model is active, and what the last credential evaluation saw.
 pub(crate) fn setup_view(state: &AppState) -> Result<Value, ApiError> {
+    let language = crate::errors::request_language(state);
     let snapshot = crate::models_api::providers_snapshot(state)?;
     let (route, model, _, reasoning_effort) = crate::models_api::active_model(state);
     let row = snapshot["providers"]
@@ -193,7 +218,8 @@ pub(crate) fn setup_view(state: &AppState) -> Result<Value, ApiError> {
                     &status.credentials_checked_at,
                 )
             })
-        });
+        })
+        .map(|error| localize_setup_error(language, error));
     let active = json!({
         "provider": provider_name,
         "model": model,
@@ -211,6 +237,9 @@ pub(crate) fn setup_view(state: &AppState) -> Result<Value, ApiError> {
         "credential_source": row["credential_source"].clone(),
         "credential_masked": row["credential_masked"].clone(),
         "error": row["error"].clone(),
+        "error_message": row["message"].clone(),
+        "error_message_key": row["message_key"].clone(),
+        "error_code": row["code"].clone(),
     });
     Ok(json!({
         "needs_provider": unconfigured,
@@ -422,6 +451,7 @@ pub async fn check_provider(
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     authorized(&state, &headers)?;
+    let language = crate::errors::request_language(&state);
     let checked_at = now_rfc3339();
     let started = Instant::now();
     let home = state.config.home.clone();
@@ -498,11 +528,14 @@ pub async fn check_provider(
             None,
             urls.first().cloned(),
             Vec::new(),
-            Some(json!({
-                "code": "credential_missing",
-                "message": message,
-                "retryable": false,
-            })),
+            Some(localize_setup_error(
+                language,
+                json!({
+                    "code": "credential_missing",
+                    "message": message,
+                    "retryable": false,
+                }),
+            )),
         );
         fix_model_count(&mut body);
         return Ok(Json(body));
@@ -549,11 +582,14 @@ pub async fn check_provider(
                     http_status,
                     url,
                     Vec::new(),
-                    Some(json!({
-                        "code": status,
-                        "message": message,
-                        "retryable": retryable,
-                    })),
+                    Some(localize_setup_error(
+                        language,
+                        json!({
+                            "code": status,
+                            "message": message,
+                            "retryable": retryable,
+                        }),
+                    )),
                 );
                 fix_model_count(&mut body);
                 return Ok(Json(body));

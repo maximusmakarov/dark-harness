@@ -8,12 +8,15 @@ use std::process::ExitCode;
 use dshr_sandbox::{SandboxMode, SandboxPolicy, denied_read_matches, ensure_network_supported};
 use sandboxrs_windows::{Sandbox, SandboxChild, Stdio};
 
+use crate::sandbox_acl::{RunGuard, WindowsAcl, resolve_root};
+
 const DEFAULT_SETUP_TIMEOUT_SECS: u64 = 300;
 
 pub fn execute(
     policy: &SandboxPolicy,
     program: OsString,
     args: Vec<OsString>,
+    acl_home: Option<PathBuf>,
 ) -> Result<ExitCode, String> {
     // AppContainer runs without the internetClient capability, so there is no
     // way to grant network access; fail closed instead of pretending. The
@@ -34,7 +37,7 @@ pub fn execute(
     // the worker never spawns after reporting an error, and dropping a child
     // that was created after the deadline terminates its Job Object.
     std::thread::spawn(move || {
-        let mut prepared = match prepare(&policy, &program, &args) {
+        let mut prepared = match prepare(&policy, &program, &args, acl_home.as_deref()) {
             Ok(prepared) => prepared,
             Err(error) => {
                 let _ = setup_tx.send(Err(error));
@@ -42,11 +45,17 @@ pub fn execute(
             }
         };
         if setup_tx.send(Ok(())).is_err() {
-            // The parent already gave up on setup: fail closed.
+            // The parent already gave up on setup: fail closed and put the
+            // journaled ACLs back instead of leaving them for repair.
+            let _ = prepared.guard.finish();
             return;
         }
         let result = run_child(&mut prepared);
-        restore_secret_inheritance(&prepared.hardened);
+        // Restore the original DACLs / drop this holder. A failure keeps the
+        // journal and baseline for `dshr sandbox repair` and is reported.
+        if let Err(error) = prepared.guard.finish() {
+            eprintln!("dshr sandbox: acl cleanup: {error}");
+        }
         let _ = result_tx.send(result);
     });
     match setup_rx.recv_timeout(std::time::Duration::from_secs(timeout)) {
@@ -61,7 +70,7 @@ pub fn execute(
 
 struct Prepared {
     child: SandboxChild,
-    hardened: Vec<PathBuf>,
+    guard: RunGuard,
     timing: bool,
     inherited: bool,
 }
@@ -70,6 +79,7 @@ fn prepare(
     policy: &SandboxPolicy,
     program: &OsString,
     args: &[OsString],
+    acl_home: Option<&Path>,
 ) -> Result<Prepared, String> {
     let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
     let setup_started = std::time::Instant::now();
@@ -88,12 +98,12 @@ fn prepare(
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(3600);
-    let mut builder = Sandbox::builder(&base);
-    if process_timeout > 0 {
-        builder = builder.timeout(std::time::Duration::from_secs(process_timeout));
-    }
+    // Grant roots that the sandbox builder will stamp with the per-run
+    // AppContainer SID ACE. Every one of them must be journaled before
+    // `build()` changes its DACL.
+    let mut grant_roots: Vec<PathBuf> = vec![base.clone()];
     if read_only {
-        builder = builder.read_only(workspace);
+        grant_roots.push(workspace.to_path_buf());
     }
     // Extra writable roots are grants for workspace-write mode only; a
     // read-only policy grants nothing beyond the required sinks.
@@ -111,6 +121,7 @@ fn prepare(
     // Roots inside the workspace or a writable root are already covered; a
     // duplicate read-only rule for them would make the policy conflict and
     // fail closed.
+    let mut readable_grants: Vec<&PathBuf> = Vec::new();
     for root in &policy.readable_roots {
         if root.exists()
             && !root.starts_with(workspace)
@@ -119,43 +130,24 @@ fn prepare(
                 .any(|allowed| root.starts_with(allowed.as_path()))
             && !appcontainer_reads_by_default(root)
         {
-            builder = builder.read_only(root);
+            readable_grants.push(root);
         }
     }
-    for root in writable_roots {
-        builder = builder.read_write(root);
+    let rw_dir = std::env::var_os("DSHR_SANDBOX_RW_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from);
+    grant_roots.extend(writable_roots.iter().map(|root| (*root).clone()));
+    grant_roots.extend(readable_grants.iter().map(|root| (*root).clone()));
+    if let Some(dir) = &rw_dir {
+        grant_roots.push(dir.clone());
     }
-    // A persistent shell needs a private scratch directory for its per-command
-    // script/output files; the parent passes the path and the mode is unchanged
-    // for everything else.
-    if let Some(dir) = std::env::var_os("DSHR_SANDBOX_RW_DIR").filter(|dir| !dir.is_empty()) {
-        builder = builder.read_write(dir);
-    }
-    let started = std::time::Instant::now();
-    let mut metadata_roots = vec![workspace.to_path_buf(), base.clone()];
-    metadata_roots.extend(policy.writable_roots.iter().cloned());
-    metadata_roots.extend(policy.readable_roots.iter().cloned());
-    if let Some(dir) = std::env::var_os("DSHR_SANDBOX_RW_DIR").filter(|dir| !dir.is_empty()) {
-        metadata_roots.push(PathBuf::from(dir));
-    }
-    let sandbox = builder.build().map_err(|error| error.to_string())?;
-    if timing {
-        eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
-    }
-    let started = std::time::Instant::now();
-    grant_ancestor_metadata(&metadata_roots);
-    if timing {
-        eprintln!("dshr sandbox timing: ancestors {:?}", started.elapsed());
-    }
-    let started = std::time::Instant::now();
+
     // AppContainer tokens include the user's `Users`/`Authenticated Users`
     // groups, so a file in the workspace inherits read access from the parent
     // directory regardless of a deny ACE for the package SID. Secret files
     // inside the granted roots therefore lose inheritance and group access;
     // the owning user, Administrators and SYSTEM keep full control.
-    let mut hardened: Vec<PathBuf> = Vec::new();
-    if policy.read_scope.is_protected() {
-        let user_sid = current_user_sid()?;
+    let secrets = if policy.read_scope.is_protected() {
         let mut roots = vec![policy.workspace.clone()];
         roots.extend(policy.writable_roots.iter().cloned());
         for root in &policy.readable_roots {
@@ -168,10 +160,94 @@ fn prepare(
             }
             roots.push(root.clone());
         }
-        for path in denied_read_matches(policy, &roots) {
-            protect_secret_path(&path, &user_sid)?;
-            hardened.push(path);
+        denied_read_matches(policy, &roots)
+    } else {
+        Vec::new()
+    };
+    // Only needed to build the hardened SDDL: an unrestricted/unprotected
+    // policy with no secret must not gain a new `whoami` failure mode.
+    let user_sid = if secrets.is_empty() {
+        String::new()
+    } else {
+        current_user_sid()?
+    };
+
+    // Unique run id doubles as the exact AppContainer profile name, so the
+    // profile SID is known before the builder grants anything.
+    let run_id = new_run_id();
+    let sid = sandboxrs_windows::appcontainer_sid_for_identity(&run_id)
+        .map_err(|error| format!("derive AppContainer SID: {error}"))?;
+    // Same home the CLI resolved (`--home`/`$DSH_HOME`/`~/.dshr`), passed
+    // explicitly as `--home <dir>` by the sandbox backend, so the journal is
+    // where `dshr sandbox repair` and `dshr doctor` look.
+    let acl_root = resolve_root(acl_home);
+    let mut guard = RunGuard::begin(
+        &acl_root,
+        WindowsAcl,
+        &run_id,
+        &sid,
+        workspace,
+        &grant_roots,
+        &secrets,
+        &user_sid,
+    )?;
+
+    let mut builder = Sandbox::builder(&base).exact_identity(run_id);
+    if process_timeout > 0 {
+        builder = builder.timeout(std::time::Duration::from_secs(process_timeout));
+    }
+    if read_only {
+        builder = builder.read_only(workspace);
+    }
+    for root in &readable_grants {
+        builder = builder.read_only(root);
+    }
+    for root in writable_roots {
+        builder = builder.read_write(root);
+    }
+    // A persistent shell needs a private scratch directory for its per-command
+    // script/output files; the parent passes the path and the mode is unchanged
+    // for everything else.
+    if let Some(dir) = &rw_dir {
+        builder = builder.read_write(dir);
+    }
+    let started = std::time::Instant::now();
+    let mut metadata_roots = vec![workspace.to_path_buf(), base.clone()];
+    metadata_roots.extend(policy.writable_roots.iter().cloned());
+    metadata_roots.extend(policy.readable_roots.iter().cloned());
+    if let Some(dir) = &rw_dir {
+        metadata_roots.push(dir.clone());
+    }
+    let sandbox = match builder.build() {
+        Ok(sandbox) => sandbox,
+        Err(error) => {
+            // Grants may have been partly applied before the failure: put the
+            // original DACLs back (fail closed, no orphan per-run ACE).
+            let message = error.to_string();
+            let _ = guard.abort(&message);
+            return Err(message);
         }
+    };
+    if timing {
+        eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
+    }
+    if let Err(error) = guard.after_grant() {
+        let _ = guard.abort(&error);
+        return Err(error);
+    }
+    let started = std::time::Instant::now();
+    grant_ancestor_metadata(&metadata_roots);
+    if timing {
+        eprintln!("dshr sandbox timing: ancestors {:?}", started.elapsed());
+    }
+    let started = std::time::Instant::now();
+    // Atomic DACL replacement per secret (Windows API, single call) with the
+    // original descriptor journaled for restore. On error everything already
+    // hardened is rolled back before returning: the secret never stays open.
+    guard.harden_secrets()?;
+    if let Err(error) = guard.mark_active() {
+        let _ = guard.abort(&error);
+        return Err(error);
     }
     if timing {
         eprintln!("dshr sandbox timing: hardening {:?}", started.elapsed());
@@ -205,8 +281,9 @@ fn prepare(
     {
         Ok(child) => child,
         Err(error) => {
-            restore_secret_inheritance(&hardened);
-            return Err(error.to_string());
+            let message = error.to_string();
+            let _ = guard.abort(&message);
+            return Err(message);
         }
     };
     if timing {
@@ -215,7 +292,7 @@ fn prepare(
     }
     Ok(Prepared {
         child,
-        hardened,
+        guard,
         timing,
         inherited,
     })
@@ -330,44 +407,18 @@ fn current_user_sid() -> Result<String, String> {
         .ok_or_else(|| "resolve current user SID: no SID in whoami output".to_owned())
 }
 
-fn run_icacls(path: &Path, args: &[String]) -> Result<(), String> {
-    let output = std::process::Command::new("icacls")
-        .arg(path)
-        .args(args)
-        .output()
-        .map_err(|error| format!("icacls {}: {error}", path.display()))?;
-    if !output.status.success() {
-        return Err(format!(
-            "icacls {} {:?}: {}",
-            path.display(),
-            args,
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(())
-}
-
-/// Re-enables inheritance on hardened secret files after the confined process
-/// exits. The parent's ACL (including the current sandbox grant and the normal
-/// group access) then applies again, so a later `unrestricted` run can read
-/// the file and the user's ACL is not permanently rewritten.
-fn restore_secret_inheritance(paths: &[PathBuf]) {
-    for path in paths {
-        let _ = std::process::Command::new("icacls")
-            .arg(path)
-            .arg("/inheritance:e")
-            .output();
-    }
-}
-
-fn protect_secret_path(path: &Path, user_sid: &str) -> Result<(), String> {
-    let suffix = if path.is_dir() { "(OI)(CI)(F)" } else { "(F)" };
-    run_icacls(path, &["/inheritance:r".to_owned()])?;
-    for principal in [user_sid, "S-1-5-32-544", "S-1-5-18"] {
-        run_icacls(
-            path,
-            &["/grant:r".to_owned(), format!("*{principal}:{suffix}")],
-        )?;
-    }
-    Ok(())
+/// Unique per-run identity: also the exact AppContainer profile name whose
+/// SID the ACL journal records before any grant is applied.
+fn new_run_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as u64)
+        .unwrap_or(0);
+    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!(
+        "dshr-sandbox-{:08x}-{nanos:016x}-{sequence:016x}",
+        std::process::id()
+    )
 }

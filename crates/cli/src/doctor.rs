@@ -205,6 +205,8 @@ struct Report {
     issues: Vec<Issue>,
     checks: Vec<Check>,
     sandbox_info: SandboxInfo,
+    /// ACL journal state (`sandbox.acl`): active/stale runs, hardened paths.
+    sandbox_acl: crate::sandbox_acl::AclStatus,
     access: AccessReport,
     plugins: PluginsReport,
     updates: UpdatesReport,
@@ -261,6 +263,7 @@ pub fn run(loader: &ConfigLoader, args: &DoctorArgs) -> Result<u8> {
     );
     let sandbox_info = sandbox_info();
     let sandbox = sandbox_summary(&sandbox_info);
+    let sandbox_acl = crate::sandbox_acl::status(&crate::sandbox_acl::resolve_root(Some(&home)));
     let access = access_report(config, args);
     let plugins = plugins_report(config, &home);
     let updates = updates_report(&home);
@@ -302,6 +305,21 @@ pub fn run(loader: &ConfigLoader, args: &DoctorArgs) -> Result<u8> {
                 sandbox_info.backend
             ),
             action: Some("see docs/LIMITATIONS and the sandbox documentation for this platform"),
+        });
+    }
+
+    if sandbox_acl.health == "stale" {
+        issues.push(Issue {
+            code: "sandbox_acl_stale",
+            severity: "warning",
+            message: format!(
+                "Windows sandbox ACL state needs repair: {} stale run(s), {} hardened path(s), {} orphan ACE path(s), {} unreadable state file(s)",
+                sandbox_acl.stale_runs,
+                sandbox_acl.hardened_paths.len(),
+                sandbox_acl.orphan_ace_paths.len(),
+                sandbox_acl.errors.len()
+            ),
+            action: Some("run `dshr sandbox repair` (add --dry-run to preview)"),
         });
     }
 
@@ -400,6 +418,7 @@ pub fn run(loader: &ConfigLoader, args: &DoctorArgs) -> Result<u8> {
         issues,
         checks,
         sandbox_info,
+        sandbox_acl,
         access,
         plugins,
         updates,
@@ -1035,6 +1054,24 @@ fn print_human(report: &Report) {
         }
     );
     println!("  {:<12} {}", lang.doctor_sandbox(), report.sandbox);
+    println!(
+        "  {:<12} {} (active runs: {}, stale runs: {}, hardened paths: {}, orphan ACE paths: {})",
+        "sandbox.acl",
+        report.sandbox_acl.health,
+        report.sandbox_acl.active_runs,
+        report.sandbox_acl.stale_runs,
+        report.sandbox_acl.hardened_paths.len(),
+        report.sandbox_acl.orphan_ace_paths.len()
+    );
+    for path in &report.sandbox_acl.hardened_paths {
+        println!("  {:<12} hardened {}", "sandbox.acl", path);
+    }
+    for path in &report.sandbox_acl.orphan_ace_paths {
+        println!("  {:<12} orphan ACE {}", "sandbox.acl", path);
+    }
+    for error in &report.sandbox_acl.errors {
+        println!("  {:<12} error {}", "sandbox.acl", error);
+    }
     println!(
         "  {:<12} {} (read_scope: {})",
         "access", report.access.mode, report.access.read_scope

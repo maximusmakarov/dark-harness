@@ -31,6 +31,27 @@ VC++ 2015-2022 загрузчик завершает процесс без ед�
 падает, если DLL нет, и CI проверяет её внутри tar/zip — это доказано на
 Windows 11 VM (загружается копия из каталога приложения, а не системная).
 
+## Описание релиза
+
+Каждый релиз, который уходит в GitHub Releases или GitLab Releases, обязан
+содержать описание изменений. Оно генерируется из раздела
+`CHANGELOG.en.md` с заголовком `## <version>` скриптом
+`scripts/release-notes.sh`; если раздел отсутствует или пуст, публикация
+падает вместо выпуска релиза без описания. Перед тегом перенесите записи из
+`## Unreleased` в `## <version> — YYYY-MM-DD`.
+
+Описание автоматически используется:
+
+- `.github/workflows/release.yml` и `.github/workflows/publish-release.yml`
+  передают его в GitHub Release;
+- `.gitlab-ci.yml` на теге `v<version>` создаёт GitLab Release с тем же
+  описанием изменений. Задача создаёт только Release и его заметки; сборка и
+  доставка артефактов остаются за существующим релизным пайплайном.
+
+Для ручного GitLab Release выполните `scripts/release-notes.sh <version>` и
+передайте вывод в описание. Скрипт проверяется
+`scripts/test-release-notes.sh`.
+
 ## Обновление desktop (Windows/Linux)
 
 Встроенный updater (`crates/desktop/src/updates.rs`) проверяет GitHub Release и

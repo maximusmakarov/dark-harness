@@ -26,6 +26,51 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### First run and diagnostics
+
+- `dshr serve` now starts without a model provider: `GET /v1/setup` reports
+  `needs_provider` and the active route; saving or deleting a credential
+  switches the running server between unconfigured and configured without a
+  restart, and model requests without a key return the typed
+  `turn.credential_missing` error. `POST /v1/config/providers/{id}/check`
+  verifies a provider with account/API-key auth, an 8-second timeout, typed
+  errors and no key in the response.
+- `dshr doctor` now reports `ready`, `configured`, `validated`, `issues`,
+  per-check results and credential sources (environment, `desktop.env`,
+  `credentials.json`) without values. Offline `ready: true` means the
+  configuration is usable, not that the key was checked; `dshr doctor --check`
+  runs live auth/network/model checks and uses exit codes 0/1/2 (ADR-053).
+- Desktop first-run is driven by the server's `/v1/setup` state, so credentials
+  from `credentials.json` and the login environment are respected. The default
+  `/` shell has onboarding (provider cards, write-only key save/replace/remove,
+  test connection, model selection) and a composer banner while no provider is
+  configured. `serve --provider/--model` overrides stay visible in `/v1/setup`
+  and survive live reload.
+- Setup and provider-check endpoints, `sandbox.startup_timeout_secs`, the
+  desktop first-run flow and the `doctor` contract are documented in the API,
+  configuration, desktop and ADR pages.
+
+### Sandbox and long-lived MCP/Cordis
+
+- Windows AppContainer helper: the setup timeout now bounds only preparation
+  and spawn; waiting for the child no longer shares the 300-second setup
+  deadline. Persistent bash runs for the session lifetime
+  (`DSHR_SANDBOX_TIMEOUT_SECS=0`), while setup errors remain fail-closed.
+- `sandbox.startup_timeout_secs` for MCP servers and Cordis plugins (default
+  30, range 1..600) bounds helper + Node + `initialize` + `tools/list`
+  separately from the fixed 30-second per-request MCP timeout. Overrides warn
+  and are forbidden in acceptance B8. `dshr serve` and live reload pass the
+  configured value to the Cordis manager; startup failures include phase timing
+  and a bounded stderr tail.
+- Strict Windows AppContainer tests (B8 A/B/C) and F1 regressions were added;
+  require-live tests fail instead of silently skipping when their runtime is
+  missing. CI pins the Windows runner to `windows-2025`, installs Node 24.21.0
+  and verifies that the strict tests actually ran. B8 remains `blocked_external`
+  until the non-elevated Windows stand (D-10) confirms the full helper-only ACE
+  path.
+
+### Windows
+
 - Windows: the NSIS installer `dshr-<version>-setup.exe` (per-user, no
   administrator rights) is built by the `desktop-windows` job of `release.yml`
   via `scripts/package-windows.ps1`: both executables, app-local
@@ -34,6 +79,13 @@ Dark Harness release (formerly dshr):
   installer is part of `SHA256SUMS` and the release assets, and gets GitHub
   build provenance. Self-building and verification are documented in
   `docs/WINDOWS.md`.
+
+### Release tooling
+
+- Release descriptions are generated from the matching `CHANGELOG` version
+  section by `scripts/release-notes.sh` for GitHub and GitLab release jobs. A
+  missing or empty section fails the release instead of publishing without a
+  description.
 
 ## 0.2.1 — 2026-12-15
 

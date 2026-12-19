@@ -546,34 +546,68 @@ const READ_SCAN_SKIP_DIRS: &[&str] = &[
     ".m2",
 ];
 
-fn unix_allowed_read_roots(policy: &SandboxPolicy) -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    let mut push = |path: PathBuf| {
-        if path.exists() {
-            let path = normalize_read_path(&path);
-            if !roots.contains(&path) {
-                roots.push(path);
-            }
+fn push_existing_root(roots: &mut Vec<PathBuf>, path: PathBuf) {
+    if path.exists() {
+        let path = normalize_read_path(&path);
+        if !roots.contains(&path) {
+            roots.push(path);
         }
-    };
-    for root in LINUX_SYSTEM_READ_ROOTS {
-        push(PathBuf::from(root));
     }
-    push(PathBuf::from("/etc"));
+}
+
+/// Trusted roots granted wholesale by the protected Linux policy.
+fn unix_default_read_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for root in LINUX_SYSTEM_READ_ROOTS {
+        push_existing_root(&mut roots, PathBuf::from(root));
+    }
+    push_existing_root(&mut roots, PathBuf::from("/etc"));
     if let Some(home) = home_dir() {
         for relative in HOME_CACHE_READ_ROOTS {
-            push(home.join(relative));
+            push_existing_root(&mut roots, home.join(relative));
         }
     }
-    push(policy.workspace.clone());
-    push(std::env::temp_dir());
+    roots
+}
+
+fn unix_allowed_read_roots(policy: &SandboxPolicy) -> Vec<PathBuf> {
+    let mut roots = unix_default_read_roots();
+    push_existing_root(&mut roots, policy.workspace.clone());
+    push_existing_root(&mut roots, std::env::temp_dir());
     for root in &policy.writable_roots {
-        push(root.clone());
+        push_existing_root(&mut roots, root.clone());
     }
     for root in &policy.readable_roots {
-        push(root.clone());
+        push_existing_root(&mut roots, root.clone());
     }
     roots
+}
+
+/// Marks every allowed root that contains a scanned root or a denied path as
+/// scanned as well, so its subtree is split instead of granted wholesale.
+fn expand_scanned_roots(allowed: &[PathBuf], read: &ReadPolicy, scanned: &mut Vec<PathBuf>) {
+    loop {
+        let mut changed = false;
+        for root in allowed {
+            if scanned.contains(root) {
+                continue;
+            }
+            let contains_scanned = scanned
+                .iter()
+                .any(|child| child != root && child.starts_with(root));
+            let contains_denied = read
+                .denied_paths
+                .iter()
+                .any(|denied| denied == root || denied.starts_with(root));
+            if contains_scanned || contains_denied {
+                scanned.push(root.clone());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
 }
 
 fn collect_read_rules(dir: &Path, read: &ReadPolicy, rules: &mut Vec<ReadRule>) -> bool {
@@ -647,6 +681,7 @@ pub fn linux_read_rules(policy: &SandboxPolicy) -> Vec<ReadRule> {
         return vec![ReadRule::Whole(PathBuf::from("/"))];
     }
     let allowed = unix_allowed_read_roots(policy);
+    let trusted = unix_default_read_roots();
     let mut scanned: Vec<PathBuf> = Vec::new();
     let mut push_scanned = |path: &Path| {
         if path.exists() {
@@ -660,33 +695,37 @@ pub fn linux_read_rules(policy: &SandboxPolicy) -> Vec<ReadRule> {
     for root in &policy.writable_roots {
         push_scanned(root);
     }
+    expand_scanned_roots(&allowed, &read, &mut scanned);
     for root in &policy.readable_roots {
-        // An explicit read grant may sit inside a trusted system root such as
-        // `/tmp`; it must still be split so denied secret names stay excluded.
-        push_scanned(root);
-    }
-    loop {
-        let mut changed = false;
-        for root in &allowed {
-            if scanned.contains(root) {
-                continue;
-            }
-            let contains_scanned = scanned
-                .iter()
-                .any(|child| child != root && child.starts_with(root));
-            let contains_denied = read
-                .denied_paths
-                .iter()
-                .any(|denied| denied == root || denied.starts_with(root));
-            if contains_scanned || contains_denied {
-                scanned.push(root.clone());
-                changed = true;
-            }
+        if !root.exists() {
+            continue;
         }
-        if !changed {
-            break;
+        let root = normalize_read_path(root);
+        if scanned.contains(&root) {
+            continue;
         }
+        if scanned.iter().any(|entry| root.starts_with(entry)) {
+            // An explicit read grant inside an already-split root (for example
+            // `/tmp` with a workspace beneath it) must be split too, otherwise
+            // a `Whole(root)` rule would bypass the parent's denied entries.
+            scanned.push(root);
+            continue;
+        }
+        if trusted
+            .iter()
+            .any(|entry| root == *entry || root.starts_with(entry))
+        {
+            // The grant sits inside a trusted root that is already granted
+            // wholesale (for example PATH entries under `/usr` added for the
+            // Windows AppContainer). Scanning it would split that whole system
+            // root into per-file rules: `/usr` alone then takes tens of
+            // seconds and blows the MCP startup budget on Linux. It adds no
+            // read access here, so leave the trusted root whole.
+            continue;
+        }
+        scanned.push(root);
     }
+    expand_scanned_roots(&allowed, &read, &mut scanned);
     let mut rules = Vec::new();
     for root in &allowed {
         if scanned.contains(root) {
@@ -885,6 +924,40 @@ impl Sandbox {
         Self {
             backend: default_backend(),
             policy,
+        }
+    }
+
+    /// Same backend with a derived policy (for example a per-shell scratch
+    /// directory that must stay readable/writable inside the confinement).
+    #[must_use]
+    pub fn with_policy(&self, policy: SandboxPolicy) -> Self {
+        Self {
+            backend: Arc::clone(&self.backend),
+            policy,
+        }
+    }
+
+    /// Platform sandbox with an explicit helper binary path. Integration tests
+    /// of other crates run in their own test harness, where `current_exe()` is
+    /// not the dshr CLI that implements `__sandbox-exec`; they pass the built
+    /// CLI wrapper here.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[must_use]
+    pub fn with_wrapper(policy: SandboxPolicy, wrapper: impl Into<PathBuf>) -> Self {
+        let wrapper = wrapper.into();
+        #[cfg(target_os = "windows")]
+        {
+            Self {
+                backend: Arc::new(WindowsBackend { wrapper }),
+                policy,
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            Self {
+                backend: Arc::new(LinuxBackend { wrapper }),
+                policy,
+            }
         }
     }
 
@@ -1519,6 +1592,7 @@ mod tests {
         assert!(!read.is_denied(&dir.path().join("normal.txt")));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn linux_read_rules_exclude_secret_files_and_keep_legitimate_paths() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1546,6 +1620,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn linux_read_rules_split_readable_root_under_system_tmp() {
         let dir = tempfile::tempdir_in("/tmp").expect("tempdir");
@@ -1560,6 +1635,30 @@ mod tests {
         let rules = linux_read_rules(&policy);
         assert!(!read_rules_allow(&rules, &readable.join(".env")));
         assert!(read_rules_allow(&rules, &readable.join("ok.txt")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_read_rules_keep_trusted_roots_whole_for_redundant_grants() {
+        // MCP setup grants every PATH entry as a readable root for the Windows
+        // AppContainer. On Linux a redundant grant under `/usr` must not force
+        // the whole trusted root to be split into per-file rules: doing so
+        // recursively scans `/usr` (tens of seconds) and blows the MCP startup
+        // timeout. The grant adds no access because `/usr` is already whole.
+        let usr = normalize_read_path(Path::new("/usr"));
+        let usr_bin = normalize_read_path(Path::new("/usr/bin"));
+        assert!(usr_bin.exists(), "/usr/bin is expected on Unix");
+        let mut policy = SandboxPolicy::workspace_write("/nonexistent/dshr-linux-read-rules-test");
+        policy.readable_roots.push(usr_bin.clone());
+        let rules = linux_read_rules(&policy);
+        assert!(rules.contains(&ReadRule::Whole(usr.clone())), "{rules:?}");
+        assert!(read_rules_allow(&rules, &usr_bin.join("env")));
+        assert!(
+            !rules
+                .iter()
+                .any(|rule| rule.path() == usr && !matches!(rule, ReadRule::Whole(_))),
+            "trusted /usr must not be split: {rules:?}"
+        );
     }
 
     #[test]

@@ -16,14 +16,21 @@ fn sandbox_for(
 ) -> McpSandbox {
     let mut readable_roots = Vec::new();
     // The Windows AppContainer can read only what it is granted. Grant the
-    // executable's directory (PATH entries for a bare command) and a configured
-    // cwd; Unix backends already read the whole disk.
+    // executable's directory (resolved through PATH for a bare command) and a
+    // configured cwd; Unix backends already read the whole disk. Granting every
+    // PATH entry made the AppContainer builder propagate an inheritable ACE
+    // through tool-cache trees (tens of seconds on a cold runner), while the
+    // child still reads system directories through their default ACLs.
     let command = Path::new(&server.command);
     if command.is_absolute() {
         if let Some(parent) = command.parent() {
             readable_roots.push(parent.to_path_buf());
         }
+    } else if let Some(dir) = resolve_on_path(command) {
+        readable_roots.push(dir);
     } else if let Some(path) = std::env::var_os("PATH") {
+        // Fall back to the old broad grant if the command cannot be resolved
+        // here; the child will report its own "not found" error.
         readable_roots.extend(
             std::env::split_paths(&path)
                 .filter(|dir| !dir.as_os_str().is_empty())
@@ -44,6 +51,26 @@ fn sandbox_for(
         }
     }
     McpSandbox::Confined(policy)
+}
+
+/// Directory containing a bare command name, found the same way the child
+/// process will find it on PATH. Absolute commands keep their explicit parent.
+fn resolve_on_path(command: &Path) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let extensions: &[&str] = if cfg!(windows) {
+        &["", ".exe", ".cmd", ".bat", ".com"]
+    } else {
+        &[""]
+    };
+    for dir in std::env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty()) {
+        for extension in extensions {
+            let candidate = dir.join(format!("{}{extension}", command.to_string_lossy()));
+            if candidate.is_file() {
+                return Some(dir);
+            }
+        }
+    }
+    None
 }
 
 /// Connects configured MCP servers and registers their namespaced tools.
@@ -82,6 +109,7 @@ pub async fn register(
                 scope: oauth.scope.clone(),
             }),
             sandbox: sandbox_for(server, &workspace, &config.sandbox),
+            startup_timeout_secs: server.sandbox.startup_timeout_secs,
         };
         match connect_server_with_sampling(spec, sampling.clone()).await {
             Ok((_client, tools)) => {

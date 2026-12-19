@@ -3,8 +3,11 @@
 //! dshr used to read API keys from the environment only. The Models page can
 //! now store a key the user types, the way DSH's credentials service does:
 //! `<home>/credentials.json` is written atomically with `0600`, the API never
-//! returns a value (only a masked preview), and an environment variable with
-//! the same name always wins, so `desktop.env` keeps working.
+//! returns a value (only a masked preview). Resolution order is the process
+//! environment (which the desktop shell also fills from the login shell), then
+//! `<home>/desktop.env` (keys saved by the desktop Settings/sign-in flows),
+//! then `<home>/credentials.json`, so an explicit environment variable always
+//! wins over a stored value.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -21,18 +24,35 @@ pub const CREDENTIALS_VERSION: u32 = 1;
 /// Where a resolved secret came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CredentialSource {
-    /// An environment variable (including `desktop.env`).
+    /// An environment variable of the current process (including the login
+    /// shell environment the desktop forwards to its server).
     Environment,
+    /// A value saved by the desktop shell in `<home>/desktop.env`.
+    DesktopEnv,
     /// The per-home credentials document.
     Config,
 }
 
 impl CredentialSource {
+    /// Stable API id: `env` for anything the current process environment
+    /// carries (the desktop forwards `desktop.env` there) and `config` for the
+    /// per-home credentials document.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
-            Self::Environment => "env",
+            Self::Environment | Self::DesktopEnv => "env",
             Self::Config => "config",
+        }
+    }
+
+    /// Where the value was actually found, for diagnostics (`doctor`):
+    /// `env`, `desktop.env` or `credentials.json`.
+    #[must_use]
+    pub fn origin(self) -> &'static str {
+        match self {
+            Self::Environment => "env",
+            Self::DesktopEnv => "desktop.env",
+            Self::Config => "credentials.json",
         }
     }
 }
@@ -228,8 +248,41 @@ pub fn mask(value: &str) -> String {
     format!("{start}…{end}")
 }
 
-/// Resolves a reference: a non-empty environment variable wins, then the
-/// per-home document.
+/// Parses `<home>/desktop.env`, the small `KEY=value` file the desktop shell
+/// writes for keys saved in Settings/sign-in. Returns no values to callers
+/// that only need presence; the map is meant for resolution, not printing.
+#[must_use]
+pub fn desktop_env(home: &Path) -> BTreeMap<String, String> {
+    let Ok(text) = std::fs::read_to_string(home.join("desktop.env")) else {
+        return BTreeMap::new();
+    };
+    parse_desktop_env(&text)
+}
+
+/// Parses `desktop.env` text: blank lines and `#` comments are ignored, the
+/// first `=` splits the pair, and surrounding whitespace is trimmed.
+#[must_use]
+pub fn parse_desktop_env(text: &str) -> BTreeMap<String, String> {
+    let mut values = BTreeMap::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if !key.is_empty() && !value.is_empty() {
+            values.insert(key.to_owned(), value.to_owned());
+        }
+    }
+    values
+}
+
+/// Resolves a reference: a non-empty process environment variable wins, then
+/// `<home>/desktop.env`, then the per-home credentials document.
 #[must_use]
 pub fn resolve(home: &Path, reference: &str) -> Option<ResolvedCredential> {
     if let Ok(value) = std::env::var(reference)
@@ -238,6 +291,12 @@ pub fn resolve(home: &Path, reference: &str) -> Option<ResolvedCredential> {
         return Some(ResolvedCredential {
             value,
             source: CredentialSource::Environment,
+        });
+    }
+    if let Some(value) = desktop_env(home).remove(reference) {
+        return Some(ResolvedCredential {
+            value,
+            source: CredentialSource::DesktopEnv,
         });
     }
     let document = CredentialsDocument::load(home).ok()?;
@@ -415,5 +474,31 @@ mod tests {
         // An `=` inside a key is fine unless the left side spells a variable.
         assert!(valid_api_key("sk-abc=def"));
         assert!(!valid_api_key("a=b"));
+    }
+
+    #[test]
+    fn desktop_env_is_read_before_the_credentials_document() {
+        let home = tempfile::tempdir().expect("home");
+        let parsed = parse_desktop_env(
+            "# comment\n\nDSH_DEEPSEEK_TOKEN=desktop-token\nOPENAI_BASE_URL=https://example.test/v1?x=1\nBROKEN\n",
+        );
+        assert_eq!(parsed["DSH_DEEPSEEK_TOKEN"], "desktop-token");
+        assert_eq!(parsed["OPENAI_BASE_URL"], "https://example.test/v1?x=1");
+        assert!(!parsed.contains_key("BROKEN"));
+
+        assert!(resolve(home.path(), "DSH_DEEPSEEK_TOKEN").is_none());
+        std::fs::write(
+            home.path().join("desktop.env"),
+            "DSH_DEEPSEEK_TOKEN=desktop-token\n",
+        )
+        .expect("desktop.env");
+        let resolved = resolve(home.path(), "DSH_DEEPSEEK_TOKEN").expect("desktop env resolves");
+        assert_eq!(resolved.source(), CredentialSource::DesktopEnv);
+
+        CredentialsDocument::set(home.path(), "DSH_DEEPSEEK_TOKEN", "stored-token", Some(0))
+            .expect("store");
+        let resolved = resolve(home.path(), "DSH_DEEPSEEK_TOKEN").expect("desktop env wins");
+        assert_eq!(resolved.source(), CredentialSource::DesktopEnv);
+        assert_eq!(resolved.value(), "desktop-token");
     }
 }

@@ -43,15 +43,21 @@ fn authorized(state: &AppState, headers: &HeaderMap) -> Result<(), ApiError> {
 }
 
 /// The active route, model, endpoint and reasoning level from `config.yaml`.
+///
+/// A persisted `model.provider`/`model.name` wins. Without one, the live
+/// adapter names the route it was actually built for: `RoutedProvider` and
+/// `UnconfiguredProvider` report the resolved route (so a `serve --provider`
+/// override stays visible and a clean home reports `deepseek-account` both
+/// before and after a key is saved), while adapters built without a route fall
+/// back to their `name()`.
 pub(crate) fn active_model(state: &AppState) -> (String, String, Option<String>, Option<String>) {
     let config = read_user_config(&state.config.home);
-    // Without a persisted selection the live adapter names the route; its
-    // `deepseek` alias still resolves to the catalog entry.
     let active = state.provider();
     let provider = config["model"]["provider"]
         .as_str()
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
+        .or_else(|| active.route().map(str::to_owned))
         .unwrap_or_else(|| active.name().to_owned());
     let model = config["model"]["name"]
         .as_str()
@@ -355,8 +361,14 @@ pub async fn get_providers(
 /// the write back.
 pub(crate) async fn apply_settings(state: &AppState) -> crate::ApplyReport {
     let _guard = state.settings_lock().await;
+    let checked_at = dshr_session::now_rfc3339();
     match state.reload_provider().await {
         Ok(provider) => {
+            // The provider (or the unconfigured placeholder) was rebuilt from
+            // the files that are already written: credentials were just
+            // evaluated, and a previous error no longer describes the live
+            // provider.
+            state.setup.record(&checked_at, None);
             let report = crate::ApplyReport {
                 applied: true,
                 active_provider: provider.name().to_owned(),
@@ -381,6 +393,16 @@ pub(crate) async fn apply_settings(state: &AppState) -> crate::ApplyReport {
             report
         }
         Err(error) => {
+            let provider = active_model(state).0;
+            state.setup.record(
+                &checked_at,
+                Some(crate::setup_api::setup_error(
+                    "apply_failed",
+                    &error,
+                    Some(&provider),
+                    &checked_at,
+                )),
+            );
             state.broadcast_provider_event(json!({
                 "type": "apply_error",
                 "error": error.clone(),
@@ -557,7 +579,7 @@ fn discovery_urls(protocol: &str, base_url: &str) -> Vec<String> {
     }
 }
 
-fn discovered_models(value: &Value) -> Vec<Value> {
+pub(crate) fn discovered_models(value: &Value) -> Vec<Value> {
     let mut models = Vec::new();
     let mut push = |entry: &Value, id: Option<&str>| {
         let Some(id) = id.filter(|id| !id.trim().is_empty()) else {

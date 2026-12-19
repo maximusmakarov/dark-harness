@@ -54,6 +54,7 @@ plugins:
       sandbox:
         mode: workspace-write   # read-only | workspace-write | danger-full-access
         network: allow          # по умолчанию allow на macOS/Linux, deny на Windows
+        startup_timeout_secs: 30  # старт sidecar (initialize + tools/list): 1..600, default 30
 mcp:
   servers: []                # stdio/HTTP MCP; sandbox — на сервер
   # - name: filesystem
@@ -62,6 +63,7 @@ mcp:
   #   sandbox:
   #     mode: workspace-write
   #     network: allow
+  #     startup_timeout_secs: 30
 sandbox:                     # read-scope для bash/jobs/MCP/Cordis/ACP
   read_scope: protected      # protected (по умолчанию) | unrestricted (явный opt-out)
   deny_read: []              # доп. секретные пути; ~ раскрывается; встроены ~/.ssh, ~/.aws, ~/.gnupg, ...
@@ -80,6 +82,17 @@ fail-closed). При недоступном backend сервер/плагин н
 и остаточные границы — [MCP.md](MCP.md#песочница),
 [PLUGINS.md](PLUGINS.md#cordis--npm-sidecar),
 [LIMITATIONS.md](LIMITATIONS.md) §2.3.
+
+Бюджет запуска MCP/Cordis (`sandbox.startup_timeout_secs`): у `mcp.servers[]` и
+`plugins.cordis[]` поле `sandbox.startup_timeout_secs` ограничивает только старт
+sidecar — `initialize` + `tools/list`, включая запуск helper/Node и
+`plugin.apply`. По умолчанию 30 с, допустимый диапазон 1..600; значение вне
+диапазона отклоняется при загрузке конфигурации. Это отдельный бюджет: тайм-аут
+одного MCP-запроса остаётся 30 с и этим полем не меняется. Любой явный override
+(значение, отличное от 30) печатает предупреждение
+`MCP/Cordis startup timeout overridden`; в приёмочном B8 override запрещён —
+используется default 30. `dshr serve` и hot-reload применяют
+`plugins.cordis[].sandbox.startup_timeout_secs` так же, как однократные команды.
 
 Политика чтения (t10): `sandbox.read_scope: protected` (по умолчанию) запрещает
 встроенный набор секретов: каталоги/файлы `~/.ssh`, `~/.aws`, `~/.gnupg`,

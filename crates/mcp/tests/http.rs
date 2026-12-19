@@ -93,6 +93,7 @@ async fn http_client_initializes_calls_tools_and_reads_resources() {
         headers: BTreeMap::new(),
         oauth: None,
         sandbox: dshr_mcp::McpSandbox::Unconfined,
+        startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     let (backend, tools) = connect_server(spec).await.expect("connect");
     assert_eq!(tools.len(), 5);

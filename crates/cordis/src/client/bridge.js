@@ -924,14 +924,19 @@
       const last = React.useRef(value);
       React.useEffect(
         function () {
-          return instance.subscribe(function () {
+          const sync = function () {
             const next = read();
             const equal = typeof equality === "function" ? equality : Object.is;
             if (!equal(last.current, next)) {
               last.current = next;
               setValue(next);
             }
-          });
+          };
+          // A store action can land between render and the effect subscribing
+          // (or while the theme re-render is replacing the subscription).
+          // Re-read once on subscribe so that update is not lost.
+          sync();
+          return instance.subscribe(sync);
         },
         [instance, selector, equality],
       );

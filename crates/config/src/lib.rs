@@ -381,13 +381,26 @@ pub struct ProcessSandboxConfig {
     /// or `deny` (default on Windows, where AppContainer cannot grant network).
     /// Requesting `allow` on Windows fails closed.
     pub network: SandboxNetworkMode,
+    /// Startup budget in seconds for MCP servers and Cordis sidecars: helper
+    /// setup, Node start, `initialize` and `tools/list` (`plugin.apply`). The
+    /// product default is 30 s and is separate from the 30-second per-request
+    /// MCP timeout, which is not configurable here. Setting any other value is
+    /// an explicit override that prints a warning; acceptance runs (B8)
+    /// require the default.
+    pub startup_timeout_secs: u64,
 }
+
+/// Product default for MCP/Cordis startup (`initialize` + `tools/list`).
+pub const DEFAULT_STARTUP_TIMEOUT_SECS: u64 = 30;
+/// Largest accepted explicit startup-timeout override, in seconds.
+pub const MAX_STARTUP_TIMEOUT_SECS: u64 = 600;
 
 impl Default for ProcessSandboxConfig {
     fn default() -> Self {
         Self {
             mode: SandboxAccessMode::WorkspaceWrite,
             network: SandboxNetworkMode::platform_default(),
+            startup_timeout_secs: DEFAULT_STARTUP_TIMEOUT_SECS,
         }
     }
 }
@@ -660,6 +673,12 @@ impl Config {
                     plugin.name
                 )));
             }
+            if !(1..=MAX_STARTUP_TIMEOUT_SECS).contains(&plugin.sandbox.startup_timeout_secs) {
+                return Err(DshrError::config(format!(
+                    "plugins.cordis '{}' sandbox.startup_timeout_secs must be between 1 and {MAX_STARTUP_TIMEOUT_SECS}",
+                    plugin.name
+                )));
+            }
         }
         for key in &self.plugins.trusted_keys {
             if key.len() != 64 || !key.chars().all(|character| character.is_ascii_hexdigit()) {
@@ -776,6 +795,12 @@ impl Config {
             if server.url.is_none() && server.command.trim().is_empty() {
                 return Err(DshrError::config(format!(
                     "mcp server '{}' needs either command or url",
+                    server.name
+                )));
+            }
+            if !(1..=MAX_STARTUP_TIMEOUT_SECS).contains(&server.sandbox.startup_timeout_secs) {
+                return Err(DshrError::config(format!(
+                    "mcp server '{}' sandbox.startup_timeout_secs must be between 1 and {MAX_STARTUP_TIMEOUT_SECS}",
                     server.name
                 )));
             }
@@ -1219,6 +1244,7 @@ mod tests {
         assert_eq!(default.mode, SandboxAccessMode::WorkspaceWrite);
         assert!(default.mode.is_confined());
         assert_eq!(default.network, SandboxNetworkMode::platform_default());
+        assert_eq!(default.startup_timeout_secs, 30);
 
         let dir = tempfile::tempdir().expect("tempdir");
         write(
@@ -1235,6 +1261,44 @@ mod tests {
         let plugin = &loaded.config.plugins.cordis[0];
         assert_eq!(plugin.sandbox.mode, SandboxAccessMode::DangerFull);
         assert_eq!(plugin.sandbox.network, SandboxNetworkMode::Allow);
+    }
+
+    #[test]
+    fn process_sandbox_startup_timeout_config() {
+        let default = ProcessSandboxConfig::default();
+        assert_eq!(default.startup_timeout_secs, 30);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            &dir.path().join("config.yaml"),
+            "mcp:\n  servers:\n    - name: demo\n      command: node\n      sandbox:\n        startup_timeout_secs: 45\nplugins:\n  cordis:\n    - name: p\n      entry: plugin.mjs\n      sandbox:\n        startup_timeout_secs: 90\n",
+        );
+        let loaded = ConfigLoader::new(dir.path(), "default")
+            .with_patches(Vec::new())
+            .load()
+            .expect("load");
+        assert_eq!(
+            loaded.config.mcp.servers[0].sandbox.startup_timeout_secs,
+            45
+        );
+        assert_eq!(
+            loaded.config.plugins.cordis[0].sandbox.startup_timeout_secs,
+            90
+        );
+
+        write(
+            &dir.path().join("config.yaml"),
+            "mcp:\n  servers:\n    - name: demo\n      command: node\n      sandbox:\n        startup_timeout_secs: 0\n",
+        );
+        let error = ConfigLoader::new(dir.path(), "default")
+            .with_patches(Vec::new())
+            .load()
+            .expect_err("zero startup timeout must be rejected");
+        assert_eq!(error.code(), "config_error");
+        assert!(
+            error.to_string().contains("startup_timeout_secs"),
+            "{error}"
+        );
     }
 
     #[test]

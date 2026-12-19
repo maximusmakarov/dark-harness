@@ -60,6 +60,40 @@ fn doctor_json_works_without_config() {
 }
 
 #[test]
+fn danger_prints_a_warning_and_records_the_security_audit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let output = dshr()
+        .current_dir(dir.path())
+        .args([
+            "--home",
+            dir.path().to_str().expect("utf8"),
+            "run",
+            "--danger",
+            "--no-tools",
+            "hi",
+        ])
+        .env_remove("DSH_DEEPSEEK_TOKEN")
+        .env_remove("DEEPSEEK_API_KEY")
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("ROUTERAI_API_KEY")
+        .output()
+        .expect("run --danger");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("warning: --danger") && stderr.contains("full access"),
+        "missing --danger warning: {stderr}"
+    );
+    let audit = std::fs::read_to_string(dir.path().join("security-audit.jsonl"))
+        .expect("security audit file");
+    let entry: serde_json::Value =
+        serde_json::from_str(audit.lines().next().expect("audit line")).expect("json");
+    assert_eq!(entry["event"], "cli_full_access", "{entry}");
+    assert_eq!(entry["surface"], "run", "{entry}");
+    assert_eq!(entry["mode"], "danger_full", "{entry}");
+    assert_eq!(entry["acknowledge"], "--danger", "{entry}");
+}
+
+#[test]
 fn config_show_applies_user_layer() {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(
@@ -759,19 +793,37 @@ fn mcp_server_runs_in_the_platform_sandbox() {
     let _ = std::fs::remove_file(&outside);
 }
 
+fn live_required() -> bool {
+    std::env::var("DSHR_REQUIRE_LIVE").is_ok_and(|value| value == "1")
+}
+
+fn node_for_live_test() -> std::ffi::OsString {
+    std::env::var_os("DSHR_NODE")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "node".into())
+}
+
 /// The Cordis Node sidecar is spawned behind the platform sandbox: a plugin
 /// write outside the workspace is denied while the sidecar still registers.
 #[test]
 fn cordis_sidecar_runs_in_the_platform_sandbox() {
     if !sandbox_live_usable() {
+        if live_required() {
+            panic!(
+                "DSHR_REQUIRE_LIVE=1 but the platform sandbox is unavailable in this environment"
+            );
+        }
         eprintln!("skip: platform sandbox is unavailable in this environment");
         return;
     }
-    if std::process::Command::new("node")
+    let node_ready = std::process::Command::new(node_for_live_test())
         .arg("--version")
         .output()
-        .is_err()
-    {
+        .is_ok_and(|output| output.status.success());
+    if !node_ready {
+        if live_required() {
+            panic!("DSHR_REQUIRE_LIVE=1 but node is not installed (set DSHR_NODE)");
+        }
         eprintln!("skip: node is not installed");
         return;
     }
@@ -812,21 +864,36 @@ export default {
     );
     std::fs::write(home.path().join("config.yaml"), config).expect("config");
 
-    dshr()
+    let output = dshr()
         .current_dir(&project)
         .args(["--home", home.path().to_str().expect("utf8"), "prompt"])
-        .assert()
-        .success();
+        .output()
+        .expect("prompt");
+    assert!(
+        output.status.success(),
+        "prompt failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 
     let marker = std::fs::read_to_string(project.join("cordis-marker.txt"));
     if marker.is_err() {
-        // Node may be unable to start under a nested sandbox in some CI
-        // runners; only a real escape (the file exists) is a failure.
+        // A real escape (the outside file exists) is always a failure.
         assert!(
             !outside.exists(),
             "Cordis sidecar escaped the sandbox: {}",
             outside.display()
         );
+        // `DSHR_REQUIRE_LIVE=1` is the acceptance mode: a missing marker means
+        // the sidecar did not start, which must fail rather than softly skip.
+        if live_required() {
+            panic!(
+                "DSHR_REQUIRE_LIVE=1 but the Cordis sidecar did not start under the platform sandbox (marker {} is missing); stderr:\n{}",
+                project.join("cordis-marker.txt").display(),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        // Outside a required-live run, Node may be unable to start under a
+        // nested sandbox in some environments; report the skip explicitly.
         eprintln!("skip: the Cordis sidecar did not start under the platform sandbox");
         return;
     }
@@ -2587,6 +2654,17 @@ fn installed_plugin_dir(home: &std::path::Path, name: &str) -> std::path::PathBu
         })
 }
 
+/// Absolute file URL for a local git repository (`file:///C:/...` on Windows,
+/// `file:///path` on Unix).
+fn git_file_url(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    if raw.starts_with('/') {
+        format!("file://{raw}")
+    } else {
+        format!("file:///{raw}")
+    }
+}
+
 /// Scans user/profile config candidates for an entry fragment.
 fn plugin_config_mentions(home: &std::path::Path, needle: &str) -> bool {
     let mut candidates = vec![home.join("config.yaml")];
@@ -2595,9 +2673,16 @@ fn plugin_config_mentions(home: &std::path::Path, needle: &str) -> bool {
             candidates.push(entry.path().join("profile.yaml"));
         }
     }
+    // YAML may carry native Windows separators (or JSON-escaped backslashes);
+    // compare path fragments separator-insensitively.
+    let needle = needle.replace("\\\\", "/").replace('\\', "/");
     candidates.into_iter().any(|path| {
         std::fs::read_to_string(path)
-            .map(|text| text.contains(needle))
+            .map(|text| {
+                text.replace("\\\\", "/")
+                    .replace('\\', "/")
+                    .contains(&needle)
+            })
             .unwrap_or(false)
     })
 }
@@ -2780,7 +2865,7 @@ fn plugin_npm_add_installs_a_git_spec_without_npm() {
             "plugin",
             "npm",
             "add",
-            &format!("git+file://{}#main", repo.display()),
+            &format!("git+{}#main", git_file_url(&repo)),
         ])
         .env("DSHR_NPM", "/nonexistent/npm")
         .assert()
@@ -2801,7 +2886,7 @@ fn plugin_npm_add_installs_a_git_spec_without_npm() {
         &std::fs::read_to_string(dir.join("package.json")).expect("package.json"),
     )
     .expect("json");
-    let requested = format!("git+file://{}#main", repo.display());
+    let requested = format!("git+{}#main", git_file_url(&repo));
     assert_eq!(
         manifest["dependencies"]["git-demo"].as_str(),
         Some(requested.as_str()),

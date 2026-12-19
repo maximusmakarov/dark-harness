@@ -93,6 +93,7 @@ async fn fetches_client_credentials_token() {
             scope: Some("tools".into()),
         }),
         sandbox: dshr_mcp::McpSandbox::Unconfined,
+        startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     let (_backend, _tools) = connect_server(spec).await.expect("connect");
     assert!(*state.authorized.lock().await);
@@ -207,6 +208,7 @@ async fn refreshes_token_on_unauthorized() {
             scope: None,
         }),
         sandbox: dshr_mcp::McpSandbox::Unconfined,
+        startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     let (_backend, _tools) = connect_server(spec).await.expect("connect");
     assert_eq!(*state.unauthorized.lock().await, 1);
@@ -251,6 +253,7 @@ async fn refreshes_expired_token_before_the_first_request() {
             scope: None,
         }),
         sandbox: dshr_mcp::McpSandbox::Unconfined,
+        startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     let (_backend, _tools) = connect_server(spec).await.expect("connect");
     assert_eq!(*state.unauthorized.lock().await, 0);

@@ -3,6 +3,16 @@ use std::io::{BufRead, Write};
 use serde_json::{Value, json};
 
 fn main() {
+    // Test-only hooks: a startup stderr line the stdio pump must capture, and
+    // a delayed `initialize` reply for the startup-timeout test. Both are off
+    // by default so every existing mock test behaves exactly as before.
+    if let Ok(line) = std::env::var("MOCK_MCP_STDERR") {
+        eprintln!("{line}");
+    }
+    let initialize_delay_ms: u64 = std::env::var("MOCK_MCP_INITIALIZE_DELAY_MS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     let stdin = std::io::stdin();
     let mut reader = stdin.lock();
     let mut stdout = std::io::stdout();
@@ -22,16 +32,21 @@ fn main() {
         };
         let method = value["method"].as_str().unwrap_or_default();
         let response = match method {
-            "initialize" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {"tools": {}, "resources": {}, "prompts": {}, "sampling": {}},
-                    "serverInfo": {"name": "mock", "version": "0.1.0"},
-                    "instructions": "mock server"
+            "initialize" => {
+                if initialize_delay_ms > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(initialize_delay_ms));
                 }
-            }),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {"tools": {}, "resources": {}, "prompts": {}, "sampling": {}},
+                        "serverInfo": {"name": "mock", "version": "0.1.0"},
+                        "instructions": "mock server"
+                    }
+                })
+            }
             "tools/list" => json!({
                 "jsonrpc": "2.0",
                 "id": id,

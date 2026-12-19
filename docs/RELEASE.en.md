@@ -31,6 +31,27 @@ VC++ 2015-2022 the loader terminates the process without a single byte of output
 fails if the DLL is missing, and CI checks it inside the tar/zip — this was proven on a
 Windows 11 VM (the copy from the application directory is loaded, not the system one).
 
+## Release notes
+
+Every release published to GitHub Releases or GitLab Releases must describe what
+changed. The description is generated from the `CHANGELOG.en.md` section
+whose heading is `## <version>` by `scripts/release-notes.sh`; a missing or
+empty section fails the release instead of publishing without a description.
+Before tagging, move the entries from `## Unreleased` to
+`## <version> — YYYY-MM-DD`.
+
+The generated description is used automatically by:
+
+- `.github/workflows/release.yml` and `.github/workflows/publish-release.yml`
+  for the GitHub Release;
+- `.gitlab-ci.yml`, which on a `v<version>` tag creates a GitLab Release with
+  the same change description. That job creates only the Release and its notes;
+  asset building and delivery remain with the existing release pipeline.
+
+For a manual GitLab Release, run `scripts/release-notes.sh <version>` and pass
+the output as the description. The script is tested by
+`scripts/test-release-notes.sh`.
+
 ## Desktop update (Windows/Linux)
 
 The built-in updater (`crates/desktop/src/updates.rs`) checks GitHub Releases and

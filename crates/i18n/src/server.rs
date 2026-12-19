@@ -605,6 +605,12 @@ impl Lang {
                 &format!("Действие отклонено: {detail}"),
                 &format!("denied: {detail}"),
             ),
+            "credential_missing" => self.server_fixed(
+                "turn.credential_missing",
+                "turn.credential_missing",
+                &format!("Провайдер не настроен: {detail}"),
+                &format!("provider is not configured: {detail}"),
+            ),
             "llm" => self.server_fixed(
                 "turn.llm_failed",
                 "turn.llm_failed",
@@ -841,6 +847,11 @@ mod tests {
             ("budget", "", "turn.budget_exhausted"),
             ("denied", "tool policy", "turn.denied"),
             ("llm", "transport", "turn.llm_failed"),
+            (
+                "credential_missing",
+                "missing credentials: set DEEPSEEK_API_KEY",
+                "turn.credential_missing",
+            ),
             ("session", "journal", "turn.session_failed"),
             ("tool", "grep", "turn.tool_failed"),
             ("unknown", "detail", "turn.failed"),

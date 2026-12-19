@@ -781,6 +781,7 @@ async fn connect_acp_mcp(
             headers: env_pairs(&server["headers"]),
             oauth: None,
             sandbox: sandbox.clone(),
+            startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
         }
     } else if transport == "sse" {
         return Err(format!(
@@ -807,6 +808,7 @@ async fn connect_acp_mcp(
             headers: std::collections::BTreeMap::new(),
             oauth: None,
             sandbox: sandbox.clone(),
+            startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
         }
     };
     let (_backend, adapters) = connect_server(spec)

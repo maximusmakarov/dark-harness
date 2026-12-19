@@ -474,8 +474,23 @@ jobs:
           BOTTLES_FILE=dist/BOTTLES \
             BOTTLE_ROOT_URL="https://ghcr.io/v2/${GITHUB_REPOSITORY_OWNER,,}/${GITHUB_REPOSITORY#*/}" \
             scripts/render-formula.sh "$version" dist/SHA256SUMS dist/dshr-ghcr.rb
+      - name: render release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(scripts/release-version.sh)"
+          scripts/release-notes.sh "$version" dist/RELEASE_NOTES.md
+          cat >> dist/RELEASE_NOTES.md <<'EOF'
+
+          Known boundaries: macOS builds are ad-hoc signed and not notarized;
+          Windows binaries and the NSIS installer are not Authenticode-signed
+          (the installer ships as dshr-<version>-setup.exe, per-user);
+          see docs/LIMITATIONS.md and docs/TECH-DEBT.md.
+          EOF
+          test -s dist/RELEASE_NOTES.md
       - uses: softprops/action-gh-release@v2
         with:
+          body_path: dist/RELEASE_NOTES.md
           files: |
             dist/*.tar.gz
             dist/*.zip

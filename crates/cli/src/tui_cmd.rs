@@ -49,6 +49,12 @@ pub struct TuiArgs {
 
 pub async fn execute(loader: &ConfigLoader, args: &TuiArgs) -> Result<u8> {
     let config = loader.load()?.config;
+    if args.danger {
+        eprintln!(
+            "dshr: warning: --danger enables full access: tools run outside the platform sandbox and shell approvals are auto-approved"
+        );
+        dshr_server::security_audit::record_cli_full_access(loader.home(), "tui");
+    }
     let limits = crate::agent_limits::resolve(&config, args.max_steps, args.max_tokens, 16);
     let provider = build_provider(args, &config, loader.home(), limits.max_tokens)?;
     let session_dir = config

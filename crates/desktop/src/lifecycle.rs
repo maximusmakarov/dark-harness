@@ -8,6 +8,45 @@ use tauri::AppHandle;
 
 use crate::*;
 
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Kills and reaps a spawned server unless the guard is disarmed. Keeping the
+/// child behind a guard means every early return (a failed health wait, a
+/// future fallible step or a panic) tears the child down instead of leaking a
+/// `dshr serve` process.
+struct ChildGuard<'a> {
+    child: &'a mut Child,
+    armed: bool,
+}
+
+impl<'a> ChildGuard<'a> {
+    fn new(child: &'a mut Child) -> Self {
+        Self { child, armed: true }
+    }
+
+    fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for ChildGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+/// Waits for the child to accept TCP connections on `port`. On timeout every
+/// path through the guard terminates and reaps the child.
+fn wait_health_for_child(child: &mut Child, port: u16, timeout: Duration) -> std::io::Result<()> {
+    let guard = ChildGuard::new(child);
+    wait_health(port, timeout)?;
+    guard.disarm();
+    Ok(())
+}
+
 pub(crate) fn start_server(
     home: &Path,
     profile: &str,
@@ -76,13 +115,13 @@ pub(crate) fn start_server(
     // The embedded server's web UI must not open the browser onboarding: the
     // desktop Settings window owns sign-in and the key surface.
     command.env("DSHR_DESKTOP", "1");
-    let child = command
+    let mut child = command
         .args(&arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(err))
         .spawn()?;
-    wait_health(port, Duration::from_secs(20))?;
+    wait_health_for_child(&mut child, port, HEALTH_TIMEOUT)?;
     Ok((port, token, child))
 }
 
@@ -97,14 +136,32 @@ pub(crate) fn stop_server(app: &AppHandle) {
 }
 
 pub(crate) fn desktop_port(network: &NetworkSettings) -> Result<u16, Box<dyn std::error::Error>> {
-    if let Ok(value) = std::env::var("DSHR_DESKTOP_PORT") {
+    let env_port = std::env::var("DSHR_DESKTOP_PORT").ok();
+    desktop_port_with(env_port.as_deref(), network.port, free_port)
+}
+
+/// Resolves the port the embedded server must listen on. Both
+/// `DSHR_DESKTOP_PORT=0` and the saved setting `0` mean "random": a concrete
+/// free port is chosen before spawning so health can be awaited on that port
+/// (the server cannot report a random port back before it is healthy). An
+/// explicit environment value overrides the saved setting, including forcing
+/// random with `0`.
+fn desktop_port_with(
+    env_port: Option<&str>,
+    configured_port: u16,
+    choose_free: impl FnOnce() -> std::io::Result<u16>,
+) -> Result<u16, Box<dyn std::error::Error>> {
+    if let Some(value) = env_port {
         let port: u16 = value.parse()?;
-        return Ok(port);
+        if port != 0 {
+            return Ok(port);
+        }
+        return Ok(choose_free()?);
     }
-    if network.port != 0 {
-        return Ok(network.port);
+    if configured_port != 0 {
+        return Ok(configured_port);
     }
-    Ok(free_port()?)
+    Ok(choose_free()?)
 }
 
 pub(crate) fn home_dir() -> PathBuf {
@@ -248,4 +305,86 @@ pub(crate) fn find_binary() -> std::io::Result<PathBuf> {
     Err(std::io::Error::other(
         "dshr binary not found; build `dshr-cli` or set DSHR_BIN",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spawn_sleeper() -> Child {
+        let mut command = if cfg!(windows) {
+            let mut command = Command::new("cmd");
+            command.args(["/C", "ping", "-n", "31", "127.0.0.1"]);
+            command
+        } else {
+            let mut command = Command::new("sleep");
+            command.arg("30");
+            command
+        };
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn sleeper")
+    }
+
+    #[test]
+    fn env_port_zero_chooses_a_concrete_free_port_over_the_saved_one() {
+        let port = desktop_port_with(Some("0"), 4317, || Ok(45678)).expect("port");
+        assert_eq!(port, 45678);
+    }
+
+    #[test]
+    fn env_port_zero_uses_the_real_free_port_helper() {
+        let port = desktop_port_with(Some("0"), 4317, free_port).expect("port");
+        assert_ne!(port, 0);
+        TcpListener::bind(("127.0.0.1", port)).expect("chosen port is bindable");
+    }
+
+    #[test]
+    fn an_explicit_env_port_overrides_the_saved_port_without_probing() {
+        let port = desktop_port_with(Some("4317"), 9999, || -> std::io::Result<u16> {
+            panic!("must not choose a free port for an explicit env port")
+        })
+        .expect("port");
+        assert_eq!(port, 4317);
+    }
+
+    #[test]
+    fn the_saved_port_is_used_without_the_env_override() {
+        let port = desktop_port_with(None, 9999, || -> std::io::Result<u16> {
+            panic!("must not choose a free port for a saved fixed port")
+        })
+        .expect("port");
+        assert_eq!(port, 9999);
+    }
+
+    #[test]
+    fn saved_zero_and_absent_env_choose_a_free_port() {
+        let port = desktop_port_with(None, 0, || Ok(45678)).expect("port");
+        assert_eq!(port, 45678);
+    }
+
+    #[test]
+    fn an_invalid_env_port_is_still_an_error() {
+        let error = desktop_port_with(Some("not-a-port"), 4317, || Ok(45678))
+            .expect_err("invalid port must fail");
+        assert!(error.to_string().contains("invalid digit"), "{error}");
+    }
+
+    #[test]
+    fn a_failed_health_wait_terminates_and_reaps_the_child() {
+        let port = free_port().expect("free port");
+        let mut child = spawn_sleeper();
+        let pid = child.id();
+        let error = wait_health_for_child(&mut child, port, Duration::from_millis(300))
+            .expect_err("nothing listens on the chosen port");
+        assert!(error.to_string().contains("did not start"), "{error}");
+        let status = child
+            .try_wait()
+            .expect("try_wait after cleanup")
+            .unwrap_or_else(|| panic!("child {pid} must be terminated and reaped"));
+        assert!(!status.success(), "child {pid} must be killed: {status}");
+    }
 }

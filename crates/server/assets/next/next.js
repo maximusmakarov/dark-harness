@@ -1216,6 +1216,2744 @@
     window.__dshrOfficialPanels = root;
   }
 
+  // ---------------------------------------------------------------------------
+  // Active official-shell UI language (`ui.language`). English is the
+  // fallback for every missing key and for an unknown language value; Russian
+  // is the second supported locale. The onboarding overlay and the official
+  // locale face below share this state, so switching the language in Settings
+  // re-renders both without a reload or a reset of the onboarding store.
+  // ---------------------------------------------------------------------------
+  var officialLanguageState = { language: "en", revision: 0, listeners: new Set() };
+
+  function normalizeUiLanguage(value) {
+    var text = String(value == null ? "" : value).trim().toLowerCase();
+    if (text === "ru" || text.indexOf("ru-") === 0 || text.indexOf("ru_") === 0) return "ru";
+    return "en";
+  }
+
+  function currentUiLanguage() {
+    return officialLanguageState.language;
+  }
+
+  function setUiLanguage(value) {
+    var next = normalizeUiLanguage(value);
+    if (next === officialLanguageState.language) return next;
+    officialLanguageState.language = next;
+    officialLanguageState.revision += 1;
+    officialLanguageState.listeners.forEach(function (listener) {
+      try {
+        listener();
+      } catch (ignored) {}
+    });
+    return next;
+  }
+
+  function subscribeUiLanguage(listener) {
+    officialLanguageState.listeners.add(listener);
+    return function () {
+      officialLanguageState.listeners.delete(listener);
+    };
+  }
+
+  function uiLanguageRevision() {
+    return officialLanguageState.revision;
+  }
+
+  // One flat dictionary per language, registered with the official locale
+  // face under the `onboarding` namespace. Missing Russian keys fall back to
+  // the English table, then to the key itself.
+  var ONBOARDING_MESSAGES = {
+    en: {
+      title: "Welcome to Dark Harness",
+      subtitle:
+        "Set up a model provider to start chatting. Your API key is stored on this machine and is never shown in full again.",
+      later: "Set up later",
+      "setup.none": "No provider is configured yet — add a key and choose a model.",
+      "setup.ready":
+        "Provider ready. You can test the connection and choose a model, then start chatting.",
+      "failure.auth_rejected": "Authentication error: ",
+      "failure.network_error": "Network error: ",
+      "failure.protocol_error": "Model request error: ",
+      "failure.http_error": "Model request error: ",
+      "failure.credential_missing": "API key required: ",
+      "failure.apply_failed": "Configuration error: ",
+      "failure.default": "provider is not ready",
+      "providers.step": "1. Choose a provider",
+      "providers.empty": "No providers are available.",
+      "providers.aria": "Provider",
+      "providers.keySaved": "key saved",
+      "providers.noKey": "no key",
+      "providers.account": "account",
+      "providers.keyVariable": "Key variable: {reference}.",
+      "key.step": "2. API key",
+      "key.sourceEnv": "from an environment variable",
+      "key.sourceConfig": "saved on this machine",
+      "key.sourceConfigured": "configured",
+      "key.replace": "Replace key",
+      "key.removing": "Removing…",
+      "key.remove": "Remove key",
+      "key.envHint":
+        "This key comes from an environment variable. Remove it there to change it.",
+      "key.aria": "API key",
+      "key.placeholderFor": "Paste the key for {reference}",
+      "key.placeholder": "Paste your API key",
+      "key.saving": "Saving…",
+      "key.saveNew": "Save new key",
+      "key.save": "Save key",
+      "key.cancel": "Cancel",
+      "key.hintStored": "Stored write-only in credentials.json under {reference}. ",
+      "key.hintMasked":
+        "The value is masked after saving and is never displayed again.",
+      "check.step": "3. Test connection",
+      "check.testing": "Testing…",
+      "check.button": "Test connection",
+      "check.hint": "Sends one authenticated model-listing request to the provider.",
+      "check.testingConnection": "Testing connection…",
+      "check.requestFailed": "Connection check failed: {message}",
+      "check.failed": "Connection check failed",
+      "check.ok.title": "Connection OK",
+      "check.ok.detail":
+        "The provider accepted the credential and returned {count} model(s).",
+      "check.listing_unsupported.title": "Connection reachable",
+      "check.listing_unsupported.detail":
+        "The provider does not expose a model list; the key was not rejected.",
+      "check.credential_missing.title": "API key missing",
+      "check.credential_missing.detail":
+        "Save an API key for this provider before testing the connection.",
+      "check.auth_rejected.title": "Authentication failed",
+      "check.auth_rejected.detail":
+        "The provider rejected this key (HTTP {status}). Check or replace the key.",
+      "check.network_error.title": "Network error",
+      "check.network_error.detail":
+        "Could not reach the provider. Check the base URL and your network connection.",
+      "check.http_error.title": "Provider error",
+      "check.http_error.detail": "The provider returned HTTP {status}.",
+      "check.http_error.retryable": " This error is retryable.",
+      "check.protocol_error.title": "Unexpected model response",
+      "check.protocol_error.detail":
+        "The provider answered, but not with a JSON model listing. Check the protocol and base URL for this model provider.",
+      "check.unknown.detail": "Status: {status}",
+      "check.unknownStatus": "unknown",
+      "check.modelCount": "{count} model(s)",
+      "model.step": "4. Choose a model",
+      "model.aria": "Model",
+      "model.selectEmpty": "Select a model…",
+      "model.customAria": "Model id",
+      "model.customPlaceholder": "Model id",
+      "model.customHint":
+        "This provider has no model catalog entry; type the model id served by the endpoint.",
+      "footer.hint":
+        "Keys are stored locally. The chat starts immediately after saving, no restart needed.",
+      "footer.starting": "Starting…",
+      "footer.start": "Start chatting",
+      "banner.text": "No API key configured. Add a provider key to start chatting.",
+      "banner.open": "Open setup",
+      "error.enterKey": "Enter an API key.",
+      "error.noReference": "This provider has no API key reference to store.",
+      "error.keySave": "Could not save the key: {message}",
+      "error.envRemove":
+        "This key comes from an environment variable; remove it there instead.",
+      "error.keyRemove": "Could not remove the key: {message}",
+      "error.chooseProvider": "Choose a provider to continue.",
+      "error.needKey": "Save an API key for {provider} before starting a chat.",
+      "error.needModel": "Choose a model for {provider} before starting a chat.",
+      "error.notReady":
+        "The provider is not ready yet. Check the API key and model, then try again.",
+      "error.modelSave": "Could not save the model: {message}",
+      "notice.keySaved": "Key saved ({mask})",
+      "notice.keySavedPlain": "Key saved",
+      "notice.keyRemoved": "Key removed",
+      "notice.providerReady": "Provider ready",
+      "meta.http": "HTTP {status}",
+    },
+    ru: {
+      title: "Добро пожаловать в Dark Harness",
+      subtitle:
+        "Настройте провайдера модели, чтобы начать диалог. Ваш API-ключ хранится на этом компьютере и больше никогда не показывается целиком.",
+      later: "Настроить позже",
+      "setup.none": "Провайдер ещё не настроен — добавьте ключ и выберите модель.",
+      "setup.ready":
+        "Провайдер готов. Можно проверить подключение, выбрать модель и начать диалог.",
+      "failure.auth_rejected": "Ошибка аутентификации: ",
+      "failure.network_error": "Сетевая ошибка: ",
+      "failure.protocol_error": "Ошибка запроса модели: ",
+      "failure.http_error": "Ошибка запроса модели: ",
+      "failure.credential_missing": "Требуется API-ключ: ",
+      "failure.apply_failed": "Ошибка конфигурации: ",
+      "failure.default": "провайдер ещё не готов",
+      "providers.step": "1. Выберите провайдера",
+      "providers.empty": "Нет доступных провайдеров.",
+      "providers.aria": "Провайдер",
+      "providers.keySaved": "ключ сохранён",
+      "providers.noKey": "ключа нет",
+      "providers.account": "аккаунт",
+      "providers.keyVariable": "Переменная ключа: {reference}.",
+      "key.step": "2. API-ключ",
+      "key.sourceEnv": "из переменной окружения",
+      "key.sourceConfig": "сохранён на этом компьютере",
+      "key.sourceConfigured": "настроен",
+      "key.replace": "Заменить ключ",
+      "key.removing": "Удаление…",
+      "key.remove": "Удалить ключ",
+      "key.envHint":
+        "Этот ключ задан переменной окружения. Чтобы изменить его, удалите его там.",
+      "key.aria": "API-ключ",
+      "key.placeholderFor": "Вставьте ключ для {reference}",
+      "key.placeholder": "Вставьте ваш API-ключ",
+      "key.saving": "Сохранение…",
+      "key.saveNew": "Сохранить новый ключ",
+      "key.save": "Сохранить ключ",
+      "key.cancel": "Отмена",
+      "key.hintStored":
+        "Хранится в режиме записи без чтения в credentials.json под именем {reference}. ",
+      "key.hintMasked":
+        "После сохранения значение маскируется и больше не отображается.",
+      "check.step": "3. Проверка подключения",
+      "check.testing": "Проверка…",
+      "check.button": "Проверить подключение",
+      "check.hint":
+        "Отправляет один аутентифицированный запрос списка моделей провайдеру.",
+      "check.testingConnection": "Проверяем подключение…",
+      "check.requestFailed": "Проверка подключения не удалась: {message}",
+      "check.failed": "Проверка подключения не удалась",
+      "check.ok.title": "Подключение работает",
+      "check.ok.detail": "Провайдер принял учётные данные и вернул моделей: {count}.",
+      "check.listing_unsupported.title": "Соединение доступно",
+      "check.listing_unsupported.detail":
+        "Провайдер не предоставляет список моделей; ключ не был отклонён.",
+      "check.credential_missing.title": "API-ключ отсутствует",
+      "check.credential_missing.detail":
+        "Сохраните API-ключ для этого провайдера перед проверкой подключения.",
+      "check.auth_rejected.title": "Ошибка аутентификации",
+      "check.auth_rejected.detail":
+        "Провайдер отклонил этот ключ (HTTP {status}). Проверьте или замените ключ.",
+      "check.network_error.title": "Сетевая ошибка",
+      "check.network_error.detail":
+        "Не удалось связаться с провайдером. Проверьте базовый URL и сетевое подключение.",
+      "check.http_error.title": "Ошибка провайдера",
+      "check.http_error.detail": "Провайдер вернул HTTP {status}.",
+      "check.http_error.retryable": " Эту ошибку можно повторить.",
+      "check.protocol_error.title": "Неожиданный ответ модели",
+      "check.protocol_error.detail":
+        "Провайдер ответил, но это не JSON-список моделей. Проверьте протокол и базовый URL для этого провайдера.",
+      "check.unknown.detail": "Статус: {status}",
+      "check.unknownStatus": "неизвестно",
+      "check.modelCount": "моделей: {count}",
+      "model.step": "4. Выберите модель",
+      "model.aria": "Модель",
+      "model.selectEmpty": "Выберите модель…",
+      "model.customAria": "Идентификатор модели",
+      "model.customPlaceholder": "Идентификатор модели",
+      "model.customHint":
+        "У этого провайдера нет записи в каталоге моделей; введите идентификатор модели, которую обслуживает endpoint.",
+      "footer.hint":
+        "Ключи хранятся локально. Диалог начнётся сразу после сохранения, перезапуск не нужен.",
+      "footer.starting": "Запуск…",
+      "footer.start": "Начать диалог",
+      "banner.text":
+        "API-ключ не настроен. Добавьте ключ провайдера, чтобы начать диалог.",
+      "banner.open": "Открыть настройку",
+      "error.enterKey": "Введите API-ключ.",
+      "error.noReference":
+        "У этого провайдера нет ссылки на API-ключ для сохранения.",
+      "error.keySave": "Не удалось сохранить ключ: {message}",
+      "error.envRemove":
+        "Этот ключ задан переменной окружения; удалите его там.",
+      "error.keyRemove": "Не удалось удалить ключ: {message}",
+      "error.chooseProvider": "Выберите провайдера, чтобы продолжить.",
+      "error.needKey": "Сохраните API-ключ для {provider} перед началом диалога.",
+      "error.needModel": "Выберите модель для {provider} перед началом диалога.",
+      "error.notReady":
+        "Провайдер ещё не готов. Проверьте API-ключ и модель и попробуйте снова.",
+      "error.modelSave": "Не удалось сохранить модель: {message}",
+      "notice.keySaved": "Ключ сохранён ({mask})",
+      "notice.keySavedPlain": "Ключ сохранён",
+      "notice.keyRemoved": "Ключ удалён",
+      "notice.providerReady": "Провайдер готов",
+      "meta.http": "HTTP {status}",
+    },
+  };
+
+  // Set when the official locale face is installed; onboarding strings are
+  // translated through the same face (namespace `onboarding`) as the vendor
+  // UI packages instead of a second parallel i18n implementation.
+  var officialLocaleFace = null;
+
+  function onboardingT(key, params) {
+    if (officialLocaleFace) return officialLocaleFace.bind("onboarding")(key, params);
+    var table = ONBOARDING_MESSAGES[currentUiLanguage()] || {};
+    var fallback = ONBOARDING_MESSAGES.en || {};
+    var template = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : fallback[key];
+    if (typeof template !== "string") return key;
+    if (params && typeof params === "object") {
+      template = template.replace(/\{(\w+)\}/g, function (match, name) {
+        return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
+      });
+    }
+    return template;
+  }
+
+  // Store text as a key + params (not a rendered string) so a live language
+  // switch re-translates notices and validation errors that are already open.
+  function onboardingMessage(key, params) {
+    return { key: key, params: params || null };
+  }
+
+  function renderOnboardingMessage(message) {
+    if (!message) return "";
+    if (typeof message === "string") return message;
+    if (Object.prototype.hasOwnProperty.call(message, "failure")) {
+      return describeSetupFailure(message.failure) || onboardingT("error.notReady");
+    }
+    return onboardingT(message.key, message.params || {});
+  }
+
+  // Access/preset controls and the D-4 full-access gate on `/`. The
+  // dictionary lives in the same official locale face under the `access`
+  // namespace; English is the fallback for every missing key.
+  var ACCESS_MESSAGES = {
+    en: {
+      "preset.aria": "Agent preset",
+      "preset.label": "Preset",
+      "preset.plan": "Plan",
+      "preset.coding": "Coding",
+      "preset.question": "Question",
+      "preset.orchestration": "Orchestration",
+      "preset.role.plan": "Planner",
+      "preset.role.coding": "Engineer",
+      "preset.role.question": "Researcher",
+      "preset.role.orchestration": "Orchestrator",
+      "preset.desc.plan": "Read-only analysis; no edits, patches or shell commands.",
+      "preset.desc.coding": "Edit the workspace and run commands with approvals.",
+      "preset.desc.question": "Answer questions from read-only inspection.",
+      "preset.desc.orchestration": "Decompose work and delegate; no direct edits or shell.",
+      "preset.desc.plan.full":
+        "Planner role with Full access active: the full-access override lifts the read-only planner limits, so edits, patches and shell commands are allowed.",
+      "preset.desc.question.full":
+        "Researcher role with Full access active: the full-access override lifts the read-only research limits, so edits, patches and shell commands are allowed.",
+      "preset.desc.orchestration.full":
+        "Orchestrator role with Full access active: the full-access override lifts the read-only orchestration limits, so edits, patches and shell commands are allowed.",
+      "access.aria": "Access level, current: {name}",
+      "access.label": "Access",
+      "access.read_only": "Read only",
+      "access.workspace_write": "Workspace write",
+      "access.danger_full": "Full access",
+      "access.auto_review": "Auto review",
+      "access.desc.read_only": "Inspect files; edits and shell are denied.",
+      "access.desc.workspace_write": "Edit inside the workspace; shell asks for approval.",
+      "access.desc.danger_full":
+        "All tools and shell without approval; overrides read-only presets.",
+      "access.desc.auto_review": "Experimental automatic approval review.",
+      "access.unavailable": "Not available with this server permission mode",
+      "access.experimental": "Experimental: a reviewer decides approvals automatically",
+      "access.badge": "EXP",
+      "dialog.title": "Enable full access?",
+      "dialog.desc":
+        "Full access shortens the approval loop and lets the agent perform more actions directly, including sensitive operations, file changes and external commands. Use it only when you trust the current task.",
+      "dialog.ack": "I understand the risks and want to continue",
+      "dialog.cancel": "Cancel",
+      "dialog.enable": "Enable full access",
+      "dialog.enabling": "Enabling…",
+      "banner.server.full_access":
+        "Server is running in Full access mode: tools run outside the sandbox and shell approvals are auto-approved.",
+      "banner.server.unsafe_eval":
+        "Unsafe eval is enabled for plugin frames: the frame CSP allows 'unsafe-eval'.",
+      "banner.server.unrestricted_reads":
+        "Unrestricted reads are enabled: the sandbox read scope is not protected.",
+      "banner.session.full_access":
+        "Full access is active for this session: commands run without the sandbox and approvals are skipped.",
+      "banner.session.auto_review":
+        "Auto review is active for this session: every tool call is reviewed by the model (experimental).",
+      "error.noSession": "Open or create a session to change access.",
+      "error.forbidden": "The server is read-only and refuses this access level.",
+      "error.badRequest": "The server rejected the access request (HTTP 400).",
+      "error.request": "Could not update access: {message}",
+      "error.load": "Could not load the session permission: {message}",
+      "notice.saved": "Access updated",
+      "notice.presetSaved": "Preset updated",
+      "notice.fullAccessEnabled": "Full access enabled for this session",
+    },
+    ru: {
+      "preset.aria": "Пресет агента",
+      "preset.label": "Пресет",
+      "preset.plan": "План",
+      "preset.coding": "Кодинг",
+      "preset.question": "Вопрос",
+      "preset.orchestration": "Оркестрация",
+      "preset.role.plan": "Планировщик",
+      "preset.role.coding": "Инженер",
+      "preset.role.question": "Исследователь",
+      "preset.role.orchestration": "Оркестратор",
+      "preset.desc.plan": "Анализ только для чтения; без правок, патчей и shell-команд.",
+      "preset.desc.coding":
+        "Редактирует рабочую папку и запускает команды с подтверждениями.",
+      "preset.desc.question": "Отвечает на вопросы, читая данные только на чтение.",
+      "preset.desc.orchestration":
+        "Разбивает работу и делегирует; без прямых правок и shell.",
+      "preset.desc.plan.full":
+        "Роль планировщика при активном полном доступе: полный доступ снимает ограничения планировщика только для чтения, поэтому правки, патчи и shell-команды разрешены.",
+      "preset.desc.question.full":
+        "Роль исследователя при активном полном доступе: полный доступ снимает ограничения только для чтения, поэтому правки, патчи и shell-команды разрешены.",
+      "preset.desc.orchestration.full":
+        "Роль оркестратора при активном полном доступе: полный доступ снимает ограничения только для чтения, поэтому правки, патчи и shell-команды разрешены.",
+      "access.aria": "Уровень доступа, текущий: {name}",
+      "access.label": "Доступ",
+      "access.read_only": "Только чтение",
+      "access.workspace_write": "Запись в рабочей папке",
+      "access.danger_full": "Полный доступ",
+      "access.auto_review": "Автопроверка",
+      "access.desc.read_only": "Смотрит файлы; правки и shell запрещены.",
+      "access.desc.workspace_write":
+        "Правит внутри рабочей папки; shell спрашивает подтверждение.",
+      "access.desc.danger_full":
+        "Все инструменты и shell без подтверждений; отменяет ограничения пресетов только для чтения.",
+      "access.desc.auto_review":
+        "Экспериментальная автоматическая проверка подтверждений.",
+      "access.unavailable": "Недоступно в этом режиме разрешений сервера",
+      "access.experimental":
+        "Экспериментально: подтверждения автоматически решает ревьюер",
+      "access.badge": "EXP",
+      "dialog.title": "Включить полный доступ?",
+      "dialog.desc":
+        "Полный доступ сокращает цикл подтверждений и позволяет агенту напрямую выполнять больше действий, включая чувствительные операции, изменение файлов и внешние команды. Используйте его только если доверяете текущей задаче.",
+      "dialog.ack": "Я понимаю риски и хочу продолжить",
+      "dialog.cancel": "Отмена",
+      "dialog.enable": "Включить полный доступ",
+      "dialog.enabling": "Включение…",
+      "banner.server.full_access":
+        "Сервер работает в режиме полного доступа: инструменты выполняются вне песочницы, подтверждения shell отключены.",
+      "banner.server.unsafe_eval":
+        "Для plugin-фреймов включён unsafe-eval: CSP фреймов разрешает 'unsafe-eval'.",
+      "banner.server.unrestricted_reads":
+        "Включено неограниченное чтение: область чтения песочницы не защищена.",
+      "banner.session.full_access":
+        "Для этого сеанса включён полный доступ: команды выполняются без песочницы, подтверждения пропускаются.",
+      "banner.session.auto_review":
+        "Для этого сеанса включена автопроверка: каждый вызов инструмента проверяет модель (экспериментально).",
+      "error.noSession": "Откройте или создайте сеанс, чтобы изменить доступ.",
+      "error.forbidden": "Сервер работает только на чтение и отклоняет этот уровень доступа.",
+      "error.badRequest": "Сервер отклонил запрос доступа (HTTP 400).",
+      "error.request": "Не удалось изменить доступ: {message}",
+      "error.load": "Не удалось загрузить разрешения сеанса: {message}",
+      "notice.saved": "Доступ обновлён",
+      "notice.presetSaved": "Пресет обновлён",
+      "notice.fullAccessEnabled": "Полный доступ включён для этого сеанса",
+    },
+  };
+
+  function accessT(key, params) {
+    if (officialLocaleFace) return officialLocaleFace.bind("access")(key, params);
+    var table = ACCESS_MESSAGES[currentUiLanguage()] || {};
+    var fallback = ACCESS_MESSAGES.en || {};
+    var template = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : fallback[key];
+    if (typeof template !== "string") return key;
+    if (params && typeof params === "object") {
+      template = template.replace(/\{(\w+)\}/g, function (match, name) {
+        return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
+      });
+    }
+    return template;
+  }
+
+  function accessMessage(key, params) {
+    return { key: key, params: params || null };
+  }
+
+  function renderAccessMessage(message) {
+    if (!message) return "";
+    if (typeof message === "string") return message;
+    return accessT(message.key, message.params || {});
+  }
+
+  // ---------------------------------------------------------------------------
+  // First-run onboarding on `/`: welcome, provider choice, write-only key,
+  // connection check and model selection. Everything below talks to the same
+  // setup/config/credential endpoints as the Models panel and never renders a
+  // key value (only the mask returned by the server).
+  // ---------------------------------------------------------------------------
+  var onboardingStore = null;
+
+  function onboardingRequest(method, path, body) {
+    var headers = { Authorization: "Bearer " + token };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(path, {
+      method: method,
+      headers: headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (response) {
+      return response.text().then(function (text) {
+        var data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch (ignored) {
+          data = { text: text };
+        }
+        if (!response.ok) {
+          var message =
+            data && (data.error || data.message)
+              ? String(data.error || data.message)
+              : "HTTP " + response.status;
+          var failure = new Error(message);
+          failure.status = response.status;
+          failure.data = data;
+          throw failure;
+        }
+        return data;
+      });
+    });
+  }
+
+  function onboardingOption(list, id) {
+    var items = Array.isArray(list) ? list : [];
+    for (var index = 0; index < items.length; index += 1) {
+      if (items[index] && items[index].id === id) return items[index];
+    }
+    return null;
+  }
+
+  function describeSetupFailure(error) {
+    if (!error) return "";
+    var code = String(error.code || "");
+    var prefixKey = "";
+    if (code === "auth_rejected") prefixKey = "failure.auth_rejected";
+    else if (code === "network_error") prefixKey = "failure.network_error";
+    else if (code === "protocol_error" || code === "http_error") prefixKey = "failure.protocol_error";
+    else if (code === "credential_missing") prefixKey = "failure.credential_missing";
+    else if (code === "apply_failed") prefixKey = "failure.apply_failed";
+    var message = String(error.message || code || onboardingT("failure.default"));
+    return (prefixKey ? onboardingT(prefixKey) : "") + message;
+  }
+
+  function onboardingInputStyle() {
+    return {
+      boxSizing: "border-box",
+      padding: "8px 10px",
+      borderRadius: "8px",
+      border: "1px solid var(--dsw-alias-border-l3, #3a3d46)",
+      background: "var(--dsw-alias-bg-l2, #20232b)",
+      color: "inherit",
+      font: "inherit",
+      minWidth: "0",
+    };
+  }
+
+  function onboardingButtonStyle(primary, danger) {
+    var style = {
+      boxSizing: "border-box",
+      padding: "7px 12px",
+      borderRadius: "8px",
+      border: "1px solid var(--dsw-alias-border-l3, #3a3d46)",
+      background: "transparent",
+      color: "inherit",
+      cursor: "pointer",
+      font: "inherit",
+      fontWeight: primary ? 600 : 500,
+      whiteSpace: "nowrap",
+    };
+    if (primary) {
+      style.background = "var(--dsw-alias-button-info-fill, #4c8dff)";
+      style.borderColor = "transparent";
+      style.color = "var(--dsw-alias-label-on-color, #fff)";
+    }
+    if (danger) style.color = "var(--dsw-alias-state-error-primary, #ef4444)";
+    return style;
+  }
+
+  function createOnboardingStore() {
+    var state = {
+      phase: "idle",
+      error: "",
+      setup: null,
+      snapshot: null,
+      options: [],
+      open: false,
+      dismissed: false,
+      providerId: "",
+      modelId: "",
+      keyInput: "",
+      keyEditing: false,
+      savingKey: false,
+      removingKey: false,
+      checkPhase: "idle",
+      checkResult: null,
+      checkError: "",
+      savingModel: false,
+      formError: "",
+      formErrorKind: "",
+      notice: "",
+    };
+    var listeners = new Set();
+    var started = false;
+
+    function getSnapshot() {
+      return state;
+    }
+
+    function subscribe(listener) {
+      listeners.add(listener);
+      return function () {
+        listeners.delete(listener);
+      };
+    }
+
+    function update(patch) {
+      state = Object.assign({}, state, patch);
+      listeners.forEach(function (listener) {
+        try {
+          listener();
+        } catch (ignored) {}
+      });
+    }
+
+    function optionFromRow(row) {
+      return {
+        id: row.id,
+        display_name: row.display_name || row.id,
+        protocol: row.protocol || "",
+        summary: row.summary || "",
+        account: row.account === true,
+        key_reference: row.key_reference || row.api_key_env || "",
+        credential_configured:
+          row.credential_configured === true ? true : row.credential_configured === false ? false : null,
+        credential_masked: row.credential_masked || null,
+        credential_source: row.credential_source || null,
+        models: (Array.isArray(row.models) ? row.models : [])
+          .filter(function (model) {
+            return model && typeof model.id === "string" && model.id;
+          })
+          .map(function (model) {
+            return { id: model.id, name: model.name || model.id };
+          }),
+        error: row.error || null,
+        declared: row.declared === true,
+      };
+    }
+
+    function mergeOptions(snapshot, described) {
+      var rows = snapshot && Array.isArray(snapshot.providers) ? snapshot.providers : [];
+      var catalog = snapshot && Array.isArray(snapshot.catalog) ? snapshot.catalog : [];
+      var result = [];
+      rows.forEach(function (row) {
+        if (row && row.id) result.push(optionFromRow(row));
+      });
+      catalog.forEach(function (entry) {
+        if (!entry || !entry.id) return;
+        if (onboardingOption(result, entry.id)) return;
+        var reference = entry.api_key_env || "";
+        var info =
+          described && described.credentials && reference
+            ? described.credentials[reference]
+            : null;
+        result.push({
+          id: entry.id,
+          display_name: entry.display_name || entry.id,
+          protocol: entry.protocol || "",
+          summary: entry.summary || "",
+          account: entry.account === true,
+          key_reference: reference,
+          credential_configured:
+            info && typeof info.configured === "boolean" ? info.configured : null,
+          credential_masked: info && info.masked ? info.masked : null,
+          credential_source: info && info.source ? info.source : null,
+          models: (Array.isArray(entry.models) ? entry.models : [])
+            .filter(function (model) {
+              return model && typeof model.id === "string" && model.id;
+            })
+            .map(function (model) {
+              return { id: model.id, name: model.name || model.id };
+            }),
+          error: null,
+          declared: false,
+        });
+      });
+      return result;
+    }
+
+    function defaultModelFor(option, setup, providerId, current) {
+      if (!option) return "";
+      var ids = (option.models || []).map(function (model) {
+        return model.id;
+      });
+      if (current && (ids.length === 0 || ids.indexOf(current) >= 0)) return current;
+      var activeModel =
+        setup && setup.active && setup.active.provider === providerId
+          ? String(setup.active.model || "")
+          : "";
+      if (activeModel && (ids.length === 0 || ids.indexOf(activeModel) >= 0)) return activeModel;
+      return ids.length > 0 ? ids[0] : "";
+    }
+
+    function describeMissingCatalogCredentials(snapshot) {
+      var rows = snapshot && Array.isArray(snapshot.providers) ? snapshot.providers : [];
+      var catalog = snapshot && Array.isArray(snapshot.catalog) ? snapshot.catalog : [];
+      var references = [];
+      catalog.forEach(function (entry) {
+        if (!entry || !entry.id || !entry.api_key_env) return;
+        if (rows.some(function (row) { return row && row.id === entry.id; })) return;
+        if (references.indexOf(entry.api_key_env) < 0) references.push(entry.api_key_env);
+      });
+      if (references.length === 0) return Promise.resolve(null);
+      return onboardingRequest("POST", "/v1/credentials/describe", {
+        references: references.slice(0, 64),
+      }).catch(function () {
+        return null;
+      });
+    }
+
+    function refresh(options) {
+      options = options || {};
+      return Promise.all([
+        onboardingRequest("GET", "/v1/setup"),
+        onboardingRequest("GET", "/v1/config/providers"),
+      ])
+        .then(function (results) {
+          return describeMissingCatalogCredentials(results[1]).then(function (described) {
+            var setup = results[0] || {};
+            var snapshot = results[1] || {};
+            var optionList = mergeOptions(snapshot, described);
+            var needs = setup.needs_provider === true;
+            var previousNeeds = state.setup ? state.setup.needs_provider === true : null;
+            var open = state.open;
+            var dismissed = state.dismissed;
+            if (previousNeeds === null) {
+              open = needs && !dismissed;
+            } else if (needs && previousNeeds === false) {
+              open = true;
+              dismissed = false;
+            } else if (!needs && options.closeOnReady) {
+              open = false;
+            } else if (!needs && !options.preserveOpen) {
+              open = false;
+            }
+            var providerId = state.providerId;
+            if (!onboardingOption(optionList, providerId)) {
+              var activeProvider =
+                setup.active && setup.active.provider ? String(setup.active.provider) : "";
+              providerId = onboardingOption(optionList, activeProvider)
+                ? activeProvider
+                : optionList.length > 0
+                  ? optionList[0].id
+                  : "";
+            }
+            var option = onboardingOption(optionList, providerId);
+            var modelIds = option
+              ? option.models.map(function (model) {
+                  return model.id;
+                })
+              : [];
+            var modelId = state.modelId;
+            if (!option || providerId !== state.providerId) {
+              modelId = defaultModelFor(option, setup, providerId, "");
+            } else if (!modelId) {
+              modelId = defaultModelFor(option, setup, providerId, "");
+            } else if (modelIds.length > 0 && modelIds.indexOf(modelId) < 0) {
+              modelId = defaultModelFor(option, setup, providerId, "");
+            }
+            update({
+              phase: "ready",
+              error: "",
+              setup: setup,
+              snapshot: snapshot,
+              options: optionList,
+              providerId: providerId,
+              modelId: modelId,
+              open: open,
+              dismissed: dismissed,
+            });
+            return state;
+          });
+        })
+        .catch(function (error) {
+          update({
+            phase: state.snapshot ? "ready" : "error",
+            error: String((error && error.message) || error),
+          });
+          return state;
+        });
+    }
+
+    function start() {
+      if (started) return;
+      started = true;
+      if (state.phase === "idle") update({ phase: "loading" });
+      refresh({});
+      try {
+        var source = new EventSource(
+          "/v1/config/providers/events?token=" + encodeURIComponent(token),
+        );
+        ["providers", "apply_error", "resync"].forEach(function (name) {
+          source.addEventListener(name, function () {
+            // External changes hydrate the form but never dismiss an open
+            // onboarding: only an explicit "Start chatting" closes it.
+            refresh({ preserveOpen: true });
+          });
+        });
+      } catch (ignored) {}
+    }
+
+    function selectProvider(id) {
+      var option = onboardingOption(state.options, id);
+      if (!option) return;
+      update({
+        providerId: id,
+        modelId: defaultModelFor(option, state.setup, id, ""),
+        keyInput: "",
+        keyEditing: false,
+        savingKey: false,
+        removingKey: false,
+        checkPhase: "idle",
+        checkResult: null,
+        checkError: "",
+        formError: "",
+        formErrorKind: "",
+        notice: "",
+      });
+    }
+
+    function setModel(modelId) {
+      update({ modelId: String(modelId), formError: "", formErrorKind: "" });
+    }
+
+    function setKeyInput(value) {
+      update({ keyInput: String(value) });
+    }
+
+    function startKeyEdit() {
+      update({ keyEditing: true, keyInput: "", formError: "", formErrorKind: "", notice: "" });
+    }
+
+    function cancelKeyEdit() {
+      update({ keyEditing: false, keyInput: "", formError: "", formErrorKind: "" });
+    }
+
+    function setOpen(open, dismissed) {
+      update({ open: open, dismissed: dismissed === undefined ? !open : dismissed });
+    }
+
+    function saveKey() {
+      var option = onboardingOption(state.options, state.providerId);
+      if (!option) return Promise.resolve();
+      var value = state.keyInput;
+      if (!value || !value.trim()) {
+        update({
+          formError: onboardingMessage("error.enterKey"),
+          formErrorKind: "credential",
+          notice: "",
+        });
+        return Promise.resolve();
+      }
+      if (!option.key_reference) {
+        update({
+          formError: onboardingMessage("error.noReference"),
+          formErrorKind: "credential",
+          notice: "",
+        });
+        return Promise.resolve();
+      }
+      var body = { value: value };
+      var revision = state.snapshot && state.snapshot.credentials_revision;
+      if (typeof revision === "number") body.expected_revision = revision;
+      update({
+        savingKey: true,
+        formError: "",
+        formErrorKind: "",
+        notice: "",
+        checkPhase: "idle",
+        checkResult: null,
+        checkError: "",
+      });
+      return onboardingRequest(
+        "PUT",
+        "/v1/credentials/" + encodeURIComponent(option.key_reference),
+        body,
+      )
+        .then(function (result) {
+          update({
+            savingKey: false,
+            keyInput: "",
+            keyEditing: false,
+            notice:
+              result && result.masked
+                ? onboardingMessage("notice.keySaved", { mask: result.masked })
+                : onboardingMessage("notice.keySavedPlain"),
+          });
+          return refresh({ preserveOpen: true });
+        })
+        .catch(function (error) {
+          update({
+            savingKey: false,
+            formError: onboardingMessage("error.keySave", {
+              message: String((error && error.message) || error),
+            }),
+            formErrorKind: "credential",
+            notice: "",
+          });
+          if (error && error.status === 409) return refresh({ preserveOpen: true });
+        });
+    }
+
+    function removeKey() {
+      var option = onboardingOption(state.options, state.providerId);
+      if (!option || !option.key_reference) return Promise.resolve();
+      if (option.credential_source === "env") {
+        update({
+          formError: onboardingMessage("error.envRemove"),
+          formErrorKind: "credential",
+          notice: "",
+        });
+        return Promise.resolve();
+      }
+      var path = "/v1/credentials/" + encodeURIComponent(option.key_reference);
+      var revision = state.snapshot && state.snapshot.credentials_revision;
+      if (typeof revision === "number") {
+        path += "?expected_revision=" + encodeURIComponent(String(revision));
+      }
+      update({ removingKey: true, formError: "", formErrorKind: "", notice: "" });
+      return onboardingRequest("DELETE", path)
+        .then(function () {
+          update({
+            removingKey: false,
+            keyEditing: false,
+            keyInput: "",
+            notice: onboardingMessage("notice.keyRemoved"),
+            checkPhase: "idle",
+            checkResult: null,
+            checkError: "",
+          });
+          return refresh({ preserveOpen: true });
+        })
+        .catch(function (error) {
+          update({
+            removingKey: false,
+            formError: onboardingMessage("error.keyRemove", {
+              message: String((error && error.message) || error),
+            }),
+            formErrorKind: "credential",
+          });
+          if (error && error.status === 409) return refresh({ preserveOpen: true });
+        });
+    }
+
+    function checkConnection() {
+      var option = onboardingOption(state.options, state.providerId);
+      if (!option) return Promise.resolve();
+      update({
+        checkPhase: "checking",
+        checkResult: null,
+        checkError: "",
+        formError: "",
+        formErrorKind: "",
+        notice: "",
+      });
+      return onboardingRequest(
+        "POST",
+        "/v1/config/providers/" + encodeURIComponent(option.id) + "/check",
+        {},
+      )
+        .then(function (result) {
+          update({ checkPhase: "done", checkResult: result || null });
+          return refresh({ preserveOpen: true });
+        })
+        .catch(function (error) {
+          update({
+            checkPhase: "error",
+            checkResult: null,
+            checkError: String((error && error.message) || error),
+          });
+        });
+    }
+
+    function continueToChat() {
+      var option = onboardingOption(state.options, state.providerId);
+      if (state.savingModel) return Promise.resolve();
+      if (!option) {
+        update({
+          formError: onboardingMessage("error.chooseProvider"),
+          formErrorKind: "provider",
+        });
+        return Promise.resolve();
+      }
+      if (option.credential_configured !== true) {
+        update({
+          formError: onboardingMessage("error.needKey", {
+            provider: option.display_name || option.id,
+          }),
+          formErrorKind: "credential",
+        });
+        return Promise.resolve();
+      }
+      if (!state.modelId) {
+        update({
+          formError: onboardingMessage("error.needModel", {
+            provider: option.display_name || option.id,
+          }),
+          formErrorKind: "model",
+        });
+        return Promise.resolve();
+      }
+      var providerId = option.id;
+      var modelId = state.modelId;
+      update({ savingModel: true, formError: "", formErrorKind: "", notice: "" });
+      return onboardingRequest("POST", "/v1/config/model", {
+        provider: providerId,
+        model: modelId,
+      })
+        .then(function () {
+          return refresh({ closeOnReady: true });
+        })
+        .then(function (next) {
+          var setup = next && next.setup ? next.setup : {};
+          update({ savingModel: false });
+          if (setup.needs_provider === true) {
+            var failure = setup.last_error;
+            update({
+              formError: { failure: failure || null },
+              formErrorKind:
+                failure && (failure.code === "auth_rejected" || failure.code === "network_error")
+                  ? "credential"
+                  : "model",
+            });
+          } else {
+            update({
+              notice: onboardingMessage("notice.providerReady"),
+              formError: "",
+              formErrorKind: "",
+            });
+          }
+        })
+        .catch(function (error) {
+          update({
+            savingModel: false,
+            formError: onboardingMessage("error.modelSave", {
+              message: String((error && error.message) || error),
+            }),
+            formErrorKind: "model",
+          });
+        });
+    }
+
+    return {
+      getSnapshot: getSnapshot,
+      subscribe: subscribe,
+      start: start,
+      refresh: refresh,
+      selectProvider: selectProvider,
+      setModel: setModel,
+      setKeyInput: setKeyInput,
+      startKeyEdit: startKeyEdit,
+      cancelKeyEdit: cancelKeyEdit,
+      setOpen: setOpen,
+      saveKey: saveKey,
+      removeKey: removeKey,
+      checkConnection: checkConnection,
+      continueToChat: continueToChat,
+    };
+  }
+
+  function getOnboardingStore() {
+    if (!onboardingStore) onboardingStore = createOnboardingStore();
+    return onboardingStore;
+  }
+
+  function onboardingCheckSummary(result) {
+    var status = String((result && result.status) || "");
+    var info = { tone: "error", title: onboardingT("check.failed"), detail: "" };
+    var httpStatus = result && result.http_status ? String(result.http_status) : "";
+    if (status === "ok") {
+      info = {
+        tone: "ok",
+        title: onboardingT("check.ok.title"),
+        detail: onboardingT("check.ok.detail", {
+          count: String((result && result.model_count) || 0),
+        }),
+      };
+    } else if (status === "listing_unsupported") {
+      info = {
+        tone: "ok",
+        title: onboardingT("check.listing_unsupported.title"),
+        detail: onboardingT("check.listing_unsupported.detail"),
+      };
+    } else if (status === "credential_missing") {
+      info = {
+        tone: "warn",
+        title: onboardingT("check.credential_missing.title"),
+        detail: onboardingT("check.credential_missing.detail"),
+      };
+    } else if (status === "auth_rejected") {
+      info = {
+        tone: "error",
+        title: onboardingT("check.auth_rejected.title"),
+        detail: onboardingT("check.auth_rejected.detail", {
+          status: httpStatus || "401/403",
+        }),
+      };
+    } else if (status === "network_error") {
+      info = {
+        tone: "error",
+        title: onboardingT("check.network_error.title"),
+        detail: onboardingT("check.network_error.detail"),
+      };
+    } else if (status === "http_error") {
+      info = {
+        tone: "error",
+        title: onboardingT("check.http_error.title"),
+        detail:
+          onboardingT("check.http_error.detail", { status: httpStatus || "?" }) +
+          (result && result.error && result.error.retryable
+            ? onboardingT("check.http_error.retryable")
+            : ""),
+      };
+    } else if (status === "protocol_error") {
+      info = {
+        tone: "error",
+        title: onboardingT("check.protocol_error.title"),
+        detail: onboardingT("check.protocol_error.detail"),
+      };
+    } else {
+      info.detail =
+        (result && result.error && result.error.message) ||
+        onboardingT("check.unknown.detail", {
+          status: status || onboardingT("check.unknownStatus"),
+        });
+    }
+    if (
+      result &&
+      result.error &&
+      result.error.message &&
+      status !== "ok" &&
+      status !== "listing_unsupported" &&
+      status !== "http_error" &&
+      status !== "protocol_error" &&
+      status !== "credential_missing" &&
+      info.detail.indexOf(String(result.error.message)) < 0
+    ) {
+      info.detail += " " + String(result.error.message);
+    }
+    return info;
+  }
+
+  function onboardingCheckResult(state) {
+    if (state.checkPhase === "checking") {
+      return h(
+        "div",
+        {
+          id: "dshr-onboarding-check-result",
+          role: "status",
+          "data-status": "checking",
+          "data-tone": "pending",
+          style: { fontSize: "12px", marginTop: "8px", opacity: 0.8 },
+        },
+        onboardingT("check.testingConnection"),
+      );
+    }
+    if (state.checkPhase === "error") {
+      return h(
+        "div",
+        {
+          id: "dshr-onboarding-check-result",
+          role: "status",
+          "data-status": "request_failed",
+          "data-tone": "error",
+          style: {
+            fontSize: "12px",
+            marginTop: "8px",
+            padding: "8px 10px",
+            borderRadius: "8px",
+            border: "1px solid var(--dsw-alias-state-error-primary, #ef4444)",
+          },
+        },
+        onboardingT("check.requestFailed", { message: state.checkError }),
+      );
+    }
+    if (state.checkPhase !== "done" || !state.checkResult) return null;
+    var result = state.checkResult;
+    var summary = onboardingCheckSummary(result);
+    var toneColor =
+      summary.tone === "ok"
+        ? "var(--dsw-alias-state-success-primary, #3fb950)"
+        : summary.tone === "warn"
+          ? "var(--dsw-alias-state-warning-primary, #d29922)"
+          : "var(--dsw-alias-state-error-primary, #ef4444)";
+    var meta = [
+      result.http_status
+        ? onboardingT("meta.http", { status: String(result.http_status) })
+        : "",
+      typeof result.elapsed_ms === "number" ? result.elapsed_ms + " ms" : "",
+      typeof result.model_count === "number"
+        ? onboardingT("check.modelCount", { count: String(result.model_count) })
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return h(
+      "div",
+      {
+        id: "dshr-onboarding-check-result",
+        role: "status",
+        "data-status": String(result.status || ""),
+        "data-tone": summary.tone,
+        style: {
+          marginTop: "8px",
+          padding: "8px 10px",
+          borderRadius: "8px",
+          border: "1px solid " + toneColor,
+          color: "var(--dsw-alias-label-primary, inherit)",
+        },
+      },
+      h("div", { style: { fontWeight: 600, fontSize: "13px" } }, summary.title),
+      h("div", { style: { fontSize: "12px", opacity: 0.85, marginTop: "2px" } }, summary.detail),
+      meta
+        ? h("div", { style: { fontSize: "11px", opacity: 0.65, marginTop: "4px" } }, meta)
+        : null,
+    );
+  }
+
+  function OnboardingDialog() {
+    var store = getOnboardingStore();
+    var state = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
+    if (!state.open || !state.setup) return null;
+    var setup = state.setup;
+    var option = onboardingOption(state.options, state.providerId);
+    var configured = option && option.credential_configured === true;
+    var editingKey = !configured || state.keyEditing;
+    var sectionStyle = {
+      marginTop: "14px",
+      paddingTop: "12px",
+      borderTop: "1px solid var(--dsw-alias-border-l2, #30323b)",
+    };
+    var labelStyle = { fontWeight: 600, fontSize: "13px", marginBottom: "6px" };
+    var hintStyle = { fontSize: "11px", opacity: 0.7, marginTop: "6px" };
+    var failure = setup.last_error;
+    var setupText = setup.needs_provider
+      ? failure
+        ? describeSetupFailure(failure)
+        : onboardingT("setup.none")
+      : onboardingT("setup.ready");
+
+    return h(
+      "div",
+      {
+        id: "dshr-onboarding-overlay",
+        style: {
+          position: "fixed",
+          inset: 0,
+          zIndex: 2147483500,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "20px",
+          background: "rgba(0, 0, 0, 0.55)",
+        },
+      },
+      h(
+        "div",
+        {
+          id: "dshr-onboarding",
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-labelledby": "dshr-onboarding-title",
+          "data-needs-provider": String(setup.needs_provider === true),
+          "data-ready": String(setup.ready === true),
+          style: {
+            width: "min(760px, 96vw)",
+            maxHeight: "90vh",
+            overflow: "auto",
+            boxSizing: "border-box",
+            padding: "20px 22px",
+            borderRadius: "14px",
+            background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+            color: "var(--dsw-alias-label-primary, #e8e8ec)",
+            border: "1px solid var(--dsw-alias-border-l2, #30323b)",
+            boxShadow: "0 24px 64px rgba(0, 0, 0, 0.5)",
+            font: "13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          },
+        },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "flex-start", gap: "12px" } },
+          h(
+            "div",
+            { style: { flex: 1 } },
+            h(
+              "h2",
+              { id: "dshr-onboarding-title", style: { margin: 0, fontSize: "20px", fontWeight: 600 } },
+              onboardingT("title"),
+            ),
+            h(
+              "p",
+              { style: { margin: "6px 0 0", fontSize: "13px", opacity: 0.8 } },
+              onboardingT("subtitle"),
+            ),
+          ),
+          h(
+            "button",
+            {
+              id: "dshr-onboarding-later",
+              type: "button",
+              onClick: function () {
+                store.setOpen(false, true);
+              },
+              style: onboardingButtonStyle(false, false),
+            },
+            onboardingT("later"),
+          ),
+        ),
+        h(
+          "div",
+          {
+            id: "dshr-onboarding-setup-state",
+            role: "status",
+            "data-code": String((failure && failure.code) || ""),
+            "data-needs-provider": String(setup.needs_provider === true),
+            style: {
+              marginTop: "12px",
+              padding: "8px 10px",
+              borderRadius: "8px",
+              background: "var(--dsw-alias-interactive-bg-hover, #242833)",
+              fontSize: "12px",
+              opacity: 0.9,
+            },
+          },
+          setupText,
+        ),
+        h(
+          "div",
+          { style: sectionStyle },
+          h("div", { style: labelStyle }, onboardingT("providers.step")),
+          state.options.length === 0
+            ? h(
+                "div",
+                { id: "dshr-onboarding-no-providers", style: { fontSize: "12px", opacity: 0.75 } },
+                onboardingT("providers.empty"),
+              )
+            : h(
+                "div",
+                {
+                  id: "dshr-onboarding-providers",
+                  role: "radiogroup",
+                  "aria-label": onboardingT("providers.aria"),
+                  style: {
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))",
+                    gap: "8px",
+                  },
+                },
+                state.options.map(function (item) {
+                  var selected = item.id === state.providerId;
+                  var statusText =
+                    item.credential_configured === true
+                      ? onboardingT("providers.keySaved")
+                      : item.credential_configured === false
+                        ? onboardingT("providers.noKey")
+                        : "";
+                  return h(
+                    "button",
+                    {
+                      key: item.id,
+                      id: "dshr-onboarding-provider-" + item.id,
+                      type: "button",
+                      role: "radio",
+                      "aria-checked": selected ? "true" : "false",
+                      "data-provider-id": item.id,
+                      "data-selected": selected ? "true" : "false",
+                      onClick: function () {
+                        store.selectProvider(item.id);
+                      },
+                      style: {
+                        textAlign: "left",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: selected
+                          ? "1px solid var(--dsw-alias-state-business-primary, #6ea8fe)"
+                          : "1px solid var(--dsw-alias-border-l3, #3a3d46)",
+                        background: selected
+                          ? "var(--dsw-alias-interactive-bg-hover, #242833)"
+                          : "transparent",
+                        color: "inherit",
+                        cursor: "pointer",
+                        font: "inherit",
+                      },
+                    },
+                    h("div", { style: { fontWeight: 600, fontSize: "13px" } }, item.display_name || item.id),
+                    h(
+                      "div",
+                      { style: { fontSize: "11px", opacity: 0.7, marginTop: "2px" } },
+                      [item.protocol, item.account ? onboardingT("providers.account") : "", statusText]
+                        .filter(Boolean)
+                        .join(" · "),
+                    ),
+                    item.error
+                      ? h(
+                          "div",
+                          {
+                            style: {
+                              fontSize: "11px",
+                              color: "var(--dsw-alias-state-error-primary, #ef4444)",
+                              marginTop: "2px",
+                            },
+                          },
+                          item.error,
+                        )
+                      : null,
+                  );
+                }),
+              ),
+          option
+            ? h(
+                "div",
+                { id: "dshr-onboarding-provider-details", style: { ...hintStyle, marginTop: "8px" } },
+                (option.summary || "") +
+                  (option.key_reference
+                    ? " " + onboardingT("providers.keyVariable", { reference: option.key_reference })
+                    : ""),
+              )
+            : null,
+        ),
+        option
+          ? h(
+              "div",
+              { style: sectionStyle },
+              h("div", { style: labelStyle }, onboardingT("key.step")),
+              configured && !state.keyEditing
+                ? h(
+                    "div",
+                    null,
+                    h(
+                      "div",
+                      { style: { display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" } },
+                      h(
+                        "code",
+                        {
+                          id: "dshr-onboarding-credential-masked",
+                          "data-masked": "true",
+                          style: {
+                            padding: "3px 8px",
+                            borderRadius: "6px",
+                            background: "var(--dsw-alias-bg-l2, #20232b)",
+                            fontSize: "13px",
+                          },
+                        },
+                        option.credential_masked || "••••••••",
+                      ),
+                      h(
+                        "span",
+                        { id: "dshr-onboarding-credential-source", style: { fontSize: "12px", opacity: 0.75 } },
+                        option.credential_source === "env"
+                          ? onboardingT("key.sourceEnv")
+                          : option.credential_source === "config"
+                            ? onboardingT("key.sourceConfig")
+                            : onboardingT("key.sourceConfigured"),
+                      ),
+                    ),
+                    h(
+                      "div",
+                      { style: { display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" } },
+                      h(
+                        "button",
+                        {
+                          id: "dshr-onboarding-replace-key",
+                          type: "button",
+                          onClick: function () {
+                            store.startKeyEdit();
+                          },
+                          style: onboardingButtonStyle(false, false),
+                        },
+                        onboardingT("key.replace"),
+                      ),
+                      h(
+                        "button",
+                        {
+                          id: "dshr-onboarding-remove-key",
+                          type: "button",
+                          onClick: function () {
+                            store.removeKey();
+                          },
+                          disabled: state.removingKey || option.credential_source === "env",
+                          style: onboardingButtonStyle(false, true),
+                        },
+                        state.removingKey ? onboardingT("key.removing") : onboardingT("key.remove"),
+                      ),
+                    ),
+                    option.credential_source === "env"
+                      ? h(
+                          "div",
+                          { style: hintStyle },
+                          onboardingT("key.envHint"),
+                        )
+                      : null,
+                  )
+                : h(
+                    "div",
+                    null,
+                    h(
+                      "div",
+                      { style: { display: "flex", gap: "8px", flexWrap: "wrap" } },
+                      h("input", {
+                        id: "dshr-onboarding-key",
+                        type: "password",
+                        autoComplete: "new-password",
+                        spellCheck: false,
+                        "aria-label": onboardingT("key.aria"),
+                        placeholder: option.key_reference
+                          ? onboardingT("key.placeholderFor", { reference: option.key_reference })
+                          : onboardingT("key.placeholder"),
+                        value: state.keyInput,
+                        onChange: function (event) {
+                          store.setKeyInput(event.target.value);
+                        },
+                        onKeyDown: function (event) {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            store.saveKey();
+                          }
+                        },
+                        style: Object.assign(onboardingInputStyle(), { flex: "1 1 260px" }),
+                      }),
+                      h(
+                        "button",
+                        {
+                          id: "dshr-onboarding-save-key",
+                          type: "button",
+                          disabled: state.savingKey,
+                          onClick: function () {
+                            store.saveKey();
+                          },
+                          style: onboardingButtonStyle(true, false),
+                        },
+                        state.savingKey
+                          ? onboardingT("key.saving")
+                          : configured
+                            ? onboardingT("key.saveNew")
+                            : onboardingT("key.save"),
+                      ),
+                      configured
+                        ? h(
+                            "button",
+                            {
+                              id: "dshr-onboarding-cancel-key",
+                              type: "button",
+                              onClick: function () {
+                                store.cancelKeyEdit();
+                              },
+                              style: onboardingButtonStyle(false, false),
+                            },
+                            onboardingT("key.cancel"),
+                          )
+                        : null,
+                    ),
+                    h(
+                      "div",
+                      { style: hintStyle },
+                      (option.key_reference
+                        ? onboardingT("key.hintStored", { reference: option.key_reference })
+                        : "") + onboardingT("key.hintMasked"),
+                    ),
+                  ),
+              state.notice
+                ? h(
+                    "div",
+                    {
+                      id: "dshr-onboarding-notice",
+                      role: "status",
+                      style: {
+                        fontSize: "12px",
+                        marginTop: "8px",
+                        color: "var(--dsw-alias-state-success-primary, #3fb950)",
+                      },
+                    },
+                    renderOnboardingMessage(state.notice),
+                  )
+                : null,
+            )
+          : null,
+        option
+          ? h(
+              "div",
+              { style: sectionStyle },
+              h("div", { style: labelStyle }, onboardingT("check.step")),
+              h(
+                "div",
+                { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
+                h(
+                  "button",
+                  {
+                    id: "dshr-onboarding-check",
+                    type: "button",
+                    disabled: state.checkPhase === "checking",
+                    onClick: function () {
+                      store.checkConnection();
+                    },
+                    style: onboardingButtonStyle(false, false),
+                  },
+                  state.checkPhase === "checking"
+                    ? onboardingT("check.testing")
+                    : onboardingT("check.button"),
+                ),
+                h(
+                  "span",
+                  { style: { fontSize: "12px", opacity: 0.7 } },
+                  onboardingT("check.hint"),
+                ),
+              ),
+              onboardingCheckResult(state),
+            )
+          : null,
+        option
+          ? h(
+              "div",
+              { style: sectionStyle },
+              h("div", { style: labelStyle }, onboardingT("model.step")),
+              option.models.length > 0
+                ? h(
+                    "select",
+                    {
+                      id: "dshr-onboarding-model",
+                      "aria-label": onboardingT("model.aria"),
+                      value: state.modelId,
+                      onChange: function (event) {
+                        store.setModel(event.target.value);
+                      },
+                      style: onboardingInputStyle(),
+                    },
+                    h("option", { value: "" }, onboardingT("model.selectEmpty")),
+                    option.models.map(function (model) {
+                      return h(
+                        "option",
+                        { key: model.id, value: model.id },
+                        model.name && model.name !== model.id
+                          ? model.name + " (" + model.id + ")"
+                          : model.id,
+                      );
+                    }),
+                  )
+                : h("input", {
+                    id: "dshr-onboarding-model-custom",
+                    type: "text",
+                    "aria-label": onboardingT("model.customAria"),
+                    placeholder: onboardingT("model.customPlaceholder"),
+                    spellCheck: false,
+                    value: state.modelId,
+                    onChange: function (event) {
+                      store.setModel(event.target.value);
+                    },
+                    style: Object.assign(onboardingInputStyle(), { width: "min(320px, 100%)" }),
+                  }),
+              option.models.length === 0
+                ? h(
+                    "div",
+                    { style: hintStyle },
+                    onboardingT("model.customHint"),
+                  )
+                : null,
+            )
+          : null,
+        state.formError
+          ? h(
+              "div",
+              {
+                id: "dshr-onboarding-error",
+                role: "alert",
+                "data-kind": state.formErrorKind || "error",
+                style: {
+                  marginTop: "12px",
+                  padding: "8px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--dsw-alias-state-error-primary, #ef4444)",
+                  color: "var(--dsw-alias-state-error-primary, #ef4444)",
+                  fontSize: "12px",
+                },
+              },
+              renderOnboardingMessage(state.formError),
+            )
+          : null,
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: "10px", marginTop: "18px" } },
+          h(
+            "span",
+            { style: { flex: 1, fontSize: "11px", opacity: 0.65 } },
+            onboardingT("footer.hint"),
+          ),
+          h(
+            "button",
+            {
+              id: "dshr-onboarding-continue",
+              type: "button",
+              disabled: state.savingModel,
+              onClick: function () {
+                store.continueToChat();
+              },
+              style: onboardingButtonStyle(true, false),
+            },
+            state.savingModel ? onboardingT("footer.starting") : onboardingT("footer.start"),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function OnboardingBanner() {
+    var store = getOnboardingStore();
+    var state = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
+    var rectState = React.useState(null);
+    var rect = rectState[0];
+    var setRect = rectState[1];
+    var visible =
+      state.phase === "ready" && state.setup && state.setup.needs_provider === true;
+    React.useEffect(
+      function () {
+        if (!visible) {
+          setRect(null);
+          return undefined;
+        }
+        var cancelled = false;
+        function measure() {
+          if (cancelled) return;
+          var card = document.querySelector("[data-composer-card]");
+          if (!card) {
+            setRect(function (prev) {
+              return prev === null ? prev : null;
+            });
+            return;
+          }
+          var box = card.getBoundingClientRect();
+          if (box.width <= 0) return;
+          var next = {
+            left: Math.round(box.left),
+            top: Math.round(box.top),
+            width: Math.round(box.width),
+          };
+          setRect(function (prev) {
+            if (prev && prev.left === next.left && prev.top === next.top && prev.width === next.width) {
+              return prev;
+            }
+            return next;
+          });
+        }
+        measure();
+        var timer = setInterval(measure, 250);
+        window.addEventListener("resize", measure);
+        return function () {
+          cancelled = true;
+          clearInterval(timer);
+          window.removeEventListener("resize", measure);
+        };
+      },
+      [visible],
+    );
+    if (!visible || !rect) return null;
+    return h(
+      "div",
+      {
+        id: "dshr-composer-banner",
+        role: "status",
+        "data-dshr-composer-banner": "true",
+        style: {
+          position: "fixed",
+          left: rect.left + "px",
+          width: rect.width + "px",
+          top: Math.max(8, rect.top - 52) + "px",
+          zIndex: 2147480000,
+          boxSizing: "border-box",
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          padding: "8px 12px",
+          borderRadius: "10px",
+          border: "1px solid var(--dsw-alias-state-warning-primary, #d29922)",
+          background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+          color: "var(--dsw-alias-label-primary, #e8e8ec)",
+          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+          font: "12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        },
+      },
+      h(
+        "span",
+        { style: { flex: 1 } },
+        onboardingT("banner.text"),
+      ),
+      h(
+        "button",
+        {
+          id: "dshr-composer-banner-open",
+          type: "button",
+          onClick: function () {
+            store.setOpen(true, false);
+          },
+          style: onboardingButtonStyle(true, false),
+        },
+        onboardingT("banner.open"),
+      ),
+    );
+  }
+
+  function OnboardingRoot() {
+    return h(React.Fragment, null, h(OnboardingDialog, {}), h(OnboardingBanner, {}));
+  }
+
+  function mountOnboarding() {
+    var store = getOnboardingStore();
+    var host = document.getElementById("dshr-onboarding-root");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "dshr-onboarding-root";
+      document.body.appendChild(host);
+      var root = ReactDOM.createRoot(host);
+      root.render(h(OnboardingRoot, {}));
+      window.__dshrOnboarding = root;
+    }
+    store.start();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Task 3 access/preset controls on `/` (official React shell):
+  // - access chip (read_only / workspace_write / danger_full / auto_review)
+  //   and preset chip rendered through the official composer slot
+  //   `conversation.input.permission`;
+  // - the D-4 full-access gate: consequences dialog + explicit checkbox, no
+  //   request until confirmed, `acknowledge: "full-access"` in the PUT body;
+  // - persistent server banners from `/v1/health` access.banners and a
+  //   session-level indicator for an effective dangerous access level.
+  // ---------------------------------------------------------------------------
+  var officialAccessStore = null;
+  var ACCESS_PRESETS = ["plan", "coding", "question", "orchestration"];
+  var ACCESS_LEVELS = ["read_only", "workspace_write", "danger_full", "auto_review"];
+
+  function accessRequest(method, path, body) {
+    var headers = { Authorization: "Bearer " + token };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(path, {
+      method: method,
+      headers: headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(function (response) {
+      return response.text().then(function (text) {
+        var data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch (ignored) {
+          data = { text: text };
+        }
+        if (!response.ok) {
+          var message =
+            data && (data.error || data.message)
+              ? String(data.error || data.message)
+              : "HTTP " + response.status;
+          var failure = new Error(message);
+          failure.status = response.status;
+          failure.data = data;
+          throw failure;
+        }
+        return data;
+      });
+    });
+  }
+
+  function accessServerMode(health) {
+    if (health && health.access && typeof health.access.mode === "string" && health.access.mode) {
+      return health.access.mode;
+    }
+    if (health && typeof health.permission_mode === "string" && health.permission_mode) {
+      return health.permission_mode;
+    }
+    return "workspace_write";
+  }
+
+  function accessEffective(state) {
+    var permission = (state && state.permission) || {};
+    var health = (state && state.health) || null;
+    var accessValue = permission.access || accessServerMode(health);
+    if (ACCESS_LEVELS.indexOf(accessValue) < 0) accessValue = "workspace_write";
+    var presetValue = permission.preset || (health && health.default_preset) || "coding";
+    if (ACCESS_PRESETS.indexOf(presetValue) < 0) presetValue = "coding";
+    return { access: accessValue, preset: presetValue };
+  }
+
+  /// A read-only role preset is not actually read-only while the session has
+  /// effective Full access: the server ApprovalPolicy lets `danger_full`
+  /// override Plan/Question/Orchestration. Describe that explicitly instead of
+  /// promising read-only behavior next to the Full access banner.
+  function presetDescriptionKey(presetValue, accessValue) {
+    if (accessValue === "danger_full" && presetValue !== "coding") {
+      return "preset.desc." + presetValue + ".full";
+    }
+    return "preset.desc." + presetValue;
+  }
+
+  function accessAckToken(health) {
+    var acknowledge = health && health.access && health.access.acknowledge;
+    if (acknowledge && typeof acknowledge.danger_full === "string" && acknowledge.danger_full) {
+      return acknowledge.danger_full;
+    }
+    return "full-access";
+  }
+
+  function accessRequestError(error) {
+    if (error && error.status === 403) return accessMessage("error.forbidden");
+    if (error && error.status === 400) return accessMessage("error.badRequest");
+    return accessMessage("error.request", {
+      message: String((error && error.message) || error || "unknown error"),
+    });
+  }
+
+  function createAccessStore(environment) {
+    var state = {
+      healthPhase: "idle",
+      health: null,
+      healthError: "",
+      sessionId: null,
+      permission: null,
+      permissionError: "",
+      menu: "",
+      menuAnchor: null,
+      dialogOpen: false,
+      dialogChecked: false,
+      saving: false,
+      error: "",
+      notice: "",
+    };
+    var listeners = new Set();
+    var started = false;
+    var healthTimer = null;
+
+    function getSnapshot() {
+      return state;
+    }
+
+    function subscribe(listener) {
+      listeners.add(listener);
+      return function () {
+        listeners.delete(listener);
+      };
+    }
+
+    function update(patch) {
+      state = Object.assign({}, state, patch);
+      listeners.forEach(function (listener) {
+        try {
+          listener();
+        } catch (ignored) {}
+      });
+    }
+
+    function refreshHealth() {
+      return accessRequest("GET", "/v1/health")
+        .then(function (info) {
+          var next = info || null;
+          if (JSON.stringify(next) === JSON.stringify(state.health) && state.healthPhase === "ready") {
+            return next;
+          }
+          update({ healthPhase: "ready", health: next, healthError: "" });
+          return next;
+        })
+        .catch(function (error) {
+          if (state.health) return;
+          update({
+            healthPhase: "error",
+            healthError: String((error && error.message) || error),
+          });
+        });
+    }
+
+    function loadPermission(id) {
+      if (!id) {
+        update({ permission: null, permissionError: "" });
+        return Promise.resolve();
+      }
+      return accessRequest(
+        "GET",
+        "/v1/sessions/" + encodeURIComponent(id) + "/permission",
+      )
+        .then(function (result) {
+          if (state.sessionId !== id) return;
+          update({
+            permission:
+              result && typeof result === "object"
+                ? { preset: result.preset || null, access: result.access || null }
+                : { preset: null, access: null },
+            permissionError: "",
+          });
+        })
+        .catch(function (error) {
+          if (state.sessionId !== id) return;
+          update({
+            permission: null,
+            permissionError: accessMessage("error.load", {
+              message: String((error && error.message) || error),
+            }),
+          });
+        });
+    }
+
+    function syncSession() {
+      var id = environment && environment.main ? environment.main.getSnapshot() : null;
+      id = typeof id === "string" && id ? id : null;
+      if (id === state.sessionId) return;
+      update({
+        sessionId: id,
+        permission: null,
+        permissionError: "",
+        menu: "",
+        menuAnchor: null,
+        dialogOpen: false,
+        dialogChecked: false,
+        saving: false,
+        error: "",
+        notice: "",
+      });
+      if (id) loadPermission(id);
+    }
+
+    function savePermission(body, noticeKey, fromDialog) {
+      if (state.saving) return Promise.resolve();
+      var id = state.sessionId;
+      if (!id) {
+        update({ error: accessMessage("error.noSession") });
+        return Promise.resolve();
+      }
+      update({ saving: true, error: "", notice: "" });
+      return accessRequest(
+        "PUT",
+        "/v1/sessions/" + encodeURIComponent(id) + "/permission",
+        body,
+      )
+        .then(function (result) {
+          if (state.sessionId !== id) return;
+          var previous = state.permission || {};
+          var nextPermission = {
+            preset:
+              result && Object.prototype.hasOwnProperty.call(result, "preset")
+                ? result.preset
+                : previous.preset || null,
+            access:
+              result && Object.prototype.hasOwnProperty.call(result, "access")
+                ? result.access
+                : previous.access || null,
+          };
+          var patch = {
+            saving: false,
+            permission: nextPermission,
+            permissionError: "",
+            error: "",
+            notice: accessMessage(noticeKey),
+          };
+          if (fromDialog) {
+            patch.dialogOpen = false;
+            patch.dialogChecked = false;
+          }
+          update(patch);
+        })
+        .catch(function (error) {
+          if (state.sessionId !== id) return;
+          var patch = { saving: false, error: accessRequestError(error) };
+          if (fromDialog) patch.dialogChecked = false;
+          update(patch);
+        });
+    }
+
+    function toggleMenu(name, anchor) {
+      if (state.menu === name) {
+        update({ menu: "", menuAnchor: null });
+        return;
+      }
+      update({ menu: name, menuAnchor: anchor || null });
+    }
+
+    function closeMenus() {
+      if (state.menu !== "" || state.menuAnchor !== null) {
+        update({ menu: "", menuAnchor: null });
+      }
+    }
+
+    function choosePreset(key) {
+      if (ACCESS_PRESETS.indexOf(key) < 0) return;
+      update({ menu: "", menuAnchor: null, error: "", notice: "" });
+      if (!state.sessionId) {
+        update({ error: accessMessage("error.noSession") });
+        return;
+      }
+      savePermission({ preset: key }, "notice.presetSaved");
+    }
+
+    function chooseAccess(key) {
+      if (ACCESS_LEVELS.indexOf(key) < 0) return;
+      update({ menu: "", menuAnchor: null, error: "", notice: "" });
+      if (!state.sessionId) {
+        update({ error: accessMessage("error.noSession") });
+        return;
+      }
+      if (accessServerMode(state.health) === "read_only" && key !== "read_only") {
+        update({ error: accessMessage("error.forbidden") });
+        return;
+      }
+      // Full access is never sent before the explicit checkbox confirmation.
+      if (key === "danger_full") {
+        update({ dialogOpen: true, dialogChecked: false });
+        return;
+      }
+      savePermission({ access: key }, "notice.saved");
+    }
+
+    function setDialogChecked(checked) {
+      update({ dialogChecked: checked === true });
+    }
+
+    function cancelFullAccess() {
+      if (state.saving) return;
+      update({ dialogOpen: false, dialogChecked: false, error: "" });
+    }
+
+    function confirmFullAccess() {
+      if (!state.dialogOpen || !state.dialogChecked || state.saving) return Promise.resolve();
+      return savePermission(
+        { access: "danger_full", acknowledge: accessAckToken(state.health) },
+        "notice.fullAccessEnabled",
+        true,
+      );
+    }
+
+    function start() {
+      if (started) return healthTimer;
+      started = true;
+      if (environment && environment.main && typeof environment.main.subscribe === "function") {
+        environment.main.subscribe(syncSession);
+      }
+      syncSession();
+      refreshHealth();
+      try {
+        healthTimer = setInterval(refreshHealth, 10000);
+      } catch (ignored) {}
+      return healthTimer;
+    }
+
+    return {
+      getSnapshot: getSnapshot,
+      subscribe: subscribe,
+      start: start,
+      refreshHealth: refreshHealth,
+      refreshPermission: function () {
+        return loadPermission(state.sessionId);
+      },
+      toggleMenu: toggleMenu,
+      closeMenus: closeMenus,
+      choosePreset: choosePreset,
+      chooseAccess: chooseAccess,
+      setDialogChecked: setDialogChecked,
+      cancelFullAccess: cancelFullAccess,
+      confirmFullAccess: confirmFullAccess,
+    };
+  }
+
+  function accessControlButtonStyle(active, danger) {
+    return {
+      boxSizing: "border-box",
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "6px",
+      padding: "4px 10px",
+      height: "28px",
+      borderRadius: "999px",
+      border:
+        "1px solid " +
+        (danger
+          ? "var(--dsw-alias-state-error-primary, #ef4444)"
+          : active
+            ? "var(--dsw-alias-state-business-primary, #6ea8fe)"
+            : "var(--dsw-alias-border-l2, #3a3d46)"),
+      background: danger
+        ? "rgba(239, 68, 68, 0.12)"
+        : "var(--dsw-alias-bg-l2, #20232b)",
+      color: danger ? "var(--dsw-alias-state-error-primary, #ef4444)" : "inherit",
+      cursor: "pointer",
+      font: "12px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      whiteSpace: "nowrap",
+    };
+  }
+
+  function accessMenuOptionStyle(selected, disabled, danger) {
+    return {
+      display: "block",
+      width: "100%",
+      boxSizing: "border-box",
+      textAlign: "left",
+      padding: "8px 8px",
+      marginBottom: "4px",
+      borderRadius: "8px",
+      border: selected
+        ? "1px solid var(--dsw-alias-state-business-primary, #6ea8fe)"
+        : "1px solid transparent",
+      background: selected
+        ? "var(--dsw-alias-interactive-bg-hover, #242833)"
+        : "transparent",
+      color: danger && !disabled ? "var(--dsw-alias-state-error-primary, #ef4444)" : "inherit",
+      cursor: disabled ? "not-allowed" : "pointer",
+      opacity: disabled ? 0.5 : 1,
+      font: "inherit",
+    };
+  }
+
+  function accessDialogButtonStyle(primary, danger) {
+    var style = {
+      boxSizing: "border-box",
+      padding: "7px 12px",
+      borderRadius: "8px",
+      border: "1px solid var(--dsw-alias-border-l3, #3a3d46)",
+      background: "transparent",
+      color: "inherit",
+      cursor: "pointer",
+      font: "inherit",
+      fontWeight: primary ? 600 : 500,
+      whiteSpace: "nowrap",
+    };
+    if (primary) {
+      style.background = danger
+        ? "var(--dsw-alias-state-error-primary, #ef4444)"
+        : "var(--dsw-alias-button-info-fill, #4c8dff)";
+      style.borderColor = "transparent";
+      style.color = "#fff";
+    }
+    return style;
+  }
+
+  function accessExperimentalBadge() {
+    return {
+      fontSize: "10px",
+      fontWeight: 600,
+      letterSpacing: "0.04em",
+      padding: "1px 5px",
+      borderRadius: "4px",
+      border: "1px solid var(--dsw-alias-state-warning-primary, #d29922)",
+      color: "var(--dsw-alias-state-warning-primary, #d29922)",
+    };
+  }
+
+  function AccessControls() {
+    var store = officialAccessStore;
+    React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
+    if (!store) return null;
+    var state = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    React.useEffect(function () {
+      function onPointerDown(event) {
+        var target = event && event.target;
+        if (
+          target &&
+          typeof target.closest === "function" &&
+          (target.closest("#dshr-access-controls") || target.closest("#dshr-access-popovers"))
+        ) {
+          return;
+        }
+        store.closeMenus();
+      }
+      document.addEventListener("mousedown", onPointerDown);
+      return function () {
+        document.removeEventListener("mousedown", onPointerDown);
+      };
+    }, []);
+    var effective = accessEffective(state);
+    var mode = accessServerMode(state.health);
+    var ready = !!state.health && !!state.sessionId;
+    var accessName = accessT("access." + effective.access);
+    var presetName = accessT("preset." + effective.preset);
+    function anchorFor(event) {
+      var rect = event.currentTarget.getBoundingClientRect();
+      return {
+        left: rect.left,
+        top: rect.top,
+        bottom: rect.bottom,
+        right: rect.right,
+        width: rect.width,
+      };
+    }
+    return h(
+      "div",
+      {
+        id: "dshr-access-controls",
+        "data-access-controls": "true",
+        style: {
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "6px",
+          position: "relative",
+          zIndex: 30,
+        },
+      },
+      h(
+        "button",
+        {
+          id: "dshr-preset-chip",
+          type: "button",
+          "data-preset": effective.preset,
+          "aria-haspopup": "listbox",
+          "aria-expanded": state.menu === "preset" ? "true" : "false",
+          "aria-label": accessT("preset.aria") + ": " + presetName,
+          title:
+            accessT("preset.aria") +
+            ": " +
+            presetName +
+            " — " +
+            accessT(presetDescriptionKey(effective.preset, effective.access)),
+          disabled: !ready || state.saving,
+          onClick: function (event) {
+            store.toggleMenu("preset", anchorFor(event));
+          },
+          style: accessControlButtonStyle(state.menu === "preset", false),
+        },
+        h("span", { style: { opacity: 0.65, fontSize: "11px" } }, accessT("preset.label")),
+        h("span", { style: { fontWeight: 600 } }, presetName),
+      ),
+      h(
+        "button",
+        {
+          id: "dshr-access-chip",
+          type: "button",
+          "data-access": effective.access,
+          "data-server-mode": mode,
+          "aria-haspopup": "listbox",
+          "aria-expanded": state.menu === "access" ? "true" : "false",
+          "aria-label": accessT("access.aria", { name: accessName }),
+          title:
+            accessT("access.aria", { name: accessName }) +
+            " — " +
+            accessT("access.desc." + effective.access),
+          disabled: !ready || state.saving,
+          onClick: function (event) {
+            store.toggleMenu("access", anchorFor(event));
+          },
+          style: accessControlButtonStyle(
+            state.menu === "access",
+            effective.access === "danger_full",
+          ),
+        },
+        h("span", { style: { opacity: 0.65, fontSize: "11px" } }, accessT("access.label")),
+        h("span", { style: { fontWeight: 600 } }, accessName),
+        effective.access === "auto_review"
+          ? h("span", { style: accessExperimentalBadge() }, accessT("access.badge"))
+          : null,
+      ),
+    );
+  }
+
+  function accessBannerStyle(severity) {
+    var color =
+      severity === "danger"
+        ? "var(--dsw-alias-state-error-primary, #ef4444)"
+        : severity === "warning"
+          ? "var(--dsw-alias-state-warning-primary, #d29922)"
+          : "var(--dsw-alias-border-l2, #3a3d46)";
+    return {
+      boxSizing: "border-box",
+      padding: "8px 12px",
+      borderRadius: "10px",
+      border: "1px solid " + color,
+      background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+      color: "var(--dsw-alias-label-primary, #e8e8ec)",
+      boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+      font: "12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    };
+  }
+
+  function AccessOverlay() {
+    var store = officialAccessStore;
+    React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
+    if (!store) return null;
+    var state = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    var health = state.health || {};
+    var accessHealth =
+      health.access && typeof health.access === "object" ? health.access : {};
+    var banners = Array.isArray(accessHealth.banners) ? accessHealth.banners : [];
+    var effective = accessEffective(state);
+    var sessionBanner = null;
+    // Full access is an explicit override that the server ApprovalPolicy
+    // applies regardless of role preset (Plan/Question/Orchestration included),
+    // so its persistent session banner must not depend on preset or on a
+    // loaded health payload. Auto review keeps its Coding-only behavior.
+    if (state.sessionId && effective.access === "danger_full") {
+      sessionBanner = { code: "full_access", severity: "danger", key: "banner.session.full_access" };
+    } else if (
+      state.sessionId &&
+      state.health &&
+      effective.preset === "coding" &&
+      effective.access === "auto_review"
+    ) {
+      sessionBanner = { code: "auto_review", severity: "warning", key: "banner.session.auto_review" };
+    }
+    var bannersNode =
+      banners.length > 0 || sessionBanner
+        ? h(
+            "div",
+            {
+              id: "dshr-access-banners",
+              style: {
+                position: "fixed",
+                top: "8px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 2147483000,
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+                width: "min(780px, calc(100vw - 24px))",
+                pointerEvents: "none",
+              },
+            },
+            banners.map(function (banner) {
+              var code = String((banner && banner.code) || "unknown");
+              var severity = String((banner && banner.severity) || "warning");
+              return h(
+                "div",
+                {
+                  key: "server-" + code,
+                  id: "dshr-access-banner-" + code,
+                  "data-access-banner": code,
+                  "data-severity": severity,
+                  role: "status",
+                  style: Object.assign(accessBannerStyle(severity), { pointerEvents: "auto" }),
+                },
+                accessT("banner.server." + code),
+              );
+            }),
+            sessionBanner
+              ? h(
+                  "div",
+                  {
+                    key: "session-" + sessionBanner.code,
+                    id: "dshr-session-access-banner",
+                    "data-session-access-banner": sessionBanner.code,
+                    "data-severity": sessionBanner.severity,
+                    role: "status",
+                    style: Object.assign(accessBannerStyle(sessionBanner.severity), {
+                      pointerEvents: "auto",
+                    }),
+                  },
+                  accessT(sessionBanner.key),
+                )
+              : null,
+          )
+        : null;
+
+    var status = null;
+    if (state.error && !state.dialogOpen) {
+      status = h(
+        "div",
+        {
+          id: "dshr-access-error",
+          role: "alert",
+          style: {
+            position: "fixed",
+            bottom: "110px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 2147483540,
+            padding: "6px 10px",
+            borderRadius: "8px",
+            border: "1px solid var(--dsw-alias-state-error-primary, #ef4444)",
+            background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+            color: "var(--dsw-alias-state-error-primary, #ef4444)",
+            font: "12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          },
+        },
+        renderAccessMessage(state.error),
+      );
+    } else if (state.notice) {
+      status = h(
+        "div",
+        {
+          id: "dshr-access-notice",
+          role: "status",
+          style: {
+            position: "fixed",
+            bottom: "110px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 2147483540,
+            padding: "6px 10px",
+            borderRadius: "8px",
+            border: "1px solid var(--dsw-alias-state-success-primary, #3fb950)",
+            background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+            color: "var(--dsw-alias-label-primary, #e8e8ec)",
+            font: "12px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          },
+        },
+        renderAccessMessage(state.notice),
+      );
+    }
+
+    var menuNode = null;
+    if (state.menu === "access" || state.menu === "preset") {
+      var anchor = state.menuAnchor || { left: 24, top: 720 };
+      var menuWidth = 300;
+      var viewportWidth = (typeof window !== "undefined" && window.innerWidth) || 1200;
+      var viewportHeight = (typeof window !== "undefined" && window.innerHeight) || 800;
+      var left = Math.max(8, Math.min(anchor.left || 8, viewportWidth - menuWidth - 8));
+      var bottom = Math.max(8, viewportHeight - (anchor.top || viewportHeight - 90) + 8);
+      var menuStyle = {
+        position: "fixed",
+        left: left + "px",
+        bottom: bottom + "px",
+        zIndex: 2147483550,
+        width: menuWidth + "px",
+        maxHeight: "min(60vh, 430px)",
+        overflowY: "auto",
+        boxSizing: "border-box",
+        padding: "8px",
+        borderRadius: "12px",
+        background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+        color: "var(--dsw-alias-label-primary, #e8e8ec)",
+        border: "1px solid var(--dsw-alias-border-l2, #30323b)",
+        boxShadow: "0 16px 40px rgba(0, 0, 0, 0.45)",
+        font: "12px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        pointerEvents: "auto",
+      };
+      var menu = null;
+      if (state.menu === "preset") {
+        menu = h(
+          "div",
+          {
+            id: "dshr-preset-menu",
+            role: "listbox",
+            "aria-label": accessT("preset.aria"),
+            style: menuStyle,
+          },
+          h(
+            "div",
+            { style: { fontWeight: 600, fontSize: "11px", opacity: 0.65, padding: "2px 6px 6px" } },
+            accessT("preset.label"),
+          ),
+          ACCESS_PRESETS.map(function (key) {
+            var selected = effective.preset === key;
+            return h(
+              "button",
+              {
+                key: key,
+                id: "dshr-preset-option-" + key,
+                type: "button",
+                role: "option",
+                "data-preset-option": key,
+                "aria-selected": selected ? "true" : "false",
+                onClick: function () {
+                  store.choosePreset(key);
+                },
+                style: accessMenuOptionStyle(selected, false, false),
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                h("strong", { style: { fontWeight: 600 } }, accessT("preset." + key)),
+                h(
+                  "span",
+                  { style: { opacity: 0.6, fontSize: "11px" } },
+                  accessT("preset.role." + key),
+                ),
+              ),
+              h(
+                "div",
+                { style: { fontSize: "11px", opacity: 0.7, marginTop: "2px" } },
+                accessT(presetDescriptionKey(key, effective.access)),
+              ),
+            );
+          }),
+        );
+      } else {
+        var readOnlyServer = accessServerMode(state.health) === "read_only";
+        menu = h(
+          "div",
+          {
+            id: "dshr-access-menu",
+            role: "listbox",
+            "aria-label": accessT("access.label"),
+            style: menuStyle,
+          },
+          h(
+            "div",
+            { style: { fontWeight: 600, fontSize: "11px", opacity: 0.65, padding: "2px 6px 6px" } },
+            accessT("access.label"),
+          ),
+          ACCESS_LEVELS.map(function (key) {
+            var selected = effective.access === key;
+            var available = key === "read_only" || !readOnlyServer;
+            var experimental = key === "auto_review";
+            var description = available
+              ? experimental
+                ? accessT("access.experimental")
+                : accessT("access.desc." + key)
+              : accessT("access.unavailable");
+            return h(
+              "button",
+              {
+                key: key,
+                id: "dshr-access-option-" + key,
+                type: "button",
+                role: "option",
+                "data-access-option": key,
+                "data-available": available ? "true" : "false",
+                "aria-selected": selected ? "true" : "false",
+                disabled: !available || state.saving || !state.sessionId,
+                title: available ? description : accessT("access.unavailable"),
+                onClick: function () {
+                  store.chooseAccess(key);
+                },
+                style: accessMenuOptionStyle(selected, !available, key === "danger_full"),
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                h("strong", { style: { fontWeight: 600 } }, accessT("access." + key)),
+                experimental
+                  ? h("span", { style: accessExperimentalBadge() }, accessT("access.badge"))
+                  : null,
+              ),
+              h(
+                "div",
+                { style: { fontSize: "11px", opacity: 0.7, marginTop: "2px" } },
+                description,
+              ),
+            );
+          }),
+        );
+      }
+      menuNode = h(
+        "div",
+        {
+          id: "dshr-access-popovers",
+          style: { position: "fixed", inset: 0, zIndex: 2147483550, pointerEvents: "none" },
+        },
+        menu,
+      );
+    }
+
+    var dialog = state.dialogOpen
+      ? h(
+          "div",
+          {
+            id: "dshr-full-access-overlay",
+            style: {
+              position: "fixed",
+              inset: 0,
+              zIndex: 2147483600,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "20px",
+              background: "rgba(0, 0, 0, 0.55)",
+            },
+            onClick: function (event) {
+              if (event.target === event.currentTarget && !state.saving) store.cancelFullAccess();
+            },
+          },
+          h(
+            "div",
+            {
+              id: "dshr-full-access-dialog",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-labelledby": "dshr-full-access-title",
+              style: {
+                width: "min(520px, 96vw)",
+                boxSizing: "border-box",
+                padding: "20px 22px",
+                borderRadius: "14px",
+                background: "var(--dsw-specific-menu, var(--dsw-alias-bg-l1, #17191f))",
+                color: "var(--dsw-alias-label-primary, #e8e8ec)",
+                border: "1px solid var(--dsw-alias-state-error-primary, #ef4444)",
+                boxShadow: "0 24px 64px rgba(0, 0, 0, 0.5)",
+                font: "13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+              },
+            },
+            h(
+              "h2",
+              { id: "dshr-full-access-title", style: { margin: 0, fontSize: "18px", fontWeight: 600 } },
+              accessT("dialog.title"),
+            ),
+            h("p", { style: { margin: "8px 0 12px", opacity: 0.85 } }, accessT("dialog.desc")),
+            h(
+              "label",
+              {
+                style: {
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: "8px",
+                  cursor: "pointer",
+                  marginBottom: "12px",
+                },
+              },
+              h("input", {
+                id: "dshr-full-access-ack",
+                type: "checkbox",
+                checked: state.dialogChecked === true,
+                disabled: state.saving,
+                onChange: function (event) {
+                  store.setDialogChecked(event.target.checked);
+                },
+                style: { marginTop: "3px" },
+              }),
+              h("span", null, accessT("dialog.ack")),
+            ),
+            state.error
+              ? h(
+                  "div",
+                  {
+                    id: "dshr-full-access-error",
+                    role: "alert",
+                    style: {
+                      color: "var(--dsw-alias-state-error-primary, #ef4444)",
+                      fontSize: "12px",
+                      marginBottom: "10px",
+                    },
+                  },
+                  renderAccessMessage(state.error),
+                )
+              : null,
+            h(
+              "div",
+              { style: { display: "flex", justifyContent: "flex-end", gap: "8px" } },
+              h(
+                "button",
+                {
+                  id: "dshr-full-access-cancel",
+                  type: "button",
+                  disabled: state.saving,
+                  onClick: function () {
+                    store.cancelFullAccess();
+                  },
+                  style: accessDialogButtonStyle(false, false),
+                },
+                accessT("dialog.cancel"),
+              ),
+              h(
+                "button",
+                {
+                  id: "dshr-full-access-confirm",
+                  type: "button",
+                  disabled: state.dialogChecked !== true || state.saving,
+                  onClick: function () {
+                    store.confirmFullAccess();
+                  },
+                  style: accessDialogButtonStyle(true, true),
+                },
+                state.saving ? accessT("dialog.enabling") : accessT("dialog.enable"),
+              ),
+            ),
+          ),
+        )
+      : null;
+
+    return h(React.Fragment, null, bannersNode, menuNode, status, dialog);
+  }
+
+  function mountAccessUi() {
+    var host = document.getElementById("dshr-access-overlay-root");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "dshr-access-overlay-root";
+      document.body.appendChild(host);
+      var root = ReactDOM.createRoot(host);
+      root.render(h(AccessOverlay, {}));
+      window.__dshrAccessOverlay = root;
+    }
+  }
+
   function startOfficialShellProbe(host) {
     var cordis = modules["@deepseek-ai/cordis"];
     var vendor = window.__DSHR_VENDOR_UI__ || {};
@@ -1258,8 +3996,23 @@
     }
 
     var locale = createLocaleFace();
+    officialLocaleFace = locale.face;
+    window.__dshrOfficialLocale = officialLocaleFace;
+    officialLocaleFace.register("onboarding", ONBOARDING_MESSAGES);
+    officialLocaleFace.register("access", ACCESS_MESSAGES);
+    // The server-side `ui.language` decides the first render's language; an
+    // unknown or missing value keeps the English fallback.
+    fetch("/v1/config/ui", { headers: { Authorization: "Bearer " + token } })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (config) {
+        if (config && typeof config.language === "string") setUiLanguage(config.language);
+      })
+      .catch(function () {});
     var environment = createSessionEnvironment();
     window.__nextShellEnvironment = environment;
+    officialAccessStore = createAccessStore(environment);
+    officialAccessStore.start();
+    window.__dshrAccessStore = officialAccessStore;
     var ctx = new cordis.Context();
     ctx.provide("sessions", environment.sessions);
     environment.attach(ctx);
@@ -2025,7 +4778,7 @@
       mutate(next);
       workspacesState.set(next);
     }
-    ctx.provide("workspaces", {
+    var workspacesService = {
       list: workspacesState,
       create: function (input) {
         var path = String((input && input.path) || "").trim();
@@ -2164,7 +4917,62 @@
         saveWorkspacePrefs();
         return archived;
       },
-    });
+      // The official ui-workspace plugin calls this on a clean profile (no
+      // workspace and no session yet) to open the default workspace. Use the
+      // server's own workspace from the authenticated health handshake instead
+      // of failing and showing "Unable to create default workspace".
+      initializeDefault: function (signal) {
+        function aborted() {
+          return !!(signal && signal.aborted);
+        }
+        if (aborted()) return Promise.reject(new Error("navigation aborted"));
+        function sessionsAlreadyExist() {
+          return (
+            (Array.isArray(lastSessions) && lastSessions.length > 0) ||
+            workspacesState.getSnapshot().items.some(function (item) {
+              return item && Array.isArray(item.sessionIds) && item.sessionIds.length > 0;
+            })
+          );
+        }
+        function withHostWorkspace() {
+          if (aborted()) return Promise.reject(new Error("navigation aborted"));
+          var path = hostFacts.workspace || "";
+          if (!path) return Promise.reject(new Error("no default workspace"));
+          return workspacesService.create({ path: path });
+        }
+        function createDefault() {
+          var existing = workspacesState.getSnapshot().items[0];
+          if (existing) return Promise.resolve(existing);
+          if (hostFacts.workspace) return withHostWorkspace();
+          return fetch("/v1/health", { headers: { Authorization: "Bearer " + token } })
+            .then(function (response) {
+              return response.ok ? response.json() : null;
+            })
+            .then(function (info) {
+              if (info && typeof info.workspace === "string" && info.workspace) {
+                hostFacts.workspace = info.workspace;
+                hostFacts.cwd = info.workspace;
+                syncWorkspaces();
+              }
+              return withHostWorkspace();
+            });
+        }
+        // Existing sessions on the server are restored by the shell itself; a
+        // fresh blank session on top of them would steal the main view (and
+        // break the plugin chain frames attached to the open transcript).
+        if (sessionsAlreadyExist()) return Promise.reject(new Error("sessions already exist"));
+        return fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } })
+          .then(function (response) {
+            return response.ok ? response.json() : { sessions: [] };
+          })
+          .then(function (data) {
+            var list = (data && data.sessions) || [];
+            if (list.length > 0) throw new Error("sessions already exist");
+            return createDefault();
+          });
+      },
+    };
+    ctx.provide("workspaces", workspacesService);
     ctx.provide("locale", locale.face);
     ctx.provide("shortcuts", {
       catalog: nextObservable([]),
@@ -2957,6 +5765,7 @@
         var detail = event && event.detail;
         var language = typeof detail === "string" ? detail : (detail && detail.language);
         if (language === "ru" || language === "en") {
+          setUiLanguage(language);
           pluginHostLanguage = language;
           broadcastPluginHostState();
         }
@@ -2974,6 +5783,7 @@
         .then(function (config) {
           var language = config && config.language;
           if (language === "ru" || language === "en") {
+            setUiLanguage(language);
             pluginHostLanguage = language;
             broadcastPluginHostState();
           }
@@ -3031,6 +5841,11 @@
     }
 
     mountOfficialPanels();
+    // First-run setup lives beside the official shell (like the panels and
+    // their toolbar) and is driven by GET /v1/setup: it appears only while the
+    // running server is unconfigured.
+    mountOnboarding();
+    mountAccessUi();
     ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-renderer"]);
     ctx.inject(["slots"], function (scope) {
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-theme"]);
@@ -3073,6 +5888,12 @@
           loaded["@deepseek-ai/dsh-client-ui-conversation"].apply(inner, {
             busyEnter: "queue",
             maxConcurrentFileUploads: nextObservable(2),
+          });
+          inner.slots.inject("conversation.input.permission", function () {
+            return inner.slots.register(
+              { name: "conversation.input.permission", id: "dshr-access-controls" },
+              AccessControls,
+            );
           });
           inner.slots.inject("conversation.chat.user.images", function () {
             return inner.slots.register(
@@ -3228,24 +6049,63 @@
     return "linux";
   }
 
-  /// Minimal English locale face: official packages register dictionaries and
+  /// Locale face for the official packages: they register dictionaries and
   /// bind namespaced translators, exactly like the reference locale service.
+  /// The active language follows `ui.language` (en/ru, English fallback);
+  /// `revision` changes on registration and on a live language switch so the
+  /// official React components re-render through their locale subscriptions.
   function createLocaleFace() {
     var tables = {};
     var listeners = new Set();
     var revision = 0;
+    function notify() {
+      revision += 1;
+      listeners.forEach(function (listener) {
+        try {
+          listener();
+        } catch (ignored) {}
+      });
+    }
     function register(namespace, dictionaries) {
       var table = tables[namespace] || (tables[namespace] = {});
-      var source = dictionaries && (dictionaries.en || dictionaries["en-US"] || dictionaries);
-      if (source && typeof source === "object") Object.assign(table, source);
-      revision += 1;
-      listeners.forEach(function (listener) { listener(); });
+      var buckets = 0;
+      ["en", "ru"].forEach(function (language) {
+        var source = dictionaries && dictionaries[language];
+        if (
+          language === "en" &&
+          (!source || typeof source !== "object") &&
+          dictionaries &&
+          typeof dictionaries["en-US"] === "object"
+        ) {
+          source = dictionaries["en-US"];
+        }
+        if (source && typeof source === "object") {
+          buckets += 1;
+          var bucket = table[language] || (table[language] = {});
+          Object.assign(bucket, source);
+        }
+      });
+      if (buckets === 0 && dictionaries && typeof dictionaries === "object") {
+        var english = table.en || (table.en = {});
+        Object.assign(english, dictionaries);
+      }
+      notify();
       return function () {};
     }
+    function lookup(table, key, language) {
+      if (!table) return undefined;
+      var bucket = table[language];
+      if (bucket && typeof bucket[key] === "string") return bucket[key];
+      var fallback = table.en;
+      if (fallback && typeof fallback[key] === "string") return fallback[key];
+      // Tolerate a legacy flat table stored directly on the namespace.
+      if (typeof table[key] === "string") return table[key];
+      return undefined;
+    }
     function translate(namespace, key, params) {
-      var table = tables[namespace] || {};
-      var common = tables.common || {};
-      var template = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : common[key];
+      var language = currentUiLanguage();
+      var template = lookup(tables[namespace], key, language);
+      if (typeof template !== "string") template = lookup(tables.common, key, language);
       if (typeof template !== "string") return key;
       if (params && typeof params === "object") {
         template = template.replace(/\{(\w+)\}/g, function (match, name) {
@@ -3257,14 +6117,29 @@
     function bind(namespace) {
       return function (key, params) { return translate(namespace, key, params); };
     }
+    function resolveText(value) {
+      if (typeof value === "string") return value;
+      if (value && typeof value === "object") {
+        var language = currentUiLanguage();
+        if (typeof value[language] === "string") return value[language];
+        if (typeof value.en === "string") return value.en;
+        if (typeof value.text === "string") return value.text;
+      }
+      return value == null ? "" : String(value);
+    }
+    subscribeUiLanguage(notify);
     var face = {
-      getSnapshot: function () { return { active: "en", locale: "en", revision: revision }; },
+      getSnapshot: function () {
+        var language = currentUiLanguage();
+        return { active: language, locale: language, revision: revision };
+      },
       subscribe: function (listener) {
         listeners.add(listener);
         return function () { listeners.delete(listener); };
       },
       bind: bind,
       register: register,
+      resolveText: resolveText,
     };
     return { face: face, translate: translate };
   }
@@ -3334,6 +6209,13 @@
       subscribe: function (listener) {
         statusListeners.add(listener);
         return function () { statusListeners.delete(listener); };
+      },
+    };
+    var mainSource = {
+      getSnapshot: function () { return mainId; },
+      subscribe: function (listener) {
+        mainListeners.add(listener);
+        return function () { mainListeners.delete(listener); };
       },
     };
     function notify(listeners) {
@@ -3904,6 +6786,7 @@
     };
     return {
       sessions: sessions,
+      main: mainSource,
       statusTable: statusSource,
       setSessions: setSessions,
       setStatuses: setStatuses,

@@ -115,6 +115,7 @@ step cargo fmt --all -- --check
 step python3 scripts/check-platform-branches.py
 step scripts/check-runtime-assets.sh
 step scripts/test-sync-homebrew-tap.sh
+step scripts/test-release-notes.sh
 step deny_check
 step cargo clippy --workspace --all-targets -- -D warnings
 step python3 scripts/audit-unwraps.py --check

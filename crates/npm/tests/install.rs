@@ -663,6 +663,17 @@ fn git_available() -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
+/// Absolute file URL for a local git repository (`file:///C:/...` on Windows,
+/// `file:///path` on Unix).
+fn git_file_url(path: &Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    if raw.starts_with('/') {
+        format!("file://{raw}")
+    } else {
+        format!("file:///{raw}")
+    }
+}
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
         .current_dir(dir)
@@ -998,7 +1009,7 @@ async fn resolves_transitive_git_dependencies_of_registry_packages() {
         "2.0.0",
         &[("leaf", "^1.0.0")],
     );
-    let git_spec = format!("git+file://{}#main", repo.display());
+    let git_spec = format!("git+{}#main", git_file_url(&repo));
     let mut routes = HashMap::new();
     registry(
         &mut routes,
@@ -1097,7 +1108,7 @@ async fn installs_a_top_level_git_spec_and_pins_the_commit() {
         "0.4.0",
         &[("dep", "^1.0.0")],
     );
-    let raw = format!("git+file://{}#main", repo.display());
+    let raw = format!("git+{}#main", git_file_url(&repo));
     let installer = Installer::with_registry(&stub.base, home.path());
     let mut spec = PackageSpec::parse(&raw).expect("spec");
     let name = installer
@@ -1241,8 +1252,8 @@ async fn installs_a_git_subdirectory_spec() {
     git(&repo, &["commit", "-q", "-m", "init"]);
     let commit = git(&repo, &["rev-parse", "HEAD"]);
     let spec = PackageSpec::parse(&format!(
-        "git+file://{}#main::path:packages/plugin",
-        repo.display()
+        "git+{}#main::path:packages/plugin",
+        git_file_url(&repo)
     ))
     .expect("spec");
     let installer = Installer::with_registry(&stub.base, home.path());
@@ -1311,7 +1322,7 @@ async fn selects_a_git_tag_for_a_semver_range() {
     let stub = start(HashMap::new());
     let installer = Installer::with_registry(&stub.base, home.path());
     let spec =
-        PackageSpec::parse(&format!("git+file://{}#semver:^1.0.0", repo.display())).expect("spec");
+        PackageSpec::parse(&format!("git+{}#semver:^1.0.0", git_file_url(&repo))).expect("spec");
     let report = installer
         .install(target.path(), &[spec], &InstallOptions::default())
         .await

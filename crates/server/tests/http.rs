@@ -23,6 +23,15 @@ fn state_with_bridge(dir: &std::path::Path, internal_token: Option<&str>) -> App
 }
 
 fn state_with_bind(dir: &std::path::Path, internal_token: Option<&str>, port: u16) -> AppState {
+    state_with_bind_mode(dir, internal_token, port, PermissionMode::DangerFull)
+}
+
+fn state_with_bind_mode(
+    dir: &std::path::Path,
+    internal_token: Option<&str>,
+    port: u16,
+    mode: PermissionMode,
+) -> AppState {
     let provider = Arc::new(ScriptedProvider::new(
         "test-model",
         vec![vec![
@@ -42,7 +51,7 @@ fn state_with_bind(dir: &std::path::Path, internal_token: Option<&str>, port: u1
             bind: format!("127.0.0.1:{port}").parse().expect("addr"),
             token: "test-token".into(),
             workspace: PathBuf::from(dir),
-            mode: PermissionMode::DangerFull,
+            mode,
             system_prompt: "test".into(),
             max_steps: 4,
             max_tokens: 64,
@@ -744,6 +753,19 @@ async fn health_reports_the_configured_language() {
     assert_eq!(body["default_preset"], "coding", "{body}");
     assert_eq!(body["enter_to_send"], true, "{body}");
     assert_eq!(body["permission_mode"], "danger_full", "{body}");
+    // D-4/C-5 handshake: the shell learns the ack token and which dangerous
+    // modes require a persistent banner from the public health payload.
+    assert_eq!(body["access"]["mode"], "danger_full", "{body}");
+    assert_eq!(body["access"]["full_access"], true, "{body}");
+    assert_eq!(
+        body["access"]["acknowledge"]["danger_full"], "full-access",
+        "{body}"
+    );
+    assert_eq!(
+        body["access"]["banners"][0]["code"], "full_access",
+        "{body}"
+    );
+    assert_eq!(body["access"]["banners"][0]["severity"], "danger", "{body}");
     // CF-4: the client-half contract is versioned and discoverable from the
     // public handshake (both runtime branches active, artifact checksummed).
     assert_eq!(body["client_contract"]["version"], "1.2", "{body}");
@@ -2297,6 +2319,352 @@ async fn session_permission_round_trips_and_validates() {
     )
     .await;
     assert_eq!(loaded["access"], "auto_review", "{loaded}");
+}
+
+#[tokio::test]
+async fn permission_requires_ack_for_danger_full() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+
+    // No acknowledgement (or a different token) is a hard 400; the session
+    // level stays unchanged and nothing is persisted.
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "danger_full"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "danger_full", "acknowledge": "yes"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, unchanged) = call(
+        &app,
+        "GET",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(unchanged["access"], Value::Null, "{unchanged}");
+
+    // The exact D-4 token accepts the escalation and survives a reload.
+    let (status, saved) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "danger_full", "acknowledge": "full-access"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["access"], "danger_full");
+    let (_, loaded) = call(
+        &app,
+        "GET",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(loaded["access"], "danger_full", "{loaded}");
+
+    // A turn request can carry `access` too: that escalation path needs the
+    // same acknowledgement, otherwise it would bypass the permission gate.
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "workspace_write"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/v1/sessions/{id}/turns"),
+        Some("test-token"),
+        Body::from(json!({"prompt": "hi", "access": "danger_full"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn danger_full_does_not_bypass_read_only_server() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state_with_bind_mode(
+        dir.path(),
+        None,
+        0,
+        PermissionMode::ReadOnly,
+    ));
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+
+    // Even the correct acknowledgement cannot lift the server-wide read-only
+    // cap: the permission is rejected and stays unset.
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "danger_full", "acknowledge": "full-access"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (_, unchanged) = call(
+        &app,
+        "GET",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(unchanged["access"], Value::Null, "{unchanged}");
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/v1/sessions/{id}/turns"),
+        Some("test-token"),
+        Body::from(
+            json!({
+                "prompt": "hi",
+                "access": "danger_full",
+                "acknowledge": "full-access",
+            })
+            .to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn audit_records_full_access() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+    let audit_path = dir.path().join("security-audit.jsonl");
+
+    // Confined levels and rejected escalations write nothing.
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "workspace_write"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "danger_full"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        !audit_path.exists(),
+        "a rejected request must not be audited as a change"
+    );
+
+    let (status, saved) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "danger_full", "acknowledge": "full-access"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::from(json!({"access": "workspace_write"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let text = std::fs::read_to_string(&audit_path).expect("security audit");
+    let entries: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("audit line"))
+        .collect();
+    assert_eq!(entries.len(), 2, "{text}");
+    assert_eq!(entries[0]["event"], "permission_change");
+    assert_eq!(entries[0]["session"], id);
+    assert_eq!(entries[0]["from"], "workspace_write");
+    assert_eq!(entries[0]["to"], "danger_full");
+    assert_eq!(entries[0]["full_access"], true);
+    assert_eq!(entries[0]["acknowledge"], "full-access");
+    assert_eq!(entries[1]["from"], "danger_full");
+    assert_eq!(entries[1]["to"], "workspace_write");
+    assert_eq!(entries[1]["full_access"], false);
+    assert_eq!(entries[1]["acknowledge"], Value::Null);
+}
+
+#[tokio::test]
+async fn audit_skips_noop_and_preset_only_access_changes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+    let audit_path = dir.path().join("security-audit.jsonl");
+    let audit_lines = || -> Vec<Value> {
+        std::fs::read_to_string(&audit_path)
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("audit line"))
+            .collect()
+    };
+    let put = |body: Value| {
+        let app = app.clone();
+        let id = id.clone();
+        async move {
+            call(
+                &app,
+                "PUT",
+                &format!("/v1/sessions/{id}/permission"),
+                Some("test-token"),
+                Body::from(body.to_string()),
+            )
+            .await
+        }
+    };
+    let turn = |body: Value| {
+        let app = app.clone();
+        let id = id.clone();
+        async move {
+            call(
+                &app,
+                "POST",
+                &format!("/v1/sessions/{id}/turns"),
+                Some("test-token"),
+                Body::from(body.to_string()),
+            )
+            .await
+        }
+    };
+
+    // A real transition into full access is audited once.
+    let (status, _) = put(json!({"access": "workspace_write"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "danger_full", "acknowledge": "full-access"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 1);
+
+    // The legacy save sends preset + access + ack on every request; repeating
+    // the current level and preset-only saves must not add false events.
+    let (status, _) = put(json!({
+        "preset": "plan",
+        "access": "danger_full",
+        "acknowledge": "full-access",
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({
+        "access": "danger_full",
+        "acknowledge": "full-access",
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"preset": "coding"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 1, "no-op PUT must not audit");
+
+    // A turn that re-sends the already active full access is not an
+    // escalation either, and a preset-only turn on a danger session is not a
+    // permission change.
+    let (status, _) = turn(json!({
+        "prompt": "first",
+        "preset": "coding",
+        "access": "danger_full",
+        "acknowledge": "full-access",
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 1, "no-op turn must not audit");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (status, _) = turn(json!({"prompt": "second", "preset": "plan"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        audit_lines().len(),
+        1,
+        "preset-only turn on a danger session must not audit"
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // Real transitions still produce exactly one entry each.
+    let (status, _) = put(json!({"access": "workspace_write"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "workspace_write"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "read_only"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(audit_lines().len(), 2);
+    let (status, _) = put(json!({"access": "danger_full", "acknowledge": "full-access"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(json!({"access": "read_only"})).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let entries = audit_lines();
+    assert_eq!(entries.len(), 4, "{entries:?}");
+    assert_eq!(entries[0]["from"], "workspace_write");
+    assert_eq!(entries[0]["to"], "danger_full");
+    assert_eq!(entries[1]["from"], "danger_full");
+    assert_eq!(entries[1]["to"], "workspace_write");
+    assert_eq!(entries[2]["from"], "read_only");
+    assert_eq!(entries[2]["to"], "danger_full");
+    assert_eq!(entries[2]["acknowledge"], "full-access");
+    assert_eq!(entries[3]["from"], "danger_full");
+    assert_eq!(entries[3]["to"], "read_only");
+    assert!(entries.iter().all(|entry| entry["from"] != entry["to"]));
 }
 
 #[tokio::test]

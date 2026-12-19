@@ -118,6 +118,7 @@ async fn answers_background_get_sse_elicitation() {
         headers: BTreeMap::new(),
         oauth: None,
         sandbox: dshr_mcp::McpSandbox::Unconfined,
+        startup_timeout_secs: dshr_mcp::DEFAULT_STARTUP_TIMEOUT_SECS,
     };
     let (_backend, tools) = connect_server(spec).await.expect("connect");
     let wait = tools

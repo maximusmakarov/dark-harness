@@ -6,7 +6,7 @@
 //! that we do not implement are answered with `-32601` instead of being
 //! silently dropped.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -26,7 +26,78 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Product default for startup (`spawn` + `initialize` + `tools/list`). It is
+/// deliberately separate from [`REQUEST_TIMEOUT`], the per-request budget.
+pub const DEFAULT_STARTUP_TIMEOUT_SECS: u64 = 30;
+/// How many trailing stderr lines a startup error carries for diagnosis.
+const STDERR_TAIL_LINES: usize = 24;
+const STDERR_TAIL_LINE_CHARS: usize = 2000;
 const PROTOCOL_VERSION: &str = "2024-11-05";
+
+/// Effective startup budget. `0` falls back to the product default (config
+/// validation rejects it before this point; the fallback keeps library
+/// callers defensive).
+#[must_use]
+pub fn startup_timeout_for(configured_secs: u64) -> Duration {
+    let secs = if configured_secs == 0 {
+        DEFAULT_STARTUP_TIMEOUT_SECS
+    } else {
+        configured_secs
+    };
+    Duration::from_secs(secs)
+}
+
+/// Warning text for an explicit non-default startup timeout. `None` for the
+/// product default 30 s. Acceptance runs (B8) require the default.
+#[must_use]
+pub fn startup_timeout_warning(configured_secs: u64) -> Option<String> {
+    let secs = if configured_secs == 0 {
+        DEFAULT_STARTUP_TIMEOUT_SECS
+    } else {
+        configured_secs
+    };
+    (secs != DEFAULT_STARTUP_TIMEOUT_SECS).then(|| {
+        format!(
+            "warning: MCP/Cordis startup timeout overridden to {secs}s (default {DEFAULT_STARTUP_TIMEOUT_SECS}s); acceptance runs require the default"
+        )
+    })
+}
+
+/// Bounded ring buffer of the server's most recent stderr lines.
+#[derive(Debug, Default)]
+struct StderrTail {
+    lines: VecDeque<String>,
+}
+
+impl StderrTail {
+    fn push(&mut self, line: &str) {
+        let trimmed: String = {
+            let count = line.chars().count();
+            if count > STDERR_TAIL_LINE_CHARS {
+                line.chars().skip(count - STDERR_TAIL_LINE_CHARS).collect()
+            } else {
+                line.to_owned()
+            }
+        };
+        if self.lines.len() == STDERR_TAIL_LINES {
+            self.lines.pop_front();
+        }
+        self.lines.push_back(trimmed);
+    }
+
+    fn snapshot(&self) -> String {
+        if self.lines.is_empty() {
+            return "<no stderr output>".to_owned();
+        }
+        self.lines.iter().cloned().collect::<Vec<_>>().join("\n")
+    }
+}
+
+fn stderr_snapshot(tail: &std::sync::Mutex<StderrTail>) -> String {
+    tail.lock()
+        .map(|guard| guard.snapshot())
+        .unwrap_or_else(|_| "<stderr tail unavailable>".to_owned())
+}
 
 tokio::task_local! {
     /// Prompt handler of the interface executing the current tool call.
@@ -50,6 +121,9 @@ pub enum McpError {
     #[error("MCP request timed out")]
     Timeout,
 
+    #[error("MCP startup failed: {0}")]
+    Startup(String),
+
     #[error("MCP error {code}: {message}")]
     Rpc { code: i64, message: String },
 }
@@ -69,6 +143,11 @@ pub struct McpServerSpec {
     /// Platform sandbox for a stdio server process. HTTP servers and their
     /// connections have no local process to confine and ignore this field.
     pub sandbox: McpSandbox,
+    /// Startup budget in seconds for spawn + `initialize` + `tools/list`.
+    /// Defaults to [`DEFAULT_STARTUP_TIMEOUT_SECS`]; any other value is an
+    /// explicit override and warns. Per-request calls stay on
+    /// [`REQUEST_TIMEOUT`].
+    pub startup_timeout_secs: u64,
 }
 
 /// How an MCP stdio server is confined before it is spawned.
@@ -269,6 +348,8 @@ pub struct McpClient {
     next_id: u64,
     name: String,
     sampling: Option<Arc<dyn LlmProvider>>,
+    stderr_tail: Arc<std::sync::Mutex<StderrTail>>,
+    stderr_task: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl McpClient {
@@ -276,6 +357,16 @@ impl McpClient {
         spec: McpServerSpec,
         sampling: Option<Arc<dyn LlmProvider>>,
     ) -> Result<Self, McpError> {
+        let stderr_tail = Arc::new(std::sync::Mutex::new(StderrTail::default()));
+        Self::connect_with_tail(spec, sampling, stderr_tail).await
+    }
+
+    async fn connect_with_tail(
+        spec: McpServerSpec,
+        sampling: Option<Arc<dyn LlmProvider>>,
+        stderr_tail: Arc<std::sync::Mutex<StderrTail>>,
+    ) -> Result<Self, McpError> {
+        let startup = startup_timeout_for(spec.startup_timeout_secs);
         let backend = Sandbox::platform_backend();
         for warning in sandbox_warnings(
             &spec.name,
@@ -328,15 +419,27 @@ impl McpClient {
             .stdout
             .take()
             .ok_or_else(|| McpError::Spawn("missing stdout".into()))?;
-        if let Some(stderr) = child.stderr.take() {
+        let stderr_task = if let Some(stderr) = child.stderr.take() {
             let name = spec.name.clone();
-            tokio::spawn(async move {
+            let tail = Arc::clone(&stderr_tail);
+            Some(tokio::spawn(async move {
                 let mut lines = BufReader::new(stderr).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
+                    if let Ok(mut guard) = tail.lock() {
+                        guard.push(&line);
+                    }
+                    // Helper phase timings are opt-in (`DSHR_SANDBOX_TIMING`);
+                    // surface them on the parent's stderr instead of burying
+                    // them in debug logs.
+                    if line.starts_with("dshr sandbox timing:") {
+                        eprintln!("dshr mcp[{name}]: {line}");
+                    }
                     tracing::debug!(server = %name, "mcp: {line}");
                 }
-            });
-        }
+            }))
+        } else {
+            None
+        };
 
         let mut client = Self {
             _child: child,
@@ -345,8 +448,18 @@ impl McpClient {
             next_id: 1,
             name: spec.name,
             sampling,
+            stderr_tail,
+            stderr_task,
         };
-        client.initialize().await?;
+        if let Err(error) = client.initialize_with_timeout(startup).await {
+            // The child may have printed the reason (helper setup error, Node
+            // module failure, plugin.apply exception) right before closing
+            // stdout; collect it before the error leaves this scope.
+            let tail = client.collect_stderr_tail().await;
+            return Err(McpError::Startup(format!(
+                "stdio initialize: {error}; stderr tail:\n{tail}"
+            )));
+        }
         Ok(client)
     }
 
@@ -355,20 +468,35 @@ impl McpClient {
         &self.name
     }
 
-    async fn initialize(&mut self) -> Result<(), McpError> {
-        self.request(
+    async fn collect_stderr_tail(&mut self) -> String {
+        if let Some(task) = self.stderr_task.take() {
+            let _ = tokio::time::timeout(Duration::from_millis(250), task).await;
+        }
+        stderr_snapshot(&self.stderr_tail)
+    }
+
+    async fn initialize_with_timeout(&mut self, timeout: Duration) -> Result<(), McpError> {
+        self.request_with_timeout(
             "initialize",
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
                 "clientInfo": {"name": "dshr", "version": env!("CARGO_PKG_VERSION")}
             }),
+            timeout,
         )
         .await?;
         self.notify("notifications/initialized", json!({})).await
     }
 
     pub async fn list_tools(&mut self) -> Result<Vec<McpToolInfo>, McpError> {
+        self.list_tools_with_timeout(REQUEST_TIMEOUT).await
+    }
+
+    async fn list_tools_with_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<Vec<McpToolInfo>, McpError> {
         let mut tools = Vec::new();
         let mut cursor: Option<String> = None;
         loop {
@@ -376,7 +504,9 @@ impl McpClient {
                 Some(cursor) => json!({ "cursor": cursor }),
                 None => json!({}),
             };
-            let result = self.request("tools/list", params).await?;
+            let result = self
+                .request_with_timeout("tools/list", params, timeout)
+                .await?;
             if let Some(items) = result["tools"].as_array() {
                 for item in items {
                     tools.push(McpToolInfo {
@@ -456,6 +586,16 @@ impl McpClient {
     }
 
     async fn request(&mut self, method: &str, params: Value) -> Result<Value, McpError> {
+        self.request_with_timeout(method, params, REQUEST_TIMEOUT)
+            .await
+    }
+
+    async fn request_with_timeout(
+        &mut self,
+        method: &str,
+        params: Value,
+        request_timeout: Duration,
+    ) -> Result<Value, McpError> {
         let id = self.next_id;
         self.next_id += 1;
         let message = json!({
@@ -466,7 +606,7 @@ impl McpClient {
         });
         self.write_message(&message).await?;
 
-        let timeout = tokio::time::sleep(REQUEST_TIMEOUT);
+        let timeout = tokio::time::sleep(request_timeout);
         tokio::pin!(timeout);
         loop {
             let mut line = String::new();
@@ -1631,13 +1771,78 @@ pub async fn connect_server_with_sampling(
     sampling: Option<Arc<dyn LlmProvider>>,
 ) -> Result<(McpBackend, Vec<Arc<dyn dshr_tools::Tool>>), McpError> {
     let name = spec.name.clone();
+    let startup = startup_timeout_for(spec.startup_timeout_secs);
+    // An explicit override is visible, never silent. Acceptance runs (B8)
+    // require the product default of 30 s.
+    if let Some(warning) = startup_timeout_warning(spec.startup_timeout_secs) {
+        tracing::warn!(server = %name, "{warning}");
+        eprintln!("{warning}");
+    }
     let (backend, tools) = if spec.url.is_some() {
-        let client = McpHttpClient::connect(spec, sampling).await?;
-        let tools = client.list_tools().await?;
-        (McpBackend::Http(client), tools)
+        let started = tokio::time::timeout(startup, async {
+            let client = McpHttpClient::connect(spec, sampling).await?;
+            let tools = client.list_tools().await?;
+            Ok::<_, McpError>((client, tools))
+        })
+        .await;
+        match started {
+            Ok(Ok((client, tools))) => (McpBackend::Http(client), tools),
+            Ok(Err(error)) => {
+                return Err(McpError::Startup(format!(
+                    "HTTP startup (initialize + tools/list): {error}"
+                )));
+            }
+            Err(_) => {
+                return Err(McpError::Startup(format!(
+                    "HTTP startup exceeded {}s (initialize + tools/list)",
+                    startup.as_secs()
+                )));
+            }
+        }
     } else {
-        let client = Arc::new(Mutex::new(McpClient::connect(spec, sampling).await?));
-        let tools = client.lock().await.list_tools().await?;
+        let tail = Arc::new(std::sync::Mutex::new(StderrTail::default()));
+        let deadline = tokio::time::Instant::now() + startup;
+        let connected = tokio::time::timeout_at(
+            deadline,
+            McpClient::connect_with_tail(spec, sampling, Arc::clone(&tail)),
+        )
+        .await;
+        let mut client = match connected {
+            Ok(Ok(client)) => client,
+            Ok(Err(error)) => return Err(error),
+            Err(_) => {
+                // The timed-out future dropped the client, which killed the
+                // child; give the stderr pump a moment to drain its last lines.
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                return Err(McpError::Startup(format!(
+                    "stdio startup exceeded {}s (helper -> node -> initialize); stderr tail:\n{}",
+                    startup.as_secs(),
+                    stderr_snapshot(&tail)
+                )));
+            }
+        };
+        let listed =
+            tokio::time::timeout_at(deadline, client.list_tools_with_timeout(startup)).await;
+        let tools = match listed {
+            Ok(Ok(tools)) => tools,
+            Ok(Err(error)) => {
+                let snapshot = client.collect_stderr_tail().await;
+                return Err(McpError::Startup(format!(
+                    "stdio tools/list: {error}; stderr tail:\n{snapshot}"
+                )));
+            }
+            Err(_) => {
+                // Drop (and kill) the client before reading the final stderr.
+                drop(client);
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                return Err(McpError::Startup(format!(
+                    "stdio startup exceeded {}s before tools/list completed; stderr tail:\n{}",
+                    startup.as_secs(),
+                    stderr_snapshot(&tail)
+                )));
+            }
+        };
+        let client = Arc::new(Mutex::new(client));
         (McpBackend::Stdio(client), tools)
     };
 
@@ -1664,8 +1869,9 @@ mod tests {
     };
 
     use super::{
-        McpError, McpSandbox, confine_mcp_with, parse_sse_data, parse_sse_response_requests,
-        sandbox_warnings,
+        DEFAULT_STARTUP_TIMEOUT_SECS, McpError, McpSandbox, REQUEST_TIMEOUT, confine_mcp_with,
+        parse_sse_data, parse_sse_response_requests, sandbox_warnings, startup_timeout_for,
+        startup_timeout_warning,
     };
 
     struct FakeBackend;
@@ -1820,5 +2026,31 @@ mod tests {
             Some("{\"a\":1}\n{\"b\":2}".to_owned())
         );
         assert_eq!(parse_sse_data("event: ping"), None);
+    }
+
+    #[test]
+    fn mcp_startup_timeout_defaults_to_30() {
+        assert_eq!(DEFAULT_STARTUP_TIMEOUT_SECS, 30);
+        assert_eq!(startup_timeout_for(30), std::time::Duration::from_secs(30));
+        // Defensive fallback for library callers: 0 is not an override.
+        assert_eq!(startup_timeout_for(0), std::time::Duration::from_secs(30));
+        assert!(startup_timeout_warning(30).is_none());
+        assert!(startup_timeout_warning(0).is_none());
+        // The per-request budget is a different product constant and stays 30 s.
+        assert_eq!(REQUEST_TIMEOUT, std::time::Duration::from_secs(30));
+    }
+
+    #[test]
+    fn mcp_startup_timeout_override_warns() {
+        let warning = startup_timeout_warning(120).expect("an explicit override must warn");
+        assert!(warning.starts_with("warning: "), "{warning}");
+        assert!(warning.contains("120s"), "{warning}");
+        assert!(warning.contains("default 30s"), "{warning}");
+        assert_eq!(
+            startup_timeout_for(120),
+            std::time::Duration::from_secs(120)
+        );
+        // A shorter diagnostic override also warns.
+        assert!(startup_timeout_warning(5).is_some());
     }
 }

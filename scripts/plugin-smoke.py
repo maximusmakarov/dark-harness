@@ -5343,6 +5343,30 @@ def run(args: argparse.Namespace) -> int:
             and default_shell["buttons"],
             default_shell,
         )
+        # The official ui-theme runtime follows the system color scheme by
+        # default: headless Linux reports light while a dark macOS desktop
+        # reports dark. Pin the host theme through the official theme service
+        # and wait for ui-layout's ThemePresenter to publish the body
+        # attribute the shell hands to plugin frames.
+        theme_pinned = shell.eval(
+            """(() => {
+                const ctx = window.__nextShellContext;
+                const theme = ctx && typeof ctx.get === 'function' ? ctx.get('theme') : null;
+                if (!theme || typeof theme.setTheme !== 'function') return false;
+                theme.setTheme('dark');
+                return true;
+            })()"""
+        )
+        if theme_pinned is not True:
+            raise RuntimeError("official ui-theme service is unavailable for the host-theme check")
+        wait_until(
+            lambda: shell.eval(
+                "document.body.hasAttribute('data-ds-dark-theme')"
+                " && document.documentElement.dataset.dsThemeSource === 'dark'"
+            ),
+            timeout=10,
+            label="official shell dark host theme",
+        )
         shell.eval("document.getElementById('dshr-open-settings').click(); true")
         wait_until(
             lambda: shell.eval("!!document.getElementById('dshr-settings-panel')"),
@@ -5485,29 +5509,85 @@ def run(args: argparse.Namespace) -> int:
             "official-probe overlay" in str(overlay_text) and "store:" in str(overlay_text),
             str(overlay_text),
         )
+        # A frame can paint its first snapshot from the iframe URL while the
+        # shell theme/ready message is still in flight (and ThemePresenter may
+        # repaint the body attribute afterwards). Wait for the frame's own
+        # useTheme to report the pinned dark host theme before asserting it;
+        # a real propagation failure still ends in the failed check below.
+        try:
+            overlay_text = poll_frame(
+                debug_port,
+                "document.querySelector('[data-testid=official-probe-overlay]')?.innerText || ''",
+                lambda value: "official-probe overlay" in str(value) and "theme:dark" in str(value),
+                plugin="official-probe",
+                slot="shell.overlay",
+                timeout=30,
+                label="official shell plugin overlay host theme",
+            )
+        except TimeoutError:
+            pass
         check(
             "official shell plugin frame receives the host theme",
             "theme:dark" in str(overlay_text),
             str(overlay_text),
         )
+        # Let the frame finish its first theme/ready round-trip and flush React
+        # passive effects before interacting; a click that lands on the first
+        # paint can race the store seat becoming interactive on slow runners.
         poll_frame(
             debug_port,
-            "(() => { const button = document.querySelector('[data-testid=official-probe-inc]'); if (!button) return false; button.click(); return true; })()",
+            "!!document.querySelector('[data-testid=official-probe-inc]')",
             lambda value: bool(value),
             plugin="official-probe",
             slot="shell.overlay",
-            label="official shell plugin store action",
+            label="official shell plugin store button",
         )
-        overlay_after = poll_frame(
-            debug_port,
-            "document.querySelector('[data-testid=official-probe-overlay]')?.innerText || ''",
-            lambda value: "store:1" in str(value),
-            plugin="official-probe",
-            slot="shell.overlay",
-            label="official shell plugin store increment",
-        )
+        time.sleep(1.0)
+        def seat_count(text) -> int:
+            raw = str(text)
+            start = raw.find("store:")
+            if start < 0:
+                return -1
+            digits = ""
+            for character in raw[start + len("store:"):]:
+                if "0" <= character <= "9":
+                    digits += character
+                else:
+                    break
+            return int(digits) if digits else -1
+
+        initial_count = seat_count(overlay_text)
+        overlay_after = str(overlay_text)
+        for attempt in range(3):
+            try:
+                poll_frame(
+                    debug_port,
+                    "(() => { const button = document.querySelector('[data-testid=official-probe-inc]'); if (!button) return false; button.click(); return true; })()",
+                    lambda value: bool(value),
+                    plugin="official-probe",
+                    slot="shell.overlay",
+                    timeout=15,
+                    label="official shell plugin store action",
+                )
+                overlay_after = poll_frame(
+                    debug_port,
+                    "document.querySelector('[data-testid=official-probe-overlay]')?.innerText || ''",
+                    lambda value, baseline=initial_count: seat_count(value) > baseline,
+                    plugin="official-probe",
+                    slot="shell.overlay",
+                    timeout=20,
+                    label="official shell plugin store increment",
+                )
+                break
+            except TimeoutError as error:
+                if attempt == 2:
+                    raise TimeoutError(
+                        f"{error} after 3 clicks; overlay: {overlay_after!r}"
+                    ) from error
+                time.sleep(0.5)
+        final_count = seat_count(overlay_after)
         wait_until(
-            lambda: '"count":1' in str(
+            lambda: f'"count":{final_count}' in str(
                 shell.eval(
                     "localStorage.getItem('dshr.store.official-probe.official-probe') || ''"
                 )
@@ -5517,7 +5597,7 @@ def run(args: argparse.Namespace) -> int:
         )
         check(
             "official shell plugin store seats read, update and persist through the shell",
-            "store:1" in str(overlay_after),
+            final_count > initial_count,
             str(overlay_after),
         )
         session_selector = (

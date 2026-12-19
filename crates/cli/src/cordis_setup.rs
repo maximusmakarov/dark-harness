@@ -36,6 +36,7 @@ pub fn specs(config: &Config) -> Vec<dshr_cordis::CordisPluginSpec> {
                         allow_read_roots: config.sandbox.allow_read.clone(),
                     },
                 },
+                startup_timeout_secs: plugin.sandbox.startup_timeout_secs,
             }
         })
         .collect()
@@ -63,5 +64,43 @@ pub async fn register(registry: &ToolRegistry, config: &Config, home: &Path) {
                 tracing::warn!(plugin = %name, %error, "cordis plugin skipped");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dshr_config::ConfigLoader;
+
+    #[test]
+    fn configured_startup_timeout_reaches_the_cordis_spec() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let write_config = |text: &str| {
+            std::fs::write(dir.path().join("config.yaml"), text).expect("config");
+            ConfigLoader::new(dir.path(), "default")
+                .with_patches(Vec::new())
+                .load()
+                .expect("load")
+        };
+
+        let default_loaded =
+            write_config("plugins:\n  cordis:\n    - name: probe\n      entry: plugin.mjs\n");
+        let default_specs = specs(&default_loaded.config);
+        assert_eq!(default_specs.len(), 1);
+        assert_eq!(
+            default_specs[0].startup_timeout_secs, 30,
+            "the product default must reach the Cordis spec"
+        );
+
+        let loaded = write_config(
+            "plugins:\n  cordis:\n    - name: probe\n      entry: plugin.mjs\n      sandbox:\n        startup_timeout_secs: 47\n",
+        );
+        let configured = specs(&loaded.config);
+        assert_eq!(configured.len(), 1);
+        assert_eq!(configured[0].name, "probe");
+        assert_eq!(
+            configured[0].startup_timeout_secs, 47,
+            "plugins.cordis[].sandbox.startup_timeout_secs must reach CordisPluginSpec/manager"
+        );
     }
 }

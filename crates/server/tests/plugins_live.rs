@@ -111,6 +111,7 @@ async fn state_with_internal(
             env: Default::default(),
             grants: dshr_cordis::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         }])
         .await;
     let provider = Arc::new(ScriptedProvider::new(

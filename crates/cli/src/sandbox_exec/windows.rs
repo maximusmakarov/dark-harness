@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dshr_sandbox::{SandboxMode, SandboxPolicy, denied_read_matches, ensure_network_supported};
-use sandboxrs_windows::{Sandbox, Stdio};
+use sandboxrs_windows::{Sandbox, SandboxChild, Stdio};
+
+const DEFAULT_SETUP_TIMEOUT_SECS: u64 = 300;
 
 pub fn execute(
     policy: &SandboxPolicy,
@@ -20,18 +22,57 @@ pub fn execute(
     let timeout = std::env::var("DSHR_SANDBOX_SETUP_TIMEOUT_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(300);
+        .unwrap_or(DEFAULT_SETUP_TIMEOUT_SECS);
     let policy = policy.clone();
-    crate::sandbox_exec::run_with_timeout(std::time::Duration::from_secs(timeout), move || {
-        execute_inner(&policy, &program, &args)
-    })
+    let (setup_tx, setup_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let (result_tx, result_rx) = std::sync::mpsc::channel::<Result<ExitCode, String>>();
+    // The setup deadline covers preparation and spawn only. The child stays
+    // owned by this worker thread for its whole life: after `setup_tx` reports
+    // the successful spawn, waiting has no deadline. The child's own lifetime
+    // limit is `DSHR_SANDBOX_TIMEOUT_SECS` (`0` means no limit) and is enforced
+    // by the sandbox Job Object. A setup failure or timeout stays fail-closed:
+    // the worker never spawns after reporting an error, and dropping a child
+    // that was created after the deadline terminates its Job Object.
+    std::thread::spawn(move || {
+        let mut prepared = match prepare(&policy, &program, &args) {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                let _ = setup_tx.send(Err(error));
+                return;
+            }
+        };
+        if setup_tx.send(Ok(())).is_err() {
+            // The parent already gave up on setup: fail closed.
+            return;
+        }
+        let result = run_child(&mut prepared);
+        restore_secret_inheritance(&prepared.hardened);
+        let _ = result_tx.send(result);
+    });
+    match setup_rx.recv_timeout(std::time::Duration::from_secs(timeout)) {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(error),
+        Err(_) => return Err(format!("sandbox setup exceeded {timeout}s")),
+    }
+    result_rx
+        .recv()
+        .map_err(|_| "sandbox child waiter stopped unexpectedly".to_owned())?
 }
 
-fn execute_inner(
+struct Prepared {
+    child: SandboxChild,
+    hardened: Vec<PathBuf>,
+    timing: bool,
+    inherited: bool,
+}
+
+fn prepare(
     policy: &SandboxPolicy,
     program: &OsString,
     args: &[OsString],
-) -> Result<ExitCode, String> {
+) -> Result<Prepared, String> {
+    let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
+    let setup_started = std::time::Instant::now();
     let workspace = policy.workspace.as_path();
     let read_only = policy.mode == SandboxMode::ReadOnly;
     let base = if read_only {
@@ -76,6 +117,7 @@ fn execute_inner(
             && !writable_roots
                 .iter()
                 .any(|allowed| root.starts_with(allowed.as_path()))
+            && !appcontainer_reads_by_default(root)
         {
             builder = builder.read_only(root);
         }
@@ -89,9 +131,6 @@ fn execute_inner(
     if let Some(dir) = std::env::var_os("DSHR_SANDBOX_RW_DIR").filter(|dir| !dir.is_empty()) {
         builder = builder.read_write(dir);
     }
-    // Opt-in phase timing: AppContainer setup dominates cramped Windows hosts,
-    // and the numbers decide whether a persistent helper is paying off.
-    let timing = std::env::var_os("DSHR_SANDBOX_TIMING").is_some();
     let started = std::time::Instant::now();
     let mut metadata_roots = vec![workspace.to_path_buf(), base.clone()];
     metadata_roots.extend(policy.writable_roots.iter().cloned());
@@ -100,10 +139,15 @@ fn execute_inner(
         metadata_roots.push(PathBuf::from(dir));
     }
     let sandbox = builder.build().map_err(|error| error.to_string())?;
-    grant_ancestor_metadata(&metadata_roots);
     if timing {
         eprintln!("dshr sandbox timing: build {:?}", started.elapsed());
     }
+    let started = std::time::Instant::now();
+    grant_ancestor_metadata(&metadata_roots);
+    if timing {
+        eprintln!("dshr sandbox timing: ancestors {:?}", started.elapsed());
+    }
+    let started = std::time::Instant::now();
     // AppContainer tokens include the user's `Users`/`Authenticated Users`
     // groups, so a file in the workspace inherits read access from the parent
     // directory regardless of a deny ACE for the package SID. Secret files
@@ -129,6 +173,9 @@ fn execute_inner(
             hardened.push(path);
         }
     }
+    if timing {
+        eprintln!("dshr sandbox timing: hardening {:?}", started.elapsed());
+    }
 
     // `inherit` is used by the persistent bash shell: the helper is only a
     // launcher and must not own the pipes, so the shell keeps its stdio for the
@@ -147,7 +194,7 @@ fn execute_inner(
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| workspace.to_path_buf());
-    let mut child = match sandbox
+    let child = match sandbox
         .command(program)
         .args(args)
         .current_dir(&cwd)
@@ -164,27 +211,55 @@ fn execute_inner(
     };
     if timing {
         eprintln!("dshr sandbox timing: spawn {:?}", started.elapsed());
+        eprintln!("dshr sandbox timing: setup {:?}", setup_started.elapsed());
     }
+    Ok(Prepared {
+        child,
+        hardened,
+        timing,
+        inherited,
+    })
+}
+
+/// Windows system roots already grant AppContainer read/execute through their
+/// default ACLs (as the vendored sandbox crate notes). Explicitly granting a
+/// read ACE on `C:\Windows\System32` or `C:\Program Files*` would make the
+/// sandbox builder propagate that ACE across the whole tree, which on a cold
+/// runner costs more than the 30 s MCP startup budget. PATH entries for bare
+/// MCP commands include those roots, so skip the redundant grant.
+fn appcontainer_reads_by_default(root: &Path) -> bool {
+    let root = root.to_string_lossy().to_lowercase();
+    [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+    ]
+    .into_iter()
+    .filter_map(std::env::var_os)
+    .map(|base| base.to_string_lossy().to_lowercase())
+    .any(|base| {
+        let base = base.trim_end_matches('\\');
+        root == base || root.starts_with(&format!("{base}\\"))
+    })
+}
+
+fn run_child(prepared: &mut Prepared) -> Result<ExitCode, String> {
+    let inherited = prepared.inherited;
+    let timing = prepared.timing;
+    let started = std::time::Instant::now();
     if inherited {
-        let status = match child.wait() {
-            Ok(status) => status,
-            Err(error) => {
-                restore_secret_inheritance(&hardened);
-                return Err(error.to_string());
-            }
-        };
-        restore_secret_inheritance(&hardened);
+        let status = prepared.child.wait().map_err(|error| error.to_string())?;
         if timing {
             eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
         }
         let code = status.code().unwrap_or(1);
         return Ok(ExitCode::from((code & 0xff) as u8));
     }
-    let started = std::time::Instant::now();
-    let output = child
+    let output = prepared
+        .child
         .wait_with_output()
         .map_err(|error| error.to_string())?;
-    restore_secret_inheritance(&hardened);
     if timing {
         eprintln!("dshr sandbox timing: wait {:?}", started.elapsed());
     }
@@ -206,8 +281,9 @@ fn execute_inner(
 /// FILE_READ_ATTRIBUTES ACE to `ALL RESTRICTED APPLICATION PACKAGES` on each
 /// ancestor directory: metadata/traversal only, no listing or file reads. The
 /// well-known SID keeps the ACE idempotent across runs; best effort because an
-/// ancestor may be owned by an administrator. We call icacls here instead of
-/// SetNamedSecurityInfoW, which re-walks the whole tree (C:\ would hang).
+/// ancestor may be owned by an administrator. Grant the ACE directly with
+/// `SetFileSecurityW`: `icacls /grant` walks the subtree and on a cold runner
+/// spends minutes on `C:\`, while the product MCP startup budget is 30 s.
 fn grant_ancestor_metadata(roots: &[PathBuf]) {
     let mut ancestors: BTreeSet<PathBuf> = BTreeSet::new();
     for root in roots {
@@ -226,28 +302,11 @@ fn grant_ancestor_metadata(roots: &[PathBuf]) {
         }
     }
     for ancestor in ancestors {
-        let system_root = std::env::var_os("SystemRoot")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        let icacls = system_root.join("System32").join("icacls.exe");
-        let result = std::process::Command::new(&icacls)
-            .arg(&ancestor)
-            .args(["/grant", "*S-1-15-2-2:(S,RA)"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .output();
-        match result {
-            Ok(output) if output.status.success() => {}
-            Ok(output) => eprintln!(
-                "dshr sandbox: ancestor metadata {}: {}",
-                ancestor.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
-            Err(error) => eprintln!(
+        if let Err(error) = sandboxrs_windows::grant_ancestor_read_attributes(&ancestor) {
+            eprintln!(
                 "dshr sandbox: ancestor metadata {}: {error}",
                 ancestor.display()
-            ),
+            );
         }
     }
 }

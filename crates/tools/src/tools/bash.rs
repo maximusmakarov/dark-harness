@@ -218,13 +218,10 @@ fn windows_shell_command(command: &str, shell: &Shell) -> Result<(String, String
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-fn spawn_windows_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
-    let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
-    if work_dir.exists() {
-        let _ = std::fs::remove_dir_all(&work_dir);
-    }
-    std::fs::create_dir_all(&work_dir)
-        .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
+fn persistent_shell_command(
+    sandbox: Option<&Arc<Sandbox>>,
+    work_dir: &std::path::Path,
+) -> Result<Command, ToolError> {
     let program = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned());
     let args = vec!["/Q".to_owned(), "/D".to_owned()];
     let (program, args) = if let Some(sandbox) = sandbox {
@@ -240,7 +237,24 @@ fn spawn_windows_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<
         .args(args)
         .env("PROMPT", PROMPT_SENTINEL)
         .env("DSHR_SANDBOX_STDIO", "inherit")
-        .env("DSHR_SANDBOX_RW_DIR", &work_dir);
+        .env("DSHR_SANDBOX_RW_DIR", work_dir)
+        // Persistent bash lifetime is the session lifetime: the helper must
+        // not impose a command timeout on the long-lived shell. When the
+        // session drops the shell, the helper is killed and its Job Object
+        // (`KILL_ON_JOB_CLOSE`) terminates the whole shell tree.
+        .env("DSHR_SANDBOX_TIMEOUT_SECS", "0");
+    Ok(command)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn spawn_windows_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, ToolError> {
+    let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
+    if work_dir.exists() {
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+    std::fs::create_dir_all(&work_dir)
+        .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
+    let command = persistent_shell_command(sandbox, &work_dir)?;
     spawn_shell_common(command, ctx, Some(work_dir))
 }
 
@@ -254,27 +268,52 @@ fn spawn_shell(ctx: &ToolCtx, sandbox: Option<&Arc<Sandbox>>) -> Result<Shell, T
         // Each command writes into its own temp file: a background child that
         // inherits the shell's stdout can only append to that (already removed)
         // file, so its late output cannot leak into the next call's result.
+        //
+        // The scratch directory is pre-created and added to the sandbox policy
+        // as a whole readable/writable root. A protected Linux read scope
+        // splits every directory that can contain a denied name into a
+        // directory-listing rule plus per-file rules; a temp file created
+        // later there would be writable but unreadable (mktemp even opens it
+        // O_RDWR and fails), which left the persistent shell unable to capture
+        // output on Linux.
+        let work_dir = std::env::temp_dir().join(format!("dshr-bash-{}", ctx.session_id.as_str()));
+        if work_dir.exists() {
+            let _ = std::fs::remove_dir_all(&work_dir);
+        }
+        std::fs::create_dir_all(&work_dir)
+            .map_err(|error| ToolError::Failed(format!("create shell scratch dir: {error}")))?;
         let script = r#"trap 'printf "\n__DSHR_DONE_%s__%s\n" "$__dshr_marker" "$?"' EXIT
 exec 2>&1
 __dshr_marker=init
 while IFS= read -r line; do
-  tmp=$(mktemp "${TMPDIR:-/tmp}/dshr-bash.XXXXXX") || break
+  tmp=$(mktemp "${DSHR_BASH_TMPDIR:-/tmp}/dshr-bash.XXXXXX") || break
   eval "$line" >"$tmp" 2>&1
   __dshr_code=$?
   cat "$tmp"
   rm -f "$tmp"
   printf '\n__DSHR_DONE_%s__%s\n' "$__dshr_marker" "$__dshr_code"
 done"#;
+        let sandbox = sandbox.map(|sandbox| {
+            let mut policy = sandbox.policy().clone();
+            if !policy.writable_roots.contains(&work_dir) {
+                policy.writable_roots.push(work_dir.clone());
+            }
+            if !policy.readable_roots.contains(&work_dir) {
+                policy.readable_roots.push(work_dir.clone());
+            }
+            Arc::new(sandbox.with_policy(policy))
+        });
         let mut command = Command::new("sh");
         command.args(["-c", script]);
-        if let Some(sandbox) = sandbox {
+        if let Some(sandbox) = &sandbox {
             let confined = sandbox
                 .confine("sh", &["-c".to_owned(), script.to_owned()])
                 .map_err(|error| ToolError::Denied(error.to_string()))?;
             command = Command::new(confined.program);
             command.args(confined.args);
         }
-        spawn_shell_common(command, ctx, None)
+        command.env("DSHR_BASH_TMPDIR", &work_dir);
+        spawn_shell_common(command, ctx, Some(work_dir))
     }
 }
 
@@ -542,13 +581,26 @@ mod windows_tests {
         let first = tool
             .execute(
                 &ctx,
-                json!({"command": "start /b cmd /c \"ping -n 3 127.0.0.1 >nul & echo leaked\" & echo first"}),
+                json!({"command": "start /b cmd /c \"ping -n 3 127.0.0.1 >nul & echo leaked & echo done>background-done.txt\" & echo first"}),
             )
             .await
             .expect("first");
         assert!(first.content.contains("first"), "{}", first.content);
 
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        // Wait for the background command's own completion marker instead of
+        // racing a fixed 2 s sleep against `ping` on a cold runner. The marker
+        // is written after `echo leaked`, so the late output has been produced
+        // before the next call starts.
+        let marker = dir.path().join("background-done.txt");
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        while !marker.exists() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "background command did not finish within 30 s"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
         let second = tool
             .execute(&ctx, json!({"command": "echo second"}))
             .await
@@ -570,5 +622,129 @@ mod windows_tests {
             .expect("bash");
         assert!(outcome.is_error);
         assert!(outcome.content.contains("exit: 3"), "{}", outcome.content);
+    }
+
+    #[test]
+    fn persistent_bash_lifetime_is_session() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let work_dir = dir.path().join("scratch");
+        std::fs::create_dir_all(&work_dir).expect("scratch");
+        let command = persistent_shell_command(None, &work_dir).expect("command");
+        let envs: HashMap<_, _> = command
+            .as_std()
+            .get_envs()
+            .map(|(key, value)| (key.to_os_string(), value.map(std::ffi::OsStr::to_os_string)))
+            .collect();
+        let env = |name: &str| {
+            envs.get(std::ffi::OsStr::new(name))
+                .and_then(|value| value.as_deref())
+        };
+        // `0` removes the helper's process-lifetime limit; the shell is meant
+        // to live as long as the session. This test proves only that the
+        // helper is configured that way (plus inherit stdio and the scratch
+        // dir). It is NOT proof of termination: the AppContainer lifetime is
+        // exercised on Windows by
+        // `persistent_shell_survives_setup_timeout_and_dies_with_session` in
+        // crates/cli/tests/windows_sandbox.rs (survives the setup deadline,
+        // then the shell tree reaches EOF when the session/helper is dropped).
+        assert_eq!(
+            env("DSHR_SANDBOX_TIMEOUT_SECS"),
+            Some(std::ffi::OsStr::new("0"))
+        );
+        assert_eq!(
+            env("DSHR_SANDBOX_STDIO"),
+            Some(std::ffi::OsStr::new("inherit"))
+        );
+        assert_eq!(env("DSHR_SANDBOX_RW_DIR"), Some(work_dir.as_os_str()));
+    }
+
+    fn sandbox_wrapper() -> PathBuf {
+        if let Some(path) =
+            std::env::var_os("DSHR_SANDBOX_WRAPPER").filter(|value| !value.is_empty())
+        {
+            return PathBuf::from(path);
+        }
+        // cargo places this test harness under target/<triple>/debug/build or
+        // target/<triple>/debug/deps; the AppContainer wrapper is the CLI
+        // binary built at target/<triple>/debug/dshr.exe by the dshr-cli test
+        // builds. Using the test harness itself as the wrapper would never
+        // implement __sandbox-exec.
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                let mut dir = exe.parent();
+                while let Some(current) = dir {
+                    let candidate = current.join("dshr.exe");
+                    if candidate.is_file() {
+                        return Some(candidate);
+                    }
+                    dir = current.parent();
+                }
+                None
+            })
+            .unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn persistent_bash_runs_under_appcontainer_and_helper_dies_with_session() {
+        let wrapper = sandbox_wrapper();
+        if !wrapper.is_file() {
+            if std::env::var("DSHR_REQUIRE_LIVE").is_ok_and(|value| value == "1") {
+                panic!(
+                    "DSHR_REQUIRE_LIVE=1 but the AppContainer helper wrapper {} is missing (set DSHR_SANDBOX_WRAPPER or build the dshr CLI)",
+                    wrapper.display()
+                );
+            }
+            eprintln!(
+                "skip: AppContainer helper wrapper {} is unavailable (persistent_bash_runs_under_appcontainer_and_helper_dies_with_session)",
+                wrapper.display()
+            );
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = dir.path().join("workspace");
+        std::fs::create_dir_all(&workspace).expect("workspace");
+        let ctx = ctx(&workspace);
+        let sandbox = Arc::new(Sandbox::with_wrapper(
+            dshr_sandbox::SandboxPolicy::workspace_write(&workspace),
+            wrapper,
+        ));
+        let tool = BashTool::new(Some(sandbox));
+        let outcome = tool
+            .execute(&ctx, json!({"command": "echo appcontainer-persistent-ok"}))
+            .await
+            .expect("bash under AppContainer");
+        assert!(
+            outcome.content.contains("appcontainer-persistent-ok"),
+            "{}",
+            outcome.content
+        );
+        // The helper is the direct child; its Job Object owns the cmd tree.
+        let helper_pid = {
+            let shells = tool.shells.lock().await;
+            shells.values().next().and_then(|shell| shell.child.id())
+        }
+        .expect("persistent shell helper pid");
+        // Dropping the tool is the session-close path: Shell::drop kills the
+        // helper, whose Job Object (KILL_ON_JOB_CLOSE) terminates the shell.
+        drop(tool);
+        let pid = helper_pid;
+        // Generous test deadline: a cold runner may take a moment to reap the
+        // helper and its Job Object, but a surviving helper is still caught.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let output = std::process::Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+                .output()
+                .expect("tasklist");
+            let text = String::from_utf8_lossy(&output.stdout);
+            if !text.contains(&pid.to_string()) {
+                break;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                panic!("persistent bash helper process {pid} survived session drop: {text}");
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 }

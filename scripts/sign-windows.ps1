@@ -46,11 +46,18 @@ if (-not $signtool) {
     if ($env:ProgramFiles) { $kits += (Join-Path $env:ProgramFiles 'Windows Kits\10\bin') }
     foreach ($kit in $kits) {
         if (-not (Test-Path $kit)) { continue }
-        $found = Get-ChildItem -Path $kit -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1
-        if ($found) { $signtool = $found.FullName; break }
+        # SDK versions live directly under bin\<version>\x64\signtool.exe.
+        # Do not recurse the whole Windows Kits tree: on a cold runner that
+        # walk alone can outlast the job.
+        $direct = Join-Path $kit 'x64\signtool.exe'
+        if (Test-Path -LiteralPath $direct) { $signtool = $direct; break }
+        $versions = Get-ChildItem -Path $kit -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending
+        foreach ($version in $versions) {
+            $candidate = Join-Path $version.FullName 'x64\signtool.exe'
+            if (Test-Path -LiteralPath $candidate) { $signtool = $candidate; break }
+        }
+        if ($signtool) { break }
     }
 }
 if (-not $signtool) {

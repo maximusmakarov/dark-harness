@@ -40,6 +40,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -117,6 +118,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -182,6 +184,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -246,6 +249,7 @@ export default {
                 write: Vec::new(),
             },
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -321,6 +325,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -388,6 +393,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -506,6 +512,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -756,6 +763,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -931,6 +939,7 @@ async fn real_deepseek_balance_usage_route_reads_session_projections() {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1045,6 +1054,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1131,6 +1141,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1234,6 +1245,7 @@ export default { apply(ctx) {} };
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1288,6 +1300,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1350,6 +1363,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1428,6 +1442,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1501,6 +1516,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1611,6 +1627,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1712,6 +1729,7 @@ export default {
             env,
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1764,8 +1782,10 @@ export default {
     // The server relay holds the same `<file>.lock`; a held sentinel wins.
     let lock = document.with_extension("json.lock");
     std::fs::write(&lock, "server").expect("lock");
+    // Generous test deadline (the plugin's own lock wait is 50 ms): a cold
+    // sidecar round trip must not be mistaken for a hung lock path.
     let busy = tokio::time::timeout(
-        std::time::Duration::from_secs(2),
+        std::time::Duration::from_secs(10),
         tool.execute(
             &ctx,
             json!({"entry": "@scope/forms", "ops": ops, "expected": 8}),
@@ -1834,6 +1854,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -1936,6 +1957,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -2073,6 +2095,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -2124,7 +2147,7 @@ export default {
 
     let locator = value["spill"]["locator"].as_str().expect("locator");
     assert!(
-        locator.starts_with(dir.path().join(".dshr/spills").to_str().unwrap()),
+        std::path::Path::new(locator).starts_with(dir.path().join(".dshr").join("spills")),
         "{locator}"
     );
     assert!(locator.ends_with("weird_name.txt"), "{locator}");
@@ -2234,6 +2257,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -2360,6 +2384,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -2449,6 +2474,7 @@ export default {
                 env,
                 grants: dshr_config::CordisGrants::default(),
                 sandbox: dshr_cordis::CordisSandbox::Unconfined,
+                startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
             },
             dir,
         )
@@ -2599,6 +2625,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -2830,6 +2857,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -3147,6 +3175,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -3241,6 +3270,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -3344,6 +3374,7 @@ export default {{
                 env: Default::default(),
                 grants: dshr_config::CordisGrants::default(),
                 sandbox: dshr_cordis::CordisSandbox::Unconfined,
+                startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
             },
             dir.path(),
         )
@@ -3461,6 +3492,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -3622,6 +3654,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -3742,6 +3775,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )
@@ -3884,6 +3918,7 @@ export default {
             env: Default::default(),
             grants: dshr_config::CordisGrants::default(),
             sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
         },
         dir.path(),
     )

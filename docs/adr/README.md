@@ -58,5 +58,7 @@
 | [050](050-plugin-skill-providers.md) | Плагинные skill-провайдеры через control tool sidecar | Accepted |
 | [051](051-formal-verification.md) | Формальная верификация: TLA+ для протоколов, Anneal для чистого ядра approvals | Accepted |
 | [052](052-plugin-route-auth.md) | Аутентификация plugin-маршрутов как в reference: auth-политика и per-frame capability | Accepted |
+| [053](053-doctor-readiness.md) | Готовность `dshr doctor`: `ready`, `validated` и exit codes (D-7) | Accepted |
+| [054](054-full-access-ack.md) | Full access: серверный ack, аудит и видимые опасные режимы (D-4) | Accepted |
 
 Шаблон: [000-template.md](000-template.md).

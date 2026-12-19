@@ -820,3 +820,17 @@ async fn serve_model_flag_without_provider_keeps_the_canonical_route() {
 
     server.stop();
 }
+
+#[tokio::test]
+async fn serve_read_only_starts_with_the_read_only_access_mode() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let server = Server::start_with(&home, &["--read-only"], &[]).await;
+
+    let (status, health) = server.get("/v1/health").await;
+    assert_eq!(status, reqwest::StatusCode::OK, "{health}");
+    assert_eq!(health["permission_mode"], json!("read_only"), "{health}");
+    assert_eq!(health["access"]["mode"], json!("read_only"), "{health}");
+    assert_eq!(health["access"]["full_access"], json!(false), "{health}");
+
+    server.stop();
+}

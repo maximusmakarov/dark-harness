@@ -50,6 +50,17 @@ Dark Harness release (formerly dshr):
   desktop first-run flow and the `doctor` contract are documented in the API,
   configuration, desktop and ADR pages.
 
+### Access control
+
+- `dshr serve --read-only` starts the server in read-only mode (mutually
+  exclusive with `--danger`); `/v1/health` reports the mode and the official
+  `/` access menu disables workspace-write, Full access and auto review.
+- The `/` session Full-access banner no longer appears when Plan, Question or
+  Orchestration is selected on a `--danger` server without an explicit session
+  access level, because the server applies the read-only preset for that turn.
+  An explicit Full access level still overrides the preset and keeps the
+  banner.
+
 ### Sandbox and long-lived MCP/Cordis
 
 - Windows AppContainer helper: the setup timeout now bounds only preparation

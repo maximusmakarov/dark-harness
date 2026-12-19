@@ -708,6 +708,9 @@ def run(args: argparse.Namespace) -> int:
     danger_server = None
     danger_home: Path | None = None
     danger_workspace: Path | None = None
+    readonly_server = None
+    readonly_home: Path | None = None
+    readonly_workspace: Path | None = None
     market_index_url = ""
     market_registry_url = ""
     market_port = 0
@@ -4965,14 +4968,14 @@ window.__ModuleLoader__.load({
         # and the server-level banners come from /v1/health access.banners.
         # ------------------------------------------------------------------
         def official_api(
-            method: str, path: str, body: dict | None = None
+            method: str, path: str, body: dict | None = None, port: int | None = None
         ) -> tuple[int, dict]:
             data = None if body is None else json.dumps(body).encode()
             headers = {"Authorization": f"Bearer {TOKEN}"}
             if body is not None:
                 headers["Content-Type"] = "application/json"
             request = urllib.request.Request(
-                f"http://127.0.0.1:{serve_port}{path}",
+                f"http://127.0.0.1:{port or serve_port}{path}",
                 data=data,
                 method=method,
                 headers=headers,
@@ -7425,6 +7428,179 @@ window.__ModuleLoader__.load({
             danger_banners,
         )
 
+        # A read-only role preset must not inherit `serve --danger` when the
+        # session has no explicit access level. The server-level banner remains,
+        # but the session Full-access banner must disappear; switching back to
+        # Coding restores the inherited mode and its banner.
+        danger_sessions = (
+            official_api("GET", "/v1/sessions", port=danger_port)[1].get("sessions")
+            or []
+        )
+        if not danger_sessions:
+            raise RuntimeError("danger server scenario needs a session")
+        danger_session_id = str(danger_sessions[0]["id"])
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-preset-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="danger server preset menu",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-preset-option-plan').click(); true",
+        )
+        wait_preset_state("plan")
+        smoke.wait_until(
+            lambda: official_api(
+                "GET",
+                f"/v1/sessions/{danger_session_id}/permission",
+                port=danger_port,
+            )[1].get("preset")
+            == "plan",
+            timeout=STEP_TIMEOUT,
+            label="danger server Plan persisted",
+        )
+        danger_plan_permission = official_api(
+            "GET",
+            f"/v1/sessions/{danger_session_id}/permission",
+            port=danger_port,
+        )[1]
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.querySelector('[data-session-access-banner]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="danger server Plan clears session Full-access banner",
+        )
+        danger_plan = access_snapshot()
+        check(
+            "danger server Plan without explicit access does not inherit Full access",
+            danger_plan_permission.get("access") is None
+            and danger_plan["access"] == "read_only"
+            and danger_plan["serverMode"] == "danger_full"
+            and not evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-session-access-banner]')",
+            ),
+            {"permission": danger_plan_permission, "ui": danger_plan},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.getElementById('dshr-preset-menu')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="danger server preset menu reopened",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-preset-option-coding').click(); true",
+        )
+        wait_preset_state("coding")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-session-access-banner]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="danger server Coding restores Full-access banner",
+        )
+        check(
+            "danger server Coding without explicit access inherits Full access again",
+            access_snapshot()["access"] == "danger_full"
+            and access_snapshot()["serverMode"] == "danger_full",
+            access_snapshot(),
+        )
+
+        # A read-only server exposes the read-only chip and disables every
+        # higher access level in the official menu (no fake selectable option).
+        readonly_home = Path(tempfile.mkdtemp(prefix="dshr-web-readonly-home-"))
+        readonly_workspace = Path(tempfile.mkdtemp(prefix="dshr-web-readonly-work-"))
+        (readonly_home / "cassette.json").write_text(json.dumps(CASSETTE))
+        (readonly_home / "config.yaml").write_text(
+            "version: 1\n"
+            "model:\n"
+            "  provider: deepseek-account\n"
+            "  name: deepseek-flash\n"
+            "ui:\n"
+            "  language: en\n",
+            encoding="utf-8",
+        )
+        readonly_server, readonly_port = start_serve_with_retry(
+            smoke,
+            binary,
+            readonly_home,
+            readonly_workspace,
+            readonly_home / "cassette.json",
+            extra_args=["--read-only"],
+        )
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{readonly_port}/v1/health", timeout=10
+        ) as response:
+            readonly_health = json.loads(response.read())
+        readonly_access_health = readonly_health.get("access") or {}
+        check(
+            "read-only server health reports read_only and no full access",
+            readonly_health.get("permission_mode") == "read_only"
+            and readonly_access_health.get("mode") == "read_only"
+            and readonly_access_health.get("full_access") is False,
+            readonly_access_health,
+        )
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{readonly_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell || ''",
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="read-only server official shell",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const chip = document.getElementById('dshr-access-chip');
+                    return !!chip
+                        && !chip.disabled
+                        && chip.getAttribute('data-server-mode') === 'read_only';
+                })()""",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="read-only access chip",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-access-menu')"),
+            timeout=STEP_TIMEOUT,
+            label="read-only access menu",
+        )
+        readonly_menu = access_snapshot()
+        check(
+            "read-only server disables non-read-only access levels on `/`",
+            readonly_menu["access"] == "read_only"
+            and readonly_menu["serverMode"] == "read_only"
+            and readonly_menu["accessKeys"]
+            == ["read_only", "workspace_write", "danger_full", "auto_review"]
+            and set(readonly_menu["accessDisabled"])
+            == {"workspace_write", "danger_full", "auto_review"}
+            and readonly_menu["accessSelected"] == ["read_only"],
+            readonly_menu,
+        )
+
         dt.close()
     except Exception as error:  # noqa: BLE001 - e2e reports the failure verbatim
         failures.append(f"exception: {error}")
@@ -7465,6 +7641,7 @@ window.__ModuleLoader__.load({
             clean_server,
             ru_clean_server,
             danger_server,
+            readonly_server,
         ):
             if process is not None and process.poll() is None:
                 process.terminate()
@@ -7484,6 +7661,8 @@ window.__ModuleLoader__.load({
                 ru_clean_workspace,
                 danger_home,
                 danger_workspace,
+                readonly_home,
+                readonly_workspace,
             ):
                 if path is not None:
                     shutil.rmtree(path, ignore_errors=True)

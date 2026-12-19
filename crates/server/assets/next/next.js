@@ -3064,10 +3064,17 @@
   function accessEffective(state) {
     var permission = (state && state.permission) || {};
     var health = (state && state.health) || null;
-    var accessValue = permission.access || accessServerMode(health);
-    if (ACCESS_LEVELS.indexOf(accessValue) < 0) accessValue = "workspace_write";
     var presetValue = permission.preset || (health && health.default_preset) || "coding";
     if (ACCESS_PRESETS.indexOf(presetValue) < 0) presetValue = "coding";
+    var accessValue = permission.access;
+    if (!accessValue) {
+      // The server applies role presets on top of its configured mode: Plan,
+      // Question and Orchestration stay read-only unless the session has an
+      // explicit access level. Do not inherit `serve --danger` into such a
+      // preset and show a misleading session Full-access banner.
+      accessValue = presetValue === "coding" ? accessServerMode(health) : "read_only";
+    }
+    if (ACCESS_LEVELS.indexOf(accessValue) < 0) accessValue = "workspace_write";
     return { access: accessValue, preset: presetValue };
   }
 

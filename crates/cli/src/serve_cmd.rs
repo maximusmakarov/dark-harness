@@ -45,6 +45,10 @@ pub struct ServeArgs {
     #[arg(long)]
     pub danger: bool,
 
+    /// Start in read-only mode: tools may inspect files, but writes and shell are denied
+    #[arg(long, conflicts_with = "danger")]
+    pub read_only: bool,
+
     /// Disable built-in tools
     #[arg(long)]
     pub no_tools: bool,
@@ -222,6 +226,8 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
             workspace: cwd,
             mode: if args.danger {
                 PermissionMode::DangerFull
+            } else if args.read_only {
+                PermissionMode::ReadOnly
             } else {
                 PermissionMode::WorkspaceWrite
             },
@@ -369,6 +375,7 @@ mod tests {
             model: Some("flag-model".into()),
             cassette,
             danger: false,
+            read_only: false,
             no_tools: true,
             max_steps: Some(2),
             max_tokens: Some(64),

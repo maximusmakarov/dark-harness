@@ -2,7 +2,7 @@
 
 # Dark Harness — независимая Rust-реализация концепции DeepSeek Harness
 
-**Статус (18.12.2026):** версия 0.3.0 + полный паритет (full-parity-hardening t2–t18); M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), client runtime закрыт в объёме local owner-scope parity (все 24 feature ui-пакета вендорены, официальный React-shell — штатный на `/` и в desktop), desktop-оболочка самодостаточна; свободная матрица — [docs/FULL-PARITY-PLAN.md](docs/FULL-PARITY-PLAN.md), разрывы, доказательства и внешние блокеры — [docs/COMPATIBILITY-GAPS.md](docs/COMPATIBILITY-GAPS.md), итоговый отчёт — [docs/reports/full-parity-final-2026-12-18.md](docs/reports/full-parity-final-2026-12-18.md). Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
+**Статус (19.12.2026):** версия 0.3.0 + полный паритет (full-parity-hardening t2–t18); M0–M7 закрыты, паритет с DSH 0.2.2-rc.3 по основным сценариям; Cordis-плагины работают через sidecar и шим (conformance n=11 — цель ADR-013 §6 8–12), client runtime закрыт в объёме local owner-scope parity (все 24 feature ui-пакета вендорены, официальный React-shell — штатный на `/` и в desktop), desktop-оболочка самодостаточна; свободная матрица — [docs/FULL-PARITY-PLAN.md](docs/FULL-PARITY-PLAN.md), разрывы, доказательства и внешние блокеры — [docs/COMPATIBILITY-GAPS.md](docs/COMPATIBILITY-GAPS.md), итоговый отчёт — [docs/reports/full-parity-final-2026-12-18.md](docs/reports/full-parity-final-2026-12-18.md). Документация двуязычная: русские `*.md` и английские `*.en.md` рядом, переключатель — в начале каждого файла. Что открыто и почему — [docs/TECH-DEBT.md](docs/TECH-DEBT.md); паритет по подсистемам — [docs/PARITY.md](docs/PARITY.md).
 **Проект:** Dark Harness (публичное имя с 15.12.2026). CLI/бинарь `dshr`, крейты `dshr-*`, переменные `DSHR_*` и `~/.dshr` сохранены как исторические технические идентификаторы — см. [ATTRIBUTION](docs/ATTRIBUTION.md) и [LIMITATIONS §6](docs/LIMITATIONS.md#6-юридические-и-брендовые-ограничения).
 **Референс:** текущий аудит — DeepSeek Harness `0.2.3-alpha.4`
 [`deepseek-harness@da0d984`](reference/REFERENCE.md) (`apps/desktop`,
@@ -31,7 +31,7 @@ M0–M6 (ядро) завершены; M7 — workflows, agent teams, worktrees,
 - **Песочница:** macOS Seatbelt, Linux Landlock + seccomp; Windows — AppContainer по умолчанию, fail-closed при недоступности.
 - **Интерфейсы:** TUI, HTTP/SSE + Web UI, ACP v1 stdio.
 
-Тесты: nextest-набор workspace на macOS/Ubuntu/Windows, отдельные desktop и web-тесты, web-e2e/plugin-smoke/approval-e2e и perf-бюджеты — всё в CI (14.12.2026); живой tool-loop DeepSeek проверен 12.11.2026.
+Тесты: nextest-набор workspace на macOS/Ubuntu/Windows, отдельные desktop и web-тесты, web-e2e/plugin-smoke/approval-e2e и perf-бюджеты — всё в CI (main — 19.12.2026); живой tool-loop DeepSeek проверен 12.11.2026.
 
 **Где сейчас.** Desktop повторяет модель официального приложения: встроенный
 `dshr serve` (attach — опция), браузерный **Sign in with DeepSeek** (OAuth PKCE),
@@ -41,7 +41,7 @@ Settings в веб-UI, провайдер и модель из `config.yaml`; д
 C-full закрыт в объёме local owner-scope parity (раунды 106–114, t8 16.12.2026, t2–t4 17.12.2026: 38 официальных ui-пакетов — 14 ядра и 24 feature, React 19.3.1, контракт 1.2, shell-context, SlotMap/owner-renderer/store-seats, официальный React-shell по умолчанию на `/` и в desktop (Leptos — fallback `/legacy`), conformance n=11); решения и границы — [ADR-042](docs/adr/042-c-full-phase.md) и [COMPATIBILITY-GAPS](docs/COMPATIBILITY-GAPS.md).
 Актуальные скриншоты UI (Settings, Connection, Quality, Market, Plugins) и
 матрица 1440×900/1280×800 dark/light — [docs/screenshots/ui/README.md](docs/screenshots/ui/README.md).
-Открытых строк кода нет; B8 закрыт native-приёмочным прогоном на Windows Server 2019 x64 (VMware, non-elevated; [отчёт](docs/reports/b8-native-2026-12-19.md)). Windows Authenticode не планируется (SignPath Foundation отклонил заявку 16.12.2026; личное использование, без подписи), Apple Developer ID не планируется (личное использование/ad-hoc), дифференциальные обновления desktop — решение владельца; Windows GUI-smoke, федеративные отзывы и специализированные ОС-стенды закрыты 17.12.2026; опциональный пайплайн Windows Authenticode остаётся при появлении секретов;
+Открытых строк кода нет; B8 закрыт native-приёмочным прогоном на Windows Server 2019 x64 (VMware, non-elevated; [отчёт](docs/reports/b8-native-2026-12-19.md)). Интерактивная macOS GUI проверена через CUA 19.12.2026 (15/15; [отчёт](docs/reports/macos-gui-2026-12-19.md)). Windows Authenticode не планируется (SignPath Foundation отклонил заявку 16.12.2026; личное использование, без подписи), Apple Developer ID не планируется (личное использование/ad-hoc), дифференциальные обновления desktop — решение владельца; Windows GUI-smoke, федеративные отзывы и специализированные ОС-стенды закрыты 17.12.2026; опциональный пайплайн Windows Authenticode остаётся при появлении секретов;
 Windows-песочница закрыта раундами 342–346 (AppContainer, dedicated workspace,
 app-local VC runtime) — [docs/TECH-DEBT.md](docs/TECH-DEBT.md).
 

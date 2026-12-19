@@ -256,7 +256,14 @@ closed by tracks t2–t14 and marked there.
 | W9 | **Repository/build hygiene:** `target` 191 GB, `.git` 1.8 GB, `dist/` 47 MB, `.openidea/` uncommitted, `crates/web`/`vendor/sandboxrs-windows` outside the workspace. | P0 | **Closed (round 275):** measurement 10.12.2026 — `target` 194 GB, `.git` 1.8 GB, `dist` 253 MB, all three local and covered by `.gitignore`; the index has 618 files / 15 MiB, no build junk or secrets. The new gate `scripts/repo-hygiene.py --check` (tracked `target/`/`node_modules`/`__pycache__`/`.openidea`, `.DS_Store`, `.env*` except `.env.example`, binary artifacts, files > 20 MiB) stands in `scripts/check.sh` and the CI `test` job on all three OSes; the mode without `--check` prints local `target`/`.git`/`dist`. Cleaning `target`/`.git` is a machine decision, not a gate; `crates/web`/vendor outside the workspace is deliberate (Tauri/WASM). |
 | W10 | **The risk of "parity for parity's sake":** T1→T3, 122 slots, 204 icons, registerUpgrade, store-seats; the T3 scope exceeds the useful core. | P2 (owner) | **Deferred — owner decision (round 295).** The current scope is frozen (122 slots, 204 icons, full T3); new parity increments do not start without an explicit decision. Options: (A) freeze parity, (B) continue on request for each slice, (C) reduce the surface. Related to W3: stack choice and freeze are decided together. |
 
-## Desktop: open checks (16.11.2026)
+## Desktop: historical checks (16.11.2026) — closed
+
+> This is a historical snapshot of questions from 16.11.2026, not a list of
+> open checks. OAuth was verified live on 14.12.2026, current screenshots are
+> in [docs/screenshots/ui/README.en.md](screenshots/ui/README.en.md), and the
+> interactive macOS GUI passed CUA 15/15 on 19.12.2026
+> ([report](reports/macos-gui-2026-12-19.en.md)). Current status —
+> [DESKTOP](DESKTOP.en.md).
 
 - OAuth sign-in is implemented and covered by an automated test against a stub, `auth_init`/`auth_exchange` are checked live, but **real confirmation in the browser** (a person clicking "Allow") has not been run yet: it is unknown whether the platform will accept the loopback redirect after confirmation.
 - The Settings sidebar and the `open_app_settings` transition are checked by the wasm and server build, but not visually (no browser control).

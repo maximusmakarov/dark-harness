@@ -4,6 +4,14 @@
 
 **Status:** plan draft (2026-12-18), prepared by t6 from t1–t5. This is a **plan, not an implementation report**: product code and documents were not changed by t6. Statements about the current state are backed by links to files/reports/tests; places where the conclusion comes only from reading code (without a live run) are marked; future tasks and test names are explicitly labelled new. The plan does not reopen OR-1…OR-6 and B1/B2: they are recorded decisions, and only UX consequences and measures are described for them.
 
+> **Historical plan snapshot (2026-12-18).** D-10 and the
+> `blocked_external` line below predate the native acceptance: B8 was closed
+> on 2026-12-19 ([report](reports/b8-native-2026-12-19.en.md)), and the
+> interactive macOS GUI passed CUA 15/15 on 2026-12-19
+> ([report](reports/macos-gui-2026-12-19.en.md)). Current status —
+> [README](../README.en.md), [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md),
+> [TECH-DEBT](TECH-DEBT.en.md).
+
 **Base:** HEAD `dae1a2a`. Inputs: t1 (usability-baseline), t2 (external-practices), t3 (windows-sandbox), t4 (official-bundles), t5 (trust-delivery). Baseline evidence: [final parity report](reports/full-parity-final-2026-12-18.en.md), [t14 machine-readable report](reports/full-parity-2026-12-18.json), [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md), [LIMITATIONS](LIMITATIONS.en.md), [TECH-DEBT](TECH-DEBT.en.md), [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md), [DESKTOP](DESKTOP.en.md), [POST-PARITY](POST-PARITY.en.md), [SECURITY](../SECURITY.en.md). External practice links are in §3.6; primary sources were checked in t2.
 
 **Evidence legend:** "confirmed" means a linked test/report/live artifact exists; "by code" means the conclusion was drawn by reading sources in t1/t3/t5/t6 without a new live run; "plan" means not yet implemented and requires the stated tests/gates. Fixing documentation is not counted as closing a functional gap.

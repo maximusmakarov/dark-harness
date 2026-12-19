@@ -4,7 +4,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
-- **Refines:** [PERF-PLAN](../PERF-PLAN.en.md) P3, [MODELS-PORT](../MODELS-PORT.en.md) (unrelated)
+- **Refines:** [PERF-PLAN](../history/PERF-PLAN.en.md) P3, [MODELS-PORT](../MODELS-PORT.en.md) (unrelated)
 - **Affects:** session-jsonl, agent, ARCHITECTURE §20, PERF-PLAN
 
 ## Context

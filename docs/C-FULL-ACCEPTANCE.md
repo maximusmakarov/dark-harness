@@ -12,7 +12,7 @@ ui-chat/ui-conversation рендерится в official shell с реальны
 `ui-*` пакета вендорены (t2). Актуальные границы: нативный OS-диалог выбора
 папки (AB-2, вместо него серверный directory browser) и пиксельный паритет
 (non-blank gate есть, ручное ревью остаётся); config/thread parity закрыта
-t5/t6, свободная матрица — [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md).
+t5/t6, свободная матрица — [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md).
 
 ## Подтверждённые доказательства
 
@@ -243,7 +243,7 @@ conversation/chat-бандлы); это осознанная граница, а 
 
 ## C-full t2 (17.12.2026): 24 feature ui-пакета вендорены
 
-Закрыт FP-1 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md): design-system доведён до
+Закрыт FP-1 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md): design-system доведён до
 полного pinned-reference списка `@deepseek-ai/dsh-client-ui-*`.
 
 - **Вендорены все 24 feature-пакета** версии `0.2.3-alpha.4` из npm-тарболлов
@@ -288,7 +288,7 @@ registrations; `python3 scripts/plugin-smoke.py --binary target/debug/dshr` —
 
 ## C-full t3 (17.12.2026): SlotCore-семантика и builtin-capture
 
-Закрыт FP-3 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md): остаток SlotMap
+Закрыт FP-3 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md): остаток SlotMap
 (CF-3) закрыт, включая захват builtin-рендерера.
 
 - **Built-in записи SlotMap в кадре.** `crates/cordis/src/client/bridge.js`
@@ -325,7 +325,7 @@ mount=0, наборы инструментов/команд совпадают �
 
 ## C-full t4 (17.12.2026): официальный React-shell по умолчанию
 
-Закрыт FP-2 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md): `/` и desktop
+Закрыт FP-2 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md): `/` и desktop
 отдают официальный React-shell, Leptos остаётся fallback/совместимым.
 
 - **Маршруты.** `/` — официальный React-shell (`next_shell::page`,
@@ -362,7 +362,7 @@ target/debug/dshr` — 163/163; `python3 scripts/web-e2e.py` — 138/138;
 
 ## t12 (17.12.2026): локаль plugin-фреймов и язык нативных окон
 
-Закрыты FP-8 и FP-13 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md).
+Закрыты FP-8 и FP-13 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md).
 
 - **Plugin-фреймы.** Leptos-шелл добавляет активный `ui.language` в
   `host-state`/`shell-context` (`language`, ru/en) и перерассылает его при смене
@@ -457,7 +457,7 @@ builtin-capture работают в plugin-хосте default `/` и desktop; `/
 
 ## Финальная актуализация t15 (18.12.2026)
 
-Полный паритет подтверждён: все строки [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md)
+Полный паритет подтверждён: все строки [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md)
 закрыты либо зафиксированы как решения владельца/навсегда границы; итоговый
 отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md),
 машиночитаемый отчёт t14 — [reports/full-parity-2026-12-18.json](reports/full-parity-2026-12-18.json)
@@ -468,4 +468,4 @@ builtin-capture работают в plugin-хосте default `/` и desktop; `/
 live-проверки. Остаточные границы (не открытый код): AB-2 (нативный OS-пикер),
 пиксельный паритет (ручной golden-diff), 29 официальных bundles с `owner`,
 остаточные границы plugin-хоста t18 и внешний стенд B8; полный список —
-[COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md) и [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) §8.
+[COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md) и [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) §8.

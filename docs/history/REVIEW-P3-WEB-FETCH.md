@@ -3,7 +3,7 @@
 # Ревью P3: дистилляция `web_fetch`
 
 **Дата:** 12.12.2026. **Предмет:** гипотеза P3 из
-[docs/TECH-DEBT.md](TECH-DEBT.md) и её гейт
+[docs/TECH-DEBT.md](../TECH-DEBT.md) и её гейт
 (`scripts/web-fetch-distill-gate.py`). **Вердикт:** гипотеза правдоподобна, но в
 текущем виде не доказана; гейт измеряет не тот сигнал; код дистилляции писать
 рано — сначала дешёвые альтернативы и строгий замер.
@@ -20,13 +20,13 @@
 
 - `web_fetch` (`crates/tools/src/tools/web.rs`): `reqwest` с лимитом 5 МиБ,
   блокировкой приватных адресов и 3 редиректами; HTML превращается в текст
-  через `html2text::from_read(bytes, 100)` ([web.rs:116](../crates/tools/src/tools/web.rs#L116)).
+  через `html2text::from_read(bytes, 100)` ([web.rs:116](../../crates/tools/src/tools/web.rs#L116)).
   Своего лимита у инструмента **нет**.
 - Общий лимит — `tools.output_limit_chars` (30 000 по умолчанию,
-  [config/lib.rs:238](../crates/config/src/lib.rs#L238), диапазон 1 КиБ–1 МиБ).
+  [config/lib.rs:238](../../crates/config/src/lib.rs#L238), диапазон 1 КиБ–1 МиБ).
   Превышение сбрасывается в spill-файл, а в результат добавляется маркер
   `[output truncated at N bytes; full output: <path>]`
-  ([registry.rs:315](../crates/tools/src/registry.rs#L315)).
+  ([registry.rs:315](../../crates/tools/src/registry.rs#L315)).
 - `read` принимает `offset`/`limit` (строки, максимум 5 000) и **тоже** режется
   тем же лимитом; то есть один `read` большого spill-файла вернёт не более
   ~30 КБ, даже если строк помещается больше.

@@ -16,16 +16,16 @@ DeepSeek Harness (DSH), keeping the Leptos shell and the current `dshr` API.
 This is **not** C-full and not a port of the React client. Below is a plan for a gradual port of
 design tokens, shell markup and screens into the existing Leptos shell.
 
-Current snapshot: [matrix](UI-PARITY-MATRIX.en.md), official `--dsw-*` tokens in
-[tokens.css](../crates/web/tokens.css), AppFrame grid in
-[layout.css](../crates/web/layout.css), baseline screenshot
-[dshr-shell-1440-dark.png](screenshots/ui/dshr-shell-1440-dark.png).
+Current snapshot: [matrix](../UI-PARITY-MATRIX.en.md), official `--dsw-*` tokens in
+[tokens.css](../../crates/web/tokens.css), AppFrame grid in
+[layout.css](../../crates/web/layout.css), baseline screenshot
+[dshr-shell-1440-dark.png](../screenshots/ui/dshr-shell-1440-dark.png).
 
 ### Progress
 
 | Phase | Status |
 |---|---|
-| 0. Reference/matrix | 🟡 [matrix](UI-PARITY-MATRIX.en.md) ✅; DSH reference screenshots are taken manually (a DSH token/window is needed) |
+| 0. Reference/matrix | 🟡 [matrix](../UI-PARITY-MATRIX.en.md) ✅; DSH reference screenshots are taken manually (a DSH token/window is needed) |
 | 1. Tokens/themes/icons | ✅ `tokens.css`, `data-ds-dark-theme`, `ui/icons`, `ui/markdown`, `ui/chat` (data/diff), `ui/layout`; view components are still in `main.rs` — tech debt |
 | 2. AppFrame/sidebar/header | ✅ grid 280/56, sidebar, header, collapse, mobile drawer, width drag, date grouping, icons |
 | 3. Chat/markdown | ✅ markdown, tool diff, reasoning, auto-follow, hero, turn jump; usage statistics excluded (no usage in the API) |
@@ -52,7 +52,7 @@ Current snapshot: [matrix](UI-PARITY-MATRIX.en.md), official `--dsw-*` tokens in
 - rewriting the UI in React (ADR-040 tier D / C-full);
 - the full React context, SlotMap semantics and the 70 DSH client packages;
 - copying DSH branding/logos/brand assets
-  ([CONTRIBUTING](../CONTRIBUTING.en.md), rule 5);
+  ([CONTRIBUTING](../../CONTRIBUTING.en.md), rule 5);
 - new backend capabilities (attachments, account UI, agent-loop settings
   and the like) if they are not in the `dshr` API;
 - pixel-perfect where the backend data model differs; the criterion is
@@ -83,20 +83,20 @@ installed application, the sources of the client packages are available, in part
 - `@deepseek-ai/dsh-client-ui-settings-shell` and `settings-*` — settings cards
   and rows;
 - `@deepseek-ai/dsh-client-ui-primitives` — already ported to
-  [primitives.js](../crates/server/assets/runtime/primitives.js).
+  [primitives.js](../../crates/server/assets/runtime/primitives.js).
 
 Current state of `dshr`:
 
-- [style.css](../crates/web/style.css) — a minimal hand-made theme
+- [style.css](../../crates/web/style.css) — a minimal hand-made theme
   (13 KB), not official tokens;
-- [main.rs](../crates/web/src/main.rs) — Leptos shell: `header`, `aside`,
+- [main.rs](../../crates/web/src/main.rs) — Leptos shell: `header`, `aside`,
   `#chat`, `textarea`-composer, `dialog`-settings; without the official layout;
-- [models.rs](../crates/web/src/models/mod.rs) — the Models section is already close to
+- [models.rs](../../crates/web/src/models/mod.rs) — the Models section is already close to
   the official one, but lives inside a simple dialog;
 - official primitives/icons and markdown are already available in the runtime for plugin frames,
   but the shell does not use them;
 - desktop Settings already uses the official CSS classes (see
-  [DESKTOP.md](DESKTOP.en.md)), the web-shell does not.
+  [DESKTOP.md](../DESKTOP.en.md)), the web-shell does not.
 
 ## 3. Implementation principles
 
@@ -256,7 +256,7 @@ After that, the actual cost of stages 3–5 will become visible, and the plan ca
 
 Closed:
 
-- Phase 0: [matrix](UI-PARITY-MATRIX.en.md), DSH reference `0.2.2-rc.5`, manual
+- Phase 0: [matrix](../UI-PARITY-MATRIX.en.md), DSH reference `0.2.2-rc.5`, manual
   screenshot checklist, dshr baselines.
 - Phase 1: official `--dsw-*` tokens, light/dark, `ui/icons`,
   `ui/markdown`, `ui/chat` (projection/diff), `ui/layout`.

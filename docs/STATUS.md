@@ -1,0 +1,53 @@
+Русский | [English](STATUS.en.md)
+
+# Текущий статус
+
+**Снимок на 19.12.2026.** Это единственная страница актуального статуса.
+Исторические планы, журнал раундов и старые ревью — в
+[history/README.md](history/README.md); они не являются текущим состоянием.
+
+## Сводка
+
+- Версия **0.3.0**. Rust-реализация harness для агентного кодинга: CLI/TUI,
+  HTTP/SSE Web UI, desktop и ACP; модель приходит извне.
+- Функциональный паритет с DSH 0.2.2-rc.3 по основным сценариям закрыт;
+  C-full принят в объёме local owner-scope parity. Детали:
+  [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md), [PARITY](PARITY.md).
+- Открытых строк кода нет. Остались принятые границы и решения владельца —
+  [LIMITATIONS](LIMITATIONS.md), [TECH-DEBT](TECH-DEBT.md).
+- Последний подтверждённый зелёный CI для кода — run `50533105292` на
+  `ca67ccc`, 10/10 jobs. Docs-only коммиты не меняют этот статус.
+
+## Свежие приёмки
+
+| Дата | Проверка | Результат |
+|---|---|---|
+| 19.12.2026 | Интерактивный macOS Desktop GUI через CUA | **15/15**; найден и исправлен краш смены языка — [отчёт](reports/macos-gui-2026-12-19.md) |
+| 19.12.2026 | B8: Windows Server 2019 x64, non-elevated | **passed**; 18/18 Windows sandbox — [отчёт](reports/b8-native-2026-12-19.md) |
+| 12.11–14.12.2026 | живой DeepSeek-провайдер и OAuth | [PROVIDER-VERIFICATION](PROVIDER-VERIFICATION.md), [DESKTOP](DESKTOP.md) |
+
+## Объём macOS GUI
+
+Проверена изолированная debug-сборка `dshr-desktop` в чистом temp `DSH_HOME`:
+RU/EN onboarding, Settings, Plugins, Market, access chip, Full access
+risk gate + acknowledgment + persistent banner + revert, живое RU↔EN.
+Не проверялись модельный chat-ход (ключ не вводился), полный набор команд
+tray-меню и DevTools-консоль. Подробности и границы —
+[отчёт](reports/macos-gui-2026-12-19.md). Эта проверка закрывает границу
+`macOS interactive GUI`, но не заменяет полный live-прогон всех функций desktop.
+
+## Известные границы
+
+- Low G1 (`doctor` stale при чужом per-run ACE) — неблокирующий остаток.
+- Принятые границы C-full/compat-hardening, Deferred и решения владельца —
+  [TECH-DEBT](TECH-DEBT.md), [LIMITATIONS](LIMITATIONS.md).
+- Внешние блокеры и доказательства по подсистемам — [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md).
+
+## Куда смотреть
+
+- [README](../README.md) — входная точка и быстрый старт.
+- [DESKTOP](DESKTOP.md), [WINDOWS](WINDOWS.md), [INSTALL](INSTALL.md),
+  [CONFIG](CONFIG.md) — рабочие руководства.
+- [reports/](reports/) — отчёты приёмки и живые прогоны.
+- [CHANGELOG](../CHANGELOG.md) — изменения по версиям.
+- [history/README.md](history/README.md) — архив планов, раундов и ревью.

@@ -4,7 +4,7 @@
 
 - **Статус:** Accepted
 - **Дата:** 2026-12-07
-- **Уточняет:** [PERF-PLAN](../PERF-PLAN.md) P3, [MODELS-PORT](../MODELS-PORT.md) (не связано)
+- **Уточняет:** [PERF-PLAN](../history/PERF-PLAN.md) P3, [MODELS-PORT](../MODELS-PORT.md) (не связано)
 - **Влияет на:** session-jsonl, agent, ARCHITECTURE §20, PERF-PLAN
 
 ## Контекст

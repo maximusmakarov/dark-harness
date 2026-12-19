@@ -12,7 +12,7 @@ and provider catalog, so equivalents are built on Rust/Leptos.
 > closed the live-reload slice of stage 6 (R12, R14, R15, R28–R30); round 162 closed
 > stage 5 (R5, R26, R27) and stage 7: `dist` was rebuilt, browser e2e covers
 > onboarding, live refresh and `409`, full gates and manual smoke passed.
-> [PERF-PLAN](PERF-PLAN.en.md) remains the priority for other work.
+> [PERF-PLAN](history/PERF-PLAN.en.md) remains the priority for other work.
 
 ## Status as of 07.12.2026
 

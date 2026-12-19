@@ -3,7 +3,7 @@
 # Итоговый отчёт полного паритета (t15, 18.12.2026)
 
 Итог трека t15: документация актуализирована по результатам t2–t18 и полной
-верификации t14; все 21 строки [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.md)
+верификации t14; все 21 строки [FULL-PARITY-PLAN](../history/FULL-PARITY-PLAN.md)
 закрыты либо зафиксированы как решение владельца/навсегда граница; открытых
 строк кода нет. Верификационная база — [full-parity-2026-12-18.json](full-parity-2026-12-18.json)
 (t14: 36 гейтов, 35 зелёных, 1 внешний блокер стенда).
@@ -36,7 +36,7 @@
 
 ## 2. Решения владельца и реальные остатки
 
-Зафиксировано в [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.md) §2:
+Зафиксировано в [FULL-PARITY-PLAN](../history/FULL-PARITY-PLAN.md) §2:
 OR-1 — официального индекса DeepSeek нет; OR-2 — B1/B2 не переоткрываются;
 OR-3 — HTTP-индексы и lifecycle-скрипты только явный opt-in; OR-4 — MCP/Cordis
 остаются доверенным кодом (песочница ограничивает радиус поражения, но не
@@ -78,7 +78,7 @@ OR-3 — HTTP-индексы и lifecycle-скрипты только явный
 ## 4. Что изменил t15
 
 Только документация (код не менялся):
-[FULL-PARITY-PLAN.md](../FULL-PARITY-PLAN.md) и `.en.md`,
+[FULL-PARITY-PLAN.md](../history/FULL-PARITY-PLAN.md) и `.en.md`,
 [COMPATIBILITY-GAPS.md](../COMPATIBILITY-GAPS.md) и `.en.md`,
 [TECH-DEBT.md](../TECH-DEBT.md) и `.en.md`,
 [PARITY.md](../PARITY.md) и `.en.md`,

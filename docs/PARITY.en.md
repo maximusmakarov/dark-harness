@@ -10,7 +10,7 @@ the reference clone of the community plugin `dsh-desktop@233b76c`, the installed
 
 > **The pin was updated on 07.12.2026:** the reference clone was bumped to
 > `deepseek-harness@da0d984` (`0.2.3-alpha.4`) for the perf audit
-> ([PERF-PLAN](PERF-PLAN.en.md)). This matrix remains frozen at
+> ([PERF-PLAN](history/PERF-PLAN.en.md)). This matrix remains frozen at
 > `39163dd`/`0.2.2-rc.3`: moving it to the new pin is a separate parity
 > task, not part of harness acceleration.
 
@@ -298,7 +298,7 @@ Current as of 2026-12-16 (compat-hardening t2–t14; full register — [COMPATIB
 ## Result of 101 rounds and state as of 2026-12-18
 
 Rounds 1–101 (historical context) closed desktop, plugins, host, distributions and
-the client bridge; recent changes and the current state are in [ROUNDS.md](ROUNDS.en.md),
+the client bridge; recent changes and the current state are in [ROUNDS.md](history/ROUNDS.en.md),
 [TECH-DEBT.md](TECH-DEBT.en.md) and [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md).
 
 State as of 2026-12-18 (compat-hardening and full-parity-hardening t2–t18, documentation t15):
@@ -329,7 +329,7 @@ Out of scope/accepted boundaries: upstream pnpm, per-agent
 skills, the
 native OS picker, `dsh.client.external`, WASM key
 revocation/CT, residual MCP/Cordis sandbox boundaries (read-scope t10, Windows deny-only), 29 official bundles
-with `owner` and plugin-host residual boundaries (t18). The full list with owners is in [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) and [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md);
+with `owner` and plugin-host residual boundaries (t18). The full list with owners is in [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) and [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md);
 the final report is [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
 
 ## Known blockers

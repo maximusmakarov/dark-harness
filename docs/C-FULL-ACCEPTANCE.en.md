@@ -12,7 +12,7 @@ semantics (chain/anchor/builtin capture) work there (t4/t16/t18); all 24 feature
 `ui-*` packages are vendored (t2). Current boundaries: the native OS folder
 picker (AB-2; replaced by a server-side directory browser) and pixel parity
 (the non-blank gate exists, manual review remains); config/thread parity was
-closed by t5/t6, the free-standing matrix is [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md).
+closed by t5/t6, the free-standing matrix is [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md).
 
 ## Confirmed evidence
 
@@ -244,7 +244,7 @@ AB-3); the change summary is in [ADR-042](adr/042-c-full-phase.en.md) and
 
 ## C-full t2 (2026-12-17): 24 feature ui packages vendored
 
-Closes FP-1 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md): the design system now
+Closes FP-1 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md): the design system now
 covers the full pinned reference list of `@deepseek-ai/dsh-client-ui-*`.
 
 - **All 24 feature packages are vendored** at version `0.2.3-alpha.4` from the
@@ -290,7 +290,7 @@ registrations; `python3 scripts/plugin-smoke.py --binary target/debug/dshr` —
 
 ## C-full t3 (2026-12-17): SlotCore semantics and builtin capture
 
-Closes FP-3 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md): the SlotMap leftover
+Closes FP-3 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md): the SlotMap leftover
 (CF-3) is closed, including capturing the built-in renderer.
 
 - **Built-in SlotMap entries in the frame.** `crates/cordis/src/client/bridge.js`
@@ -328,7 +328,7 @@ tool/command sets match the baseline matrix (dsh-remote 29/3, session-superagent
 
 ## C-full t4 (2026-12-17): official React shell by default
 
-Closes FP-2 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md): `/` and desktop
+Closes FP-2 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md): `/` and desktop
 serve the official React shell; Leptos remains the fallback/compatibility shell.
 
 - **Routes.** `/` is the official React shell (`next_shell::page`,
@@ -367,7 +367,7 @@ Run results: `python3 scripts/plugin-smoke.py --binary target/debug/dshr` —
 
 ## t12 (2026-12-17): plugin-frame locale and native window language
 
-Closes FP-8 and FP-13 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md).
+Closes FP-8 and FP-13 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md).
 
 - **Plugin frames.** The Leptos shell adds the active `ui.language` to
   `host-state`/`shell-context` (`language`, ru/en) and re-broadcasts it when
@@ -461,7 +461,7 @@ remains the fallback.
 
 ## Final t15 refresh (2026-12-18)
 
-Full parity is confirmed: every row of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md)
+Full parity is confirmed: every row of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md)
 is closed or recorded as an owner decision/permanent boundary; the final report
 is [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md),
 the machine-readable t14 report is [reports/full-parity-2026-12-18.json](reports/full-parity-2026-12-18.json)
@@ -472,4 +472,4 @@ the machine-readable t14 report is [reports/full-parity-2026-12-18.json](reports
 live checks. Residual boundaries (not open code): AB-2 (native OS picker),
 pixel parity (manual golden diff), 29 official bundles with `owner`, plugin-host
 t18 residuals and external stand B8; the full list is in
-[COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md) and [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) §8.
+[COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md) and [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) §8.

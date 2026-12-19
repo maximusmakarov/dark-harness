@@ -4,7 +4,7 @@
 
 **Статус:** закрыт раундом 160 (07.12.2026) — P1–P3 реализованы и измерены;
 ниже аудит, замеры и критерии для истории. Порт Models завершён в ветке
-`models-port-wip` — см. [MODELS-PORT](MODELS-PORT.md).
+`models-port-wip` — см. [MODELS-PORT](../MODELS-PORT.md).
 
 ## 1. Новые вводные
 
@@ -17,8 +17,8 @@
 - Оригинальный upstream обновлён с GitHub до
   `deepseek-harness@da0d984` = `dsh-v0.2.3-alpha.4` (05.12.2026). Его
   session-persistence, benchmark-набор и architecture notes — основание для
-  выбора P1–P3. Пин: [reference/REFERENCE.md](../reference/REFERENCE.md),
-  [reference/deepseek-harness.pin.json](../reference/deepseek-harness.pin.json).
+  выбора P1–P3. Пин: [reference/REFERENCE.md](../../reference/REFERENCE.md),
+  [reference/deepseek-harness.pin.json](../../reference/deepseek-harness.pin.json).
 
 ## 2. Аудит свежего upstream
 

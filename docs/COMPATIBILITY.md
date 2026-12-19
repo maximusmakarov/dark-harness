@@ -6,7 +6,7 @@
 18.12.2026) относительно DSH Desktop/CLI. Это единственный лист статуса
 возможностей; техдолг и принятые границы — [docs/TECH-DEBT.md](TECH-DEBT.md),
 разрывы, доказательства и внешние блокеры — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.md),
-свободная матрица — [FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.md), паритет —
+свободная матрица — [FULL-PARITY-PLAN.md](history/FULL-PARITY-PLAN.md), паритет —
 [PARITY.md](PARITY.md), детали плагинов — [PLUGINS.md](PLUGINS.md), итоговый
 отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 

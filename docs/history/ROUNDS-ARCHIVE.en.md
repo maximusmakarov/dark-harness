@@ -108,7 +108,7 @@ Open and unblocked:
   `dsh.client.host_modules`: classic script, no ESM or separate signature, the
   React version is pinned by the server, CSP opt-in frames open the origin for
   scripts and `connect-src` for plugin host routes) may change before the full
-  tier C per [ADR-040](adr/040-react-client-half.en.md).
+  tier C per [ADR-040](../adr/040-react-client-half.en.md).
 - C-lite/C2/C2.1–C2.6 limitations: since round 93 (C2.1) the design system is
   **ported from reference sources** (`deepseek-ai/deepseek-harness` @ `39163dd`,
   `packages/client/ui-primitives/src`): atoms `Button`, `Input`, `Switch`,
@@ -330,7 +330,7 @@ Blocked by external condition:
   locally only for compilation.
 - **Notarization** — Apple Developer ID, certificate, and app-specific password are needed.
 
-Detailed matrix and blockers: [PARITY.md](PARITY.en.md), debt registry — [TECH-DEBT.md](TECH-DEBT.en.md).
+Detailed matrix and blockers: [PARITY.md](../PARITY.en.md), debt registry — [TECH-DEBT.md](../TECH-DEBT.en.md).
 
 
 ## Round 115 — external tracks: GHCR index and release dry-run (16.11.2026)
@@ -412,8 +412,8 @@ real artifacts.
   installation from GHCR is verified end-to-end.
 - Found a Homebrew 7 limitation: a third-party tap requires explicit trust —
   `brew trust maximusmakarov/dshr`, otherwise `Refusing to load formula … from
-  untrusted tap`. Recorded in [RELEASE](RELEASE.en.md#tap) and
-  [INSTALL](INSTALL.en.md#homebrew).
+  untrusted tap`. Recorded in [RELEASE](../RELEASE.en.md#tap) and
+  [INSTALL](../INSTALL.en.md#homebrew).
 
 Only the Windows host (sandbox/network) and notarization
 (Apple Developer ID) remain blocked. A full `brew install` — one owner command.
@@ -448,7 +448,7 @@ depends on system Node.
   sha256).
 
 M5b remaining: full `@dshr/cordis-compat@1` shim, own npm resolver/CAS,
-"tools/hooks" matrix report; C-full — owner decision ([ADR-040](adr/040-react-client-half.en.md)).
+"tools/hooks" matrix report; C-full — owner decision ([ADR-040](../adr/040-react-client-half.en.md)).
 
 ## Round 118 — npm resolver and CAS instead of npm (16.11.2026)
 
@@ -627,7 +627,7 @@ Leftover: slash input in the TUI (commands are currently available to the agent 
 
 - `scripts/conformance.py`: reproducible run over the 11 plugins in the set — clean
   home, `plugin npm add`, `prompt`, collection of tools/commands/warnings;
-  result — [CONFORMANCE.md](CONFORMANCE.en.md).
+  result — [CONFORMANCE.md](../CONFORMANCE.en.md).
 - Matrix summary: **four plugins with a host half work end-to-end** —
   `dsh-remote` (21 tools, 3 commands), `dsh-mnemon` (3 tools,
   1 command), `dsh-plugin-debugging` (8 tools), `dsh-plugin-notify`
@@ -683,7 +683,7 @@ Found and fixed along the way:
   `approval` (fail-closed `deny`), `agentDefaultModel` (`null`). This removes
   `TypeError` crashes in plugins that read service properties immediately.
 - The "service → status → what it provides" matrix is recorded in
-  [PLUGINS.md §Services matrix](PLUGINS.en.md#services-matrix); missing
+  [PLUGINS.md §Services matrix](../PLUGINS.en.md#services-matrix); missing
   services (`llm`, `conversation`, `attachments`, `inputTriggers`, `spillStore`,
   `sandboxPolicy`, `directoryPicker`, `configEditor`, `connection`) are listed
   explicitly so as not to create an illusion of support.
@@ -874,8 +874,8 @@ the app the server keeps responding 200. Error paths: empty config →
 - The test `proxies_plugin_host_routes` checks 403 for `https://evil.example`
   and 200 for `null`/`http://127.0.0.1:4317`; the whole `plugins_live` set is
   18/18.
-- The boundaries are recorded in [TECH-DEBT](TECH-DEBT.en.md) and
-  [PLUGINS](PLUGINS.en.md).
+- The boundaries are recorded in [TECH-DEBT](../TECH-DEBT.en.md) and
+  [PLUGINS](../PLUGINS.en.md).
 
 ## Round 137 — SSE for plugin routes and draft NSIS (16.11.2026)
 
@@ -955,7 +955,7 @@ the app the server keeps responding 200. Error paths: empty config →
   this environment with any UI.
 - Remaining (next rounds): custom provider in the UI, reasoning levels,
   retry policy, modal dialogs, model discovery, onboarding, section slots,
-  keys via the store; see [TECH-DEBT](TECH-DEBT.en.md).
+  keys via the store; see [TECH-DEBT](../TECH-DEBT.en.md).
 
 ## Round 141 — Models: custom provider and reasoning levels (17.11.2026)
 
@@ -1123,7 +1123,7 @@ the app the server keeps responding 200. Error paths: empty config →
   value from `models.yaml` and lives on the connection config
   (`DeepSeekConfig`/`OpenAiConfig.reasoning_effort`), so
   `dshr_llm::Request`, `crates/agent`, and `title.rs` are untouched —
-  [ADR-043](adr/043-reasoning-effort-wire.en.md).
+  [ADR-043](../adr/043-reasoning-effort-wire.en.md).
 - DeepSeek: `thinking` + `output_config.effort` (with `off` only
   `thinking: disabled`); OpenAI-compatible: flat `reasoning_effort` for
   `gpt-oss`, nested `reasoning.effort` for other `gpt-*`, nothing for the rest.
@@ -1344,7 +1344,7 @@ the app the server keeps responding 200. Error paths: empty config →
 
 ## Round 153 — per-model `thinkingLevelMap` and the effort remap table (23.11.2026)
 
-- Difference (a) from [ADR-043](adr/043-reasoning-effort-wire.en.md) is closed:
+- Difference (a) from [ADR-043](../adr/043-reasoning-effort-wire.en.md) is closed:
   `reasoning_efforts` in `models.yaml` is now read as upstream's
   `thinkingLevelMap`. The standard levels `off`…`high` are supported by default
   and get their value from the remap table (`off`→`off`, `minimal`→`low`,
@@ -1436,9 +1436,9 @@ the app the server keeps responding 200. Error paths: empty config →
 ## Round 156 — Models: full port, stages 0–1 (07.12.2026)
 
 - Stage 0: the remaining port is recorded as R1–R30 in
-  [MODELS-PORT](MODELS-PORT.en.md#full-port-remaining-work-audit-39163dd); stage
+  [MODELS-PORT](../MODELS-PORT.en.md#full-port-remaining-work-audit-39163dd); stage
   5 was split into "keys — done" and "live apply + live refresh — stage 6";
-  ROADMAP and TECH-DEBT got the same statuses; [ADR-044](adr/044-live-provider-reload.en.md)
+  ROADMAP and TECH-DEBT got the same statuses; [ADR-044](../adr/044-live-provider-reload.en.md)
   (Proposed) was added for an RwLock provider, reloader, poller, and SSE.
 - Stage 1 (catalog/rows/keys): `ProviderProfile.display_name` (only for a route
   outside the catalog, trim/≤80), row order account → official → catalog →
@@ -1538,7 +1538,7 @@ the app the server keeps responding 200. Error paths: empty config →
 
 - P0: the Models port was postponed; stage 5 is preserved in the
   `models-port-wip` branch, the remainder R26–R30/stages 5–7 is recorded in
-  [MODELS-PORT](MODELS-PORT.en.md). The reference clone `deepseek-harness` was
+  [MODELS-PORT](../MODELS-PORT.en.md). The reference clone `deepseek-harness` was
   updated to `dsh-v0.2.3-alpha.4` (`da0d984`, 05.12.2026):
   `reference/REFERENCE.md`, `reference/deepseek-harness.pin.json`,
   `PARITY`/`README` got a note that the parity matrix stays on `39163dd`, while
@@ -1654,7 +1654,7 @@ the app the server keeps responding 200. Error paths: empty config →
 ## Round 163 — UI parity A: Phase 0–2, first slice (08.12.2026)
 
 - Phase 0: the DSH `0.2.2-rc.5` visual reference recorded (packages
-  `@deepseek-ai/dsh-client-ui-*`, MIT); [UI-PARITY-MATRIX](UI-PARITY-MATRIX.en.md) created — screen → official component →
+  `@deepseek-ai/dsh-client-ui-*`, MIT); [UI-PARITY-MATRIX](../UI-PARITY-MATRIX.en.md) created — screen → official component →
   current Leptos component → gap → stage. DSH reference screenshots require
   a token/window of the installed app and are captured manually; for dshr a
   baseline `docs/screenshots/ui/dshr-shell-1440-dark.png` was captured.
@@ -2402,7 +2402,7 @@ Minor cleanups (duplicated type tables, 9–10 signals) recorded in TECH-DEBT P3
   ARCHITECTURE §13.2 (`wide` "always true", `{wide:true}` on
   `sidebar.session.action`) — updated.
 - Server-executed queue is an architectural decision, recorded in
-  [ADR-048](adr/048-server-executed-queue.en.md) (self-POST instead of refactoring
+  [ADR-048](../adr/048-server-executed-queue.en.md) (self-POST instead of refactoring
   the runner, `draining`, `queue`/`turn_started`, boundaries).
 - Minor items: `plugin_updates` no longer drags along an unused `enabled`;
   `delete_session` does not duplicate `status.set` in both branches.
@@ -2442,7 +2442,7 @@ Minor cleanups (duplicated type tables, 9–10 signals) recorded in TECH-DEBT P3
 
 - The debt `P2 Store-seat draft — plain deep-copy, persist is not persisted` is closed:
   `defineStore({ persist: { key } })` actually stores the snapshot, and
-  `clearPersisted()` clears it. Decision — [ADR-049](adr/049-slot-store-persistence.en.md).
+  `clearPersisted()` clears it. Decision — [ADR-049](../adr/049-slot-store-persistence.en.md).
 - **Runtime** (`bootstrap.js`): storage key = `<key>` or `<key>:<scope>`,
   hydration is asynchronous (a frame with an opaque origin has no storage of its own) and
   yields to a local mutation, the write is debounced by 120 ms; without `persist` or without
@@ -2465,7 +2465,7 @@ Minor cleanups (duplicated type tables, 9–10 signals) recorded in TECH-DEBT P3
 - Incidental cleanup: `cargo fmt --check` on trunk failed on three hunks in
   `crates/server/tests/http.rs` (drift since round 218) — the file was formatted,
   the gate is green; http 44.
-- Docs: [ADR-049](adr/049-slot-store-persistence.en.md), TECH-DEBT (line → Done),
+- Docs: [ADR-049](../adr/049-slot-store-persistence.en.md), TECH-DEBT (line → Done),
   PLUGINS, LIMITATIONS, DEVELOPMENT, ROADMAP, client-half-parity,
   test-cases (CLI-57).
 
@@ -2533,7 +2533,7 @@ Minor cleanups (duplicated type tables, 9–10 signals) recorded in TECH-DEBT P3
 
 ## Round 223 — C6.1: plugin skill providers (`ctx.skills`)
 
-- The debt `P2 No services ... skills` is closed per [ADR-050](adr/050-plugin-skill-providers.en.md):
+- The debt `P2 No services ... skills` is closed per [ADR-050](../adr/050-plugin-skill-providers.en.md):
   a plugin registers a provider, its skills are visible to the agent, the body is loaded on
   demand. `@michengai/dsh-skills-manager@1.4.8` no longer silently loses external
   skill providers.
@@ -2563,7 +2563,7 @@ Minor cleanups (duplicated type tables, 9–10 signals) recorded in TECH-DEBT P3
   server lib **11** (+3: empty manager, unattached source, cleanup when
   plugins leave), http 44, smoke 99/99, fmt/clippy. `dist` unchanged — UI
   untouched.
-- Docs: [ADR-050](adr/050-plugin-skill-providers.en.md) (Accepted), TECH-DEBT
+- Docs: [ADR-050](../adr/050-plugin-skill-providers.en.md) (Accepted), TECH-DEBT
   (line about `skills` → to "Closed"), PLUGINS (services matrix).
 
 ## Round 224 — C5.6a: plugin `Config` as a settings namespace

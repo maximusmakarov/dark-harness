@@ -16,16 +16,16 @@ DeepSeek Harness (DSH), сохранив Leptos-шелл и текущий API `
 Это **не** C-full и не перенос React-клиента. Ниже — план постепенного порта
 design tokens, shell-разметки и экранов в существующий Leptos-шелл.
 
-Текущий срез: [матрица](UI-PARITY-MATRIX.md), официальные `--dsw-*` токены в
-[tokens.css](../crates/web/tokens.css), AppFrame-сетка в
-[layout.css](../crates/web/layout.css), baseline-скриншот
-[dshr-shell-1440-dark.png](screenshots/ui/dshr-shell-1440-dark.png).
+Текущий срез: [матрица](../UI-PARITY-MATRIX.md), официальные `--dsw-*` токены в
+[tokens.css](../../crates/web/tokens.css), AppFrame-сетка в
+[layout.css](../../crates/web/layout.css), baseline-скриншот
+[dshr-shell-1440-dark.png](../screenshots/ui/dshr-shell-1440-dark.png).
 
 ### Прогресс
 
 | Phase | Статус |
 |---|---|
-| 0. Референс/матрица | 🟡 [матрица](UI-PARITY-MATRIX.md) ✅; эталонные скриншоты DSH снимаются вручную (нужен токен/окно DSH) |
+| 0. Референс/матрица | 🟡 [матрица](../UI-PARITY-MATRIX.md) ✅; эталонные скриншоты DSH снимаются вручную (нужен токен/окно DSH) |
 | 1. Токены/темы/иконки | ✅ `tokens.css`, `data-ds-dark-theme`, `ui/icons`, `ui/markdown`, `ui/chat` (данные/diff), `ui/layout`; view-компоненты пока в `main.rs` — техдолг |
 | 2. AppFrame/sidebar/header | ✅ grid 280/56, sidebar, header, collapse, mobile drawer, width drag, date grouping, icons |
 | 3. Чат/markdown | ✅ markdown, tool diff, reasoning, auto-follow, hero, turn jump; usage-статистика исключена (нет usage в API) |
@@ -52,7 +52,7 @@ design tokens, shell-разметки и экранов в существующ�
 - переписывание UI на React (ADR-040 tier D / C-full);
 - полный React-контекст, SlotMap-семантика и 70 клиентских пакетов DSH;
 - копирование брендинга/логотипов/фирменных ассетов DSH
-  ([CONTRIBUTING](../CONTRIBUTING.md), правило 5);
+  ([CONTRIBUTING](../../CONTRIBUTING.md), правило 5);
 - новые backend-возможности (attachments, account UI, agent-loop settings
   и т.п.), если их нет в API `dshr`;
 - pixel-perfect там, где отличается backend-модель данных; критерий —
@@ -83,20 +83,20 @@ design tokens, shell-разметки и экранов в существующ�
 - `@deepseek-ai/dsh-client-ui-settings-shell` и `settings-*` — settings cards
   и строки;
 - `@deepseek-ai/dsh-client-ui-primitives` — уже портирован в
-  [primitives.js](../crates/server/assets/runtime/primitives.js).
+  [primitives.js](../../crates/server/assets/runtime/primitives.js).
 
 Текущее состояние `dshr`:
 
-- [style.css](../crates/web/style.css) — минимальная самодельная тема
+- [style.css](../../crates/web/style.css) — минимальная самодельная тема
   (13 КБ), не официальные токены;
-- [main.rs](../crates/web/src/main.rs) — Leptos shell: `header`, `aside`,
+- [main.rs](../../crates/web/src/main.rs) — Leptos shell: `header`, `aside`,
   `#chat`, `textarea`-composer, `dialog`-settings; без официального layout;
-- [models.rs](../crates/web/src/models/mod.rs) — секция Models уже близка к
+- [models.rs](../../crates/web/src/models/mod.rs) — секция Models уже близка к
   официальной, но живёт внутри простого dialog;
 - официальные примитивы/иконки и markdown уже есть в runtime для plugin-кадров,
   но shell их не использует;
 - desktop Settings уже использует официальные CSS-классы (см.
-  [DESKTOP.md](DESKTOP.md)), web-shell — нет.
+  [DESKTOP.md](../DESKTOP.md)), web-shell — нет.
 
 ## 3. Принципы реализации
 
@@ -258,7 +258,7 @@ design tokens, shell-разметки и экранов в существующ�
 
 Закрыто:
 
-- Phase 0: [матрица](UI-PARITY-MATRIX.md), DSH-референс `0.2.2-rc.5`, ручной
+- Phase 0: [матрица](../UI-PARITY-MATRIX.md), DSH-референс `0.2.2-rc.5`, ручной
   чек-лист скриншотов, dshr baselines.
 - Phase 1: официальные `--dsw-*` tokens, light/dark, `ui/icons`,
   `ui/markdown`, `ui/chat` (projection/diff), `ui/layout`.

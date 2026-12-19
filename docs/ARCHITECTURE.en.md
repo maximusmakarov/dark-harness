@@ -2,7 +2,7 @@
 
 # Architecture of `dshr`
 
-Target architecture of the Rust analog of DeepSeek Harness. The document describes **what we are building**, not the order of work (see [PLAN.md](PLAN.en.md)) and not the decomposition (see [ROADMAP.md](ROADMAP.en.md)).
+Target architecture of the Rust analog of DeepSeek Harness. The document describes **what we are building**, not the order of work (see [PLAN.md](history/PLAN.en.md)) and not the decomposition (see [ROADMAP.md](history/ROADMAP.en.md)).
 
 Version 1.0 · 12.11.2026
 

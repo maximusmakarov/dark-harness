@@ -6,7 +6,7 @@ Capability matrix of the current `dshr` slice (0.3.0 + full-parity-hardening,
 2026-12-18) against DSH Desktop/CLI. This is the single capability status sheet;
 tech debt and accepted boundaries — [docs/TECH-DEBT.md](TECH-DEBT.en.md), gaps,
 evidence and external blockers — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.en.md),
-the free-standing matrix — [FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.en.md),
+the free-standing matrix — [FULL-PARITY-PLAN.md](history/FULL-PARITY-PLAN.en.md),
 parity — [PARITY.md](PARITY.en.md), plugin details — [PLUGINS.md](PLUGINS.en.md),
 the final report — [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
 

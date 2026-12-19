@@ -4,7 +4,7 @@
 
 **Status:** closed in round 160 (07.12.2026) — P1–P3 are implemented and measured;
 below is the audit, measurements and criteria for the record. The Models port is complete in branch
-`models-port-wip` — see [MODELS-PORT](MODELS-PORT.en.md).
+`models-port-wip` — see [MODELS-PORT](../MODELS-PORT.en.md).
 
 ## 1. New inputs
 
@@ -17,8 +17,8 @@ below is the audit, measurements and criteria for the record. The Models port is
 - The original upstream was updated from GitHub to
   `deepseek-harness@da0d984` = `dsh-v0.2.3-alpha.4` (05.12.2026). Its
   session-persistence, benchmark suite and architecture notes are the basis for
-  choosing P1–P3. Pin: [reference/REFERENCE.md](../reference/REFERENCE.md),
-  [reference/deepseek-harness.pin.json](../reference/deepseek-harness.pin.json).
+  choosing P1–P3. Pin: [reference/REFERENCE.md](../../reference/REFERENCE.md),
+  [reference/deepseek-harness.pin.json](../../reference/deepseek-harness.pin.json).
 
 ## 2. Audit of fresh upstream
 

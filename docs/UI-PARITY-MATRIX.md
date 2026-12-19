@@ -2,7 +2,7 @@
 
 # UI-паритет с DSH: матрица экранов и компонентов
 
-**Этап:** 0 плана [UI-PARITY-PLAN](UI-PARITY-PLAN.md).
+**Этап:** 0 плана [UI-PARITY-PLAN](history/UI-PARITY-PLAN.md).
 **Визуальный эталон:** установленный DeepSeek Harness `0.2.2-rc.5`
 (пакеты клиентского UI лицензированы MIT).
 **Важно:** upstream-пин parity в репозитории (`39163dd`) может отличаться от

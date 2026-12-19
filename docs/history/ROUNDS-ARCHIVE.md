@@ -106,7 +106,7 @@ callback-моста), per-frame фильтрация цепочек (неско�
   `dsh.client.host_modules`: classic script, без ESM и отдельной подписи, версия
   React закреплена за сервером, CSP opt-in-кадров открывает origin для скриптов и
   `connect-src` — для host-маршрутов плагина) могут поменяться до полного тира C
-  по [ADR-040](adr/040-react-client-half.md).
+  по [ADR-040](../adr/040-react-client-half.md).
 - C-lite/C2/C2.1–C2.6-ограничения: с раунда 93 (C2.1) design-system **портирован из
   reference-исходников** (`deepseek-ai/deepseek-harness` @ `39163dd`,
   `packages/client/ui-primitives/src`): атомы `Button`, `Input`, `Switch`,
@@ -325,7 +325,7 @@ callback-моста), per-frame фильтрация цепочек (неско�
   только компиляция.
 - **Notarization** — нужны Apple Developer ID, сертификат и app-specific password.
 
-Подробная матрица и блокеры: [PARITY.md](PARITY.md), реестр долгов — [TECH-DEBT.md](TECH-DEBT.md).
+Подробная матрица и блокеры: [PARITY.md](../PARITY.md), реестр долгов — [TECH-DEBT.md](../TECH-DEBT.md).
 
 
 ## Раунд 115 — внешние треки: GHCR-индекс и release-dry-run (16.11.2026)
@@ -407,8 +407,8 @@ callback-моста), per-frame фильтрация цепочек (неско�
   установка из GHCR проверена end-to-end.
 - Найдено ограничение Homebrew 7: сторонний tap требует явного доверия —
   `brew trust maximusmakarov/dshr`, иначе `Refusing to load formula … from
-  untrusted tap`. Записано в [RELEASE](RELEASE.md#tap) и
-  [INSTALL](INSTALL.md#homebrew).
+  untrusted tap`. Записано в [RELEASE](../RELEASE.md#tap) и
+  [INSTALL](../INSTALL.md#homebrew).
 
 Остались заблокированными только Windows-хост (sandbox/сеть) и notarization
 (Apple Developer ID). Полный `brew install` — одна команда владельца.
@@ -443,7 +443,7 @@ callback-моста), per-frame фильтрация цепочек (неско�
   sha256).
 
 Осталось по M5b: полный шим `@dshr/cordis-compat@1`, собственный npm-резолвер/CAS,
-отчёт матрицы «инструменты/хуки»; C-full — решение владельца ([ADR-040](adr/040-react-client-half.md)).
+отчёт матрицы «инструменты/хуки»; C-full — решение владельца ([ADR-040](../adr/040-react-client-half.md)).
 
 ## Раунд 118 — npm-резолвер и CAS вместо npm (16.11.2026)
 
@@ -622,7 +622,7 @@ link-safety) и +5 интеграционных на локальном registry
 
 - `scripts/conformance.py`: воспроизводимый прогон по 11 плагинам набора — чистый
   home, `plugin npm add`, `prompt`, сбор инструментов/команд/предупреждений;
-  результат — [CONFORMANCE.md](CONFORMANCE.md).
+  результат — [CONFORMANCE.md](../CONFORMANCE.md).
 - Итог матрицы: **четыре плагина с host-половиной работают end-to-end** —
   `dsh-remote` (21 инструмент, 3 команды), `dsh-mnemon` (3 инструмента,
   1 команда), `dsh-plugin-debugging` (8 инструментов), `dsh-plugin-notify`
@@ -678,7 +678,7 @@ link-safety) и +5 интеграционных на локальном registry
   `approval` (fail-closed `deny`), `agentDefaultModel` (`null`). Это убирает
   `TypeError`-падения у плагинов, которые читают свойства сервиса сразу.
 - Матрица «сервис → статус → что отдаёт» записана в
-  [PLUGINS.md §Матрица сервисов](PLUGINS.md#матрица-сервисов); отсутствующие
+  [PLUGINS.md §Матрица сервисов](../PLUGINS.md#матрица-сервисов); отсутствующие
   сервисы (`llm`, `conversation`, `attachments`, `inputTriggers`, `spillStore`,
   `sandboxPolicy`, `directoryPicker`, `configEditor`, `connection`) перечислены
   явно, чтобы не создавать иллюзию поддержки.
@@ -865,7 +865,7 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
   `cross-origin plugin request`; loopback-only политика сохранена.
 - Тест `proxies_plugin_host_routes` проверяет 403 для `https://evil.example` и
   200 для `null`/`http://127.0.0.1:4317`; весь набор `plugins_live` — 18/18.
-- Границы записаны в [TECH-DEBT](TECH-DEBT.md) и [PLUGINS](PLUGINS.md).
+- Границы записаны в [TECH-DEBT](../TECH-DEBT.md) и [PLUGINS](../PLUGINS.md).
 
 ## Раунд 137 — SSE для plugin-маршрутов и черновик NSIS (16.11.2026)
 
@@ -942,7 +942,7 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
   Models и воспроизводится в этой среде при любом UI.
 - Осталось (следующие раунды): кастомный провайдер в UI, reasoning-уровни,
   retry-policy, модальные диалоги, discovery моделей, онбординг, слоты секции,
-  ключи через хранилище; см. [TECH-DEBT](TECH-DEBT.md).
+  ключи через хранилище; см. [TECH-DEBT](../TECH-DEBT.md).
 
 ## Раунд 141 — Models: кастомный провайдер и reasoning-уровни (17.11.2026)
 
@@ -1109,7 +1109,7 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
   провайдера из `models.yaml` и живёт на конфиге соединения
   (`DeepSeekConfig`/`OpenAiConfig.reasoning_effort`), поэтому
   `dshr_llm::Request`, `crates/agent` и `title.rs` не тронуты —
-  [ADR-043](adr/043-reasoning-effort-wire.md).
+  [ADR-043](../adr/043-reasoning-effort-wire.md).
 - DeepSeek: `thinking` + `output_config.effort` (при `off` только
   `thinking: disabled`); OpenAI-compatible: плоский `reasoning_effort` для
   `gpt-oss`, вложенный `reasoning.effort` для прочих `gpt-*`, ничего для
@@ -1324,7 +1324,7 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
 
 ## Раунд 153 — per-model `thinkingLevelMap` и таблица ремапа effort (23.11.2026)
 
-- Отличие (а) из [ADR-043](adr/043-reasoning-effort-wire.md) закрыто:
+- Отличие (а) из [ADR-043](../adr/043-reasoning-effort-wire.md) закрыто:
   `reasoning_efforts` в `models.yaml` теперь читается как upstream-овский
   `thinkingLevelMap`. Стандартные уровни `off`…`high` поддержаны по умолчанию
   и получают значение из таблицы ремапа (`off`→`off`, `minimal`→`low`,
@@ -1412,10 +1412,10 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
 ## Раунд 156 — Models: полный порт, этапы 0–1 (07.12.2026)
 
 - Этап 0: остаток порта зафиксирован как R1–R30 в
-  [MODELS-PORT](MODELS-PORT.md#полный-порт-остаток-аудит-39163dd); этап 5
+  [MODELS-PORT](../MODELS-PORT.md#полный-порт-остаток-аудит-39163dd); этап 5
   разбит на «ключи — сделано» и «live apply + live refresh — этап 6»;
   ROADMAP и TECH-DEBT получили те же статусы; заведён
-  [ADR-044](adr/044-live-provider-reload.md) (Proposed) на RwLock-провайдера,
+  [ADR-044](../adr/044-live-provider-reload.md) (Proposed) на RwLock-провайдера,
   reloader, poller и SSE.
 - Этап 1 (каталог/строки/ключи): `ProviderProfile.display_name` (только для
   маршрута вне каталога, trim/≤80), порядок строк account → official →
@@ -1514,7 +1514,7 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
 ## Раунд 160 — Perf: свежий upstream, metadata-only list, group commit (07.12.2026)
 
 - P0: Models-порт отложен; этап 5 сохранён в ветке `models-port-wip`, остаток
-  R26–R30/stages 5–7 зафиксирован в [MODELS-PORT](MODELS-PORT.md). Reference-клон
+  R26–R30/stages 5–7 зафиксирован в [MODELS-PORT](../MODELS-PORT.md). Reference-клон
   `deepseek-harness` обновлён до `dsh-v0.2.3-alpha.4` (`da0d984`, 05.12.2026):
   `reference/REFERENCE.md`, `reference/deepseek-harness.pin.json`, `PARITY`/
   `README` получили пометку, что матрица паритета остаётся на `39163dd`, а
@@ -1632,7 +1632,7 @@ http://127.0.0.1:4317` и не порождает дочерний `dshr serve`;
 
 - Phase 0: зафиксирован визуальный референс DSH `0.2.2-rc.5` (пакеты
   `@deepseek-ai/dsh-client-ui-*`, MIT); создана
-  [UI-PARITY-MATRIX](UI-PARITY-MATRIX.md) — экран → официальный компонент →
+  [UI-PARITY-MATRIX](../UI-PARITY-MATRIX.md) — экран → официальный компонент →
   текущий Leptos-компонент → разрыв → этап. Эталонные скриншоты DSH требуют
   токена/окна установленного приложения и снимаются вручную; для dshr снят
   baseline `docs/screenshots/ui/dshr-shell-1440-dark.png`.
@@ -2386,7 +2386,7 @@ manifest), auto_review 3 (+1 stored-level 403), lib 6 (+1 semver-diff), web
   ARCHITECTURE §13.2 (`wide` «всегда true», `{wide:true}` у
   `sidebar.session.action`) — обновлено.
 - Server-executed очередь — архитектурное решение, зафиксировано в
-  [ADR-048](adr/048-server-executed-queue.md) (self-POST вместо рефакторинга
+  [ADR-048](../adr/048-server-executed-queue.md) (self-POST вместо рефакторинга
   runner'а, `draining`, `queue`/`turn_started`, границы).
 - Мелочи: `plugin_updates` больше не тащит неиспользуемый `enabled`;
   `delete_session` не дублирует `status.set` в обеих ветках.
@@ -2426,7 +2426,7 @@ manifest), auto_review 3 (+1 stored-level 403), lib 6 (+1 semver-diff), web
 
 - Долг `P2 Store-seat draft — plain deep-copy, persist не персистится` закрыт:
   `defineStore({ persist: { key } })` действительно хранит снапшот, а
-  `clearPersisted()` его снимает. Решение — [ADR-049](adr/049-slot-store-persistence.md).
+  `clearPersisted()` его снимает. Решение — [ADR-049](../adr/049-slot-store-persistence.md).
 - **Рантайм** (`bootstrap.js`): ключ storage = `<key>` или `<key>:<scope>`,
   гидрация асинхронная (кадр с opaque origin своего storage не имеет) и
   уступает локальной мутации, запись debounce'ом 120 мс; без `persist` или без
@@ -2449,7 +2449,7 @@ manifest), auto_review 3 (+1 stored-level 403), lib 6 (+1 semver-diff), web
 - Попутная чистка: `cargo fmt --check` на trunk падал на трёх хунках
   `crates/server/tests/http.rs` (дрейф с раунда 218) — файл отформатирован,
   гейт зелёный; http 44.
-- Доки: [ADR-049](adr/049-slot-store-persistence.md), TECH-DEBT (строка → Done),
+- Доки: [ADR-049](../adr/049-slot-store-persistence.md), TECH-DEBT (строка → Done),
   PLUGINS, LIMITATIONS, DEVELOPMENT, ROADMAP, client-half-parity,
   test-cases (CLI-57).
 
@@ -2517,7 +2517,7 @@ manifest), auto_review 3 (+1 stored-level 403), lib 6 (+1 semver-diff), web
 
 ## Раунд 223 — C6.1: плагинные skill-провайдеры (`ctx.skills`)
 
-- Долг `P2 Нет сервисов ... skills` закрыт по [ADR-050](adr/050-plugin-skill-providers.md):
+- Долг `P2 Нет сервисов ... skills` закрыт по [ADR-050](../adr/050-plugin-skill-providers.md):
   плагин регистрирует провайдера, его навыки видны агенту, тело грузится по
   запросу. `@michengai/dsh-skills-manager@1.4.8` больше не теряет внешние
   skill-провайдеры молча.
@@ -2547,7 +2547,7 @@ manifest), auto_review 3 (+1 stored-level 403), lib 6 (+1 semver-diff), web
   server lib **11** (+3: пустой менеджер, unattached источник, очистка при
   уходе плагинов), http 44, smoke 99/99, fmt/clippy. `dist` не менялся — UI
   не тронут.
-- Доки: [ADR-050](adr/050-plugin-skill-providers.md) (Accepted), TECH-DEBT
+- Доки: [ADR-050](../adr/050-plugin-skill-providers.md) (Accepted), TECH-DEBT
   (строка про `skills` → в «Закрыто»), PLUGINS (матрица сервисов).
 
 ## Раунд 224 — C5.6a: `Config` плагина как settings-namespace

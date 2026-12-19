@@ -3,7 +3,7 @@
 # P3 review: `web_fetch` distillation
 
 **Date:** 12.12.2026. **Subject:** the P3 hypothesis from
-[docs/TECH-DEBT.md](TECH-DEBT.en.md) and its gate
+[docs/TECH-DEBT.md](../TECH-DEBT.en.md) and its gate
 (`scripts/web-fetch-distill-gate.py`). **Verdict:** the hypothesis is plausible, but in
 its current form it is not proven; the gate measures the wrong signal; it is too early
 to write distillation code — cheap alternatives and a strict measurement first.
@@ -20,13 +20,13 @@ tail via `read` with offset/limit; distillation (`--query`/`--section`, budget
 
 - `web_fetch` (`crates/tools/src/tools/web.rs`): `reqwest` with a 5 MiB limit,
   blocking of private addresses and 3 redirects; HTML is converted to text
-  via `html2text::from_read(bytes, 100)` ([web.rs:116](../crates/tools/src/tools/web.rs#L116)).
+  via `html2text::from_read(bytes, 100)` ([web.rs:116](../../crates/tools/src/tools/web.rs#L116)).
   The tool itself has **no** limit of its own.
 - The common limit is `tools.output_limit_chars` (30 000 by default,
-  [config/lib.rs:238](../crates/config/src/lib.rs#L238), range 1 KiB–1 MiB).
+  [config/lib.rs:238](../../crates/config/src/lib.rs#L238), range 1 KiB–1 MiB).
   Exceeding it spills to a spill file, and the marker
   `[output truncated at N bytes; full output: <path>]` is added to the result
-  ([registry.rs:315](../crates/tools/src/registry.rs#L315)).
+  ([registry.rs:315](../../crates/tools/src/registry.rs#L315)).
 - `read` accepts `offset`/`limit` (lines, maximum 5 000) and is **also** cut by
   the same limit; that is, one `read` of a large spill file returns no more than
   ~30 KB, even if more lines would fit.

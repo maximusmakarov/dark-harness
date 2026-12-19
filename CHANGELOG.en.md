@@ -26,6 +26,13 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Documentation
+
+- The documentation map was simplified (2026-12-19): `README.en.md` is now a
+  short entry point, current status is `docs/STATUS.en.md`; historical plans,
+  rounds and old reviews moved to `docs/history/`; closed TECH-DEBT records
+  moved to `docs/history/TECH-DEBT-ARCHIVE.en.md`.
+
 ### First run and diagnostics
 
 - `dshr serve` now starts without a model provider: `GET /v1/setup` reports
@@ -314,7 +321,7 @@ limitations in `docs/LIMITATIONS.md` and `docs/TECH-DEBT.md` apply.
   `models-port-wip` branch, and the remaining R26–R30/stages 5–7 work is recorded
   in `docs/MODELS-PORT.md`. The reference upstream was refreshed to
   `deepseek-harness@da0d984` (`0.2.3-alpha.4`); the parity matrix stays pinned to
-  `39163dd`, while `docs/PERF-PLAN.md` audits the new pin.
+  `39163dd`, while `docs/history/PERF-PLAN.md` audits the new pin.
 - Turning reasoning on in the Models editor now seeds the level list from the
   catalog instead of a fixed `off`/`low`/`medium`/`high` set. For a DeepSeek
   model the old behaviour offered `medium`, which the endpoint rejects, and

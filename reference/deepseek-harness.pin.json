@@ -19,5 +19,5 @@
     ".agents/notes/archived/architecture",
     "docs/subsystems"
   ],
-  "notes": "Reference-only source of facts; not a build dependency. The parity matrix in docs/PARITY.md remains pinned to 39163dd (0.2.2-rc.3); docs/PERF-PLAN.md audits this pin."
+  "notes": "Reference-only source of facts; not a build dependency. The parity matrix in docs/PARITY.md remains pinned to 39163dd (0.2.2-rc.3); docs/history/PERF-PLAN.md audits this pin."
 }

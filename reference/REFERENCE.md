@@ -20,7 +20,7 @@
 07.12.2026 до `0.2.3-alpha.4` (`da0d984`). Матрица паритета в
 [docs/PARITY.md](../docs/PARITY.md) остаётся замороженной на `39163dd`
 (`0.2.2-rc.3`), а аудит производительности ведётся по свежему пину и
-зафиксирован в [docs/PERF-PLAN.md](../docs/PERF-PLAN.md).
+зафиксирован в [docs/history/PERF-PLAN.md](../docs/history/PERF-PLAN.md).
 
 ## Что склонировано
 
@@ -125,7 +125,7 @@ git -C reference/dsh-desktop/deepseek-harness rev-parse HEAD  # обновить
 
 После обновления — сверить `reference/deepseek-harness.pin.json`, перечитать
 `docs/architecture.md` и `.agents/notes/**/architecture`; расхождения с
-`docs/ARCHITECTURE.md`, `docs/PARITY.md` и `docs/PERF-PLAN.md` фиксировать в
+`docs/ARCHITECTURE.md`, `docs/PARITY.md` и `docs/history/PERF-PLAN.md` фиксировать в
 ADR. Клон upstream разреженный и живёт в игнорируемом `reference/dsh-desktop/`,
 потому что не нужен сборке.
 

@@ -264,6 +264,6 @@ fallback.
 
 ## t15 (2026-12-18): final refresh
 
-Full parity is closed by t15: every row of [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.en.md)
+Full parity is closed by t15: every row of [FULL-PARITY-PLAN](../history/FULL-PARITY-PLAN.en.md)
 is closed or recorded as an owner decision/permanent boundary; the final report
 is [reports/full-parity-final-2026-12-18.en.md](../reports/full-parity-final-2026-12-18.en.md).

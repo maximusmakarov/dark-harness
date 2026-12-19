@@ -3,7 +3,7 @@
 # Full-parity final report (t15, 2026-12-18)
 
 t15 result: the documentation is refreshed from t2–t18 and the full t14
-verification; all 21 rows of [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.en.md) are
+verification; all 21 rows of [FULL-PARITY-PLAN](../history/FULL-PARITY-PLAN.en.md) are
 closed or recorded as an owner decision/permanent boundary; no code row remains
 open. The verification base is [full-parity-2026-12-18.json](full-parity-2026-12-18.json)
 (t14: 36 gates, 35 green, 1 external stand blocker).
@@ -36,7 +36,7 @@ open. The verification base is [full-parity-2026-12-18.json](full-parity-2026-12
 
 ## 2. Owner decisions and real residuals
 
-Recorded in [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.en.md) §2:
+Recorded in [FULL-PARITY-PLAN](../history/FULL-PARITY-PLAN.en.md) §2:
 OR-1 — no official DeepSeek index exists; OR-2 — B1/B2 are not reopened;
 OR-3 — HTTP indexes and lifecycle scripts require explicit opt-in only; OR-4 —
 MCP/Cordis remain trusted code (the sandbox limits blast radius but is not a
@@ -78,7 +78,7 @@ Additional track reports:
 ## 4. What t15 changed
 
 Documentation only (no code was changed):
-[FULL-PARITY-PLAN.md](../FULL-PARITY-PLAN.en.md) and `.en.md`,
+[FULL-PARITY-PLAN.md](../history/FULL-PARITY-PLAN.en.md) and `.en.md`,
 [COMPATIBILITY-GAPS.md](../COMPATIBILITY-GAPS.en.md) and `.en.md`,
 [TECH-DEBT.md](../TECH-DEBT.en.md) and `.en.md`,
 [PARITY.md](../PARITY.en.md) and `.en.md`,

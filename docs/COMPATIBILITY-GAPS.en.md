@@ -13,7 +13,7 @@ A register of gaps, limitations and non-best practices collected by the audit of
 2026-12-16 over `docs/TECH-DEBT.md`, `docs/LIMITATIONS.md`, `docs/PARITY.md`,
 `docs/COMPATIBILITY.md`, `docs/C-FULL-SPEC.md`, `docs/C-FULL-ACCEPTANCE.md`,
 `docs/PLUGINS.md`, `docs/QUALITY.md`, `docs/CONFIG.md`,
-`docs/EXTERNAL-REVIEW-2026-12-10-flash.md`, `docs/ROUNDS.md` and the code
+`docs/history/EXTERNAL-REVIEW-2026-12-10-flash.md`, `docs/history/ROUNDS.md` and the code
 (`crates/cordis`, `crates/server`, `crates/npm`, `crates/cli`, `crates/sandbox`,
 `crates/acp`, `crates/web`, `crates/desktop`). No code was changed by this audit.
 
@@ -40,7 +40,7 @@ another document.
 
 The audit of the section "Where full ends" opened residual gaps FP-1…FP-21; the
 actionable and verifiable matrix and owner decisions are in
-[FULL-PARITY-PLAN.en.md](FULL-PARITY-PLAN.en.md). Overlapping rows CF-1, CF-2,
+[FULL-PARITY-PLAN.en.md](history/FULL-PARITY-PLAN.en.md). Overlapping rows CF-1, CF-2,
 CF-3, CF-5, HS-1, TM-1, PK-1…PK-4, MK-3, PL-4, AB-6, AB-12 and UX-2 are
 reopened until closed with evidence by tracks t2–t13. The historical "Closure
 status…" sections below are kept as the history of the `compat-hardening` team
@@ -127,7 +127,7 @@ t15 result (2026-12-18): no FP row remains open. FP-1…FP-14 are closed by
 tracks t2–t13 (FP-10 refined by t17, FP-11 and FP-18 confirmed by t14); FP-15…FP-17,
 FP-19 and FP-20 are owner decisions, FP-21 is a permanent boundary. Evidence is
 in the status sections below; the free-standing matrix is
-[FULL-PARITY-PLAN.en.md](FULL-PARITY-PLAN.en.md); the final report is
+[FULL-PARITY-PLAN.en.md](history/FULL-PARITY-PLAN.en.md); the final report is
 [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
 B8 is closed by the native acceptance run of 2026-12-19 —
 [b8-native-2026-12-19.en.md](reports/b8-native-2026-12-19.en.md); the QEMU/TCG
@@ -356,7 +356,7 @@ the status sections and the dedicated documents
 
 t1 refresh (2026-12-17): the audit of the section "Where full ends" opened rows
 FP-1…FP-21 (the "t1 refresh" section above and
-[FULL-PARITY-PLAN.en.md](FULL-PARITY-PLAN.en.md)). Overlapping rows CF-1, CF-2,
+[FULL-PARITY-PLAN.en.md](history/FULL-PARITY-PLAN.en.md)). Overlapping rows CF-1, CF-2,
 CF-3, CF-5, HS-1, TM-1, PK-1…PK-4, MK-3, PL-4, AB-6, AB-12 and UX-2 are
 considered reopened until closed by tracks t2–t13; the status sections below
 remain valid only as compat-hardening history.
@@ -525,7 +525,7 @@ AB-12 is reopened by t7 (server error localization, FP-9); PL-4 is reopened by t
 | AB-6 | MCP servers and the Cordis sidecar run in the platform sandbox (closed by t9) | DSH also runs trusted user code (sidecar/plugins) | **Closed by t9 (2026-12-17):** stdio MCP, the Cordis sidecar and ACP stdio MCP go through Seatbelt/Landlock/AppContainer by default (`workspace-write`; network allow on macOS/Linux, deny on Windows); `sandbox.mode`/`sandbox.network`; `danger-full-access` is an explicit opt-out with a warning; an unavailable backend fails closed; Cordis may write `<home>/cordis` and `grants.write`, and on Windows MCP reads the command/PATH directories. Residual boundaries: t10 protected read-scope, unrestricted `network: allow` on Unix, Windows deny-only (network features and the loopback host bridge need an opt-out), trusted code (OR-4). t17 (2026-12-18): Node 24.21.0/Cordis run in AppContainer (private window station/desktop + metadata ACE); the full integrated Cordis run with helper-added ACEs and batch shims still need a repeat check. Report [reports/mcp-cordis-sandbox-2026-12-17.md](reports/mcp-cordis-sandbox-2026-12-17.en.md) | security | `crates/cordis/src/`, `crates/mcp/`, `crates/sandbox/`, `crates/cli/src/sandbox_exec/`, `docs/LIMITATIONS.md`, `docs/SECURITY.md` | MCP/Cordis run in the platform sandbox with policy-appropriate rights, fail-closed; explicit warnings remain where confinement is impossible; tests on macOS/Linux/Windows with live checks | — | t9 |
 | AB-7 | Windows bash: `start /b` may append a service line to the pipe | — | One live `cmd` per session, a per-call `.cmd` and an output file; a `start /b` background process may inherit console handles; the marker and the next result stay intact | compat | `crates/cli/src/sandbox_exec/windows.rs`, `crates/tools/`, `docs/LIMITATIONS.md`, `docs/TECH-DEBT.md` | The boundary is recorded; the "marker in output/background does not break the protocol" test is green; `jobs`/redirect are documented for background use | B7 | t9 |
 | AB-8 | macOS Seatbelt: the profile format is undocumented | DSH uses its own mechanisms | `sandbox-exec` works; Apple does not document the format and it may change in new OS versions; read scope is described in LIMITATIONS | compat/process | `crates/sandbox/src/lib.rs`, `docs/LIMITATIONS.md`, `docs/SECURITY.md` | The Seatbelt test set (write/read/escape/symlink) runs on the current macOS; the limitation and review procedure are recorded | — | t9 |
-| AB-9 | Bus factor = 1; the external review was a one-off | DSH is an active upstream with several maintainers | A single author; the one-off external review of 2026-12-10 (W1) closed only the "no review" fact; there is no second maintainer | process | `docs/TECH-DEBT.md`, `docs/ROUNDS.md`, `CONTRIBUTING.md`, `SECURITY.md` | The risk is recorded in TECH-DEBT; the release checklist requires an independent review/second reader; the latest review result is attached | — | t14 (owner decision) |
+| AB-9 | Bus factor = 1; the external review was a one-off | DSH is an active upstream with several maintainers | A single author; the one-off external review of 2026-12-10 (W1) closed only the "no review" fact; there is no second maintainer | process | `docs/TECH-DEBT.md`, `docs/history/ROUNDS.md`, `CONTRIBUTING.md`, `SECURITY.md` | The risk is recorded in TECH-DEBT; the release checklist requires an independent review/second reader; the latest review result is attached | — | t14 (owner decision) |
 | AB-10 | DSH changes fast; the reference is pinned | — | Reference 0.2.3-alpha.4 (`da0d984`), PARITY pinned at `39163dd`; updates by capability, quarterly | process | `docs/LIMITATIONS.md`, `docs/PARITY.md`, `docs/PLUGINS.md` | The reference version is recorded in one place; the update procedure and cadence are described; drift is not a regression without a decision | — | t14 |
 | AB-11 | Legacy `settings.yaml` is imported once | DSH stores settings in JSON | `settings.yaml` is converted to `settings.json` before the sidecar starts; the source is renamed to `settings.yaml.imported`; existing JSON wins | compat | `crates/cordis/src/settings_import.rs`, `docs/PLUGINS.md`, `docs/CONFIG.md` | The behavior is recorded and covered by tests (import, JSON conflict, broken YAML); a second import does not happen | — | t5 |
 | AB-12 | `DshrError`/`ToolError` messages are intentionally English; `--json` is language-independent | DSH localizes the UI, not machine formats | The TUI/CLI/runtime messages are localized; core errors and `--json` are English; reopened by t1 (FP-9), closed by t7: user-facing server error texts are localized ru/en (`message`/`message_key`/`code`) while the English `error` and stable codes/`--json` stay | UX | `crates/i18n/src/lib.rs`, `crates/core/`, `crates/server/`, `docs/TECH-DEBT.md`, `docs/QUALITY.md` | User-facing server errors are localized ru/en by `ui.language` (or a message key with a fallback); codes and `--json` stay stable; ru/en tests; documentation updated | — | t7 |
@@ -664,7 +664,7 @@ Windows C toolchain for `zstd-sys` (the Windows CI leg runs it);
 
 ## Closure status of t2 (feature ui packages, 2026-12-17)
 
-Row FP-1 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) and CF-1 are closed by
+Row FP-1 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) and CF-1 are closed by
 track t2: all 24 feature packages `@deepseek-ai/dsh-client-ui-*` are vendored
 from the pinned reference `0.2.3-alpha.4`.
 
@@ -692,7 +692,7 @@ this section and row FP-1 of FULL-PARITY-PLAN.
 
 ## Closure status of t3 (SlotCore/builtin capture, 2026-12-17)
 
-Row FP-3 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) and the CF-3 residual are
+Row FP-3 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) and the CF-3 residual are
 closed by track t3.
 
 - In `crates/cordis/src/client/bridge.js` the built-in chat views became SlotMap
@@ -722,7 +722,7 @@ closed by track t3.
 
 ## Closure status of t4 (official shell by default, 2026-12-17)
 
-Row FP-2 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) and CF-5 are closed by
+Row FP-2 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) and CF-5 are closed by
 track t4.
 
 - `/` and desktop serve the official React shell (`next_shell::page` +
@@ -751,7 +751,7 @@ track t4.
 
 ## Closure status of t12 (plugin-frame locale and native window language, 2026-12-17)
 
-Rows FP-8 and FP-13 of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) are closed.
+Rows FP-8 and FP-13 of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) are closed.
 
 - Plugin frames: the Leptos shell sends `host-state.language` = the active
   `ui.language` and re-broadcasts it when Settings changes it; `ctx.locale` /
@@ -855,7 +855,7 @@ grep -nE "React 18\.3\.1|react-18\.3\.1|не вызывает .npm.|нет SSE|d
 ```
 
 The t15 acceptance criteria are met: the documentation does not contradict code
-and tests, every item of [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) is marked
+and tests, every item of [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.en.md) is marked
 closed or as a justified boundary, and the doc gates are green; the final
 report with evidence and the list of runs is
 [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).

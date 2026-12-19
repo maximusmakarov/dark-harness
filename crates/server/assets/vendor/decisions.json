@@ -9,7 +9,7 @@
   },
   "decisionOwner": "project owner",
   "decisionDate": "2026-12-17",
-  "decisionSource": "docs/FULL-PARITY-PLAN.md FP-1 (t2, 17.12.2026): the 24 feature packages are vendored from the pinned npm reference with recorded provenance; the remaining entries carry the owner decision of 13.12.2026 (docs/C-FULL-ACCEPTANCE.md CF-1)",
+  "decisionSource": "docs/history/FULL-PARITY-PLAN.md FP-1 (t2, 17.12.2026): the 24 feature packages are vendored from the pinned npm reference with recorded provenance; the remaining entries carry the owner decision of 13.12.2026 (docs/C-FULL-ACCEPTANCE.md CF-1)",
   "vendored": {
     "@deepseek-ai/cordis": {
       "version": "4.2.0-alpha.3",

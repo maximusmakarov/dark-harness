@@ -2,7 +2,7 @@
 
 # UI parity with DSH: screen and component matrix
 
-**Stage:** 0 of the [UI-PARITY-PLAN](UI-PARITY-PLAN.en.md) plan.
+**Stage:** 0 of the [UI-PARITY-PLAN](history/UI-PARITY-PLAN.en.md) plan.
 **Visual reference:** installed DeepSeek Harness `0.2.2-rc.5`
 (client UI packages are MIT licensed).
 **Important:** the upstream parity pin in the repository (`39163dd`) may differ from the installed `rc.5`; for appearance we use the installed UI, for semantics — the reference sources.

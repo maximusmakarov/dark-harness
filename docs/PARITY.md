@@ -10,7 +10,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 
 > **Пин обновлён 07.12.2026:** reference-клон поднят до
 > `deepseek-harness@da0d984` (`0.2.3-alpha.4`) для perf-аудита
-> ([PERF-PLAN](PERF-PLAN.md)). Эта матрица остаётся замороженной на
+> ([PERF-PLAN](history/PERF-PLAN.md)). Эта матрица остаётся замороженной на
 > `39163dd`/`0.2.2-rc.3`: переносить её на новый пин — отдельная задача
 > паритета, а не часть ускорения harness.
 
@@ -286,7 +286,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 ## Итог 101 раунда и состояние на 18.12.2026
 
 Раунды 1–101 (исторический контекст) закрыли desktop, plugins, host, дистрибутивы и
-client-мост; свежие изменения и текущее состояние — в [ROUNDS.md](ROUNDS.md),
+client-мост; свежие изменения и текущее состояние — в [ROUNDS.md](history/ROUNDS.md),
 [TECH-DEBT.md](TECH-DEBT.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md).
 
 Состояние на 18.12.2026 (compat-hardening и full-parity-hardening t2–t18, документация t15):
@@ -316,7 +316,7 @@ client-мост; свежие изменения и текущее состоя�
 skills,
 нативный OS-пикер, `dsh.client.external`, отзыв ключей/CT
 WASM, остаточные границы MCP/Cordis-песочницы (read-scope t10, Windows deny-only), 29 официальных bundles
-с `owner` и остаточные границы plugin-хоста (t18). Полный список с владельцами — [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md);
+с `owner` и остаточные границы plugin-хоста (t18). Полный список с владельцами — [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md);
 итоговый отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 
 ## Известные блокеры

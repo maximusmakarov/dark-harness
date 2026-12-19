@@ -13,7 +13,7 @@
 16.12.2026 по `docs/TECH-DEBT.md`, `docs/LIMITATIONS.md`, `docs/PARITY.md`,
 `docs/COMPATIBILITY.md`, `docs/C-FULL-SPEC.md`, `docs/C-FULL-ACCEPTANCE.md`,
 `docs/PLUGINS.md`, `docs/QUALITY.md`, `docs/CONFIG.md`,
-`docs/EXTERNAL-REVIEW-2026-12-10-flash.md`, `docs/ROUNDS.md` и коду
+`docs/history/EXTERNAL-REVIEW-2026-12-10-flash.md`, `docs/history/ROUNDS.md` и коду
 (`crates/cordis`, `crates/server`, `crates/npm`, `crates/cli`, `crates/sandbox`,
 `crates/acp`, `crates/web`, `crates/desktop`). Код в рамках аудита не менялся.
 
@@ -37,7 +37,7 @@
 
 Аудит раздела «Где „полноценно“ заканчивается» открыл остаточные разрывы
 FP-1…FP-21; исполнимо-проверяемая матрица и owner-решения — в
-[FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.md). Пересекающиеся строки CF-1, CF-2,
+[FULL-PARITY-PLAN.md](history/FULL-PARITY-PLAN.md). Пересекающиеся строки CF-1, CF-2,
 CF-3, CF-5, HS-1, TM-1, PK-1…PK-4, MK-3, PL-4, AB-6, AB-12 и UX-2 переоткрыты
 треками t2–t13 до закрытия доказательством. Исторические разделы
 «Статус закрытия…» ниже сохранены как история команды `compat-hardening` и
@@ -123,7 +123,7 @@ CF-3, CF-5, HS-1, TM-1, PK-1…PK-4, MK-3, PL-4, AB-6, AB-12 и UX-2 перео�
 Итог t15 (18.12.2026): открытых строк FP нет. FP-1…FP-14 закрыты треками
 t2–t13 (FP-10 уточнён t17, FP-11 и FP-18 подтверждены t14); FP-15…FP-17,
 FP-19 и FP-20 — решения владельца, FP-21 — навсегда граница. Доказательства —
-статус-разделы ниже; свободная матрица — [FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.md);
+статус-разделы ниже; свободная матрица — [FULL-PARITY-PLAN.md](history/FULL-PARITY-PLAN.md);
 итоговый отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 B8 закрыт native-приёмочным прогоном 19.12.2026 —
 [b8-native-2026-12-19.md](reports/b8-native-2026-12-19.md); QEMU/TCG-прогон
@@ -357,7 +357,7 @@ web-тесты.
 
 Актуализация t1 (17.12.2026): аудит раздела «Где „полноценно“ заканчивается»
 открыл строки FP-1…FP-21 (раздел «Актуализация t1» выше и
-[FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.md)). Пересекающиеся строки CF-1, CF-2,
+[FULL-PARITY-PLAN.md](history/FULL-PARITY-PLAN.md)). Пересекающиеся строки CF-1, CF-2,
 CF-3, CF-5, HS-1, TM-1, PK-1…PK-4, MK-3, PL-4, AB-6, AB-12 и UX-2 считаются
 переоткрытыми до закрытия треками t2–t13; статус-разделы ниже сохраняют силу
 как история compat-hardening.
@@ -526,7 +526,7 @@ FP-9); PL-4 переоткрыт треком t10 (read-scope секретов, 
 | AB-6 | MCP-серверы и Cordis-sidecar запускаются в платформенной песочнице (закрыт t9) | DSH также запускает доверенный пользовательский код sidecar/плагинов | **Закрыт t9 (17.12.2026):** stdio MCP, Cordis-sidecar и ACP stdio MCP по умолчанию идут через Seatbelt/Landlock/AppContainer (`workspace-write`; network allow на macOS/Linux, deny на Windows); `sandbox.mode`/`sandbox.network`; `danger-full-access` — явный opt-out с предупреждением; недоступный backend — fail-closed; Cordis пишет `<home>/cordis` и `grants.write`, MCP на Windows читает каталог команды/PATH. Остаточные границы: read-scope t10 protected, `network: allow` на Unix без ограничения, Windows deny-only (сетевые функции и loopback host-bridge требуют opt-out), доверенный код (OR-4). t17 (18.12.2026): Node 24.21.0/Cordis запускаются в AppContainer (приватный window station/desktop + metadata ACE); полный интеграционный прогон Cordis с ACE от helper и batch-шимы требуют повторной проверки. Отчёт [reports/mcp-cordis-sandbox-2026-12-17.md](reports/mcp-cordis-sandbox-2026-12-17.md) | security | `crates/cordis/src/`, `crates/mcp/`, `crates/sandbox/`, `crates/cli/src/sandbox_exec/`, `docs/LIMITATIONS.md`, `docs/SECURITY.md` | MCP/Cordis запускаются в платформенной песочнице с правами по политике, fail-closed; сохранены явные предупреждения там, где ограничение невозможно; тесты macOS/Linux/Windows с live-проверками | — | t9 |
 | AB-7 | Windows bash: `start /b` может дописать служебную строку в пайп | — | Один живой `cmd` на сессию, per-call `.cmd` и файл вывода; фон через `start /b` может унаследовать консольные handles; маркер и следующий результат не ломаются | compat | `crates/cli/src/sandbox_exec/windows.rs`, `crates/tools/`, `docs/LIMITATIONS.md`, `docs/TECH-DEBT.md` | Граница записана; тест «маркер в выводе/фон не ломает протокол» зелёный; для фона документированы `jobs`/редирект | B7 | t9 |
 | AB-8 | macOS Seatbelt: недокументированный формат профилей | DSH использует свои механизмы | `sandbox-exec` работает; Apple не документирует формат, возможны изменения в новых ОС; read-scope описан в LIMITATIONS | compat/process | `crates/sandbox/src/lib.rs`, `docs/LIMITATIONS.md`, `docs/SECURITY.md` | Набор seatbelt-тестов (запись/чтение/escape/symlink) гоняется на текущей macOS; ограничение и процедура пересмотра записаны | — | t9 |
-| AB-9 | Bus factor = 1; внешнее ревью разовое | DSH — активный upstream с несколькими мейнтейнерами | Один автор; разовое внешнее ревью 10.12.2026 (W1) закрыло только факт отсутствия ревью; второго мейнтейнера нет | process | `docs/TECH-DEBT.md`, `docs/ROUNDS.md`, `CONTRIBUTING.md`, `SECURITY.md` | Риск записан в TECH-DEBT; релизный чек-лист требует независимого ревью/второго читателя; результат очередного ревью приложен | — | t14 (решение владельца) |
+| AB-9 | Bus factor = 1; внешнее ревью разовое | DSH — активный upstream с несколькими мейнтейнерами | Один автор; разовое внешнее ревью 10.12.2026 (W1) закрыло только факт отсутствия ревью; второго мейнтейнера нет | process | `docs/TECH-DEBT.md`, `docs/history/ROUNDS.md`, `CONTRIBUTING.md`, `SECURITY.md` | Риск записан в TECH-DEBT; релизный чек-лист требует независимого ревью/второго читателя; результат очередного ревью приложен | — | t14 (решение владельца) |
 | AB-10 | DSH быстро меняется; reference заморожен | — | Reference 0.2.3-alpha.4 (`da0d984`), PARITY заморожена на `39163dd`; обновление — по возможностям раз в квартал | process | `docs/LIMITATIONS.md`, `docs/PARITY.md`, `docs/PLUGINS.md` | Версия reference зафиксирована в одном месте; процедура обновления и периодичность описаны; дрейф не считается регрессией без решения | — | t14 |
 | AB-11 | Legacy `settings.yaml` импортируется один раз | DSH хранит настройки в JSON | `settings.yaml` конвертируется в `settings.json` до старта sidecar; источник переименовывается в `settings.yaml.imported`; существующий JSON выигрывает | compat | `crates/cordis/src/settings_import.rs`, `docs/PLUGINS.md`, `docs/CONFIG.md` | Поведение записано и покрыто тестами (импорт, конфликт JSON, битый YAML); повторный импорт не выполняется | — | t5 |
 | AB-12 | Тексты ошибок `DshrError`/`ToolError` намеренно английские; `--json` не зависит от языка | DSH локализует UI, а не машинные форматы | Локализованы TUI/CLI/рантайм-сообщения; ошибки ядра и `--json` — английские; переоткрыто t1 (FP-9), закрыто t7: пользовательские error-тексты сервера локализованы ru/en (`message`/`message_key`/`code`) при сохранении английского `error` и стабильных кодов/`--json` | UX | `crates/i18n/src/lib.rs`, `crates/core/`, `crates/server/`, `docs/TECH-DEBT.md`, `docs/QUALITY.md` | Пользовательские ошибки сервера локализованы ru/en по `ui.language` (или message key с fallback); коды и `--json` стабильны; тесты ru/en; документация обновлена | — | t7 |
@@ -660,7 +660,7 @@ live-гейты выполнены, а не пропущены. Внешних �
 
 ## Статус закрытия t2 (feature ui-пакеты, 17.12.2026)
 
-Строка FP-1 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) и CF-1 закрыты треком t2:
+Строка FP-1 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) и CF-1 закрыты треком t2:
 все 24 feature-пакета `@deepseek-ai/dsh-client-ui-*` вендорены из pinned
 reference `0.2.3-alpha.4`.
 
@@ -687,7 +687,7 @@ CF-1 в таблицах ниже остаётся историей compat-harde
 
 ## Статус закрытия t3 (SlotCore/builtin-capture, 17.12.2026)
 
-Строка FP-3 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) и остаток CF-3 закрыты
+Строка FP-3 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) и остаток CF-3 закрыты
 треком t3.
 
 - В `crates/cordis/src/client/bridge.js` built-in виды чата стали записями
@@ -716,7 +716,7 @@ CF-1 в таблицах ниже остаётся историей compat-harde
 
 ## Статус закрытия t4 (официальный shell по умолчанию, 17.12.2026)
 
-Строка FP-2 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) и CF-5 закрыты треком t4.
+Строка FP-2 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) и CF-5 закрыты треком t4.
 
 - `/` и desktop отдают официальный React-shell (`next_shell::page` +
   `/next-runtime.js`/`/next.js`): `ui-layout`/`ui-sidebar`/`ui-workspace`/
@@ -742,7 +742,7 @@ CF-1 в таблицах ниже остаётся историей compat-harde
 
 ## Статус закрытия t12 (локаль plugin-фреймов и язык нативных окон, 17.12.2026)
 
-Строки FP-8 и FP-13 из [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) закрыты.
+Строки FP-8 и FP-13 из [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) закрыты.
 
 - Plugin-фреймы: Leptos-шелл передаёт `host-state.language` = активный
   `ui.language` и перерассылает при смене в Settings; `ctx.locale` /
@@ -844,7 +844,7 @@ grep -nE "React 18\.3\.1|react-18\.3\.1|не вызывает .npm.|нет SSE|d
 ```
 
 Критерии приёмки t15 выполнены: документация не противоречит коду и тестам,
-все пункты [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) отмечены закрытыми или
+все пункты [FULL-PARITY-PLAN](history/FULL-PARITY-PLAN.md) отмечены закрытыми или
 обоснованными границами, doc-гейты зелёные; итоговый отчёт с доказательствами
 и списком прогонов — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 

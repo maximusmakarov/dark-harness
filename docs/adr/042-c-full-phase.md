@@ -256,6 +256,6 @@ builtin-capture работают в официальном React shell; `/legacy
 
 ## t15 (18.12.2026): финальная актуализация
 
-Полный паритет закрыт t15: все строки [FULL-PARITY-PLAN](../FULL-PARITY-PLAN.md)
+Полный паритет закрыт t15: все строки [FULL-PARITY-PLAN](../history/FULL-PARITY-PLAN.md)
 закрыты или зафиксированы как решения владельца/навсегда границы; итоговый
 отчёт — [reports/full-parity-final-2026-12-18.md](../reports/full-parity-final-2026-12-18.md).

@@ -885,7 +885,7 @@ pub fn sandbox_home() -> Option<PathBuf> {
 
 /// Append the helper's `--home <dir>` argument. Without a recorded home the
 /// helper keeps its own `$DSH_HOME` / `~/.dshr` fallback.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 fn push_state_home_args(argv: &mut Vec<String>, home: Option<&Path>) {
     if let Some(home) = home {
         argv.push("--home".to_owned());

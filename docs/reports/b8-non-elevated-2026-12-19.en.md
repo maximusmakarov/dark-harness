@@ -2,6 +2,10 @@
 
 # B8: strict run on the non-elevated D-10 stand (2026-12-19)
 
+> **Native acceptance (2026-12-19): final `b8_verdict: passed`.** This report
+> remains historical for the QEMU/TCG diagnostics; the acceptance run on native
+> Windows Server 2019 x64 is [b8-native-2026-12-19.en.md](b8-native-2026-12-19.en.md).
+
 > **Retest t17 (2026-12-19, after t15/t16, final tree):** rebuilt `dshr.exe`
 > sha256 `6c6b97e1…c796` (78 304 768 B) and test exe `d753e9cc…aa1d`; guest
 > hashes matched; baseline cleaned again (`manual_aces_before=[]`).

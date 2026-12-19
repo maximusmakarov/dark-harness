@@ -204,7 +204,7 @@ makensis /DVERSION=<version> /DSOURCE=$stage /DOUT=dist packaging\windows\dshr.n
   helper, успевший `begin()`, не будет затёрт) и удаляет оставшиеся `done`
   журналы; doctor и repair одинаково считают shared baseline с живым holder'ом
   не-stale.
-  Live ACL-тесты (7/7) на non-elevated b8user D-10 (TCG) — [отчёт](reports/a3-acl-live-2026-12-19.md); per-run SID имеет формат `S-1-15-2-<subauthorities>`, а `S-1-15-2-1`/`S-1-15-2-2` — well-known SIDs. Native-only остаётся приёмочный B8.
+  Live ACL-тесты (7/7) на non-elevated b8user D-10 (TCG) — [отчёт](reports/a3-acl-live-2026-12-19.md); per-run SID имеет формат `S-1-15-2-<subauthorities>`, а `S-1-15-2-1`/`S-1-15-2-2` — well-known SIDs. Приёмочный B8 пройден на native Windows Server 2019 x64 — [b8-native-2026-12-19.md](reports/b8-native-2026-12-19.md).
   После возврата команд, владеющих долгоживущими helper'ами (`prompt`, `run`, `tui`, `serve`, `acp`, `schedule`, `plugin`), CLI сам восстанавливает ACL-состояние helper'ов, убитых `kill_on_drop` (`sandbox_acl::reclaim_after_command`: ограниченный retry repair под lock workspace; живой helper не трогается) — ручной `dshr sandbox repair` после `dshr prompt` не нужен. `doctor` и `repair` остаются read-only/явными.
   `RunGuard::finish` при потерянном state сливает все не-DONE журналы workspace (case-insensitive) в baseline; reclaim выходит рано при только чужом живом helper'е и печатает подсказку `dshr sandbox repair` при оставшемся pending; `doctor` показывает нечитаемое/битое ACL-состояние как stale (`sandbox_acl.errors`). Per-run SID распознаётся только в реальном формате 7 subauthorities, orphan ACE снимаются только для SID из наших журналов workspace. Lossy `icacls /inheritance:e` fallback для restore удалён: ошибка точного restore сохраняет baseline для repair.
 - Read-scope — весь диск, как и на других ОС: см.
@@ -218,7 +218,21 @@ makensis /DVERSION=<version> /DSOURCE=$stage /DOUT=dist packaging\windows\dshr.n
 
 ### Стенд D-10 (non-elevated Windows x64)
 
-Локальный QEMU/TCG стенд: Windows 11 Enterprise Evaluation 24H2 (10.0.26100, x64), пользователь `b8user` (только `Users`, Medium integrity), autologon в консольную сессию; задача `dshr-d10-agent` (AtLogOn, `InteractiveToken`, RunLevel Limited) исполняет `C:\b8\d10\jobs\*.cmd` внутри сессии `b8user` (`WinSta0`, `SessionId=1`). Node 24.21.0 установлен в `C:\b8\d10\node-v24.21.0-win-x64` (`DSHR_NODE`). `doctor` видит `appcontainer`. Изначально `__sandbox-exec` под обычным пользователем падал с `Access is denied` (exit 125): `PrivateDesktop::create` создавал **именованную** window station, а имя может задавать только Administrators. Исправлено: станция создаётся безымянной, её фактическое имя читается через `GetUserObjectInformationW(UOI_NAME)` для `lpDesktop`; именованная форма осталась только compatibility-веткой для неинтерактивных service-сессий (OpenSSH session 0), где она доступна только Administrators. Проверено на стенде: workspace-write inside/outside, protected read, read-only, network deny/allow, `node --version` в AppContainer, два параллельных helper'а; admin-регрессия — OK. Strict B8 остаётся за t3; QEMU/TCG — только диагностика. Отчёт D-10 — [d10-stand-2026-12-19.md](reports/d10-stand-2026-12-19.md), [JSON](reports/d10-stand-2026-12-19.json), фикс — [non-elevated-appcontainer-2026-12-19.md](reports/non-elevated-appcontainer-2026-12-19.md), скрипты — [scripts/windows-d10](../scripts/windows-d10/agent.ps1).
+Локальный QEMU/TCG стенд: Windows 11 Enterprise Evaluation 24H2 (10.0.26100, x64), пользователь `b8user` (только `Users`, Medium integrity), autologon в консольную сессию; задача `dshr-d10-agent` (AtLogOn, `InteractiveToken`, RunLevel Limited) исполняет `C:\b8\d10\jobs\*.cmd` внутри сессии `b8user` (`WinSta0`, `SessionId=1`). Node 24.21.0 установлен в `C:\b8\d10\node-v24.21.0-win-x64` (`DSHR_NODE`). `doctor` видит `appcontainer`. Изначально `__sandbox-exec` под обычным пользователем падал с `Access is denied` (exit 125): `PrivateDesktop::create` создавал **именованную** window station, а имя может задавать только Administrators. Исправлено: станция создаётся безымянной, её фактическое имя читается через `GetUserObjectInformationW(UOI_NAME)` для `lpDesktop`; именованная форма осталась только compatibility-веткой для неинтерактивных service-сессий (OpenSSH session 0), где она доступна только Administrators. Проверено на стенде: workspace-write inside/outside, protected read, read-only, network deny/allow, `node --version` в AppContainer, два параллельных helper'а; admin-регрессия — OK. Strict B8 на этом TCG-стенде — диагностический; приёмочный прогон ниже. Отчёт D-10 — [d10-stand-2026-12-19.md](reports/d10-stand-2026-12-19.md), [JSON](reports/d10-stand-2026-12-19.json), фикс — [non-elevated-appcontainer-2026-12-19.md](reports/non-elevated-appcontainer-2026-12-19.md), скрипты — [scripts/windows-d10](../scripts/windows-d10/agent.ps1).
+
+### Native B8 acceptance (self-hosted Windows Server 2019 x64)
+
+19.12.2026: strict `cordis_sidecar_starts_from_helper_only_aces` и все 18
+Windows sandbox-тестов прошли на native x64 Windows Server 2019 Datacenter
+(10.0.17763.8276) на VMware-VM (`HypervisorPresent=true`, не QEMU/TCG) —
+`b8_verdict: passed`. Тесты шли в интерактивной сессии 2 под UAC-filtered
+Medium токеном `MARVEL\marvell_pytest` (`IsAdmin=False`, Administrators —
+deny only). `manual_aces_before=[]`, `startup_timeout_secs=30`,
+`acl_restored_after_run/repeat=true`, repeat OK. Стенду был нужен временный
+admin `WDAC` grant на `C:\` и `C:\Users` для этого пользователя (чтобы helper
+мог выставить ancestor-metadata ACE); после прогона grant снят, baseline
+очищен. Отчёт — [b8-native-2026-12-19.md](reports/b8-native-2026-12-19.md),
+[JSON](reports/b8-native-2026-12-19.json).
 
 ## Node runtime pack
 

@@ -1,0 +1,224 @@
+{
+  "schema": "dshr.b8.native.v1",
+  "generated_at": "2026-12-19T19:10:58Z",
+  "git_head": "61ced34cd91953a7496dc60552762004c312f551",
+  "b8_verdict": "passed",
+  "verdict_note": "Native Windows x64 acceptance run (self-hosted VMware Windows Server 2019 VM, not QEMU/TCG), UAC-filtered non-elevated interactive token. All 18 Windows sandbox tests passed after a clean baseline. See stand_setup for the documented write-DAC precondition.",
+  "supersedes": "docs/reports/b8-non-elevated-2026-12-19.json",
+  "stand": {
+    "hostname": "FS01",
+    "domain": "marvel.lab",
+    "kind": "self-hosted-vmware-windows-x64",
+    "acceptance_eligible": true,
+    "qemu_tcg": false,
+    "manufacturer": "VMware, Inc.",
+    "model": "VMware7,1",
+    "hypervisor_present": true,
+    "os": "Windows Server 2019 Datacenter 10.0.17763.8276 x64",
+    "os_build": "Microsoft Windows [Version 10.0.17763.8276]",
+    "cpu": "Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz",
+    "logical_processors": 1,
+    "memory_gb": 6,
+    "note": "A VMware virtual machine with HypervisorPresent=true, x64; no QEMU/TCG. Acceptance-eligible as a self-hosted real Windows runner per PRODUCT-READINESS-PLAN §5.1."
+  },
+  "user": {
+    "account": "MARVEL\\marvell_pytest",
+    "is_admin": false,
+    "administrators_group": "deny only",
+    "integrity": "Medium (S-1-16-8192)",
+    "session_id": 2,
+    "user_interactive": true,
+    "context": "UAC-filtered Medium token; InteractiveToken/Limited scheduled task in interactive RDP session 2; not elevated"
+  },
+  "binary": {
+    "dshr_sha256": "cba4a62b619ba90e6ce351108ebcd04b6c699d114613964108b488fbb851c6a3",
+    "test_exe_sha256": "adcdc3a0daf006ba6ab14385984b88f9f834451da418217866d60ad750e6a18e",
+    "dshr_bytes": 78304768,
+    "test_exe_bytes": 2842112,
+    "built_from": "main 61ced34 (x86_64-pc-windows-gnu release)"
+  },
+  "node": {
+    "version": "v24.21.0",
+    "sha256": "ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32",
+    "path": "C:\\dshr-native-b8\\node-v24.21.0-win-x64\\node.exe",
+    "absolute_dshr_node": true,
+    "runtime_auto": 0
+  },
+  "policy": {
+    "mode": "workspace-write",
+    "network": "deny",
+    "read_scope": "protected"
+  },
+  "strict_cordis_b8": {
+    "test": "cordis_sidecar_starts_from_helper_only_aces",
+    "test_verdict": "passed",
+    "seconds": 20.27,
+    "marker": "outside=DENIED secret=DENIED node=v24.21.0",
+    "outside_exists": false,
+    "tools": [
+      "cordis__probe__probe"
+    ],
+    "repeat_ok": true,
+    "startup_timeout_secs": 30,
+    "startup_timeout_overridden": false,
+    "manual_aces_before": [],
+    "manual_aces_after": [
+      "C:\\Users\\MARVEL~1\\AppData\\Local\\Temp\\.tmpygaStZ",
+      "C:\\Users\\MARVEL~1\\AppData\\Local\\Temp",
+      "C:\\Users\\MARVEL~1\\AppData\\Local",
+      "C:\\Users\\MARVEL~1\\AppData",
+      "C:\\Users\\MARVEL~1",
+      "C:\\Users",
+      "C:\\",
+      "C:\\Users\\MARVEL~1\\AppData\\Local\\Temp\\.tmpygaStZ\\home",
+      "C:\\dshr-native-b8"
+    ],
+    "acl_restored_after_run": true,
+    "acl_restored_after_repeat": true,
+    "profile_cleanup": "asserted: source DACL restored exactly after prompt and repeat, no per-run ACE left, ACL journal/state clean (t16)",
+    "helper_timing": [
+      "dshr cordis timing: settings 502.9µs",
+      "dshr cordis timing: bootstrap 3.3718ms",
+      "dshr cordis timing: node 3.5102ms",
+      "dshr cordis timing: sandbox 4.1813ms",
+      "dshr mcp[cordis-probe]: dshr sandbox timing: grant C:\\dshr-native-b8\\node-v24.21.0-win-x64 720.0243ms",
+      "dshr mcp[cordis-probe]: dshr sandbox timing: build 978.3895ms",
+      "dshr mcp[cordis-probe]: dshr sandbox timing: ancestors 1.1299161s",
+      "dshr mcp[cordis-probe]: dshr sandbox timing: hardening 7.6818ms",
+      "dshr mcp[cordis-probe]: dshr sandbox timing: spawn 20.6149ms",
+      "dshr mcp[cordis-probe]: dshr sandbox timing: setup 6.8736244s",
+      "dshr cordis timing: mcp-startup 7.4174477s",
+      "dshr cordis timing: ready 7.4175584s"
+    ],
+    "raw_test_artifact_note": "The strict test still writes the conservative hard-coded b8_verdict=blocked_external and a QEMU blocker field; the acceptance verdict is this manifest, per the convention already recorded in b8-non-elevated-2026-12-19.json. The raw test_verdict/evidence fields are passed."
+  },
+  "stand_setup": {
+    "baseline": "S-1-15-2-2 ACEs removed from C:\\, C:\\Users and the user/temp/test ancestors before the strict run; manual_aces_before=[] was asserted by the test.",
+    "write_dac_precondition": "The filtered user needed to add the helper's documented ancestor metadata ACE. Administrator granted MARVEL\\marvell_pytest:(WDAC) on C:\\ and C:\\Users for the test window; without this the initial attempt failed at C:\\Users SetFileSecurityW Access denied and Node failed lstat C:\\.",
+    "write_dac_removed_after_test": true,
+    "precondition_is_not_s_1_15_2_2": true,
+    "cleanup": "Temporary test dirs, copied binaries, scheduled tasks and the temporary WriteDAC grants were removed; post-clean S-1-15-2-2 counts were 0 on C:\\, C:\\Users and the user ancestors.",
+    "runner": "Scheduled task as MARVEL\\marvell_pytest, LogonType Interactive, RunLevel Limited, interactive session 2; DSHR_REQUIRE_LIVE=1, DSHR_NODE absolute, DSHR_RUNTIME_AUTO=0, DSHR_SANDBOX_SETUP_TIMEOUT_SECS=300, DSHR_SANDBOX_TIMING=1, DSHR_CORDIS_TIMING=1; no startup_timeout override."
+  },
+  "tests": [
+    {
+      "name": "appcontainer_protected_read_scope_denies_workspace_secrets",
+      "result": "passed",
+      "seconds": 0.51,
+      "strict_b8": false
+    },
+    {
+      "name": "appcontainer_allows_workspace_write_and_denies_outside",
+      "result": "passed",
+      "seconds": 0.3,
+      "strict_b8": false
+    },
+    {
+      "name": "the_helper_rejects_network_allow",
+      "result": "passed",
+      "seconds": 0.02,
+      "strict_b8": false
+    },
+    {
+      "name": "setup_timeout_does_not_kill_long_lived_child",
+      "result": "passed",
+      "seconds": 4.41,
+      "strict_b8": false
+    },
+    {
+      "name": "setup_failure_stays_fail_closed",
+      "result": "passed",
+      "seconds": 0.17,
+      "strict_b8": false
+    },
+    {
+      "name": "mcp_sidecar_survives_past_setup_timeout",
+      "result": "passed",
+      "seconds": 13.64,
+      "strict_b8": false
+    },
+    {
+      "name": "direct_node_plugin_in_appcontainer",
+      "result": "passed",
+      "seconds": 5.94,
+      "strict_b8": false
+    },
+    {
+      "name": "cordis_sidecar_starts_from_helper_only_aces",
+      "result": "passed",
+      "seconds": 20.27,
+      "strict_b8": true
+    },
+    {
+      "name": "mcp_cmd_shim_outside_workspace",
+      "result": "passed",
+      "seconds": 1.29,
+      "strict_b8": false
+    },
+    {
+      "name": "npx_cmd_shim_is_executable",
+      "result": "passed",
+      "seconds": 17.47,
+      "strict_b8": false
+    },
+    {
+      "name": "persistent_shell_survives_setup_timeout_and_dies_with_session",
+      "result": "passed",
+      "seconds": 4.4,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_journal_restores_original_dacl_after_normal_exit",
+      "result": "passed",
+      "seconds": 3.94,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_journal_records_run_sid_roots_sddls_and_phase",
+      "result": "passed",
+      "seconds": 1.53,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_kill_helper_journal_is_repaired_idempotently",
+      "result": "passed",
+      "seconds": 6.15,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_hardening_failure_rolls_back_and_keeps_secret_closed",
+      "result": "passed",
+      "seconds": 5.77,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_concurrent_helpers_keep_secret_hardened_until_last_exit",
+      "result": "passed",
+      "seconds": 6.03,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_secret_created_during_run_is_not_hardened_boundary",
+      "result": "passed",
+      "seconds": 2.46,
+      "strict_b8": false
+    },
+    {
+      "name": "acl_explicit_home_flag_is_shared_with_repair_and_doctor",
+      "result": "passed",
+      "seconds": 4.14,
+      "strict_b8": false
+    }
+  ],
+  "totals": {
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "seconds": 98.44
+  },
+  "notes": [
+    "The first strict attempt without the temporary WriteDAC grant failed in ancestor metadata setup; it is not counted as a pass. After the ACL precondition, the strict test passed with cleanup/repeat.",
+    "The previous D-10 QEMU/TCG report and its blocked_external verdict remain historical; this native run supersedes the acceptance verdict.",
+    "macOS interactive GUI is still blocked_external (CUA app approval timed out); G1 low is not blocking."
+  ]
+}

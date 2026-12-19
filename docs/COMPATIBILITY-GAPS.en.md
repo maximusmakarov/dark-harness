@@ -2,6 +2,13 @@
 
 # Compatibility gaps between Dark Harness and DeepSeek Harness
 
+> **Status 2026-12-19:** B8 is closed by native acceptance — strict Cordis B8
+> and 18/18 Windows sandbox tests passed on a self-hosted VMware Windows Server
+> 2019 x64 VM under a non-elevated Medium token. See
+> [b8-native-2026-12-19.en.md](reports/b8-native-2026-12-19.en.md). Historical
+> status sections below that still call B8 an external remainder are kept as
+> history.
+
 A register of gaps, limitations and non-best practices collected by the audit of
 2026-12-16 over `docs/TECH-DEBT.md`, `docs/LIMITATIONS.md`, `docs/PARITY.md`,
 `docs/COMPATIBILITY.md`, `docs/C-FULL-SPEC.md`, `docs/C-FULL-ACCEPTANCE.md`,
@@ -122,7 +129,9 @@ FP-19 and FP-20 are owner decisions, FP-21 is a permanent boundary. Evidence is
 in the status sections below; the free-standing matrix is
 [FULL-PARITY-PLAN.en.md](FULL-PARITY-PLAN.en.md); the final report is
 [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
-The external remainder is B8 (Windows Cordis AppContainer on QEMU/TCG).
+B8 is closed by the native acceptance run of 2026-12-19 —
+[b8-native-2026-12-19.en.md](reports/b8-native-2026-12-19.en.md); the QEMU/TCG
+run remains historical.
 
 ### t8 refresh: pnpm-compatible resolver and package installation (2026-12-17)
 
@@ -532,7 +541,7 @@ AB-12 is reopened by t7 (server error localization, FP-9); PL-4 is reopened by t
 | B5 | Official public DSH format-1 index | Removed as a test blocker: t3 ran the public `https://cdn.dsh.so/market/index.json` (16,687 plugins) and local HTTP/git stands; no official DSH index exists — by design | MK-1, MK-2 (removed) | — |
 | B6 | Chrome/Node/network on the developer machine | Local `web-e2e`/`plugin-smoke`/conformance skip without Chrome/Node; CI installs them and requires live (`DSHR_REQUIRE_LIVE=1`) | PR-1, VF-1 | Developer environment/CI; a local skip must be explicit |
 | B7 | Specialized OS hosts | Removed 2026-12-17: Windows live checks and Linux ABI v5 `ioctl` were run on VMs; reports — [reports/](reports/); ABI v3/v4 `ioctl` remains a boundary | PL-1, PL-2, PL-3, PL-7, AB-7 (removed except ABI v3/v4 `ioctl`) | Closed; stands — Windows 11 VM (`.vm/`) and Linux 7.0.0 VM (Lima) |
-| B8 | Full Cordis sidecar in Windows AppContainer on a QEMU/TCG VM | Two t14 runs ended with the standard 30-second MCP timeout (an environment without hardware virtualization); direct Node 24.21.0 and Cordis `plugin.mjs` startup in AppContainer works, helper ACEs and batch shims are ready for re-check | FP-10, AB-6, t17 remainder | platform-engineer/QA: a stable hypervisor VM or an increased stand timeout |
+| B8 | Full Cordis sidecar in Windows AppContainer | **Closed 2026-12-19**: strict Cordis B8 and 18/18 Windows sandbox tests passed on native Windows Server 2019 x64 (VMware, non-elevated Medium token), `manual_aces_before=[]`, default 30s, ACL restored; the temporary admin `WDAC` precondition was removed afterwards. [Report](reports/b8-native-2026-12-19.en.md) | FP-10, AB-6, D-10 | Closed by native acceptance; QEMU/TCG remains diagnostics |
 
 Current as of 2026-12-18: no code rows remain open; B1 is removed by owner
 decision (SignPath Foundation declined on 2026-12-16; paid signing/certificate

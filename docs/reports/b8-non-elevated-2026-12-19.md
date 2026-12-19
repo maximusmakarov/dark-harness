@@ -2,6 +2,10 @@
 
 # B8: strict-прогон на non-elevated D-10 (19.12.2026)
 
+> **Native-приёмка (19.12.2026): финальный `b8_verdict: passed`.** Этот отчёт
+> остаётся историческим для QEMU/TCG-диагностики; приёмочный прогон на native
+> Windows Server 2019 x64 — [b8-native-2026-12-19.md](b8-native-2026-12-19.md).
+
 > **Retest t17 (19.12.2026, после t15/t16, финальное дерево):** пересобраны
 > `dshr.exe` sha256 `6c6b97e1…c796` (78 304 768 Б) и test exe `d753e9cc…aa1d`;
 > гостевое sha совпало; baseline снова очищен (`manual_aces_before=[]`).

@@ -185,8 +185,8 @@ t5/t6/t7/t9 закрыли host-сервисы/config/thread, резолвер/l
 (t2–t18) закрыты (код, тесты, гейты); полная верификация t14 и документация t15
 завершены — [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md), итоговый отчёт
 [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
-Внешний остаток один — B8 (полный Cordis-sidecar в Windows AppContainer на
-QEMU/TCG VM: штатный 30-с MCP timeout; прямой Node/Cordis запуск проверен);
+Внешний остаток B8 закрыт native-приёмочным прогоном на Windows Server 2019
+x64 (VMware, non-elevated; [отчёт](reports/b8-native-2026-12-19.md)).
 B1/B2 сняты решениями владельца, B3/B4/B7 закрыты. `web_fetch`-дистилляция — гипотеза с гейтом, вынесена в Deferred;
 внешнее ревью 10.12.2026 закрыто (раунды 336–338), Windows-семейство — 342–346,
 Linux F15 — 347, W5 — 349.

@@ -103,6 +103,15 @@ Dark Harness release (formerly dshr):
   and verifies that the strict tests actually ran. B8 remains `blocked_external`
   until the non-elevated Windows stand (D-10) confirms the full helper-only ACE
   path.
+- **B8 native acceptance (2026-12-19):** on a self-hosted VMware Windows
+  Server 2019 x64 VM (not QEMU/TCG), strict Cordis B8 and all 18
+  `windows_sandbox` tests passed under a UAC-filtered non-elevated Medium
+  token in interactive session 2: `manual_aces_before=[]`,
+  `startup_timeout_secs=30`, `acl_restored_after_run/repeat=true`, repeat OK,
+  `npx` passed in 17.47s. Stand precondition: temporary admin `WDAC` on
+  `C:\` and `C:\Users` for the test user (helper ancestor metadata), removed
+  afterwards. Report: `docs/reports/b8-native-2026-12-19.md`, JSON:
+  `docs/reports/b8-native-2026-12-19.json`.
 - Crash-safe Windows ACL state (A-3): the AppContainer helper writes a
   per-run journal (run id, profile SID, workspace, phase, original/hardened
   SDDL and the exact original security descriptor) before changing any ACL,

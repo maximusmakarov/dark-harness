@@ -2,6 +2,13 @@
 
 # Пробелы совместимости Dark Harness с DeepSeek Harness
 
+> **Статус 19.12.2026:** B8 закрыт native-приёмкой — strict Cordis B8 и 18/18
+> Windows sandbox-тестов прошли на self-hosted VMware Windows Server 2019 x64
+> под non-elevated Medium-токеном. См.
+> [b8-native-2026-12-19.md](reports/b8-native-2026-12-19.md). Исторические
+> статус-разделы ниже, где B8 ещё назван внешним остатком, сохранены как
+> история.
+
 Реестр разрывов, ограничений и не-лучших практик, собранный аудитом
 16.12.2026 по `docs/TECH-DEBT.md`, `docs/LIMITATIONS.md`, `docs/PARITY.md`,
 `docs/COMPATIBILITY.md`, `docs/C-FULL-SPEC.md`, `docs/C-FULL-ACCEPTANCE.md`,
@@ -118,7 +125,9 @@ t2–t13 (FP-10 уточнён t17, FP-11 и FP-18 подтверждены t14)
 FP-19 и FP-20 — решения владельца, FP-21 — навсегда граница. Доказательства —
 статус-разделы ниже; свободная матрица — [FULL-PARITY-PLAN.md](FULL-PARITY-PLAN.md);
 итоговый отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
-Внешний остаток — B8 (Windows Cordis AppContainer на QEMU/TCG).
+B8 закрыт native-приёмочным прогоном 19.12.2026 —
+[b8-native-2026-12-19.md](reports/b8-native-2026-12-19.md); QEMU/TCG-прогон
+остаётся историческим.
 
 ### Актуализация t8: pnpm-совместимый резолвер и установка пакетов (17.12.2026)
 
@@ -533,7 +542,7 @@ FP-9); PL-4 переоткрыт треком t10 (read-scope секретов, 
 | B5 | Официальный публичный format-1 индекс DeepSeek | Снят как блокер тестов: t3 прогнал публичный `https://cdn.dsh.so/market/index.json` (16 687 плагинов) и локальные HTTP/git-стенды; официального индекса DSH не существует — by design | MK-1, MK-2 (снято) | — |
 | B6 | Chrome/Node/сеть на машине разработчика | Локальные `web-e2e`/`plugin-smoke`/conformance пропускаются без Chrome/Node; CI ставит их и требует live (`DSHR_REQUIRE_LIVE=1`) | PR-1, VF-1 | Окружение разработчика/CI; локальный skip должен быть явным |
 | B7 | Специализированные ОС-хосты | Снят 17.12.2026: Windows live-проверка и Linux ABI v5 `ioctl` выполнены на VM; отчёты — [reports/](reports/); ABI v3/v4 `ioctl` остаётся границей | PL-1, PL-2, PL-3, PL-7, AB-7 (снято, кроме ABI v3/v4 `ioctl`) | Закрыт; стенды — Windows 11 VM (`.vm/`) и Linux 7.0.0 VM (Lima) |
-| B8 | Полный Cordis-sidecar в Windows AppContainer на QEMU/TCG VM | Два прогона t14 завершились штатным 30-секундным MCP-таймаутом (среда без аппаратной виртуализации); прямой запуск Node 24.21.0 и Cordis `plugin.mjs` в AppContainer работает, helper ACE и batch-шимы готовы к повторной проверке | FP-10, AB-6, остаток t17 | platform-engineer/QA: стабильная гипервизорная VM или увеличенный таймаут стенда |
+| B8 | Полный Cordis-sidecar в Windows AppContainer | **Закрыт 19.12.2026**: strict Cordis B8 и 18/18 Windows sandbox-тестов прошли на native Windows Server 2019 x64 (VMware, non-elevated Medium token), `manual_aces_before=[]`, default 30s, ACL restored; временный admin `WDAC` precondition снят после. [Отчёт](reports/b8-native-2026-12-19.md) | FP-10, AB-6, D-10 | Закрыт native-приёмкой; QEMU/TCG остаётся диагностикой |
 
 Актуально на 18.12.2026: открытых строк кода нет; B1 снят решением владельца
 (SignPath Foundation отклонил заявку 16.12.2026, платная подпись/сертификат не

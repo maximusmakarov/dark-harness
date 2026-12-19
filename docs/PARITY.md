@@ -315,7 +315,7 @@ client-мост; свежие изменения и текущее состоя�
 Вне объёма/принятые границы: pnpm upstream, per-agent
 skills,
 нативный OS-пикер, `dsh.client.external`, отзыв ключей/CT
-WASM, остаточные границы MCP/Cordis-песочницы (read-scope t10, Windows deny-only, B8 — QEMU/TCG стенд Windows Cordis), 29 официальных bundles
+WASM, остаточные границы MCP/Cordis-песочницы (read-scope t10, Windows deny-only), 29 официальных bundles
 с `owner` и остаточные границы plugin-хоста (t18). Полный список с владельцами — [FULL-PARITY-PLAN](FULL-PARITY-PLAN.md) и [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md);
 итоговый отчёт — [reports/full-parity-final-2026-12-18.md](reports/full-parity-final-2026-12-18.md).
 

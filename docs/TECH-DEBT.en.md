@@ -185,9 +185,9 @@ There are no open code rows: compat-hardening (t2–t13) and
 full-parity-hardening (t2–t18) are closed (code, tests, gates); full verification
 t14 and documentation t15 are complete — [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md),
 final report [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
-One external remainder remains — B8 (full Cordis sidecar in Windows AppContainer
-on a QEMU/TCG VM: standard 30 s MCP timeout; direct Node/Cordis startup is
-verified); B1/B2 were removed by owner decisions, B3/B4/B7 are closed. `web_fetch` distillation is a gated hypothesis, moved to
+The B8 external remainder is closed by the native acceptance run on Windows
+Server 2019 x64 (VMware, non-elevated; [report](reports/b8-native-2026-12-19.en.md)).
+B1/B2 were removed by owner decisions, B3/B4/B7 are closed. `web_fetch` distillation is a gated hypothesis, moved to
 Deferred; the external review of 2026-12-10 is closed (rounds 336–338), the Windows
 family — 342–346, Linux F15 — 347, W5 — 349.
 

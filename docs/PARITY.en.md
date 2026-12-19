@@ -328,7 +328,7 @@ State as of 2026-12-18 (compat-hardening and full-parity-hardening t2–t18, doc
 Out of scope/accepted boundaries: upstream pnpm, per-agent
 skills, the
 native OS picker, `dsh.client.external`, WASM key
-revocation/CT, residual MCP/Cordis sandbox boundaries (read-scope t10, Windows deny-only, B8 — QEMU/TCG Windows Cordis stand), 29 official bundles
+revocation/CT, residual MCP/Cordis sandbox boundaries (read-scope t10, Windows deny-only), 29 official bundles
 with `owner` and plugin-host residual boundaries (t18). The full list with owners is in [FULL-PARITY-PLAN](FULL-PARITY-PLAN.en.md) and [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md);
 the final report is [reports/full-parity-final-2026-12-18.en.md](reports/full-parity-final-2026-12-18.en.md).
 

@@ -40,6 +40,7 @@ Dark Harness release (formerly dshr):
   desktop PNG/ICO, sidebar fallback brand title (`Dark Harness`, `0.3.0`), and
   vendor checksums. Source artwork — `docs/screenshots/ui/dshr-orca-icon.svg`
   and `dshr-orca-mark.svg`.
+  The desktop window and macOS bundle are now named `Dark Harness` (`CFBundleName`/`CFBundleDisplayName` and the window title); the build path `dist/dshr.app` is unchanged.
 
 ### MCP
 

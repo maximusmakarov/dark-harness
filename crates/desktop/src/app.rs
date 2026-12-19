@@ -184,7 +184,7 @@ pub(crate) fn run() {
             }
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
-                    .title("dshr")
+                    .title("Dark Harness")
                     .inner_size(1280.0, 860.0)
                     .min_inner_size(720.0, 480.0);
             #[cfg(not(target_os = "macos"))]

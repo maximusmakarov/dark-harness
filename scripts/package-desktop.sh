@@ -43,8 +43,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>dshr</string>
-  <key>CFBundleDisplayName</key><string>dshr</string>
+  <key>CFBundleName</key><string>Dark Harness</string>
+  <key>CFBundleDisplayName</key><string>Dark Harness</string>
   <key>CFBundleIdentifier</key><string>dev.dshr.desktop</string>
   <key>CFBundleVersion</key><string>$version</string>
   <key>CFBundleShortVersionString</key><string>$version</string>

@@ -735,7 +735,10 @@ pub(crate) async fn start_turn(
 
     // Sign the session with its first prompt even when model-generated titles
     // are off; the sidebar then has a readable label immediately.
-    if session.header.title.is_none() {
+    // Remember that the title was missing before installing the fallback:
+    // the async provider below must still replace that fallback.
+    let title_was_missing = session.header.title.is_none();
+    if title_was_missing {
         let first_line = body.prompt.trim().lines().next().unwrap_or_default();
         let title: String = first_line.trim().chars().take(48).collect();
         if !title.is_empty()
@@ -750,7 +753,7 @@ pub(crate) async fn start_turn(
     // one while the turn is running.
     let provider = state.provider();
     if state.config.auto_title
-        && session.header.title.is_none()
+        && title_was_missing
         && !matches!(provider.name(), "replay" | "scripted" | "mock")
     {
         let title_provider = Arc::clone(&provider);

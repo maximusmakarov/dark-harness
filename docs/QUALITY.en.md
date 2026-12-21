@@ -48,7 +48,7 @@ model:
   name: deepseek-flash
   reasoning_effort: high   # off | low | high | max; unset = high for DeepSeek
 agent:
-  max_steps: 16            # unset = 16 (serve keeps 64); profile/bundle layers apply too
+  max_steps: 16            # unset = 16 (serve keeps 32); profile/bundle layers apply too
   max_tokens: 4096         # per request
   compaction:
     threshold_tokens: 100000

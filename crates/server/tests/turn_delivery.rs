@@ -31,6 +31,14 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 fn state_with_provider(dir: &std::path::Path, provider: Arc<dyn LlmProvider>) -> AppState {
+    state_with_provider_auto_title(dir, provider, false)
+}
+
+fn state_with_provider_auto_title(
+    dir: &std::path::Path,
+    provider: Arc<dyn LlmProvider>,
+    auto_title: bool,
+) -> AppState {
     AppState::new(
         ServerConfig {
             bind: "127.0.0.1:0".parse().expect("addr"),
@@ -42,7 +50,7 @@ fn state_with_provider(dir: &std::path::Path, provider: Arc<dyn LlmProvider>) ->
             max_tokens: 64,
             output_limit: 10_000,
             rate_limit_per_min: 0,
-            auto_title: false,
+            auto_title,
             home: dir.to_path_buf(),
             profile: "default".into(),
             cordis_plugins: Vec::new(),
@@ -660,4 +668,144 @@ async fn final_prose_cancel_emits_cancelled_and_turn_end_cancelled() {
             .all(|event| !(event["type"] == "turn_end" && event["reason"] == "completed")),
         "no completed terminal may be recorded for a cancelled turn: {events:?}"
     );
+}
+
+/// Counts the auxiliary title request separately from regular turn requests.
+struct AutoTitleProvider {
+    title_calls: AtomicUsize,
+    answer_calls: AtomicUsize,
+}
+
+impl Default for AutoTitleProvider {
+    fn default() -> Self {
+        Self {
+            title_calls: AtomicUsize::new(0),
+            answer_calls: AtomicUsize::new(0),
+        }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for AutoTitleProvider {
+    fn name(&self) -> &str {
+        "auto-title-test"
+    }
+
+    fn model(&self) -> &str {
+        "auto-title-model"
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        request: LlmRequest,
+        _cancel: CancellationToken,
+    ) -> Result<ChunkStream, LlmError> {
+        let title = request
+            .system
+            .as_deref()
+            .is_some_and(|system| system.starts_with("Create a concise title"));
+        let text = if title {
+            self.title_calls.fetch_add(1, Ordering::SeqCst);
+            "Generated Content Title"
+        } else {
+            self.answer_calls.fetch_add(1, Ordering::SeqCst);
+            "main answer"
+        };
+        Ok(Box::pin(futures_util::stream::iter(vec![
+            Ok(StreamChunk::Start {
+                model: "auto-title-model".into(),
+            }),
+            Ok(StreamChunk::TextDelta { text: text.into() }),
+            Ok(StreamChunk::Done {
+                stop_reason: StopReason::EndTurn,
+            }),
+        ])))
+    }
+}
+
+#[tokio::test]
+async fn auto_title_replaces_the_first_prompt_fallback_after_the_first_turn() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let provider = Arc::new(AutoTitleProvider::default());
+    let app = router(state_with_provider_auto_title(
+        dir.path(),
+        Arc::clone(&provider) as Arc<dyn LlmProvider>,
+        true,
+    ));
+    let id = create_session(&app).await;
+
+    let (status, accepted) = call(
+        &app,
+        "POST",
+        &format!("/v1/sessions/{id}/turns"),
+        Some("test-token"),
+        Body::from(json!({"prompt": "first prompt that should not become the title"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+
+    // The fallback title is still installed synchronously; the generated title
+    // must replace it asynchronously. Before the fix the fallback check came
+    // first, making the `auto_title` branch unreachable.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let header = dir.path().join("sessions").join(&id).join("header.json");
+        let value: Value = serde_json::from_str(
+            &std::fs::read_to_string(&header).expect("read header"),
+        )
+        .expect("parse header");
+        if value["title"] == "Generated Content Title" {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "auto_title did not replace the fallback: {value}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(provider.title_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(provider.answer_calls.load(Ordering::SeqCst), 1);
+
+    wait_for_journal(
+        dir.path(),
+        &id,
+        |events| {
+            events
+                .iter()
+                .any(|event| event["type"] == "turn_end" && event["reason"] == "completed")
+        },
+        Duration::from_secs(2),
+    )
+    .await;
+
+    // A later prompt must not schedule another title request.
+    let (status, accepted) = call(
+        &app,
+        "POST",
+        &format!("/v1/sessions/{id}/turns"),
+        Some("test-token"),
+        Body::from(json!({"prompt": "second prompt"}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    wait_for_journal(
+        dir.path(),
+        &id,
+        |events| {
+            events
+                .iter()
+                .filter(|event| event["type"] == "turn_end")
+                .count()
+                >= 2
+        },
+        Duration::from_secs(2),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(provider.title_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(provider.answer_calls.load(Ordering::SeqCst), 2);
 }

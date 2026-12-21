@@ -11,7 +11,7 @@ model:
   name: deepseek-flash
   reasoning_effort: high   # unset = high for DeepSeek; "" = provider default
 agent:
-  max_steps: 16            # unset = 16 (serve keeps 64)
+  max_steps: 16            # unset = 16 (serve keeps 32)
   max_tokens: 4096         # per request
   compaction:
     threshold_tokens: 100000

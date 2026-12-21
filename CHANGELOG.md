@@ -26,6 +26,20 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Авто-названия сессий и защита от длинных tool-цепочек (2026-12-21)
+
+- `session.auto_title` теперь действительно срабатывает: признак отсутствия
+  заголовка запоминается до установки fallback из первого prompt, поэтому
+  LLM-заголовок может его заменить (раньше проверка шла уже после fallback и
+  ветка была недостижима). Регрессия —
+  `auto_title_replaces_the_first_prompt_fallback_after_the_first_turn` в
+  `crates/server/tests/turn_delivery.rs`. В профиле пользователя включён
+  `session.auto_title: true`.
+- `dshr serve --max-steps` по умолчанию 64 → 32, чтобы турн не мог
+  бесконечно тратить запросы на исследование; `--max-steps` / `agent.max_steps`
+  по-прежнему явно задают больший бюджет, а ошибка `turn.max_steps` объясняет,
+  как продолжить.
+
 ### TLA+: покрытие TurnDelivery, MarketInstall, SettingsWrite (2026-12-22)
 
 - **Три новые модели и пять положительных конфигураций** в `formal/`:

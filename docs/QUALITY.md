@@ -48,7 +48,7 @@ model:
   name: deepseek-flash
   reasoning_effort: high   # off | low | high | max; не задано = high для DeepSeek
 agent:
-  max_steps: 16            # не задано = 16 (serve — 64); профиль/bundle тоже учитываются
+  max_steps: 16            # не задано = 16 (serve — 32); профиль/bundle тоже учитываются
   max_tokens: 4096         # на запрос
   compaction:
     threshold_tokens: 100000

@@ -11,7 +11,7 @@ model:
   name: deepseek-flash
   reasoning_effort: high   # не задано = high для DeepSeek; "" = дефолт провайдера
 agent:
-  max_steps: 16            # не задано = 16 (serve — 64)
+  max_steps: 16            # не задано = 16 (serve — 32)
   max_tokens: 4096         # на запрос
   compaction:
     threshold_tokens: 100000

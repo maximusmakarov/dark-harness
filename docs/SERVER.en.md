@@ -25,7 +25,7 @@ read-only, coding keeps the server mode; `access` — `read_only`/
 workspace server after explicit confirmation in the UI, and not on a read-only server;
 `auto_review` sends would-be approvals to an LLM reviewer (audit — `<home>/review-audit.jsonl`);
 each turn executes in the `cwd` of its own session (the project folder), not in the server's launch cwd;
-`--max-steps` defaults to 64 (model requests per turn);
+`--max-steps` defaults to 32 (model requests per turn; use more only explicitly);
 `attachments` — up to 5 inline attachments of 8 MiB each: PNG/JPEG/WebP/GIF go as
 image blocks, PDF is extracted to text (text layer; without a layer — 422),
 text files (txt/md/json/csv/yaml/… — by media type or extension)

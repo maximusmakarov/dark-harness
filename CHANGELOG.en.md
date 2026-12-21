@@ -26,6 +26,18 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Automatic session titles and a bounded tool budget (2026-12-21)
+
+- `session.auto_title` now actually fires: the missing-title flag is captured
+  before the first-prompt fallback, so the generated title can replace it
+  (previously the check ran after the fallback and the branch was unreachable).
+  Regression: `auto_title_replaces_the_first_prompt_fallback_after_the_first_turn`
+  in `crates/server/tests/turn_delivery.rs`. The user profile enables
+  `session.auto_title: true`.
+- `dshr serve --max-steps` default 64 → 32 so a turn cannot spend requests on
+  exploratory work indefinitely; `--max-steps` / `agent.max_steps` still set a
+  larger explicit budget, and the `turn.max_steps` error explains how to continue.
+
 ### TLA+: TurnDelivery, MarketInstall, SettingsWrite coverage (2026-12-22)
 
 - **Three new models and five positive configurations** in `formal/`:

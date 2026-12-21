@@ -15,6 +15,11 @@ use dshr_session_jsonl::SessionStore;
 use dshr_skills::SkillRegistry;
 use dshr_tools::{BashTool, ToolRegistry};
 
+/// A single turn gets a bounded tool budget so an inconclusive exploratory
+/// chain cannot keep issuing model requests for minutes. `--max-steps` and
+/// `agent.max_steps` still override this value.
+const DEFAULT_SERVE_MAX_STEPS: usize = 32;
+
 #[derive(Debug, Args)]
 pub struct ServeArgs {
     /// Bind address
@@ -53,7 +58,7 @@ pub struct ServeArgs {
     #[arg(long)]
     pub no_tools: bool,
 
-    /// Maximum model requests per turn (default: agent.max_steps or 64)
+    /// Maximum model requests per turn (default: agent.max_steps or 32)
     #[arg(long)]
     pub max_steps: Option<usize>,
 
@@ -86,7 +91,12 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
         );
         dshr_server::security_audit::record_cli_full_access(loader.home(), "serve");
     }
-    let limits = crate::agent_limits::resolve(&config, args.max_steps, args.max_tokens, 64);
+    let limits = crate::agent_limits::resolve(
+        &config,
+        args.max_steps,
+        args.max_tokens,
+        DEFAULT_SERVE_MAX_STEPS,
+    );
     if args.allow_unsafe_eval {
         eprintln!(
             "dshr: warning: --allow-unsafe-eval weakens plugin-frame CSP (script-src 'unsafe-eval'); the shell stays strict"
@@ -232,7 +242,7 @@ pub async fn execute(loader: &ConfigLoader, args: &ServeArgs) -> Result<u8> {
                 PermissionMode::WorkspaceWrite
             },
             system_prompt,
-            max_steps: args.max_steps.unwrap_or(64).max(1),
+            max_steps: args.max_steps.unwrap_or(DEFAULT_SERVE_MAX_STEPS).max(1),
             max_tokens: args.max_tokens.unwrap_or(4096).max(1),
             output_limit: config.tools.output_limit_chars,
             rate_limit_per_min: args.rate_limit,

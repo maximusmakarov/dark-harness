@@ -1,0 +1,33 @@
+{
+ "session": "ses_01a2959b-0a6a-77c1-9ed3-2b60a3eb5d03",
+ "directory_state": {
+  "code": "workspace-file/not-regular-file",
+  "openFiles": true,
+  "retry": false,
+  "text": "Это не обычный файл. Если это папка, откройте её в файловом браузере."
+ },
+ "handoff_state": {
+  "root": "/tmp/v1fixture/r2",
+  "activeKind": "files",
+  "entries": [
+   "a",
+   "b",
+   "errors",
+   "img",
+   "office",
+   "special",
+   "archive.zip",
+   "data.csv",
+   "markdown-full.md",
+   "notes.md",
+   "page.html",
+   "sample.pdf"
+  ]
+ },
+ "outside_state": {
+  "code": "workspace-file/outside-workspace",
+  "openFiles": false,
+  "retry": false,
+  "text": "Файл находится вне рабочей папки сессии."
+ }
+}

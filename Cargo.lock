@@ -1680,6 +1680,7 @@ dependencies = [
  "dshr-llm",
  "dshr-llm-mock",
  "dshr-npm",
+ "dshr-office",
  "dshr-prompt",
  "dshr-sandbox",
  "dshr-session",
@@ -1705,6 +1706,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]

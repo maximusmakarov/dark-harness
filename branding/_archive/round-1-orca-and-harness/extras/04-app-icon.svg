@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="300 96 600 600" role="img" aria-labelledby="title desc">
+<title id="title">Dark Harness — app icon</title>
+<desc id="desc">Standalone app icon: white orca holding a seal on a black rounded square with two orbital arcs.</desc>
+<rect x="300" y="96" width="600" height="600" rx="138" fill="#08090C"/>
+<g id="orbit" fill="none">
+  <path d="M 703.2 127.1 A 288 288 0 0 1 865.1 283.5" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round"/>
+  <path d="M 434.8 631.9 A 288 288 0 0 1 318.3 455.9" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round"/>
+  <circle cx="883.6" cy="346.0" r="7" fill="#FFFFFF"/>
+  <circle cx="312.0" cy="391.0" r="6" fill="#FFFFFF"/>
+</g>
+<g id="orca-and-seal" transform="translate(600 396) rotate(-7) scale(0.62) translate(-515 -331)">
+  <g transform="translate(60 20)">
+    <path d="M 176 334 C 147 315 113 288 86 244 C 77 229 59 236 64 255 C 77 307 103 343 136 359 C 111 389 89 423 83 454 C 79 475 99 485 113 468 C 136 438 156 409 176 380 Z" fill="#FFFFFF"/>
+    <path d="M 432 223 C 422 150 397 95 350 52 C 448 87 514 155 563 212 L 590 218 L 520 224 Z" fill="#FFFFFF"/>
+    <path d="M 160 350 C 180 305 235 262 300 242 C 400 208 520 202 620 222 C 710 240 770 280 803 312 C 825 320 840 335 845 349 C 848 358 843 365 832 366 C 802 368 762 361 721 356 C 700 353 679 350 660 344 C 640 368 618 390 590 412 C 530 452 450 458 370 441 C 300 426 238 400 190 377 C 172 368 160 360 158 350 Z" fill="#FFFFFF"/>
+    <g id="seal" transform="translate(825 421) rotate(-42) scale(0.90) translate(-150 -75)">
+  <path d="M 88 78 C 66 54 41 32 6 27 C 19 55 45 84 72 101 Z" fill="#FFFFFF" stroke="#08090C" stroke-width="17" stroke-linejoin="round"/><path d="M 70 96 C 47 108 27 130 10 166 C 42 160 69 139 91 110 Z" fill="#FFFFFF" stroke="#08090C" stroke-width="17" stroke-linejoin="round"/>
+  <path d="M 292 72 C 292 48 270 30 243 27 C 224 24 208 29 197 38 C 178 34 155 33 133 38 C 98 45 71 67 62 84 C 75 105 109 118 143 115 C 166 113 185 103 199 91 C 214 83 232 86 246 91 C 264 93 284 88 292 72 Z" fill="#FFFFFF" stroke="#08090C" stroke-width="17" stroke-linejoin="round"/><path d="M 178 106 C 170 127 150 144 124 151 C 136 132 145 114 156 100 Z" fill="#FFFFFF" stroke="#08090C" stroke-width="17" stroke-linejoin="round"/>
+  <circle cx="261" cy="56" r="5" fill="#08090C"/>
+  <path d="M 279 72 C 283 74 287 74 290 71" fill="none" stroke="#08090C" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 238 79 C 248 86 259 90 269 88" fill="none" stroke="#08090C" stroke-width="4" stroke-linecap="round"/>
+</g>
+    <path d="M 652 377 C 603 397 544 417 463 414 C 399 411 352 394 316 379 C 360 421 428 440 504 435 C 581 431 638 409 677 378 Z" fill="#08090C"/>
+    <path d="M 584 376 C 628 375 702 404 764 422 C 797 432 832 438 844 448 C 856 458 850 469 831 471 C 787 476 711 471 660 451 C 626 438 594 422 570 404 Z" fill="#FFFFFF"/>
+    <path d="M 566 430 C 532 452 501 489 477 526 C 457 556 489 580 521 557 C 566 524 608 480 634 434 Z" fill="#FFFFFF"/>
+    <path d="M 646 280 C 678 260 731 263 760 286 C 756 309 723 325 687 321 C 663 318 645 302 646 280 Z" fill="#08090C"/>
+    <circle cx="718" cy="297" r="11" fill="#FFFFFF"/>
+    <circle cx="721" cy="294" r="4" fill="#08090C"/>
+  </g>
+</g>
+</svg>

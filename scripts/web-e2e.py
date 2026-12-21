@@ -8424,6 +8424,2546 @@ window.__ModuleLoader__.load({
             readonly_menu,
         )
 
+        # ------------------------------------------------------------------
+        # I1: right-sidebar file previews (parity with DSH 0.3.0-rc.4).
+        # Every format R1 lists is opened from a real Session file address and
+        # from the file tree; tabs, close, fullscreen, persistence, reload,
+        # wrap, renderer choice, paging, line navigation and error/unsupported
+        # states are exercised on the official React shell.
+        # ------------------------------------------------------------------
+        preview_dir = workspace / "preview"
+        (preview_dir / "docs").mkdir(parents=True, exist_ok=True)
+        (preview_dir / "docs" / "readme.md").write_text(
+            "# Preview Heading\n\nThis is **bold** text with a [link](https://example.com).\n\n"
+            "- one\n- two\n\n```rust\nfn main() { println!(\"hi\"); }\n```\n\n"
+            "| a | b |\n|---|---|\n| 1 | 2 |\n\n> quote\n",
+            encoding="utf-8",
+        )
+        (preview_dir / "code.rs").write_text(
+            "\n".join(f"fn line_{i}() -> i32 {{ {i} }}" for i in range(1, 121)) + "\n",
+            encoding="utf-8",
+        )
+        (preview_dir / "long.txt").write_text("word " * 120 + "\nsecond line\n", encoding="utf-8")
+        (preview_dir / "big.txt").write_text(
+            "".join(f"line {i}\n" for i in range(1, 7001)), encoding="utf-8"
+        )
+        (preview_dir / "data.csv").write_text(
+            'name,value\n"a,1",2\n"multi\nline",3\n', encoding="utf-8"
+        )
+        (preview_dir / "page.html").write_text(
+            '<!doctype html><html><head><style>h1{color:#5b7cfa}</style></head>'
+            '<body><h1>Hello HTML</h1><script>window.__pwned=1</script>'
+            '<p onclick="x()">Static safe render</p></body></html>',
+            encoding="utf-8",
+        )
+        (preview_dir / "notes.dat").write_bytes(b"\x00\x01\x02binary")
+        (preview_dir / "archive.zip").write_bytes(b"PK\x03\x04not really")
+        (preview_dir / "legacy.doc").write_bytes(b"legacy-doc")
+        # A final symlink, even one that points inside the workspace, is a
+        # not-regular-file kind=symlink error: see the symlink-state check.
+        try:
+            os.symlink("docs/readme.md", preview_dir / "link-to-readme.md")
+            symlink_fixture = True
+        except (OSError, NotImplementedError):
+            symlink_fixture = False
+        (preview_dir / "shape.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40">'
+            '<rect width="60" height="40" fill="#5b7cfa"/></svg>',
+            encoding="utf-8",
+        )
+        shutil.copy(ROOT / "crates" / "desktop" / "icons" / "icon.png", preview_dir / "icon.png")
+        shutil.copy(
+            ROOT / "crates" / "office" / "assets" / "word-sample.docx",
+            preview_dir / "word-sample.docx",
+        )
+        shutil.copy(
+            ROOT / "crates" / "office" / "assets" / "excel-sample.xlsx",
+            preview_dir / "excel-sample.xlsx",
+        )
+        import zipfile as _zipfile
+
+        with _zipfile.ZipFile(preview_dir / "deck.pptx", "w") as _deck:
+            _deck.writestr(
+                "ppt/slides/slide1.xml",
+                '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><p:cSld><p:spTree><p:sp><p:txBody>'
+                "<a:p><a:r><a:t>Deck Slide One</a:t></a:r></a:p>"
+                "<a:p><a:r><a:t>Second bullet</a:t></a:r></a:p>"
+                "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>",
+            )
+        _pdf_content = "BT /F1 18 Tf 30 200 Td (Hello PDF Page One) Tj ET\n"
+        (preview_dir / "sample.pdf").write_bytes(
+            (
+                "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+                "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+                "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 300]/Contents 4 0 R"
+                "/Resources<</Font<</F1 5 0 R>>>>>>endobj\n"
+                f"4 0 obj<</Length {len(_pdf_content)}>>stream\n{_pdf_content}endstream endobj\n"
+                "5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n"
+                "xref\n0 6\ntrailer<</Root 1 0 R/Size 6>>\nstartxref\n0\n%%EOF\n"
+            ).encode("ascii")
+        )
+
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('next-official-shell')?.dataset.nextShell || ''"
+            )
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="main shell for sidebar checks",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.getElementById('dshr-onboarding-later')?.click(); true",
+        )
+        # Keep the shell page the active target so CSS transitions and window
+        # resize events advance in headless Chrome during the sidebar checks.
+        dt.call("Page.bringToFront")
+        time.sleep(0.4)
+
+        def i1_js(expression: str):
+            return evaluate(smoke, dt, expression)
+
+        def i1_wait(expression: str, label: str, timeout: float = STEP_TIMEOUT) -> None:
+            smoke.wait_until(
+                lambda: i1_js(expression),
+                timeout=timeout,
+                label=label,
+            )
+
+        sidebar_sid = i1_js("window.__nextShellContext.get('sessions').list.getSnapshot().ids[0]")
+        sidebar_cwd = i1_js(
+            "window.__nextShellContext.get('sessions').list.getSnapshot().byId["
+            + json.dumps(sidebar_sid)
+            + "].cwd"
+        )
+
+        def sidebar_address(relative: str, session: str | None = None) -> str:
+            return i1_js(
+                "window.__dshrFileSidebar.fileAddressFor("
+                + json.dumps(session or sidebar_sid)
+                + ", "
+                + json.dumps(sidebar_cwd)
+                + ", "
+                + json.dumps(relative)
+                + ")"
+            )
+
+        def sidebar_open(relative: str, options: str = "") -> None:
+            i1_js(
+                "window.__nextShellContext.get('sidebarRight').openResource("
+                + json.dumps(sidebar_address(relative))
+                + options
+                + ")"
+            )
+
+        # Address / renderer / sanitizer logic self-checks against the helper
+        # API the shell exports (browser context; tolerant of POSIX/Windows).
+        sidebar_logic = json.loads(
+            i1_js(
+                """JSON.stringify((() => {
+                    const api = window.__dshrFileSidebar;
+                    const sid = "sid_1";
+                    const cwd = "/tmp/work";
+                    const special = api.fileAddressFor(sid, cwd, "docs/a b #?.md");
+                    const specialParsed = api.parseFileAddress(special);
+                    const cyr = api.parseFileAddress(api.fileAddressFor(sid, cwd, "docs/файл.md"));
+                    const driveAddr = api.fileAddressFor(sid, "C:/Work", "docs/x.md");
+                    const drive = api.parseFileAddress(driveAddr);
+                    const uncPath = "//srv/share/dir/file.md";
+                    const uncAddr = api.fileAddressFor(sid, "//srv/share", uncPath);
+                    const unc = api.parseFileAddress(uncAddr);
+                    const pct = api.parseFileAddress("dsh-resource://file/session/sid_1/docs/a%2Fb.txt");
+                    const absoluteAddr = "dsh-resource://file/absolute//tmp/x.md";
+                    const absolute = api.parseFileAddress(absoluteAddr);
+                    const candidates = (name) => api.candidatesFor(name).map(c => c.id);
+                    const dirty = '<h1 style="color:red">Hi</h1><script>window.__pwned=1</script>'
+                        + '<img src="data:image/png;base64,AAAA" onerror="x()">'
+                        + '<a href="javascript:alert(1)" onclick="y()">link</a>'
+                        + '<iframe src="https://evil"></iframe><p>ok</p>';
+                    const clean = api.sanitizeHtml(dirty);
+                    const doc = api.htmlDocumentFor(dirty);
+                    const tabs = window.__nextShellContext.get('sidebarRightTabs');
+                    return {
+                        specialAddress: special,
+                        special: specialParsed,
+                        cyrPath: cyr && cyr.path,
+                        driveAddr,
+                        drive,
+                        uncAddr,
+                        unc,
+                        pctPath: pct && pct.path,
+                        absoluteScope: absolute && absolute.scope,
+                        absoluteClaimed: tabs ? tabs.candidates(absoluteAddr).length : -1,
+                        absoluteOpen: window.__nextShellContext.get('sidebarRight').openResource(absoluteAddr),
+                        plain: api.parseFileAddress("not-an-address"),
+                        candidates: {
+                            md: candidates("a.md"), png: candidates("a.png"), svg: candidates("a.svg"),
+                            csv: candidates("a.csv"), tsv: candidates("a.tsv"), xlsx: candidates("a.xlsx"),
+                            zip: candidates("a.zip"), dat: candidates("a.dat"),
+                        },
+                        clean,
+                        doc,
+                    };
+                })())"""
+            )
+        )
+        special = sidebar_logic["special"] or {}
+        check(
+            "I1: fileAddressFor/parseFileAddress encode spaces, #, ?, Cyrillic, drive ':' and %2F per segment",
+            sidebar_logic["specialAddress"]
+            == "dsh-resource://file/session/sid_1//tmp/work/docs/a%20b%20%23%3F.md"
+            and special.get("type") == "file"
+            and special.get("scope") == "session"
+            and special.get("sessionId") == "sid_1"
+            and special.get("path") == "/tmp/work/docs/a b #?.md"
+            and sidebar_logic["cyrPath"] == "/tmp/work/docs/файл.md"
+            and sidebar_logic["pctPath"] == "docs/a/b.txt"
+            and sidebar_logic["plain"] is None,
+            sidebar_logic,
+        )
+        check(
+            "I1: Windows drive and UNC addresses stay absolute and round-trip through parseFileAddress",
+            sidebar_logic["driveAddr"].endswith("/sid_1/C:/Work/docs/x.md")
+            and (sidebar_logic["drive"] or {}).get("path") == "C:/Work/docs/x.md"
+            and sidebar_logic["uncAddr"] == "dsh-resource://file/session/sid_1///srv/share/dir/file.md"
+            and (sidebar_logic["unc"] or {}).get("path") == "//srv/share/dir/file.md",
+            sidebar_logic,
+        )
+        check(
+            "I1: an absolute-scope address is parsed but not claimed/opened by the text type",
+            sidebar_logic["absoluteScope"] == "absolute"
+            and sidebar_logic["absoluteClaimed"] == 0
+            and sidebar_logic["absoluteOpen"] is None,
+            sidebar_logic,
+        )
+        check(
+            "I1: candidatesFor returns the reference renderer order for every listed suffix",
+            sidebar_logic["candidates"]
+            == {
+                "md": ["markdown", "code", "text"],
+                "png": ["image"],
+                "svg": ["image", "code", "text"],
+                "csv": ["excel", "code", "text"],
+                "tsv": ["excel", "text"],
+                "xlsx": ["office"],
+                "zip": [],
+                "dat": ["text"],
+            },
+            sidebar_logic["candidates"],
+        )
+        check(
+            "I1: sanitizeHtml strips scripts/handlers/href/iframe and keeps inline styles + data images",
+            "<script" not in sidebar_logic["clean"].lower()
+            and "onerror" not in sidebar_logic["clean"].lower()
+            and "onclick" not in sidebar_logic["clean"].lower()
+            and "href" not in sidebar_logic["clean"].lower()
+            and "<iframe" not in sidebar_logic["clean"].lower()
+            and "__pwned" not in sidebar_logic["clean"]
+            and 'style="color:red"' in sidebar_logic["clean"]
+            and "data:image/png" in sidebar_logic["clean"]
+            and "<p>ok</p>" in sidebar_logic["clean"],
+            sidebar_logic["clean"],
+        )
+        check(
+            "I1: htmlDocumentFor wraps the sanitized HTML in a strict CSP document",
+            "Content-Security-Policy" in sidebar_logic["doc"]
+            and "default-src 'none'" in sidebar_logic["doc"]
+            and "script-src 'none'" in sidebar_logic["doc"]
+            and "frame-src 'none'" in sidebar_logic["doc"],
+            sidebar_logic["doc"],
+        )
+
+        # Expand entry + guide + files page + tree click.
+        i1_wait("!!document.querySelector('[data-rightbar-expand]')", "sidebar expand entry")
+        check(
+            "I1: collapsed right sidebar exposes an expand button in the conversation header",
+            bool(i1_js("!!document.querySelector('[data-rightbar-expand]')")),
+        )
+        i1_js("document.querySelector('[data-rightbar-expand]').click(); true")
+        i1_wait("!!document.querySelector('[data-files-guide]')", "sidebar guide page")
+        check(
+            "I1: expanding the sidebar seeds the files guide tab",
+            bool(i1_js("document.querySelector('[data-tab-id]')?.dataset.tabKind === 'guide'")),
+        )
+        i1_js("document.querySelector('[data-open-files]').click(); true")
+        i1_wait(
+            "!!document.querySelector('[data-files-page] [data-file-tree] [data-tree-entry]')",
+            "files page file tree",
+        )
+        i1_js(
+            "[...document.querySelectorAll('[data-files-page] [data-tree-entry]')]"
+            ".find(e => e.dataset.treeEntry.split('/').pop() === 'preview')?.click(); true"
+        )
+        i1_wait(
+            "[...document.querySelectorAll('[data-files-page] [data-tree-entry]')]"
+            ".some(e => e.dataset.treeEntry.split('/').pop() === 'docs')",
+            "preview directory entry",
+        )
+        i1_js(
+            "[...document.querySelectorAll('[data-files-page] [data-tree-entry]')]"
+            ".find(e => e.dataset.treeEntry.split('/').pop() === 'docs')?.click(); true"
+        )
+        i1_wait(
+            "[...document.querySelectorAll('[data-files-page] [data-tree-entry]')]"
+            ".some(e => e.dataset.treeEntry.split('/').pop() === 'readme.md')",
+            "docs children",
+        )
+        i1_js(
+            "[...document.querySelectorAll('[data-files-page] [data-tree-entry]')]"
+            ".find(e => e.dataset.treeEntry.split('/').pop() === 'readme.md')?.click(); true"
+        )
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"markdown\"] [data-markdown-body] h1')",
+            "markdown preview from file tree",
+        )
+        md_snapshot = json.loads(
+            i1_js(
+                """JSON.stringify((() => {
+                    const body = document.querySelector('[data-markdown-body]');
+                    return {
+                        h1: [...body.querySelectorAll('h1')].map(e => e.textContent),
+                        bold: body.querySelectorAll('strong, b').length,
+                        table: body.querySelectorAll('table').length,
+                        code: body.querySelectorAll('pre').length,
+                        link: body.querySelectorAll('a').length,
+                        renderer: document.querySelector('[data-document-preview-root]')?.dataset.documentRenderer,
+                        tabs: [...document.querySelectorAll('[data-tab-id]')].map(e => e.dataset.tabKind + ':' + e.dataset.tabTitle),
+                        activeKind: document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabKind,
+                        viewers: [...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value),
+                        wrap: !!document.querySelector('[data-wrap-toggle]'),
+                        pathTitle: document.querySelector('[data-path-label]')?.title || '',
+                    };
+                })())"""
+            )
+        )
+        check(
+            "I1: file tree click opens the file in the right sidebar (not a modal)",
+            md_snapshot["renderer"] == "markdown"
+            and md_snapshot["activeKind"] == "file"
+            and any(t.startswith("file:readme.md") for t in md_snapshot["tabs"]),
+            md_snapshot,
+        )
+        check(
+            "I1: Markdown renders semantically (heading, strong, table, fenced code, link), not as plain text",
+            md_snapshot["h1"] == ["Preview Heading"]
+            and md_snapshot["bold"] >= 1
+            and md_snapshot["table"] >= 1
+            and md_snapshot["code"] >= 1
+            and md_snapshot["link"] >= 1,
+            md_snapshot,
+        )
+        check(
+            "I1: Markdown toolbar offers Markdown/Code/Plain text and no wrap toggle",
+            md_snapshot["viewers"] == ["markdown", "code", "text"] and md_snapshot["wrap"] is False,
+            md_snapshot,
+        )
+        check(
+            "I1: preview toolbar shows the absolute path and the tab chip the basename",
+            md_snapshot["pathTitle"].endswith("preview/docs/readme.md")
+            and any(t.endswith(":readme.md") for t in md_snapshot["tabs"]),
+            md_snapshot,
+        )
+
+        # Navigator beside the preview: toggle, aria-current, replaceTab.
+        i1_js("document.querySelector('[data-navigator-toggle]').click(); true")
+        i1_wait("!!document.querySelector('[data-sidebar-navigator] [data-file-tree]')", "navigator tree")
+        i1_wait(
+            "!!document.querySelector('[data-sidebar-navigator] [aria-current=true]')",
+            "navigator current file",
+        )
+        check(
+            "I1: file navigator marks the current file with aria-current after auto-expanding ancestors",
+            bool(
+                i1_js(
+                    "document.querySelector('[data-sidebar-navigator] [aria-current=true]')"
+                    "?.dataset.treeEntry.split('/').pop() === 'readme.md'"
+                )
+            ),
+        )
+        tabs_before_nav = i1_js("document.querySelectorAll('[data-tab-id]').length")
+        i1_js(
+            "[...document.querySelectorAll('[data-sidebar-navigator] [data-tree-entry]')]"
+            ".find(e => e.dataset.treeEntry.split('/').pop() === 'code.rs')?.click(); true"
+        )
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"code\"] [data-code-view] [data-line]')",
+            "code preview from navigator",
+        )
+        tabs_after_nav = i1_js("document.querySelectorAll('[data-tab-id]').length")
+        code_snapshot = json.loads(
+            i1_js(
+                """JSON.stringify((() => ({
+                    lang: document.querySelector('[data-code-language]')?.textContent || '',
+                    lines: document.querySelectorAll('[data-code-view] [data-line]').length,
+                    tokens: document.querySelectorAll('[data-code-text] span').length,
+                    copy: !!document.querySelector('[data-code-copy]'),
+                    wrap: document.querySelector('[data-wrap-toggle]')?.getAttribute('aria-pressed'),
+                    viewers: [...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value),
+                    title: document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabTitle,
+                }))())"""
+            )
+        )
+        check(
+            "I1: navigator click replaces the preview tab (replaceTab) with the code renderer",
+            tabs_before_nav == tabs_after_nav and code_snapshot["title"] == "code.rs",
+            (tabs_before_nav, tabs_after_nav, code_snapshot),
+        )
+        check(
+            "I1: Code renderer shows line numbers, language label, syntax highlighting, copy and wrap",
+            code_snapshot["lang"] == "rust"
+            and code_snapshot["lines"] == 120
+            and code_snapshot["tokens"] > 0
+            and code_snapshot["copy"] is True
+            and code_snapshot["wrap"] == "true"
+            and code_snapshot["viewers"] == ["code", "text"],
+            code_snapshot,
+        )
+
+        # Dedupe: re-opening the same address focuses the existing tab.
+        tabs_before_dedupe = i1_js("document.querySelectorAll('[data-tab-id]').length")
+        sidebar_open("preview/code.rs")
+        time.sleep(0.3)
+        check(
+            "I1: opening the same file address again focuses the existing tab (no duplicate)",
+            i1_js("document.querySelectorAll('[data-tab-id]').length") == tabs_before_dedupe,
+        )
+
+        # Escape closes the file navigator (R1 A-21).
+        i1_js(
+            "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); true"
+        )
+        i1_wait("!document.querySelector('[data-sidebar-navigator]')", "Escape closes navigator")
+        check(
+            "I1: Escape closes the file navigator",
+            not i1_js("!!document.querySelector('[data-sidebar-navigator]')"),
+        )
+
+        # Basic reference shortcuts. primary is Meta on macOS and Ctrl elsewhere;
+        # the synthetic event sets both so the check is platform-independent.
+        def sidebar_shortcut(key: str, code: str, **modifiers) -> None:
+            mods = "".join(
+                f"{name}: true, " for name, enabled in modifiers.items() if enabled
+            )
+            i1_js(
+                "document.dispatchEvent(new KeyboardEvent('keydown', { key: "
+                + json.dumps(key)
+                + ", code: "
+                + json.dumps(code)
+                + ", "
+                + mods
+                + "bubbles: true, cancelable: true })); true"
+            )
+
+        sidebar_shortcut("p", "KeyP", metaKey=True, ctrlKey=True, altKey=True)
+        i1_wait(
+            "document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabKind === 'files'",
+            "shortcut workspace.files",
+        )
+        check(
+            "I1: primary+alt+P opens the workspace files tab",
+            i1_js(
+                "document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabKind === 'files'"
+            ),
+        )
+        sidebar_open("preview/code.rs")
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"code\"] [data-code-view]')",
+            "code before close-tab shortcut",
+        )
+        shortcut_tabs_before = i1_js("document.querySelectorAll('[data-tab-id]').length")
+        i1_js(
+            "(function () { var target = document.querySelector('[data-sidebar-right]');"
+            " target.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', metaKey: true,"
+            " ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); return true; })()"
+        )
+        time.sleep(0.3)
+        check(
+            "I1: primary+alt+W closes the focused right-sidebar tab",
+            i1_js("document.querySelectorAll('[data-tab-id]').length") == shortcut_tabs_before - 1
+            and bool(i1_js("!!document.querySelector('[data-tab-id][aria-selected=true]')")),
+            (shortcut_tabs_before, i1_js("document.querySelectorAll('[data-tab-id]').length")),
+        )
+        sidebar_shortcut("Enter", "Enter", metaKey=True, ctrlKey=True, altKey=True)
+        i1_wait(
+            "document.querySelector('[data-sidebar-right]')?.dataset.presentation === 'fullscreen'",
+            "shortcut fullscreen",
+        )
+        check(
+            "I1: primary+alt+Enter toggles the fullscreen presentation",
+            i1_js("document.querySelector('[data-sidebar-right]')?.dataset.presentation") == "fullscreen",
+        )
+        sidebar_shortcut("Enter", "Enter", metaKey=True, ctrlKey=True, altKey=True)
+        i1_wait(
+            "document.querySelector('[data-sidebar-right]')?.dataset.presentation === 'push'",
+            "shortcut fullscreen off",
+        )
+        sidebar_shortcut("b", "KeyB", metaKey=True, ctrlKey=True, shiftKey=True)
+        i1_wait("!document.querySelector('[data-sidebar-right]')", "shortcut toggle sidebar off")
+        sidebar_shortcut("b", "KeyB", metaKey=True, ctrlKey=True, shiftKey=True)
+        i1_wait(
+            "!!document.querySelector('[data-sidebar-right]')",
+            "shortcut toggle sidebar on",
+        )
+        check(
+            "I1: primary+shift+B toggles the right sidebar",
+            bool(i1_js("!!document.querySelector('[data-sidebar-right]')")),
+        )
+
+        # Wrap toggle and viewer choice.
+        sidebar_open("preview/long.txt")
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"text\"] [data-code-view] [data-line]')",
+            "long plain text preview",
+        )
+        wrap_before = i1_js("getComputedStyle(document.querySelector('[data-code-text]')).whiteSpace")
+        i1_js("document.querySelector('[data-wrap-toggle]').click(); true")
+        time.sleep(0.3)
+        wrap_after = i1_js("getComputedStyle(document.querySelector('[data-code-text]')).whiteSpace")
+        check(
+            "I1: wrap starts on (pre-wrap) and toggling it gives a non-wrapped horizontal-scroll view",
+            wrap_before == "pre-wrap"
+            and wrap_after == "pre"
+            and i1_js("document.querySelector('[data-wrap-toggle]').getAttribute('aria-pressed')")
+            == "false",
+            (wrap_before, wrap_after),
+        )
+        i1_js("document.querySelector('[data-wrap-toggle]').click(); true")
+        sidebar_open("preview/code.rs")
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"code\"] [data-code-view]')",
+            "code preview before viewer switch",
+        )
+        i1_js(
+            """(() => {
+                const select = document.querySelector('[data-viewer-select]');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'text');
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()"""
+        )
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"text\"] [data-code-view]')",
+            "viewer switched to plain text",
+        )
+        check(
+            "I1: viewer menu switches the renderer (code -> plain text) and drops the code banner",
+            not i1_js("!!document.querySelector('[data-code-banner]')"),
+        )
+        i1_js(
+            """(() => {
+                const select = document.querySelector('[data-viewer-select]');
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+                setter.call(select, 'code');
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()"""
+        )
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"code\"] [data-code-view]')",
+            "viewer switched back to code",
+        )
+
+        # Paged reads: Load more appends until EOF.
+        sidebar_open("preview/big.txt")
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"text\"] [data-load-more]')",
+            "paged text Load more",
+        )
+        first_page_lines = i1_js("document.querySelectorAll('[data-code-view] [data-line]').length")
+        i1_js("document.querySelector('[data-load-more]').click(); true")
+        i1_wait(
+            "document.querySelectorAll('[data-code-view] [data-line]').length >= 7000",
+            "second text page appended",
+        )
+        check(
+            "I1: paged text loads the first 5000 lines and Load more appends to EOF",
+            first_page_lines == 5000
+            and i1_js("document.querySelectorAll('[data-code-view] [data-line]').length") == 7000
+            and not i1_js("!!document.querySelector('[data-load-more]')"),
+            first_page_lines,
+        )
+
+        # Reload + changed banner keep content and pick up the new file.
+        sidebar_open("preview/long.txt")
+        i1_wait(
+            "document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabTitle === 'long.txt'"
+            " && (document.querySelector('[data-document-preview=\"text\"]')?.innerText || '').includes('word')",
+            "long text before external change",
+        )
+        (preview_dir / "long.txt").write_text("reloaded line\n", encoding="utf-8")
+        i1_wait(
+            "!!document.querySelector('[data-document-changed]')",
+            "changed banner after external edit",
+            timeout=15.0,
+        )
+        check(
+            "I1: external edit raises the changed banner without wiping the loaded content",
+            bool(i1_js("!!document.querySelector('[data-document-changed]')"))
+            and "word" in i1_js("document.querySelector('[data-document-preview=\"text\"]').innerText"),
+        )
+        i1_js("document.querySelector('[data-reload-now]').click(); true")
+        i1_wait(
+            "document.querySelector('[data-document-preview=\"text\"]').innerText.includes('reloaded line')",
+            "Reload now refreshes content",
+        )
+        check(
+            "I1: Reload now rereads the file and clears the changed banner",
+            not i1_js("!!document.querySelector('[data-document-changed]')"),
+        )
+
+        # Source line navigation: code scrolls to line 40 + band, markdown ignores it.
+        sidebar_open("preview/code.rs")
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"code\"] [data-code-view]')",
+            "code before line navigation",
+        )
+        time.sleep(0.3)
+        sidebar_open("preview/code.rs", ", {params: {line: 40}}")
+        i1_wait(
+            "!!document.querySelector('[data-document-preview=\"code\"] [data-line=\"40\"]')"
+            " && !!document.querySelector('[data-line=\"40\"]')?.style.background",
+            "line 40 highlighted",
+        )
+        time.sleep(0.3)
+        line_scroll = i1_js("document.querySelector('[data-document-scrollport]')?.scrollTop || 0")
+        line_band = i1_js("document.querySelector('[data-line=\"40\"]')?.style.background || ''")
+        check(
+            "I1: params.line scrolls the code renderer to line 40 and highlights its band",
+            line_scroll > 0 and "rgba" in line_band,
+            (line_scroll, line_band),
+        )
+        sidebar_open("preview/docs/readme.md", ", {params: {line: 999}}")
+        time.sleep(0.6)
+        check(
+            "I1: Markdown ignores source-line navigation (no sourceLines)",
+            i1_js("document.querySelector('[data-document-scrollport]')?.scrollTop || 0") == 0,
+        )
+
+        # Every R1 format opens the right renderer.
+        sidebar_open("preview/icon.png")
+        i1_wait("!!document.querySelector('[data-image-preview]')", "PNG image preview")
+        png_state = json.loads(
+            i1_js(
+                "JSON.stringify({src: document.querySelector('[data-image-preview]').src.slice(0, 5), "
+                "viewers: [...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value)})"
+            )
+        )
+        check(
+            "I1: PNG opens as an image (blob URL) and offers no plain-text candidate",
+            png_state["src"] == "blob:" and png_state["viewers"] == [],
+            png_state,
+        )
+        sidebar_open("preview/shape.svg")
+        i1_wait("!!document.querySelector('[data-image-preview]')", "SVG image preview")
+        check(
+            "I1: SVG opens as an image (blob URL in <img>) and offers Code/Plain text",
+            i1_js("document.querySelector('[data-image-preview]').src.slice(0, 5)") == "blob:"
+            and json.loads(
+                i1_js(
+                    "JSON.stringify([...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value))"
+                )
+            )
+            == ["image", "code", "text"],
+        )
+        sidebar_open("preview/data.csv")
+        i1_wait("!!document.querySelector('[data-excel-table]')", "CSV table preview")
+        csv_state = json.loads(
+            i1_js(
+                """JSON.stringify({
+                    rows: document.querySelectorAll('[data-excel-table] tr').length,
+                    cells: [...document.querySelectorAll('[data-excel-table] tr')].map(r => [...r.children].map(c => c.textContent)),
+                    viewers: [...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value),
+                    preview: document.querySelector('[data-document-preview-root]')?.dataset.documentRenderer,
+                })"""
+            )
+        )
+        check(
+            "I1: CSV opens as a spreadsheet table with quoted/escaped/multiline fields, not <pre>",
+            csv_state["preview"] == "excel"
+            and csv_state["rows"] == 3
+            and csv_state["cells"][1] == ["a,1", "2"]
+            and csv_state["cells"][2] == ["multi\nline", "3"]
+            and csv_state["viewers"] == ["excel", "code", "text"],
+            csv_state,
+        )
+        (preview_dir / "data.tsv").write_text("a\tb\n1\t2\n", encoding="utf-8")
+        sidebar_open("preview/data.tsv")
+        i1_wait("!!document.querySelector('[data-excel-table][data-delimiter=\"tsv\"]')", "TSV table preview")
+        check(
+            "I1: TSV opens as a tab-delimited table and offers Excel/Plain text",
+            json.loads(
+                i1_js(
+                    "JSON.stringify([...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value))"
+                )
+            )
+            == ["excel", "text"],
+        )
+        sidebar_open("preview/page.html")
+        i1_wait("!!document.querySelector('[data-html-preview]')", "HTML static preview")
+        html_state = json.loads(
+            i1_js(
+                """JSON.stringify((() => {
+                    const frame = document.querySelector('[data-html-preview]');
+                    return {
+                        sandbox: frame.getAttribute('sandbox'),
+                        script: frame.srcdoc.includes('<script'),
+                        onclick: frame.srcdoc.includes('onclick'),
+                        csp: frame.srcdoc.includes('Content-Security-Policy'),
+                        body: frame.srcdoc.includes('Hello HTML'),
+                    };
+                })())"""
+            )
+        )
+        check(
+            "I1: HTML renders in a fully sandboxed srcdoc iframe with scripts/handlers stripped and CSP set",
+            html_state["sandbox"] == ""
+            and html_state["script"] is False
+            and html_state["onclick"] is False
+            and html_state["csp"] is True
+            and html_state["body"] is True,
+            html_state,
+        )
+        sidebar_open("preview/word-sample.docx")
+        i1_wait(
+            "!!document.querySelector('[data-office-kind=\"document\"]')",
+            "DOCX document preview",
+        )
+        check(
+            "I1: DOCX renders its document text (Office renderer, not plain text)",
+            "I am a test document"
+            in i1_js("document.querySelector('[data-office-kind=\"document\"]').innerText"),
+        )
+        sidebar_open("preview/excel-sample.xlsx")
+        i1_wait(
+            "!!document.querySelector('[data-office-kind=\"spreadsheet\"] [data-excel-table]')",
+            "XLSX spreadsheet preview",
+        )
+        xlsx_state = json.loads(
+            i1_js(
+                """JSON.stringify({
+                    sheets: [...document.querySelectorAll('[data-sheet-tab]')].map(e => e.dataset.sheetTab),
+                    cells: [...document.querySelectorAll('[data-office-kind="spreadsheet"] [data-excel-table] td')].slice(0, 3).map(e => e.textContent),
+                    viewers: [...document.querySelectorAll('[data-viewer-select] option')].map(o => o.value),
+                })"""
+            )
+        )
+        check(
+            "I1: XLSX renders worksheet tabs and the stored grid values (no plain-text candidate)",
+            len(xlsx_state["sheets"]) >= 2
+            and any("Test spreadsheet" in c for c in xlsx_state["cells"])
+            and xlsx_state["viewers"] == [],
+            xlsx_state,
+        )
+        sidebar_open("preview/deck.pptx")
+        i1_wait("!!document.querySelector('[data-office-kind=\"slides\"]')", "PPTX slides preview")
+        check(
+            "I1: PPTX renders slides with their text",
+            "Deck Slide One"
+            in i1_js("document.querySelector('[data-office-kind=\"slides\"]').innerText"),
+        )
+        sidebar_open("preview/sample.pdf")
+        i1_wait("!!document.querySelector('[data-pdf-frame]')", "PDF page viewer")
+        i1_wait(
+            "document.querySelector('[data-pdf-text]')?.textContent.includes('Hello PDF Page One')",
+            "PDF text projection",
+        )
+        check(
+            "I1: PDF renders through the native page viewer and exposes extracted page text",
+            i1_js("document.querySelector('[data-pdf-frame]').src.slice(0, 5)") == "blob:"
+            and "Hello PDF Page One" in i1_js("document.querySelector('[data-pdf-text]').textContent"),
+        )
+
+        # Unsupported / error states.
+        sidebar_open("preview/archive.zip")
+        i1_wait("!!document.querySelector('[data-document-unsupported]')", "unsupported archive state")
+        check(
+            "I1: a known binary container (zip) shows the unsupported state without a viewer control",
+            not i1_js("!!document.querySelector('[data-viewer-select]')")
+            and bool(i1_js("!!document.querySelector('[data-document-unsupported]')")),
+        )
+        sidebar_open("preview/notes.dat")
+        i1_wait(
+            "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/not-text'",
+            "not-text error state",
+        )
+        check(
+            "I1: NUL/invalid UTF-8 text shows the typed not-text state",
+            bool(
+                i1_js(
+                    "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/not-text'"
+                    " && !!document.querySelector('[data-document-retry]')"
+                )
+            ),
+        )
+        sidebar_open("preview/missing.txt")
+        i1_wait(
+            "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/not-found'",
+            "not-found error state",
+        )
+        check(
+            "I1: a missing file shows the localized not-found error with Retry",
+            bool(i1_js("!!document.querySelector('[data-document-retry]')")),
+        )
+        sidebar_open("preview/legacy.doc")
+        i1_wait(
+            "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/office-provider-unavailable'",
+            "legacy Office provider guidance",
+        )
+        check(
+            "I1: legacy .doc reports clear Office-converter guidance (not plain text or a blank pane)",
+            "LibreOffice"
+            in i1_js("document.querySelector('[data-document-error]').textContent"),
+        )
+        check(
+            "I1: no uncaught React errors during the sidebar scenario",
+            not json.loads(i1_js("JSON.stringify(window.__nextErrors || [])")),
+            i1_js("JSON.stringify((window.__nextErrors || []).slice(-3))"),
+        )
+
+        # Directory handoff (R1 A-14 / §3.13): a directory inside the workspace
+        # offers the files-page handoff without Retry, and the handoff opens the
+        # files page rooted at that folder. A directory outside the workspace is
+        # an explanation only (no Retry, no handoff).
+        sidebar_open("preview/docs")
+        i1_wait(
+            "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/not-regular-file'",
+            "directory not-regular-file state",
+        )
+        directory_state = json.loads(
+            i1_js(
+                """JSON.stringify({
+                    code: document.querySelector('[data-document-error]')?.dataset.errorCode || '',
+                    openFiles: !!document.querySelector('[data-document-open-files]'),
+                    retry: !!document.querySelector('[data-document-retry]'),
+                })"""
+            )
+        )
+        check(
+            "I1: a workspace directory shows the files-page handoff without Retry",
+            directory_state["code"] == "workspace-file/not-regular-file"
+            and directory_state["openFiles"] is True
+            and directory_state["retry"] is False,
+            directory_state,
+        )
+        i1_js("document.querySelector('[data-document-open-files]').click(); true")
+        i1_wait(
+            "!!document.querySelector('[data-files-page] [data-files-root]')",
+            "files page after directory handoff",
+        )
+        i1_wait(
+            "[...document.querySelectorAll('[data-files-page] [data-tree-entry]')]"
+            ".some(e => e.dataset.treeEntry.split('/').pop() === 'readme.md')",
+            "files page rooted at the handed-off directory",
+        )
+        handoff_state = json.loads(
+            i1_js(
+                """JSON.stringify({
+                    root: document.querySelector('[data-files-root]')?.title || '',
+                    activeKind: document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabKind || '',
+                    entries: [...document.querySelectorAll('[data-files-page] [data-tree-entry]')].map(e => e.dataset.treeEntry.split('/').pop()),
+                })"""
+            )
+        )
+        check(
+            "I1: directory handoff opens the files page rooted at that folder",
+            handoff_state["activeKind"] == "files"
+            and handoff_state["root"].endswith("preview/docs")
+            and "readme.md" in handoff_state["entries"],
+            handoff_state,
+        )
+        # A final symlink to an existing workspace file (t15 low finding):
+        # readApiError must keep error.kind, so the not-regular-file state
+        # renders the notSymlink text, never the files-page handoff and no
+        # Retry. Without `kind` this used to fall into the directory branch.
+        if symlink_fixture:
+            sidebar_open("preview/link-to-readme.md")
+            i1_wait(
+                "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/not-regular-file'",
+                "symlink not-regular-file state",
+            )
+            symlink_state = json.loads(
+                i1_js(
+                    """JSON.stringify({
+                        code: document.querySelector('[data-document-error]')?.dataset.errorCode || '',
+                        retry: !!document.querySelector('[data-document-retry]'),
+                        openFiles: !!document.querySelector('[data-document-open-files]'),
+                        text: document.querySelector('[data-document-error]')?.textContent || '',
+                    })"""
+                )
+            )
+            symlink_text = symlink_state["text"].lower()
+            check(
+                "I1: a symlink file shows the notSymlink text with not-regular-file and no files handoff",
+                symlink_state["code"] == "workspace-file/not-regular-file"
+                and symlink_state["retry"] is False
+                and symlink_state["openFiles"] is False
+                and (
+                    "symbolic link" in symlink_text
+                    or "символическая ссылка" in symlink_text
+                ),
+                symlink_state,
+            )
+        sidebar_open(str(home))
+        i1_wait(
+            "document.querySelector('[data-document-error]')?.dataset.errorCode === 'workspace-file/outside-workspace'",
+            "outside-workspace directory explanation",
+        )
+        outside_state = json.loads(
+            i1_js(
+                """JSON.stringify({
+                    code: document.querySelector('[data-document-error]')?.dataset.errorCode || '',
+                    retry: !!document.querySelector('[data-document-retry]'),
+                    openFiles: !!document.querySelector('[data-document-open-files]'),
+                    text: document.querySelector('[data-document-error]')?.textContent || '',
+                })"""
+            )
+        )
+        check(
+            "I1: a directory outside the workspace is an explanation with neither Retry nor handoff",
+            outside_state["code"] == "workspace-file/outside-workspace"
+            and outside_state["retry"] is False
+            and outside_state["openFiles"] is False
+            and bool(outside_state["text"]),
+            outside_state,
+        )
+
+        # Tabs: close, last-tab collapse, sole-guide rule, fullscreen, narrow auto.
+        tab_count_before = i1_js("document.querySelectorAll('[data-tab-id]').length")
+        active_id = i1_js(
+            "document.querySelector('[data-tab-id][aria-selected=true]').dataset.tabId"
+        )
+        i1_js(
+            "document.querySelector('[data-tab-close=\"' + "
+            + json.dumps(active_id)
+            + " + '\"]')?.click(); true"
+        )
+        time.sleep(0.3)
+        check(
+            "I1: closing the active tab focuses the remaining tab",
+            i1_js("document.querySelectorAll('[data-tab-id]').length") == tab_count_before - 1
+            and bool(i1_js("!!document.querySelector('[data-tab-id][aria-selected=true]')")),
+        )
+        i1_js("document.querySelector('[data-fullscreen-toggle]').click(); true")
+        time.sleep(0.4)
+        check(
+            "I1: fullscreen API toggles the panel into fullscreen presentation",
+            i1_js("document.querySelector('[data-sidebar-right]')?.dataset.presentation")
+            == "fullscreen"
+            and i1_js("window.__nextShellContext.get('sidebarRight').isFullscreen()") is True,
+        )
+        i1_js("document.querySelector('[data-fullscreen-toggle]').click(); true")
+        time.sleep(0.4)
+        check(
+            "I1: fullscreen API toggles back to the push presentation",
+            i1_js("document.querySelector('[data-sidebar-right]')?.dataset.presentation") == "push"
+            and i1_js("window.__nextShellContext.get('sidebarRight').isFullscreen()") is False,
+        )
+        set_viewport(700, 900)
+        narrow_ok = False
+        narrow_deadline = time.time() + 15
+        while time.time() < narrow_deadline:
+            if (
+                i1_js("document.querySelector('[data-sidebar-right]')?.dataset.presentation")
+                == "fullscreen"
+            ):
+                narrow_ok = True
+                break
+            time.sleep(0.25)
+        if not narrow_ok:
+            print(
+                "I1 narrow diagnostics:",
+                i1_js(
+                    "JSON.stringify({innerW:window.innerWidth, has:!!document.querySelector('[data-sidebar-right]'),"
+                    " pres:document.querySelector('[data-sidebar-right]')?.dataset.presentation||null,"
+                    " col:!!document.querySelector('[data-rightbar-col]'),"
+                    " colW:document.querySelector('[data-rightbar-col]')?.getBoundingClientRect().width||0,"
+                    " expand:!!document.querySelector('[data-rightbar-expand]'),"
+                    " bodyW:document.body.getBoundingClientRect().width,"
+                    " dbg:window.__dshrSidebarDebug||null, resize:window.__dshrSidebarLastResize||null,"
+                    " errors:(window.__nextErrors||[]).slice(-3)})"
+                ),
+            )
+        check(
+            "I1: a narrow viewport (<768px) presents the right sidebar as fullscreen",
+            narrow_ok,
+        )
+        set_viewport(1440, 900)
+        smoke.wait_until(
+            lambda: i1_js("document.querySelector('[data-sidebar-right]')?.dataset.presentation")
+            == "push",
+            timeout=STEP_TIMEOUT,
+            label="wide viewport push presentation",
+        )
+        i1_js("document.querySelector('[data-collapse-sidebar]').click(); true")
+        time.sleep(0.3)
+        check(
+            "I1: collapsing hides the panel and brings the expand button back",
+            not i1_js("!!document.querySelector('[data-sidebar-right]')")
+            and bool(i1_js("!!document.querySelector('[data-rightbar-expand]')")),
+        )
+        i1_js("document.querySelector('[data-rightbar-expand]').click(); true")
+        time.sleep(0.3)
+        # Close every closable tab: the last ordinary tab collapses the column.
+        tabs_before_close = json.loads(
+            i1_js(
+                "JSON.stringify([...document.querySelectorAll('[data-tab-id]')]"
+                ".map(t => ({kind: t.dataset.tabKind, title: t.dataset.tabTitle})))"
+            )
+        )
+        print("I1 tabs before close loop:", tabs_before_close)
+        rounds = 0
+        # Every distinct file opened above stays as a tab (the preview tab is
+        # only replaced when the navigator drives it), so the loop must cover
+        # more than the 20 files of the format scenario plus the new symlink.
+        while i1_js("!!document.querySelector('[data-tab-close]')") and rounds < 40:
+            i1_js("document.querySelector('[data-tab-close]').click(); true")
+            time.sleep(0.15)
+            rounds += 1
+        if not i1_js("!!document.querySelector('[data-sidebar-right]')"):
+            check(
+                "I1: closing the last ordinary tab collapses the right sidebar",
+                bool(i1_js("!!document.querySelector('[data-rightbar-expand]')")),
+            )
+            i1_js("document.querySelector('[data-rightbar-expand]').click(); true")
+            time.sleep(0.3)
+        guide_state = json.loads(
+            i1_js(
+                """JSON.stringify({
+                    kinds: [...document.querySelectorAll('[data-tab-id]')].map(t => t.dataset.tabKind),
+                    activeKind: document.querySelector('[data-tab-id][aria-selected=true]')?.dataset.tabKind || '',
+                    closers: document.querySelectorAll('[data-tab-close]').length,
+                    sidebar: !!document.querySelector('[data-sidebar-right]'),
+                    guide: !!document.querySelector('[data-files-guide]'),
+                    files: !!document.querySelector('[data-files-page]'),
+                    rounds: %d,
+                    titles: [...document.querySelectorAll('[data-tab-id]')].map(t => t.dataset.tabTitle),
+                })"""
+                % rounds
+            )
+        )
+        check(
+            "I1: the sole docked guide tab has no close control",
+            guide_state["kinds"] == ["guide"] and guide_state["closers"] == 0,
+            guide_state,
+        )
+        # Persistence across reload: tabs + widths.
+        sidebar_open("preview/docs/readme.md")
+        i1_wait(
+            "!!document.querySelector('[data-markdown-body] h1')", "markdown before reload"
+        )
+        handle_rect = json.loads(
+            i1_js(
+                "JSON.stringify((() => { const h = document.querySelector('[data-side=\"rightbar\"]');"
+                " if (!h) return null; const r = h.getBoundingClientRect();"
+                " return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })())"
+            )
+            or "null"
+        )
+        if handle_rect:
+            drag_x, drag_y = handle_rect["x"], handle_rect["y"]
+            dt.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": drag_x, "y": drag_y})
+            dt.call(
+                "Input.dispatchMouseEvent",
+                {"type": "mousePressed", "x": drag_x, "y": drag_y, "button": "left", "clickCount": 1},
+            )
+            for step in range(1, 7):
+                dt.call(
+                    "Input.dispatchMouseEvent",
+                    {
+                        "type": "mouseMoved",
+                        "x": drag_x - step * 10,
+                        "y": drag_y,
+                        "button": "left",
+                        "buttons": 1,
+                    },
+                )
+                time.sleep(0.03)
+            dt.call(
+                "Input.dispatchMouseEvent",
+                {
+                    "type": "mouseReleased",
+                    "x": drag_x - 60,
+                    "y": drag_y,
+                    "button": "left",
+                    "clickCount": 1,
+                },
+            )
+            time.sleep(0.4)
+            i1_widths = i1_js("localStorage.getItem('dsh.layout.widths') || ''")
+            check(
+                "I1: dragging the rightbar handle persists widths in dsh.layout.widths",
+                '"rightbar"' in i1_widths,
+                i1_widths,
+            )
+            width_before_reload = i1_js(
+                "document.querySelector('[data-rightbar-col]')?.getBoundingClientRect().width || 0"
+            )
+        else:
+            width_before_reload = 0
+        stored_tabs = i1_js(
+            "JSON.parse(localStorage.getItem('dsh.sidebar-right.v1.' + "
+            + json.dumps(sidebar_sid)
+            + ") || '{}').tabs?.map(t => t.path || t.kind) || []"
+        )
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: i1_js("document.getElementById('next-official-shell')?.dataset.nextShell || ''")
+            == "ready",
+            timeout=LOAD_TIMEOUT,
+            label="shell reload for sidebar persistence",
+        )
+        dt.call("Page.bringToFront")
+        i1_js("document.getElementById('dshr-onboarding-later')?.click(); true")
+        smoke.wait_until(
+            lambda: i1_js(
+                "!!document.querySelector('[data-sidebar-right]')"
+                " || !!document.querySelector('[data-rightbar-expand]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="sidebar restored after reload",
+        )
+        if not i1_js("!!document.querySelector('[data-sidebar-right]')"):
+            i1_js("document.querySelector('[data-rightbar-expand]')?.click(); true")
+        smoke.wait_until(
+            lambda: i1_js(
+                "!!document.querySelector('[data-document-preview-root], [data-files-guide], [data-files-page]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="restored sidebar body rendered",
+        )
+        restored_tabs = i1_js(
+            "JSON.parse(localStorage.getItem('dsh.sidebar-right.v1.' + "
+            + json.dumps(sidebar_sid)
+            + ") || '{}').tabs?.map(t => t.path || t.kind) || []"
+        )
+        check(
+            "I1: reload restores per-session tabs from dsh.sidebar-right.v1.<sessionId>",
+            stored_tabs == restored_tabs
+            and any(str(t).endswith("preview/docs/readme.md") for t in restored_tabs)
+            and bool(
+                i1_js(
+                    "!!document.querySelector('[data-document-preview-root], [data-files-guide], [data-files-page]')"
+                )
+            ),
+            (stored_tabs, restored_tabs),
+        )
+        if handle_rect:
+            width_after_reload = 0
+            width_deadline = time.time() + 10
+            while time.time() < width_deadline:
+                width_after_reload = i1_js(
+                    "document.querySelector('[data-rightbar-col]')?.getBoundingClientRect().width || 0"
+                )
+                # The restored column transitions from 0 to its saved width;
+                # wait until it settles on the persisted value.
+                if abs(width_after_reload - width_before_reload) <= 2:
+                    break
+                time.sleep(0.2)
+            if width_after_reload <= 0:
+                print(
+                    "I1 reload diagnostics:",
+                    i1_js(
+                        "JSON.stringify((() => { const col = document.querySelector('[data-rightbar-col]');"
+                        " const frame = col && col.parentElement;"
+                        " return {innerW: window.innerWidth, dbg: window.__dshrSidebarDebug || null,"
+                        " sidebar: !!document.querySelector('[data-sidebar-right]'),"
+                        " pres: document.querySelector('[data-sidebar-right]')?.dataset.presentation || null,"
+                        " handle: !!document.querySelector('[data-side=\"rightbar\"]'),"
+                        " colW: col ? col.getBoundingClientRect().width : null,"
+                        " frameStyle: frame ? frame.getAttribute('style') : null,"
+                        " frameClass: frame ? String(frame.className) : null,"
+                        " frameRect: frame ? frame.getBoundingClientRect().toJSON() : null,"
+                        " frameDisplay: frame ? getComputedStyle(frame).display : null,"
+                        " frameAttrs: frame ? Array.from(frame.attributes).map(a => a.name + '=' + a.value) : null,"
+                        " cols: document.querySelectorAll('[data-rightbar-col]').length,"
+                        " rootRect: document.getElementById('root')?.getBoundingClientRect().toJSON() || null,"
+                        " errors: (window.__nextErrors || []).slice(-3)}; })())"
+                    ),
+                )
+                try:
+                    reload_shot = dt.call("Page.captureScreenshot", {"format": "png"})
+                    Path("/tmp/i1-reload-fail.png").write_bytes(
+                        base64.b64decode(reload_shot["data"])
+                    )
+                except Exception:  # noqa: BLE001 - diagnostics only
+                    pass
+            check(
+                "I1: reload restores the persisted rightbar width (dsh.layout.widths)",
+                abs(width_after_reload - width_before_reload) <= 2,
+                (width_before_reload, width_after_reload),
+            )
+
+        # Per-session isolation: a second Session starts collapsed with its own key.
+        second_req = urllib.request.Request(
+            f"http://127.0.0.1:{serve_port}/v1/sessions",
+            method="POST",
+            data=json.dumps({"cwd": sidebar_cwd, "title": "sidebar-second"}).encode(),
+            headers={
+                "Authorization": f"Bearer {TOKEN}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(second_req, timeout=10) as response:
+                second_sid = json.loads(response.read())["session"]["id"]
+            dt.eval(
+                """(async () => {
+                    const list = await fetch('/v1/sessions', { headers: { Authorization: 'Bearer """
+                + TOKEN
+                + """' } });
+                    const data = await list.json();
+                    window.__nextShellEnvironment.setSessions(data.sessions);
+                    return data.sessions.length;
+                })()""",
+                await_promise=True,
+            )
+            first_key_snapshot = i1_js(
+                "localStorage.getItem('dsh.sidebar-right.v1.' + " + json.dumps(sidebar_sid) + ")"
+            )
+            i1_js(
+                "window.__nextShellEnvironment.sessions.retain(" + json.dumps(second_sid) + "); true"
+            )
+            time.sleep(0.5)
+            check(
+                "I1: switching to a second Session starts it collapsed with its own surface",
+                not i1_js("!!document.querySelector('[data-sidebar-right]')")
+                and bool(i1_js("!!document.querySelector('[data-rightbar-expand]')")),
+            )
+            check(
+                "I1: the first Session's stored layout is untouched by the switch",
+                i1_js(
+                    "localStorage.getItem('dsh.sidebar-right.v1.' + " + json.dumps(sidebar_sid) + ")"
+                )
+                == first_key_snapshot,
+            )
+            i1_js("document.querySelector('[data-rightbar-expand]').click(); true")
+            time.sleep(0.4)
+            check(
+                "I1: the second Session seeds its own guide page",
+                bool(i1_js("!!document.querySelector('[data-files-guide]')")),
+            )
+            second_address = sidebar_address("preview/legacy.doc", second_sid)
+            i1_js(
+                "window.__nextShellContext.get('sidebarRight').openResource("
+                + json.dumps(second_address)
+                + "); true"
+            )
+            i1_wait(
+                "!!document.querySelector('[data-document-preview-root]')",
+                "second session file tab",
+            )
+            check(
+                "I1: the second Session persists under its own key without leaking into the first",
+                i1_js(
+                    "localStorage.getItem('dsh.sidebar-right.v1.' + " + json.dumps(second_sid) + ")"
+                )
+                is not None
+                and i1_js(
+                    "localStorage.getItem('dsh.sidebar-right.v1.' + " + json.dumps(sidebar_sid) + ")"
+                )
+                == first_key_snapshot,
+            )
+            i1_js(
+                "window.__nextShellEnvironment.sessions.retain(" + json.dumps(sidebar_sid) + "); true"
+            )
+            time.sleep(0.5)
+            check(
+                "I1: switching back restores the first Session's sidebar tabs",
+                bool(i1_js("!!document.querySelector('[data-sidebar-right]')"))
+                and bool(i1_js("!!document.querySelector('[data-tab-id][aria-selected=true]')")),
+            )
+        except Exception as sidebar_error:  # noqa: BLE001 - reported as a failed e2e check
+            check(
+                "I1: per-session sidebar isolation scenario runs without an exception",
+                False,
+                str(sidebar_error),
+            )
+        # Leave the shell in a neutral state for any later check.
+        i1_js("document.querySelector('[data-collapse-sidebar]')?.click(); true")
+        time.sleep(0.2)
+
+        # ------------------------------------------------------------------
+        # I2: the official `/` command menu (parity with DSH 0.3.0-rc.4).
+        # Uses the vendored official ui-input-trigger/ui-commands packages:
+        # opening, filtering, sections/rows/icons/order, keyboard/ARIA,
+        # popupSelect (/model, /permission), actions (/file, /feedback),
+        # host commands (/compact, /export, /goal, /plan), dismiss semantics,
+        # error/empty states, the `+` launcher and ru localization.
+        # ------------------------------------------------------------------
+        def i2_js(expression: str):
+            return evaluate(smoke, dt, expression)
+
+        def i2_wait(expression: str, label: str, timeout: float = STEP_TIMEOUT) -> None:
+            smoke.wait_until(lambda: i2_js(expression), timeout=timeout, label=label)
+
+        I2_SELECT_ALL = 4 if sys.platform == "darwin" else 2
+
+        def i2_key(key: str, code: str, vk: int, modifiers: int = 0) -> None:
+            dt.call("Input.dispatchKeyEvent", {
+                "type": "keyDown", "key": key, "code": code,
+                "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk,
+                "modifiers": modifiers,
+            })
+            dt.call("Input.dispatchKeyEvent", {
+                "type": "keyUp", "key": key, "code": code,
+                "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk,
+                "modifiers": modifiers,
+            })
+            time.sleep(0.05)
+
+        I2_MENU_SNAPSHOT = """JSON.stringify((() => {
+            const list = document.querySelector('[role=listbox]:not(.m00Doa_viewport)');
+            if (!list) return null;
+            const options = [...list.querySelectorAll('[role=option]')];
+            return {
+                headings: [...list.querySelectorAll('[role=presentation]')].map(e => e.textContent),
+                rows: options.map(o => o.innerText.split('\\n')),
+                ids: options.map(o => o.id),
+                selected: options.map(o => o.getAttribute('aria-selected')),
+                icons: options.map(o => !!o.querySelector('svg')),
+                active: list.getAttribute('aria-activedescendant'),
+                aria: list.getAttribute('aria-label'),
+                focus: document.activeElement && document.activeElement.getAttribute('data-composer-input') === 'true',
+            };
+        })())"""
+
+        def i2_menu():
+            raw = i2_js(I2_MENU_SNAPSHOT)
+            return json.loads(raw) if raw else None
+
+        def i2_focus() -> None:
+            i2_js("(() => { const input = document.querySelector('[data-composer-input]'); if (input) input.focus(); return true; })()")
+            i2_wait(
+                "document.activeElement === document.querySelector('[data-composer-input]')",
+                "slash menu composer focus",
+            )
+
+        def i2_clear() -> None:
+            i2_focus()
+            i2_key("a", "KeyA", 65, I2_SELECT_ALL)
+            i2_key("Backspace", "Backspace", 8)
+            i2_wait(
+                "(document.querySelector('[data-composer-input]')?.innerText || '').trim() === ''",
+                "slash menu composer cleared",
+            )
+
+        def i2_type(text: str) -> None:
+            i2_focus()
+            dt.call("Input.insertText", {"text": text})
+
+        def i2_commands() -> list:
+            value = i2_js("JSON.stringify(window.__i2Commands || [])")
+            return json.loads(value) if value else []
+
+        def i2_api(path: str):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}{path}",
+                headers={"Authorization": f"Bearer {TOKEN}"},
+            )
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.load(response)
+
+        try:
+            i2_sid = i2_js(
+                "window.__nextShellEnvironment.main.getSnapshot()"
+                " || window.__nextShellContext.get('sessions').list.getSnapshot().ids[0]"
+            )
+            i2_messages_before = len(i2_api(f"/v1/sessions/{i2_sid}").get("messages", []))
+            i2_js("""(() => {
+                if (window.__i2Commands) return true;
+                window.__i2Commands = [];
+                const original = window.fetch.bind(window);
+                window.__i2Fetch = original;
+                window.fetch = function (input, init) {
+                    const url = String((input && input.url) || input);
+                    const pending = original(input, init);
+                    if (url.indexOf('/commands/execute') >= 0) {
+                        pending.then(function (response) {
+                            return response.clone().text().then(function (text) {
+                                try { window.__i2Commands.push(JSON.parse(text)); } catch (ignored) {}
+                            });
+                        }).catch(function () {});
+                    }
+                    return pending;
+                };
+                return true;
+            })()""")
+            i2_initial = json.loads(i2_js("""JSON.stringify({
+                triggers: typeof window.__nextShellContext.get('inputTriggers'),
+                commandUi: typeof window.__nextShellContext.get('commandUi'),
+                plusDisabled: document.querySelector('[data-composer-card] button[aria-haspopup=listbox]')?.disabled === true,
+                errors: (window.__nextSlashErrors || []).length,
+            })"""))
+            check(
+                "I2: the official input-trigger/command-UI services are mounted in the React shell",
+                i2_initial["triggers"] == "object"
+                and i2_initial["commandUi"] == "object"
+                and i2_initial["plusDisabled"] is False
+                and i2_initial["errors"] == 0,
+                i2_initial,
+            )
+
+            # `/` opens the exact two sections and eight rows in reference order.
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu opened by /")
+            menu = i2_menu()
+            check(
+                "I2: typing / opens Add then Commands with the eight DSH rows in order",
+                menu is not None
+                and menu["headings"] == ["Add", "Commands"]
+                and [row[0] for row in menu["rows"]]
+                == ["File", "Goal", "Plan", "Feedback", "Compact", "Permission", "Model", "Export"],
+                menu,
+            )
+            check(
+                "I2: rows carry the reference titles, descriptions and icons (File has no description)",
+                menu is not None
+                and menu["rows"] == [
+                    ["File"],
+                    ["Goal", "Set or view the goal for a long-running task"],
+                    ["Plan", "Enter or leave plan mode"],
+                    ["Feedback", "Record feedback about this session"],
+                    ["Compact", "Compact older conversation history"],
+                    ["Permission", "Switch the permission preset (sandbox mode + approval policy)"],
+                    ["Model", "Select the model for this conversation"],
+                    ["Export", "Download this Session log as a ZIP archive"],
+                ]
+                and all(menu["icons"]),  # type: ignore[index]
+                menu,
+            )
+            check(
+                "I2: the listbox tracks aria-activedescendant on the first row and keeps focus in the composer",
+                menu is not None
+                and menu["aria"] == "Trigger suggestions"
+                and bool(menu["active"])
+                and menu["active"] == menu["ids"][0]
+                and menu["selected"][0] == "true"
+                and all(value == "false" for value in menu["selected"][1:])
+                and menu["focus"] is True,
+                menu,
+            )
+
+            # Typing filters by name/label, without section headings.
+            i2_type("mod")
+            i2_wait("document.querySelectorAll('[role=option]').length === 1", "slash filter Model")
+            filtered = i2_menu()
+            check(
+                "I2: typing after / filters to Model (the source group title replaces section headings)",
+                filtered is not None
+                and filtered["headings"] == ["Commands"]
+                and [row[0] for row in filtered["rows"]] == ["Model"]
+                and filtered["focus"] is True,
+                filtered,
+            )
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu reopened")
+            i2_type("per")
+            i2_wait(
+                "document.querySelectorAll('[role=option]').length === 1"
+                " && (document.querySelector('[role=option]')?.innerText || '').indexOf('Permission') === 0",
+                "slash filter Permission",
+            )
+            check("I2: /per filters to Permission", True)
+
+            # Empty result and description-only query.
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu before empty filter")
+            i2_type("zzz")
+            i2_wait("document.querySelectorAll('[role=option]').length === 0", "slash filter empty")
+            empty_menu = i2_menu()
+            check(
+                "I2: an unmatched query yields an empty list without errors",
+                (empty_menu is None or empty_menu["rows"] == [])
+                and i2_js("(window.__nextSlashErrors || []).length") == 0,
+                empty_menu,
+            )
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu before description query")
+            i2_type("history")
+            i2_wait("document.querySelectorAll('[role=option]').length === 0", "slash description not matched")
+            check(
+                "I2: descriptions do not participate in the fuzzy filter",
+                i2_js("document.querySelectorAll('[role=option]').length") == 0,
+            )
+
+            # Inline `/` hides commands that advertise input hints.
+            i2_clear()
+            i2_type("hello /")
+            i2_wait("!!document.querySelector('[role=listbox]')", "inline slash menu")
+            inline_menu = i2_menu()
+            check(
+                "I2: an inline / keeps only non-hint rows (File, Compact, Model, Export)",
+                inline_menu is not None
+                and [row[0] for row in inline_menu["rows"]] == ["File", "Compact", "Model", "Export"],
+                inline_menu,
+            )
+
+            # Slash inside a word or a URL does not trigger.
+            for text, label in (("hello/world", "word"), ("https://x", "URL")):
+                i2_clear()
+                i2_type(text)
+                time.sleep(0.4)
+                check(
+                    f"I2: / inside a {label} does not open the menu",
+                    bool(i2_js("!document.querySelector('[role=listbox]')")),
+                )
+
+            # Keyboard highlight, Escape and Shift+Tab.
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash keyboard menu")
+            keyboard_menu = i2_menu()
+            ids = keyboard_menu["ids"]
+            i2_key("ArrowDown", "ArrowDown", 40)
+            i2_wait(
+                "document.querySelector('[role=listbox]')?.getAttribute('aria-activedescendant') === "
+                + json.dumps(ids[1]),
+                "slash arrow down highlight",
+            )
+            down_menu = i2_menu()
+            check(
+                "I2: ArrowDown moves the highlight (aria-activedescendant and aria-selected)",
+                down_menu is not None
+                and down_menu["active"] == ids[1]
+                and down_menu["selected"][1] == "true"
+                and down_menu["selected"][0] == "false",
+                down_menu,
+            )
+            i2_key("ArrowUp", "ArrowUp", 38)
+            i2_wait(
+                "document.querySelector('[role=listbox]')?.getAttribute('aria-activedescendant') === "
+                + json.dumps(ids[0]),
+                "slash arrow up highlight",
+            )
+            check("I2: ArrowUp moves the highlight back", (i2_menu() or {}).get("active") == ids[0])
+
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[role=listbox]')", "slash Escape closes")
+            escape_state = json.loads(i2_js("""JSON.stringify({
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                focus: document.activeElement === document.querySelector('[data-composer-input]'),
+                commands: (window.__i2Commands || []).length,
+            })"""))
+            check(
+                "I2: Escape closes the menu without changing the draft and returns focus to the composer",
+                escape_state == {"draft": "/", "focus": True, "commands": 0},
+                escape_state,
+            )
+
+            # A new query after a dismiss re-arms the menu.
+            i2_type("m")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu re-arms on a new query")
+            check(
+                "I2: typing a new query after Escape re-opens the menu",
+                bool(i2_js("!!document.querySelector('[role=listbox]')")),
+            )
+
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu before Shift+Tab")
+            i2_key("Tab", "Tab", 9, 8)
+            i2_wait("!document.querySelector('[role=listbox]')", "slash Shift+Tab closes")
+            shift_tab = json.loads(i2_js("""JSON.stringify({
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                focus: document.activeElement === document.querySelector('[data-composer-input]'),
+            })"""))
+            check(
+                "I2: Shift+Tab closes the menu without selecting and keeps the composer focused",
+                shift_tab == {"draft": "/", "focus": True},
+                shift_tab,
+            )
+
+            # Tab accepts the highlighted row: /mod -> model popup.
+            i2_clear()
+            i2_type("/mod")
+            i2_wait("document.querySelectorAll('[role=option]').length === 1", "slash mod before Tab")
+            i2_key("Tab", "Tab", 9)
+            i2_wait("!!document.querySelector('[data-composer-overlay] input')", "Tab opens model popup")
+            tab_popup = json.loads(i2_js("""JSON.stringify({
+                focus: document.activeElement && document.activeElement.tagName,
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+            })"""))
+            check(
+                "I2: Tab accepts the highlighted row and the popup focuses its search input",
+                tab_popup == {"focus": "INPUT", "draft": "/mod"},
+                tab_popup,
+            )
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[data-composer-overlay] input')", "model popup Escape")
+            check(
+                "I2: Escape from a popup returns focus to the composer without touching the draft",
+                json.loads(i2_js("""JSON.stringify({
+                    focus: document.activeElement === document.querySelector('[data-composer-input]'),
+                    draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                })""")) == {"focus": True, "draft": "/mod"},
+            )
+
+            # /model opens the popupSelect with the catalog and the current value active.
+            i2_clear()
+            i2_type("/model")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("document.querySelectorAll('[role=option]').length >= 2", "model popup options")
+            model_popup = json.loads(i2_js("""JSON.stringify({
+                labels: [...document.querySelectorAll('[role=option]')].map(e => e.innerText.split('\\n')[0]),
+                selected: [...document.querySelectorAll('[role=option][aria-selected=true]')].map(e => e.innerText.split('\\n')[0]),
+                search: document.activeElement === document.querySelector('[data-composer-overlay] input'),
+                groups: [...document.querySelectorAll('[role=listbox] [role=presentation]')].map(e => e.textContent),
+            })"""))
+            check(
+                "I2: /model opens popupSelect with the model catalog and the current model active",
+                "DeepSeek Flash" in model_popup["labels"]
+                and "DeepSeek V4 Pro" in model_popup["labels"]
+                and model_popup["selected"] == ["DeepSeek Flash"]
+                and model_popup["search"] is True,
+                model_popup,
+            )
+            model_options_before = len(model_popup["labels"])
+            dt.call("Input.insertText", {"text": "V4"})
+            i2_wait(
+                "document.querySelectorAll('[role=option]').length >= 1"
+                " && document.querySelectorAll('[role=option]').length < " + str(model_options_before)
+                + " && (document.querySelector('[role=option]')?.innerText || '').indexOf('DeepSeek V4 Pro') >= 0",
+                "model popup local search",
+            )
+            model_search = json.loads(i2_js(
+                "JSON.stringify({rows: [...document.querySelectorAll('[role=option]')].map(e => e.innerText), value: document.querySelector('[data-composer-overlay] input')?.value})"
+            ))
+            check(
+                "I2: typing in the model popup filters its rows locally",
+                model_search["rows"]
+                and all("V4" in row for row in model_search["rows"])
+                and model_search["value"] == "V4",
+                model_search,
+            )
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "window.__dshrLastModel && window.__dshrLastModel.model === 'deepseek-v4-pro'",
+                "model selection applied",
+            )
+            model_chosen = json.loads(i2_js("""JSON.stringify({
+                popupOpen: !!document.querySelector('[data-composer-overlay] input'),
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                focus: document.activeElement === document.querySelector('[data-composer-input]'),
+                sessionModel: window.__nextShellEnvironment.sessions.list.getSnapshot().byId["""
+                + json.dumps(i2_sid) + """].model,
+            })"""))
+            check(
+                "I2: choosing a model changes the session model, clears the draft and restores composer focus",
+                model_chosen == {
+                    "popupOpen": False, "draft": "", "focus": True,
+                    "sessionModel": "deepseek-v4-pro",
+                }
+                and "deepseek-v4-pro" in (home / "config.yaml").read_text(encoding="utf-8"),
+                model_chosen,
+            )
+
+            # Shift+Tab in a popup closes without changing the model.
+            i2_clear()
+            i2_type("/model")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("document.querySelectorAll('[role=option]').length >= 2", "model popup before Shift+Tab")
+            i2_key("Tab", "Tab", 9, 8)
+            i2_wait("!document.querySelector('[data-composer-overlay] input')", "model popup Shift+Tab")
+            check(
+                "I2: Shift+Tab closes the model popup without selecting",
+                i2_js("window.__dshrLastModel.model") == "deepseek-v4-pro"
+                and i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == "/model"
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+            )
+
+            # Error and retry states in the model catalog.
+            i2_js("""(() => {
+                window.__i2BaseFetch = window.fetch;
+                window.fetch = function (input, init) {
+                    const url = String((input && input.url) || input);
+                    if (url.indexOf('/v1/config/providers') >= 0) {
+                        return Promise.reject(new Error('catalog boom'));
+                    }
+                    return window.__i2BaseFetch(input, init);
+                };
+                return true;
+            })()""")
+            i2_clear()
+            i2_type("/model")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("!!document.querySelector('[data-composer-overlay] [role=alert]')", "model catalog error state")
+            model_error = json.loads(i2_js("""JSON.stringify({
+                text: document.querySelector('[data-composer-overlay] [role=alert]')?.innerText || '',
+                retry: !!document.querySelector('[data-composer-overlay] [role=alert] button'),
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+            })"""))
+            check(
+                "I2: a failed model catalog shows an error with Retry and keeps the draft",
+                "catalog boom" in model_error["text"]
+                and model_error["retry"] is True
+                and model_error["draft"] == "/model",
+                model_error,
+            )
+            i2_js("window.fetch = window.__i2BaseFetch; true")
+            i2_js("document.querySelector('[data-composer-overlay] [role=alert] button')?.click(); true")
+            i2_wait("document.querySelectorAll('[role=option]').length >= 2", "model catalog retry")
+            check(
+                "I2: Retry after a failed model catalog recovers the options",
+                bool(i2_js("document.querySelectorAll('[role=option]').length >= 2")),
+            )
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[data-composer-overlay] input')", "model error popup Escape")
+
+            # Empty model catalog state.
+            i2_js("""(() => {
+                window.fetch = function (input, init) {
+                    const url = String((input && input.url) || input);
+                    if (url.indexOf('/v1/config/providers') >= 0) {
+                        return Promise.resolve(new Response(JSON.stringify({ providers: [] }), {
+                            status: 200, headers: { 'Content-Type': 'application/json' },
+                        }));
+                    }
+                    return window.__i2BaseFetch(input, init);
+                };
+                return true;
+            })()""")
+            i2_clear()
+            i2_type("/model")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(document.querySelector('[data-composer-overlay]')?.innerText || '').indexOf('No models available.') >= 0",
+                "model catalog empty state",
+            )
+            check(
+                "I2: an empty model catalog shows the localized empty state",
+                i2_js("document.querySelectorAll('[role=option]').length") == 0
+                and "No models available." in i2_js("document.querySelector('[data-composer-overlay]').innerText"),
+            )
+            i2_js("window.fetch = window.__i2BaseFetch; true")
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[data-composer-overlay] input')", "model empty popup Escape")
+
+            # /permission opens the preset popupSelect with the current preset active.
+            health = i2_api("/v1/health")
+            permission = i2_api(f"/v1/sessions/{i2_sid}/permission")
+            perm_label = dt.eval(
+                """(async () => {
+                    const token = new URLSearchParams(location.search).get('token') || '';
+                    const headers = { Authorization: 'Bearer ' + token };
+                    const health = await (await fetch('/v1/health', { headers })).json();
+                    const permission = await (await fetch('/v1/sessions/' + encodeURIComponent(%s) + '/permission', { headers })).json();
+                    const preset = permission.preset || health.default_preset || 'coding';
+                    let access = permission.access;
+                    if (!access) {
+                        if (preset === 'coding') {
+                            access = (health.access && health.access.mode) || health.permission_mode || 'workspace_write';
+                        } else {
+                            access = 'read_only';
+                        }
+                    }
+                    return {
+                        read_only: 'Read Only',
+                        workspace_write: 'Workspace Write',
+                        danger_full: 'Full access',
+                        auto_review: 'Auto review',
+                    }[access] || 'Workspace Write';
+                })()""" % json.dumps(i2_sid),
+                True,
+            )
+            i2_clear()
+            i2_type("/permission")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("document.querySelectorAll('[role=option]').length === 4", "permission popup options")
+            permission_popup = json.loads(i2_js("""JSON.stringify({
+                labels: [...document.querySelectorAll('[role=option]')].map(e => e.innerText.split('\\n')[0]),
+                selected: [...document.querySelectorAll('[role=option][aria-selected=true]')].map(e => e.innerText.split('\\n')[0]),
+                search: document.activeElement === document.querySelector('[data-composer-overlay] input'),
+            })"""))
+            check(
+                "I2: /permission opens the preset popup with the current value highlighted",
+                permission_popup["labels"]
+                == ["Read Only", "Workspace Write", "Full access", "Auto review"]
+                and permission_popup["selected"] == [perm_label]
+                and permission_popup["search"] is True,
+                {
+                    "popup": permission_popup,
+                    "expected": perm_label,
+                    "health": health,
+                    "permission": permission,
+                },
+            )
+            dt.call("Input.insertText", {"text": "inspect"})
+            i2_wait(
+                "document.querySelectorAll('[role=option]').length === 1"
+                " && (document.querySelector('[role=option]')?.innerText || '').indexOf('Read Only') === 0",
+                "permission popup search",
+            )
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(window.__i2Commands || []).some(c => c.result && c.result.text === 'Permission preset set to read-only.')",
+                "permission preset applied",
+            )
+            i2_wait(
+                "!document.querySelector('[data-composer-overlay] input')",
+                "permission popup closed after select",
+            )
+            permission_after = i2_api(f"/v1/sessions/{i2_sid}/permission")
+            check(
+                "I2: choosing a permission preset applies it, clears the draft and restores composer focus",
+                permission_after.get("access") == "read_only"
+                and i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == ""
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+                permission_after,
+            )
+
+            # Full access stays behind the explicit risk confirmation.
+            i2_clear()
+            i2_type("/permission")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("document.querySelectorAll('[role=option]').length === 4", "permission popup for confirmation")
+            i2_js("""(() => {
+                const row = [...document.querySelectorAll('[role=option]')]
+                    .find(e => e.innerText.startsWith('Full access'));
+                row.click();
+                return true;
+            })()""")
+            i2_wait("!!document.querySelector('[role=dialog]')", "full access risk confirmation")
+            risk = json.loads(i2_js("""JSON.stringify({
+                text: document.querySelector('[role=dialog]')?.innerText || '',
+                access: null,
+            })"""))
+            check(
+                "I2: selecting Full access asks for explicit acknowledgement first",
+                "Enable Full access?" in risk["text"]
+                and "I understand the risks and want to continue" in risk["text"]
+                and i2_api(f"/v1/sessions/{i2_sid}/permission").get("access") == "read_only",
+                risk["text"][:200],
+            )
+            i2_js("""(() => {
+                const dialog = document.querySelector('[role=dialog]');
+                const cancel = [...dialog.querySelectorAll('button')]
+                    .find(button => button.textContent.trim() === 'Cancel');
+                if (cancel) cancel.click();
+                return !!cancel;
+            })()""")
+            i2_wait("!document.querySelector('[role=dialog]')", "full access confirmation cancelled")
+            check(
+                "I2: cancelling the Full access confirmation keeps the current preset",
+                i2_api(f"/v1/sessions/{i2_sid}/permission").get("access") == "read_only",
+            )
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[data-composer-overlay] input')", "permission popup Escape")
+
+            # Mouse mousedown picks a row and keeps the composer focused.
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu for mouse pick")
+            compact_before = len(i2_commands())
+            i2_js("""(() => {
+                const row = [...document.querySelectorAll('[role=option]')]
+                    .find(e => e.innerText.startsWith('Compact'));
+                row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+                return true;
+            })()""")
+            i2_wait(
+                "window.__i2Commands && window.__i2Commands.length > " + str(compact_before)
+                + " && !!window.__i2Commands[window.__i2Commands.length - 1].result",
+                "compact picked by mousedown",
+            )
+            compact_call = i2_commands()[-1]
+            check(
+                "I2: mousedown on Compact executes the host command and leaves focus in the composer",
+                compact_call.get("matched") is True
+                and compact_call.get("result", {}).get("kind") in ("success", "error")
+                and i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == ""
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+                compact_call,
+            )
+
+            # /export executes and triggers the session-log download.
+            i2_clear()
+            i2_type("/export")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("window.__dshrLastExport === " + json.dumps(i2_sid), "export runs host command")
+            check(
+                "I2: Enter on /export executes the host command and triggers the log download",
+                any(
+                    call.get("result", {}).get("text") == "Session log download requested."
+                    for call in i2_commands()
+                )
+                and i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == "",
+            )
+
+            # /goal bare pick becomes a leading claim; typing arguments executes the host command.
+            i2_clear()
+            command_count = len(i2_commands())
+            i2_type("/goal")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "document.querySelector('[data-composer-input]')?.getAttribute('data-phase') === 'claimed'",
+                "goal leading claim",
+            )
+            goal_claim = json.loads(i2_js("""JSON.stringify({
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                phase: document.querySelector('[data-composer-input]')?.getAttribute('data-phase'),
+                focus: document.activeElement === document.querySelector('[data-composer-input]'),
+                menu: !!document.querySelector('[role=listbox]'),
+            })"""))
+            check(
+                "I2: picking Goal turns the token into a leading claim (not a prompt)",
+                goal_claim["draft"].startswith("/goal")
+                and goal_claim["phase"] == "claimed"
+                and goal_claim["focus"] is True
+                and goal_claim["menu"] is False
+                and len(i2_commands()) == command_count,
+                goal_claim,
+            )
+            dt.call("Input.insertText", {"text": " ship it"})
+            i2_wait(
+                "(document.querySelector('[data-composer-input]')?.innerText || '').indexOf('ship it') >= 0",
+                "goal argument typed",
+            )
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(window.__i2Commands || []).some(c => c.result && c.result.kind === 'error'"
+                " && (c.result.text || '').indexOf('not supported') >= 0)",
+                "goal unsupported host outcome",
+            )
+            i2_wait(
+                "[...document.querySelectorAll('[role=alert]')]"
+                ".some(e => e.innerText.indexOf('not supported') >= 0)",
+                "goal error notice visible",
+            )
+            check(
+                "I2: /goal reports goals unsupported (no false success), clears the draft and shows the error",
+                i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == ""
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')"))
+                and bool(i2_js(
+                    "[...document.querySelectorAll('[role=alert]')]"
+                    ".some(e => e.innerText.indexOf('not supported') >= 0)"
+                )),
+            )
+
+            # /plan bare pick also claims.
+            i2_clear()
+            i2_type("/plan")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "document.querySelector('[data-composer-input]')?.getAttribute('data-phase') === 'claimed'",
+                "plan leading claim",
+            )
+            check(
+                "I2: picking Plan turns the token into a leading claim",
+                i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()").startswith("/plan")
+                and i2_js("document.querySelector('[data-composer-input]')?.getAttribute('data-phase')") == "claimed",
+            )
+
+            # /feedback bare opens the dialog; the dialog submits through the host command.
+            i2_clear()
+            i2_type("/feedback")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("!!document.querySelector('[data-dshr-feedback-dialog]')", "feedback dialog")
+            feedback_dialog = json.loads(i2_js("""JSON.stringify({
+                role: document.querySelector('[data-dshr-feedback-dialog]')?.getAttribute('role'),
+                textareaFocused: document.activeElement === document.querySelector('[data-feedback-input]'),
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+            })"""))
+            check(
+                "I2: picking Feedback opens the feedback dialog and consumes the command token",
+                feedback_dialog == {"role": "dialog", "textareaFocused": True, "draft": ""},
+                feedback_dialog,
+            )
+            dt.call("Input.insertText", {"text": "Great slash menu"})
+            i2_wait("!document.querySelector('[data-feedback-submit]')?.disabled", "feedback dialog ready")
+            i2_js("document.querySelector('[data-feedback-submit]').click(); true")
+            i2_wait("!document.querySelector('[data-dshr-feedback-dialog]')", "feedback dialog closed")
+            i2_wait(
+                "(window.__i2Commands || []).some(c => c.result && c.result.text === 'Feedback recorded.')",
+                "feedback host command executes",
+            )
+            check(
+                "I2: submitting the feedback dialog runs the host command and restores composer focus",
+                bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+            )
+            i2_clear()
+            i2_type("/feedback typed remark")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "!document.querySelector('[data-dshr-feedback-dialog]')"
+                " && (window.__i2Commands || []).some(c => c.result && c.result.text === 'Feedback recorded.')",
+                "typed feedback host command",
+            )
+            check(
+                "I2: typed /feedback <text> goes to the host command without opening the dialog",
+                i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == "",
+            )
+            feedback_store = home / "feedback.jsonl"
+            feedback_text = feedback_store.read_text(encoding="utf-8") if feedback_store.exists() else ""
+            check(
+                "I2: /feedback records the remarks in the durable feedback store",
+                "Great slash menu" in feedback_text and "typed remark" in feedback_text,
+                feedback_text[-300:],
+            )
+
+            # /file triggers the composer's file picker action.
+            i2_clear()
+            i2_js("""(() => {
+                window.__i2FileClicks = 0;
+                if (!window.__i2FileListener) {
+                    window.__i2FileListener = true;
+                    document.addEventListener('click', function (event) {
+                        if (event.target && event.target.tagName === 'INPUT' && event.target.type === 'file') {
+                            window.__i2FileClicks += 1;
+                        }
+                    }, true);
+                }
+                return true;
+            })()""")
+            i2_type("/file")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("window.__i2FileClicks > 0", "file picker opened")
+            check(
+                "I2: picking File opens the file input and leaves the composer empty",
+                i2_js("window.__i2FileClicks") > 0
+                and i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == ""
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+            )
+
+            # Space turns a hint-bearing host token into a claim.
+            i2_clear()
+            i2_type("/permission")
+            i2_key(" ", "Space", 32)
+            i2_wait(
+                "document.querySelector('[data-composer-input]')?.getAttribute('data-phase') === 'claimed'",
+                "permission space claim",
+            )
+            check(
+                "I2: Space after /permission turns the token into a leading claim",
+                i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()").startswith("/permission")
+                and i2_js("document.querySelector('[data-composer-input]')?.getAttribute('data-phase')") == "claimed",
+            )
+
+            # Outside pointer press dismisses; the composer keeps its draft and focus.
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "slash menu before outside click")
+            i2_js("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })); true")
+            i2_wait("!document.querySelector('[role=listbox]')", "outside click dismisses")
+            outside = json.loads(i2_js("""JSON.stringify({
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                focus: document.activeElement === document.querySelector('[data-composer-input]'),
+            })"""))
+            check(
+                "I2: a pointer press outside the menu closes it without touching the draft or focus",
+                outside == {"draft": "/", "focus": True},
+                outside,
+            )
+
+            # The `+` launcher opens the same menu.
+            i2_clear()
+            i2_js("document.querySelector('[data-composer-card] button[aria-haspopup=listbox]').click(); true")
+            i2_wait("!!document.querySelector('[role=listbox]')", "plus button opens menu")
+            plus_menu = i2_menu()
+            check(
+                "I2: the composer + button opens the same Add/Commands menu",
+                plus_menu is not None
+                and plus_menu["headings"] == ["Add", "Commands"]
+                and [row[0] for row in plus_menu["rows"]]
+                == ["File", "Goal", "Plan", "Feedback", "Compact", "Permission", "Model", "Export"]
+                and plus_menu["focus"] is True,
+                plus_menu,
+            )
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[role=listbox]')", "plus menu Escape")
+            i2_clear()
+
+            # ------------------------------------------------------------------
+            # RV2 F3: the catalog is data-driven: a seventh host descriptor
+            # returned by remote.commands.list appears after Export, an inline
+            # `/` hides its input hint, and picking it dispatches /foo through
+            # the same commands.execute path.
+            # ------------------------------------------------------------------
+            i2_clear()
+            i2_js("""(() => {
+                const ctx = window.__nextShellContext;
+                const remote = ctx.get('remote');
+                const sid = window.__nextShellEnvironment.main.getSnapshot();
+                window.__i2OrigList = remote.commands.list;
+                window.__i2OrigExecute = remote.commands.execute;
+                window.__i2FooCalls = [];
+                remote.commands.list = function (id) {
+                    return window.__i2OrigList(id).then(function (result) {
+                        if (!result.ok) return result;
+                        return {
+                            ok: true,
+                            value: result.value.concat([{
+                                name: 'foo',
+                                description: 'Custom foo command',
+                                input: { hint: '<arg>' },
+                            }]),
+                        };
+                    });
+                };
+                remote.commands.execute = function (id, line, attachments) {
+                    window.__i2FooCalls.push(line);
+                    if (line.indexOf('/foo') === 0) {
+                        return Promise.resolve({
+                            ok: true,
+                            value: {
+                                commandId: 'foo-1',
+                                result: { kind: 'success', text: 'Foo ran.' },
+                            },
+                        });
+                    }
+                    return window.__i2OrigExecute(id, line, attachments);
+                };
+                ctx.get('commandUi').directory.resetSession(sid);
+                return true;
+            })()""")
+            i2_type("/")
+            smoke.wait_until(
+                lambda: i2_js(
+                    "[...document.querySelectorAll('[role=option]')]"
+                    ".some(e => e.innerText.split('\\n')[0] === 'foo')"
+                ),
+                timeout=STEP_TIMEOUT,
+                label="data-driven foo row",
+            )
+            foo_menu = i2_menu()
+            check(
+                "I2: a seventh remote.commands.list descriptor appears in Commands after Export",
+                foo_menu is not None
+                and foo_menu["headings"] == ["Add", "Commands"]
+                and [row[0] for row in foo_menu["rows"]]
+                == ["File", "Goal", "Plan", "Feedback", "Compact", "Permission", "Model", "Export", "foo"],
+                foo_menu,
+            )
+            i2_clear()
+            i2_type("hello /")
+            i2_wait("!!document.querySelector('[role=listbox]')", "inline menu with data-driven foo")
+            inline_foo = i2_menu()
+            check(
+                "I2: an inline / hides the data-driven hint command",
+                inline_foo is not None
+                and [row[0] for row in inline_foo["rows"]] == ["File", "Compact", "Model", "Export"],
+                inline_foo,
+            )
+            i2_clear()
+            i2_type("/")
+            smoke.wait_until(
+                lambda: i2_js(
+                    "[...document.querySelectorAll('[role=option]')]"
+                    ".some(e => e.innerText.split('\\n')[0] === 'foo')"
+                ),
+                timeout=STEP_TIMEOUT,
+                label="data-driven foo row for pick",
+            )
+            i2_js("""(() => {
+                const row = [...document.querySelectorAll('[role=option]')]
+                    .find(e => e.innerText.split('\\n')[0] === 'foo');
+                row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+                return true;
+            })()""")
+            i2_wait(
+                "document.querySelector('[data-composer-input]')?.getAttribute('data-phase') === 'claimed'"
+                " && (document.querySelector('[data-composer-input]')?.innerText || '').indexOf('/foo') >= 0",
+                "data-driven foo leading claim",
+            )
+            dt.call("Input.insertText", {"text": "bar"})
+            i2_wait(
+                "(document.querySelector('[data-composer-input]')?.innerText || '').indexOf('bar') >= 0",
+                "data-driven foo argument typed",
+            )
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(window.__i2FooCalls || []).some(line => line === '/foo bar')",
+                "data-driven foo executes through commands.execute",
+            )
+            i2_wait(
+                "[...document.querySelectorAll('[role=status]')]"
+                ".some(e => e.innerText.indexOf('Foo ran.') >= 0)",
+                "data-driven foo result notice",
+            )
+            check(
+                "I2: picking the data-driven command executes /foo through the same execute path",
+                i2_js("(document.querySelector('[data-composer-input]')?.innerText || '').trim()") == ""
+                and bool(i2_js("(window.__nextSlashErrors || []).length === 0")),
+            )
+            i2_js("""(() => {
+                const ctx = window.__nextShellContext;
+                const remote = ctx.get('remote');
+                remote.commands.list = window.__i2OrigList;
+                remote.commands.execute = window.__i2OrigExecute;
+                ctx.get('commandUi').directory.resetSession(window.__nextShellEnvironment.main.getSnapshot());
+                return true;
+            })()""")
+            time.sleep(0.4)
+
+            # ------------------------------------------------------------------
+            # RV2 F1/F4: a fresh empty session exercises the real host effects
+            # and the visible composer notices (role=status for info results,
+            # role=alert for errors).
+            # ------------------------------------------------------------------
+            empty_req = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}/v1/sessions",
+                method="POST",
+                data=json.dumps({"cwd": str(workspace), "title": "slash-empty-session"}).encode(),
+                headers={
+                    "Authorization": f"Bearer {TOKEN}",
+                    "Content-Type": "application/json",
+                },
+            )
+            with urllib.request.urlopen(empty_req, timeout=10) as response:
+                empty_sid = json.loads(response.read())["session"]["id"]
+            dt.eval(
+                """(async () => {
+                    const response = await fetch('/v1/sessions', { headers: { Authorization: 'Bearer """
+                + TOKEN
+                + """' } });
+                    const data = await response.json();
+                    window.__nextShellEnvironment.setSessions(data.sessions);
+                    return data.sessions.length;
+                })()""",
+                await_promise=True,
+            )
+            i2_js("window.__nextShellEnvironment.sessions.retain(" + json.dumps(empty_sid) + "); true")
+            i2_wait(
+                "window.__nextShellEnvironment.main.getSnapshot() === " + json.dumps(empty_sid),
+                "empty session becomes the main session",
+            )
+            time.sleep(0.5)
+            check(
+                "I2: the fresh session starts with no transcript messages",
+                i2_api(f"/v1/sessions/{empty_sid}").get("messages", []) == [],
+            )
+            # /plan and /plan off change the real session preset and the chip.
+            dt.eval(
+                """(async () => {
+                    const response = await fetch('/v1/sessions/"""
+                + empty_sid
+                + """/permission', {
+                        method: 'PUT',
+                        headers: {
+                            Authorization: 'Bearer """
+                + TOKEN
+                + """',
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ preset: 'coding' }),
+                    });
+                    await response.json();
+                    window.__dshrAccessStore.refreshPermission();
+                    return true;
+                })()""",
+                await_promise=True,
+            )
+            i2_wait(
+                "(document.getElementById('dshr-preset-chip')?.innerText || '').indexOf('Coding') >= 0",
+                "preset chip back to Coding",
+            )
+            i2_clear()
+            i2_type("/plan")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "document.querySelector('[data-composer-input]')?.getAttribute('data-phase') === 'claimed'",
+                "plan claim before effect check",
+            )
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(document.getElementById('dshr-preset-chip')?.innerText || '').indexOf('Plan') >= 0"
+                " && [...document.querySelectorAll('[role=status]')]"
+                ".some(e => e.innerText.indexOf('Plan mode on') >= 0)",
+                "plan preset chip effect",
+            )
+            check(
+                "I2: /plan really switches the session to the Plan preset and the composer chip updates",
+                i2_api(f"/v1/sessions/{empty_sid}/permission").get("preset") == "plan"
+                and "Plan" in i2_js("document.getElementById('dshr-preset-chip')?.innerText || ''"),
+            )
+            i2_clear()
+            i2_type("/plan off")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(document.getElementById('dshr-preset-chip')?.innerText || '').indexOf('Coding') >= 0"
+                " && [...document.querySelectorAll('[role=status]')]"
+                ".some(e => e.innerText.indexOf('Plan mode off') >= 0)",
+                "plan off restores previous preset",
+            )
+            check(
+                "I2: /plan off restores the previous preset and the composer chip",
+                i2_api(f"/v1/sessions/{empty_sid}/permission").get("preset") == "coding"
+                and "Coding" in i2_js("document.getElementById('dshr-preset-chip')?.innerText || ''"),
+            )
+            i2_clear()
+            i2_type("/compact")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "(window.__i2Commands || []).some(c => c.result && c.result.text === 'No compactable history yet.')",
+                "empty session compact result",
+            )
+            i2_wait(
+                "[...document.querySelectorAll('[role=status]')]"
+                ".some(e => e.innerText.indexOf('No compactable history yet.') >= 0)",
+                "compact result notice role=status",
+            )
+            compact_notice = json.loads(i2_js("""JSON.stringify({
+                status: [...document.querySelectorAll('[role=status]')].map(e => e.innerText),
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+                focus: document.activeElement === document.querySelector('[data-composer-input]'),
+            })"""))
+            check(
+                "I2: /compact on an empty session shows the result as a composer role=status notice",
+                any("No compactable history yet." in text for text in compact_notice["status"])
+                and compact_notice["draft"] == ""
+                and compact_notice["focus"] is True,
+                compact_notice,
+            )
+
+            i2_clear()
+            i2_type("/permission nope")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "[...document.querySelectorAll('[role=alert]')]"
+                ".some(e => e.innerText.indexOf('unknown preset') >= 0"
+                " && e.innerText.indexOf('nope') >= 0)",
+                "invalid permission error visible",
+            )
+            permission_error = json.loads(i2_js("""JSON.stringify({
+                alerts: [...document.querySelectorAll('[role=alert]')].map(e => e.innerText),
+                draft: (document.querySelector('[data-composer-input]')?.innerText || '').trim(),
+            })"""))
+            check(
+                "I2: /permission with an invalid preset shows the error text to the user",
+                any(
+                    "unknown preset" in text and "nope" in text
+                    for text in permission_error["alerts"]
+                ),
+                permission_error,
+            )
+
+            # RV2 F2: attachments + /compact and /export refuse with the
+            # localized toast, keep the draft and attachments, never call host.
+            def i2_shell_snapshot() -> dict:
+                raw = i2_js("""JSON.stringify((() => {
+                    try {
+                        const conversation = window.__nextShellContext.get('conversation');
+                        const binding = window.__nextShellEnvironment.sessions.binding(
+                            window.__nextShellEnvironment.main.getSnapshot());
+                        const shell = conversation.input.for(binding.ctx);
+                        return {
+                            attachments: shell.snapshot.attachmentIds.slice(),
+                            draft: shell.snapshot.draft,
+                        };
+                    } catch (error) {
+                        return { error: String(error) };
+                    }
+                })())""")
+                return json.loads(raw) if raw else {}
+
+            i2_clear()
+            i2_js("""(() => {
+                const input = document.querySelector('[data-composer-card] input[type=file]');
+                const transfer = new DataTransfer();
+                transfer.items.add(new File(['hello attachment'], 'note.txt', { type: 'text/plain' }));
+                input.files = transfer.files;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()""")
+            i2_wait(
+                "(() => { try { const c = window.__nextShellContext.get('conversation');"
+                " const b = window.__nextShellEnvironment.sessions.binding("
+                "window.__nextShellEnvironment.main.getSnapshot());"
+                " return c.input.for(b.ctx).snapshot.attachmentIds.length === 1; }"
+                " catch (e) { return false; } })()",
+                "file attachment added to draft",
+            )
+            i2_js("""(() => {
+                const input = document.querySelector('[data-composer-card] input[type=file]');
+                const png = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1ioAAAAASUVORK5CYII=');
+                const bytes = Uint8Array.from(png, c => c.charCodeAt(0));
+                const transfer = new DataTransfer();
+                transfer.items.add(new File([bytes], 'pixel.png', { type: 'image/png' }));
+                input.files = transfer.files;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()""")
+            i2_wait(
+                "(() => { try { const c = window.__nextShellContext.get('conversation');"
+                " const b = window.__nextShellEnvironment.sessions.binding("
+                "window.__nextShellEnvironment.main.getSnapshot());"
+                " return c.input.for(b.ctx).snapshot.attachmentIds.length === 2; }"
+                " catch (e) { return false; } })()",
+                "image attachment added to draft",
+            )
+            attach_calls_before = len(i2_commands())
+            i2_type("/compact")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "[...document.querySelectorAll('[role=alert]')]"
+                ".some(e => e.innerText.indexOf('/compact does not accept attachments') >= 0)",
+                "compact attachment refusal toast",
+            )
+            compact_refusal = i2_shell_snapshot()
+            check(
+                "I2: /compact with attachments shows the localized refusal, keeps draft+attachments and skips host",
+                len(i2_commands()) == attach_calls_before
+                and len(compact_refusal.get("attachments", [])) == 2
+                and compact_refusal.get("draft", "").strip() == "/compact"
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+                compact_refusal,
+            )
+            i2_clear()
+            i2_type("/export")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "[...document.querySelectorAll('[role=alert]')]"
+                ".some(e => e.innerText.indexOf('/export does not accept attachments') >= 0)",
+                "export attachment refusal toast",
+            )
+            export_refusal = i2_shell_snapshot()
+            check(
+                "I2: /export with attachments shows the localized refusal, keeps draft+attachments and skips host",
+                len(i2_commands()) == attach_calls_before
+                and len(export_refusal.get("attachments", [])) == 2
+                and export_refusal.get("draft", "").strip() == "/export"
+                and bool(i2_js("document.activeElement === document.querySelector('[data-composer-input]')")),
+                export_refusal,
+            )
+
+            # No command line became a user message; no slash errors were raised.
+            # (/compact may legitimately rewrite older history, so compare the
+            # command-line texts instead of the message count.)
+            i2_after_messages = i2_api(f"/v1/sessions/{i2_sid}").get("messages", [])
+            i2_command_lines = {
+                "/compact", "/export", "/goal", "/goal ship it", "/plan", "/feedback",
+                "/feedback typed remark", "/feedback Great slash menu", "/permission",
+                "/permission read-only", "/model", "/file",
+            }
+
+            def i2_message_texts(messages: list) -> set:
+                texts = set()
+                for message in messages:
+                    content = message.get("content")
+                    if not isinstance(content, list):
+                        continue
+                    for block in content:
+                        if isinstance(block, dict) and block.get("type") == "text":
+                            texts.add(str(block.get("text", "")).strip())
+                return texts
+
+            i2_after_texts = i2_message_texts(i2_after_messages)
+            check(
+                "I2: no command line entered the session transcript as a user message",
+                not (i2_after_texts & i2_command_lines)
+                and i2_js("(window.__nextSlashErrors || []).length") == 0,
+                i2_js("JSON.stringify((window.__nextSlashErrors || []).slice(-2))"),
+            )
+
+            # Russian locale: the same official dictionaries, titles and aliases.
+            ru_request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}/v1/config/ui",
+                data=json.dumps({"language": "ru"}).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {TOKEN}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(ru_request, timeout=15) as response:
+                ru_status = response.status
+            dt.call("Page.navigate", {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}"})
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke, dt, "document.getElementById('next-official-shell')?.dataset.nextShell || ''"
+                ) == "ready",
+                timeout=LOAD_TIMEOUT,
+                label="ru slash shell",
+            )
+            time.sleep(0.4)
+            evaluate(smoke, dt, "document.getElementById('dshr-onboarding-later')?.click(); true")
+            i2_clear()
+            i2_type("/")
+            i2_wait("!!document.querySelector('[role=listbox]')", "ru slash menu")
+            ru_menu = i2_menu()
+            check(
+                "I2: ru locale renders Добавить/Команды with the reference labels, aliases and icons",
+                ru_status == 200
+                and ru_menu is not None
+                and ru_menu["headings"] == ["Добавить", "Команды"]
+                and [row[0] for row in ru_menu["rows"]]
+                == ["Файл", "Цель", "План", "Обратная связь", "Компактный", "Разрешение", "Модель", "Экспорт"]
+                and all(len(row) >= 2 and row[1] for row in ru_menu["rows"])
+                and all(ru_menu["icons"]),
+                ru_menu,
+            )
+            i2_clear()
+            i2_type("/permission")
+            i2_key("Enter", "Enter", 13)
+            i2_wait("document.querySelectorAll('[role=option]').length === 4", "ru permission popup")
+            ru_permission = json.loads(i2_js(
+                "JSON.stringify([...document.querySelectorAll('[role=option]')].map(e => e.innerText.split('\\n')[0]))"
+            ))
+            check(
+                "I2: ru locale localizes the model permission popup labels",
+                ru_permission == ["Только чтение", "Запись в рабочей области", "Полный доступ", "Автопроверка"],
+                ru_permission,
+            )
+            i2_key("Escape", "Escape", 27)
+            i2_wait("!document.querySelector('[data-composer-overlay] input')", "ru permission popup closed")
+            i2_clear()
+            i2_js("""(() => {
+                const input = document.querySelector('[data-composer-card] input[type=file]');
+                const transfer = new DataTransfer();
+                transfer.items.add(new File(['ru attachment'], 'ru-note.txt', { type: 'text/plain' }));
+                input.files = transfer.files;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()""")
+            i2_wait(
+                "(() => { try { const c = window.__nextShellContext.get('conversation');"
+                " const b = window.__nextShellEnvironment.sessions.binding("
+                "window.__nextShellEnvironment.main.getSnapshot());"
+                " return c.input.for(b.ctx).snapshot.attachmentIds.length === 1; }"
+                " catch (e) { return false; } })()",
+                "ru file attachment added",
+            )
+            i2_type("/compact")
+            i2_key("Enter", "Enter", 13)
+            i2_wait(
+                "[...document.querySelectorAll('[role=alert]')]"
+                ".some(e => e.innerText.indexOf('не принимает вложения') >= 0)",
+                "ru attachment refusal toast",
+            )
+            ru_refusal = i2_shell_snapshot()
+            check(
+                "I2: ru locale shows the localized attachmentsUnsupported toast and keeps draft+attachment",
+                len(ru_refusal.get("attachments", [])) == 1
+                and ru_refusal.get("draft", "").strip() == "/compact"
+                and any(
+                    "не принимает вложения" in text
+                    for text in json.loads(i2_js(
+                        "JSON.stringify([...document.querySelectorAll('[role=alert]')].map(e => e.innerText))"
+                    ))
+                ),
+                ru_refusal,
+            )
+        except Exception as slash_error:  # noqa: BLE001 - reported as a failed e2e check
+            check(
+                "I2: the official slash-menu scenario runs without an exception",
+                False,
+                str(slash_error),
+            )
+        # Leave the shell in a neutral state for any later check.
+        try:
+            evaluate(smoke, dt, "document.querySelector('[data-composer-input]')?.blur(); true")
+        except Exception:  # noqa: BLE001 - best effort
+            pass
+
         dt.close()
     except Exception as error:  # noqa: BLE001 - e2e reports the failure verbatim
         failures.append(f"exception: {error}")

@@ -1,14 +1,14 @@
 # Vendored `@deepseek-ai/dsh-client-ui-message-feedback`
 
 - **Package:** `@deepseek-ai/dsh-client-ui-message-feedback`
-- **Version:** `0.2.3-alpha.4` (the reference pin)
-- **Source:** npm tarball `deepseek-ai-dsh-client-ui-message-feedback-0.2.3-alpha.4.tgz` (sha256 `d307c8f74e80028003e95ce0ee6dbe921e03e244e8f31b041e6cbd9dc819cc94`)
+- **Version:** `0.3.0-rc.4` (the reference pin)
+- **Source:** npm tarball `deepseek-ai-dsh-client-ui-message-feedback-0.3.0-rc.4.tgz` (sha256 `99392a1fab101af6da2f882a589babcf46a334fbc12cd6ea6fb8d5985ce6d586`)
 - **License:** MIT (see `LICENSE`)
 - **Files:** `client.js` (the official client-half bundle, source-map comment
   removed).
 - **Why vendored:** one of the 24 official feature `ui-*` packages missing from
   the design-system core; vendored from the pinned reference
-  (`reference-ui-packages.txt`, 0.2.3-alpha.4) so the shell can mount the complete
+  (`reference-ui-packages.txt`, 0.3.0-rc.4) so the shell can mount the complete
   official surface (FP-1, t2).
 - **Runtime:** the bundle registers its module with the vendor loader
   (`window.__ModuleLoader__`). The shell mounts it through the official slot

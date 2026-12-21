@@ -26,7 +26,7 @@
 3. **Rust-тесты.** Для каждого действия TLA-модели есть исполняемый тест
    ([`docs/testing/test-cases.md`](../testing/test-cases.md)); для переноса
    политики в ядро добавлен матричный тест эквивалентности (4 режима × 5 access ×
-   5 пресетов × 17 имён × 4 формы `path` = 6 800 случаев) плюс отдельный тест
+   5 пресетов × 18 имён × 4 формы `path` = 7 200 случаев) плюс отдельный тест
    для ненормализованного workspace.
 
 ## 2. Находки
@@ -38,7 +38,7 @@
 | **F3** | `formal/CordisSupervisor.tla` | `Call` и `FinishCall` одновременно присваивали `inflight'` и включали `inflight` в `UNCHANGED`. Оба действия были невыполнимы: `inflight` всегда пуст, а `InflightSound` — вакуумный. Модель «доказывала» свойство, которое не проверяло ни одного вызова. | **High (spec)** | `inflight` убран из `UNCHANGED`; `Call`/`FinishCall` satisfiable, TLC исследует 84 100 состояний. |
 | **F4** | `formal/ClientAssets.tla` | Граница TTL: код принимает билет при `expires > now`, модель — при `now <= Expiry`; `LateNeverAllowed` ловила только `at > Expiry`. На границе `now == expires` модель разрешала то, что код запрещает. | **Medium (spec)** | Модель приведена к строгому `<`; добавлен комментарий о равенстве как «уже истёк». |
 | **F5** | `docs/testing/test-cases.md` | AGT-08 («отмена при pending-approval очищает ожидания») был помечен ✅ без автоматического теста. | **Medium (docs)** | Добавлены два теста (F1), статус подтверждён. |
-| **F6** | `formal/ApprovalGate.tla` | Политика `never` в модели разрешает всё, а `DangerFull` в коде всё ещё спрашивает для unknown-инструментов и write вне workspace. Модель — нижняя граница «спрашиваний», а не точная трассировка. | Low | Задокументировано в разделе абстракций; safety-свойство `NoUnapprovedExecution` проверяется только для `Policy="ask"`, что и является контрактом. |
+| **F6** | `formal/ApprovalGate.tla` | Политика `never` в модели разрешает всё, а `DangerFull` в коде всё ещё спрашивает для write вне workspace. Unknown/MCP-инструменты в `DangerFull` больше не спрашивают (R1, вариант A, 20.12.2026: `decide_code` превращает `OUTCOME_ASK_UNKNOWN` в `OUTCOME_ALLOW`; предохранители read-only/preset/path сохранены). Модель — нижняя граница «спрашиваний», а не точная трассировка. | Low | Задокументировано в разделе абстракций; safety-свойство `NoUnapprovedExecution` проверяется только для `Policy="ask"`, что и является контрактом. Расхождение для unknown/MCP закрыто. |
 | **F7** | `crates/cordis` | Модель имеет явную фазу `failed`/`Crash`, а реализация замечает смерть sidecar лениво (по ошибке вызова) и не выставляет фазу. Это абстракция, а не нарушение safety: инструменты остаются зарегистрированными, вызовы падают, reload восстанавливает. | Low | Задокументировано; `Retry` моделирует восстановление после такого отказа. |
 | **F8** | `formal/anneal` | Anneal alpha проверяет только `dshr-kernels::read_only_allowed_code` (Profile v1): safety/termination **и** его функциональное постусловие `read_only_guard`; полная политика `decide_code` остаётся вне scope. Функциональная часть политики покрыта TLA и матричным тестом эквивалентности. | Boundary | `Spec.lean`/README фиксируют границу; receipt (раунд 249) без `trivial_property`. |
 | **F9** | `formal/anneal` | Попытка закрыть функциональный контракт (раунд 240) показала границу инструмента: `decide_code` не проходит `AutoProve` даже после inlining скалярного guard (`autoVerifyAcyclic` не равен `true`), а постусловие `read_only_allowed_code` требует ручного `Executes`-вывода. | Closed (раунд 249) | `Specs.property = read_only_guard` доказано (`evalStep_of_single_frame` + `Anneal.LoopInv.evalStatement_assign_binaryOp`); receipt без `trivial_property`. `decide_code` остаётся вне scope. |
@@ -75,9 +75,20 @@
 
 ### Rust-тесты
 
-- `kernel_matches_the_original_policy_matrix` — 6 800 комбинаций
-  (4 режима × 5 access × 5 пресетов × 17 имён × 4 формы `path`): вердикт и
-  текст причины совпадают со старой реализацией.
+- `kernel_matches_the_original_policy_matrix` — 7 200 комбинаций
+  (4 режима × 5 access × 5 пресетов × 18 имён × 4 формы `path`, включая
+  `mcp__atlassian-internal__jira_search_jql`): вердикт и текст причины совпадают
+  со старой реализацией.
+- `full_access_skips_approval_for_unknown_and_mcp_tools`,
+  `unknown_and_mcp_tools_still_ask_outside_full_access`,
+  `unregistered_mcp_tool_is_a_registry_error_in_full_access` — R1 вариант A:
+  `DangerFull` не запрашивает approval для unknown/MCP, остальные режимы
+  продолжают спрашивать, а незарегистрированное имя возвращается как ошибка
+  registry (`invalid arguments: unknown tool '<name>'`) без исполнения.
+  Unit-тесты ядра `mode_matrix_for_unknown_and_mcp_tools`,
+  `full_access_preserves_hard_guards_for_unknown_tools` и
+  `orchestration_tools_are_allowed_in_full_access_without_approval` фиксируют
+  матрицу режимов и сохранённые предохранители.
 - `cancellation_clears_a_pending_approval` — отмена не исполняет инструмент,
   добавляет парный `ToolResult{cancelled}` и пишет `TurnEnd{Cancelled}`.
 - `cancellation_clears_a_pending_question` — отмена во время `ask_user`

@@ -1,5 +1,12 @@
 English | [Русский](TECH-DEBT.md)
 
+> **Updated 2026-12-21 (t10 INT):** the vendor inventory is refreshed to 0.3.0-rc.4
+> (74 reference packages; 38 vendored `ui-*` 0.3.0-rc.4; cordis 4.2.1; decisions:
+> 23 `equivalent-in-shell`, 5 `implemented-in-shell`, 7 `accepted-gap`,
+> 1 `external-boundary`). The 67-package / 0.2.3-alpha.4 numbers below describe
+> the state before t10; the current state is `crates/server/assets/vendor/decisions.json`
+> and the [t10 report](plans/2026-12-20-parity-integration.en.md).
+
 # Tech debt register
 
 Updated as items close; priorities by impact on security and the main scenarios.

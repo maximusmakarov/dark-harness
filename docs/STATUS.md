@@ -11,8 +11,10 @@
 - Версия **0.3.0**. Rust-реализация harness для агентного кодинга: CLI/TUI,
   HTTP/SSE Web UI, desktop и ACP; модель приходит извне.
 - Функциональный паритет с DSH 0.2.2-rc.3 по основным сценариям закрыт;
-  C-full принят в объёме local owner-scope parity. Детали:
-  [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md), [PARITY](PARITY.md).
+  C-full принят в объёме local owner-scope parity. **21.12.2026:** UX-паритет
+  с DSH 0.3.0-rc.4 по R1 (правая панель файлов и preview, «/»-меню, Full
+  access/unknown/MCP) принят — [отчёт t10](plans/2026-12-20-parity-integration.md).
+  Детали: [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md), [PARITY](PARITY.md).
 - Открытых строк кода нет. Остались принятые границы и решения владельца —
   [LIMITATIONS](LIMITATIONS.md), [TECH-DEBT](TECH-DEBT.md).
 - Последний подтверждённый зелёный CI для кода — run `50533105292` на
@@ -22,6 +24,7 @@
 
 | Дата | Проверка | Результат |
 |---|---|---|
+| 21.12.2026 | Паритет с DSH 0.3.0-rc.4 (t10 INT): правая панель и форматы, «/»-меню, Full access | **PASS**; server 213 + kernels 46 + agent 8, e2e 352/352, desktop check — [отчёт](plans/2026-12-20-parity-integration.md) |
 | 19.12.2026 | Интерактивный macOS Desktop GUI через CUA | **15/15**; найден и исправлен краш смены языка — [отчёт](reports/macos-gui-2026-12-19.md) |
 | 19.12.2026 | B8: Windows Server 2019 x64, non-elevated | **passed**; 18/18 Windows sandbox — [отчёт](reports/b8-native-2026-12-19.md) |
 | 12.11–14.12.2026 | живой DeepSeek-провайдер и OAuth | [PROVIDER-VERIFICATION](PROVIDER-VERIFICATION.md), [DESKTOP](DESKTOP.md) |

@@ -10,17 +10,23 @@
 | Дата клонирования | 12.11.2026 |
 | Лицензия | MIT (файл `LICENSE` в клоне) |
 | Продукт | DSH Desktop 2.0.18 (`dsh-plugin-desktop`) |
-| Upstream-пин | `deepseek-harness` `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` = `0.2.3-alpha.4` (master, 05.12.2026) |
-| Установленный DSH | 0.2.2-rc.2 (Desktop, macOS) — приложение не обновляется вместе с reference-клоном |
+| Upstream-пин | `deepseek-harness` `22a53e17f6b4c38096bfa655da76c46f2f9887b3` = `0.3.0-rc.4` (tag `dsh-v0.3.0-rc.4`, 17.12.2026; npm `latest`/`next` = `0.3.0-rc.4`) |
+| Установленный DSH | 0.3.0-rc.4 (Desktop, macOS) — совпадает с upstream-пином; релиза новее 0.3.0-rc.4 на 20.12.2026 нет |
 
 Официальный upstream вырос в отдельную оболочку: в `deepseek-harness` с
 `0.2.2-rc.3` есть `apps/desktop` (Electron), `apps/desktop-host`,
 `apps/desktop-publisher`, `apps/web`, `apps/cli`. Паритет по десктопу сверяется
 с ним, а не только с community-плагином `dsh-plugin-desktop`; пин обновлён
-07.12.2026 до `0.2.3-alpha.4` (`da0d984`). Матрица паритета в
-[docs/PARITY.md](../docs/PARITY.md) остаётся замороженной на `39163dd`
-(`0.2.2-rc.3`), а аудит производительности ведётся по свежему пину и
+20.12.2026 (D0, t11) до `0.3.0-rc.4` (`22a53e17f6b4c38096bfa655da76c46f2f9887b3`).
+Матрица паритета в [docs/PARITY.md](../docs/PARITY.md) остаётся замороженной на
+`39163dd` (`0.2.2-rc.3`), а аудит производительности ведётся по пину и
 зафиксирован в [docs/history/PERF-PLAN.md](../docs/history/PERF-PLAN.md).
+Актуальный эталон UX — установленный DSH 0.3.0-rc.4: его
+`app.asar/dsh/node_modules/@deepseek-ai/` несёт все 74 пакета `dsh-client-ui-*`
+с исходниками и README. Полная дельта `0.2.3-alpha.4 → 0.3.0-rc.4` —
+[docs/plans/2026-12-20-donor-refresh.md](../docs/plans/2026-12-20-donor-refresh.md);
+`crates/server/assets/vendor/decisions.json` и `reference-ui-packages.txt` ещё
+описывают `0.2.3-alpha.4` (`da0d984`) — это вне объёма D0, обновляет интеграция.
 
 ## Что склонировано
 
@@ -39,10 +45,11 @@
 
 ### Официальный upstream
 
-Второй клон — `deepseek-harness` `da0d984` (`0.2.3-alpha.4`, разреженный,
-~119 МБ) в `reference/dsh-desktop/deepseek-harness` (путь игнорируется git),
-используется как источник фактов по клиентской половине, официальной
-десктоп-оболочке и производительности:
+Второй клон — `deepseek-harness` `22a53e17f6b4c38096bfa655da76c46f2f9887b3`
+(`0.3.0-rc.4`, tag `dsh-v0.3.0-rc.4`, разреженный, ~225 МБ) в
+`reference/dsh-desktop/deepseek-harness` (путь игнорируется git), используется
+как источник фактов по клиентской половине, официальной десктоп-оболочке и
+производительности:
 
 - `packages/session/session-persistence`, `session-persistence-jsonl`,
   `session-data-persisted`, `session-store` — handle-модель, metadata-only
@@ -61,6 +68,11 @@
   публикация релизов, `apps/web/`, `apps/cli/`;
 - `packages/client/*` — UI-половина (primitives, store, locale, слоты),
   `packages/host/*` — webserver, authentication-desktop, плагины;
+- `packages/client/ui-sidebar-right`, `ui-sidebar-files`,
+  `ui-sidebar-documentpreview`, `ui-input-trigger`, `ui-commands` добавлены в
+  sparse-checkout 20.12.2026 для D0; остальные UI-пакеты (74 на 0.3.0-rc.4)
+  читаются из установленного `app.asar/dsh/node_modules/@deepseek-ai/` и
+  npm-тарболлов `@deepseek-ai/dsh-client-ui-*@0.3.0-rc.4`;
 - `packages/extensions/cordis-client-runner` — реестр слотов;
 - `packages/session/*` — persistence/handle/storage (sparse-набор);
 - `benchmarks/` — session-corpus, session-open, workspace-startup (sparse).
@@ -87,6 +99,34 @@ descriptor) — артефакт Electron; из него переносится 
 9. **Login-shell env.** GUI-запуск не наследует rc-файлы; оболочка один раз
    читает `env -0` логин-шелла и передаёт Host. У `dshr` это
    `crates/desktop/src/login_env.rs`.
+
+## Что нового в 0.3.0-rc.4 для UX-паритета
+
+Полная матрица отличий `0.2.3-alpha.4 → 0.3.0-rc.4` и delta-требования к R1/I1–I2 —
+в [docs/plans/2026-12-20-donor-refresh.md](../docs/plans/2026-12-20-donor-refresh.md).
+Коротко:
+
+- 74 `dsh-client-ui-*` вместо 67: новые `ui-connectors`, `ui-cordis`,
+  `ui-device-info`, `ui-exec-host`, `ui-office-frame-forwarding`, `ui-read-aloud`,
+  `ui-slot-inspector`.
+- `ui-sidebar-files`, `ui-input-trigger`, `ui-commands` по исходникам не изменились
+  относительно `0.2.3-alpha.4` (только версии зависимостей): правый файловый
+  sidebar и «/»-меню существовали уже в `0.2.3-alpha.4`, в `0.3.0-rc.4` их контракт
+  тот же.
+- `ui-sidebar-right`: аддитивные `isFullscreen()`, `enterFullscreen()`,
+  `exitFullscreen()`.
+- `ui-sidebar-documentpreview`: необязательный `newFilePreview` (default `false`) —
+  read-only CodeMirror 6 для Code с поиском Mod+F и чанком
+  `client.source-preview.js`; `scrollportRef` получил второй необязательный аргумент
+  `DocumentScrollNavigation`.
+- `ui-layout`: ширины колонок сохраняются в `localStorage['dsh.layout.widths']`,
+  нажатие без движения ширину не меняет.
+- `ui-primitives`: `DropZone`, три новых outline-иконки (terminal, agents, quote),
+  `HoverCard` с `side`/`gap`/`surface`; `ui-theme` не изменился — токены, темы,
+  шрифты и типографика те же.
+- Новые слоты: `conversation.session.panel.activity.item.{status,details,content,actions}`,
+  `devtools.bottom.tab`, `plugins.item.control`, `tool.view.cordis`,
+  `connectors.actions`, `connectors.custom`; удалённых нет.
 
 ## Что нового в 0.2.3-alpha.4 для производительности
 
@@ -118,10 +158,18 @@ git -C reference/dsh-desktop checkout FETCH_HEAD
 git -C reference/dsh-desktop rev-parse HEAD   # обновить таблицу выше
 
 # официальный upstream (клиентская половина, apps/desktop, session, benchmarks)
-git -C reference/dsh-desktop/deepseek-harness fetch --depth 1 origin master
-git -C reference/dsh-desktop/deepseek-harness checkout FETCH_HEAD
+git -C reference/dsh-desktop/deepseek-harness fetch --depth 1 origin \
+  refs/tags/dsh-v0.3.0-rc.4:refs/tags/dsh-v0.3.0-rc.4
+git -C reference/dsh-desktop/deepseek-harness checkout dsh-v0.3.0-rc.4
+git -C reference/dsh-desktop/deepseek-harness sparse-checkout add \
+  packages/client/ui-sidebar-right packages/client/ui-sidebar-files \
+  packages/client/ui-sidebar-documentpreview packages/client/ui-input-trigger \
+  packages/client/ui-commands
 git -C reference/dsh-desktop/deepseek-harness rev-parse HEAD  # обновить таблицу и pin-json
 ```
+
+Если `git fetch` зависает на HTTP/2, помогает `git -c http.version=HTTP/1.1 fetch ...`
+(так обновлён пин 20.12.2026).
 
 После обновления — сверить `reference/deepseek-harness.pin.json`, перечитать
 `docs/architecture.md` и `.agents/notes/**/architecture`; расхождения с

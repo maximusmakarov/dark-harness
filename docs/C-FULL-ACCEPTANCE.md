@@ -1,5 +1,12 @@
 Русский | [English](C-FULL-ACCEPTANCE.en.md)
 
+> **Актуализация 21.12.2026 (t10 INT):** вендор-инвентарь обновлён до 0.3.0-rc.4
+> (74 reference-пакета; 38 вендоренных `ui-*` 0.3.0-rc.4; cordis 4.2.1; решения:
+> 23 `equivalent-in-shell`, 5 `implemented-in-shell`, 7 `accepted-gap`,
+> 1 `external-boundary`). Числовые сведения о 67 пакетах / 0.2.3-alpha.4 ниже
+> относятся к состоянию до t10; актуальное — `crates/server/assets/vendor/decisions.json`
+> и [отчёт t10](plans/2026-12-20-parity-integration.md).
+
 # Приёмка C-full
 
 Статус: **C-full принят владельцем 13.12.2026 в объёме local owner-scope

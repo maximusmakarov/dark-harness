@@ -1,0 +1,18 @@
+{
+ "session": "ses_01a2951d-971e-732e-a09d-0a1626841377",
+ "addresses": {
+  "special": "dsh-resource://file/session/ses_01a2951d-971e-732e-a09d-0a1626841377//tmp/v1fixture/r2/special/a%20%23b%3F.txt",
+  "cyrillic": "dsh-resource://file/session/ses_01a2951d-971e-732e-a09d-0a1626841377//tmp/v1fixture/r2/special/%D1%84%D0%B0%D0%B9%D0%BB.txt",
+  "same_a": "dsh-resource://file/session/ses_01a2951d-971e-732e-a09d-0a1626841377//tmp/v1fixture/r2/a/same.md",
+  "same_b": "dsh-resource://file/session/ses_01a2951d-971e-732e-a09d-0a1626841377//tmp/v1fixture/r2/b/same.md",
+  "directory": "dsh-resource://file/session/ses_01a2951d-971e-732e-a09d-0a1626841377//tmp/v1fixture/r2"
+ },
+ "tabs": {
+  "special": "[\"a #b?.txt\"]",
+  "cyrillic": "[\"файл.txt\"]"
+ },
+ "same_basename_tabs": "[\"файл.txt\",\"same.md\",\"same.md\"]",
+ "same_basename_body": "Same B\n\nBBB unique",
+ "directory_state": "{\"error\":\"workspace-file/not-regular-file\",\"text\":\"/tmp/v1fixture/\\nr2\\nЭто не обычный файл.\\n/tmp/v1fixture/r2\\nПовторить\",\"filesPage\":false}"
+}
+exit=0

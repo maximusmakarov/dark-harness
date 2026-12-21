@@ -1,0 +1,10 @@
+date_utc=2026-12-20T20:25:16Z
+head=d5a481357d57b18fe9dca7048bb5f254e52169b6
+dirty_files=48
+ProductName:		macOS ProductVersion:		27.2.1 BuildVersion:		26B131 
+arm64
+server_bin_sha256=b87e321a0f65187b9a15be07126d28b86730c1538046c8c508455ac096232438
+dshr 0.3.0
+desktop_debug_mtime=Dec 20 00:35:19 2026
+installed_bundle_dshr_mtime=Dec 20 21:07:09 2026
+chrome=Google Chrome 159.0.8154.113 

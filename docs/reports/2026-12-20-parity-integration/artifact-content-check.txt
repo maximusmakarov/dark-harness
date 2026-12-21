@@ -1,0 +1,11 @@
+artifact content check (t10, 2026-12-21)
+
+target/debug/dshr: symlink-notSymlink-text=1 attachmentsUnsupported=18 ui-input-trigger=3
+dist/dshr: symlink-notSymlink-text=1 attachmentsUnsupported=18 ui-input-trigger=3
+dist/dshr.app/Contents/MacOS/dshr: symlink-notSymlink-text=1 attachmentsUnsupported=18 ui-input-trigger=3
+
+mtimes:
+Dec 21 01:22:31 2026 target/debug/dshr
+Dec 21 01:30:45 2026 dist/dshr
+Dec 21 01:30:39 2026 dist/dshr.app/Contents/MacOS/dshr
+Dec 21 01:30:39 2026 dist/dshr.app/Contents/MacOS/dshr-desktop

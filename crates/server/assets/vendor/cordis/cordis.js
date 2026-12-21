@@ -3,20 +3,11 @@
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
-  var __esm = (fn, res, err) => function __init() {
-    if (err) throw err[0];
-    try {
-      return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
-    } catch (e) {
-      throw err = [e], e;
-    }
+  var __esm = (fn, res) => function __init() {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
   };
   var __commonJS = (cb, mod) => function __require() {
-    try {
-      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-    } catch (e) {
-      throw mod = 0, e;
-    }
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
   };
   var __export = (target, all) => {
     for (var name in all)
@@ -81,9 +72,10 @@
   function paramCase(source) {
     return tokenize(source, [45, 95], 45);
   }
-  var Binary, base64ToArrayBuffer, arrayBufferToBase64, hexToArrayBuffer, arrayBufferToHex, hyphenate, Time;
+  var write, Binary, base64ToArrayBuffer, arrayBufferToBase64, hexToArrayBuffer, arrayBufferToHex, hyphenate, Time;
   var init_lib = __esm({
     "node_modules/@deepseek-ai/cosmokit/lib/index.js"() {
+      write = Symbol.for("cosmokit.volatile.write");
       (function(Binary2) {
         Binary2.is = isArrayBufferLike;
         Binary2.isSource = isArrayBufferSource;
@@ -507,37 +499,37 @@
         [Symbol.iterator]() {
           return this.map.values();
         }
-        [/* @__PURE__ */ Symbol.for("nodejs.util.inspect.custom")]() {
+        [Symbol.for("nodejs.util.inspect.custom")]() {
           return [...this];
         }
       };
       symbols = {
-        shadow: /* @__PURE__ */ Symbol.for("cordis.shadow"),
-        caller: /* @__PURE__ */ Symbol.for("cordis.caller"),
-        receiver: /* @__PURE__ */ Symbol.for("cordis.receiver"),
-        original: /* @__PURE__ */ Symbol.for("cordis.original"),
-        decorator: /* @__PURE__ */ Symbol.for("cordis.decorator"),
-        initHooks: /* @__PURE__ */ Symbol.for("cordis.initHooks"),
-        checkProto: /* @__PURE__ */ Symbol.for("cordis.checkProto"),
-        root: /* @__PURE__ */ Symbol.for("cordis.root"),
-        effect: /* @__PURE__ */ Symbol.for("cordis.effect"),
-        filter: /* @__PURE__ */ Symbol.for("cordis.filter"),
-        isolate: /* @__PURE__ */ Symbol.for("cordis.isolate"),
-        intercept: /* @__PURE__ */ Symbol.for("cordis.intercept"),
-        init: /* @__PURE__ */ Symbol.for("cordis.init"),
-        check: /* @__PURE__ */ Symbol.for("cordis.check"),
-        invoke: /* @__PURE__ */ Symbol.for("cordis.invoke"),
-        metadata: /* @__PURE__ */ Symbol.for("cordis.metadata"),
-        extend: /* @__PURE__ */ Symbol.for("cordis.extend"),
-        tracker: /* @__PURE__ */ Symbol.for("cordis.tracker"),
-        mergeIntercept: /* @__PURE__ */ Symbol.for("cordis.mergeIntercept"),
-        resolveIntercept: /* @__PURE__ */ Symbol.for("cordis.resolveIntercept")
+        shadow: Symbol.for("cordis.shadow"),
+        caller: Symbol.for("cordis.caller"),
+        receiver: Symbol.for("cordis.receiver"),
+        original: Symbol.for("cordis.original"),
+        decorator: Symbol.for("cordis.decorator"),
+        initHooks: Symbol.for("cordis.initHooks"),
+        checkProto: Symbol.for("cordis.checkProto"),
+        root: Symbol.for("cordis.root"),
+        effect: Symbol.for("cordis.effect"),
+        filter: Symbol.for("cordis.filter"),
+        isolate: Symbol.for("cordis.isolate"),
+        intercept: Symbol.for("cordis.intercept"),
+        init: Symbol.for("cordis.init"),
+        check: Symbol.for("cordis.check"),
+        invoke: Symbol.for("cordis.invoke"),
+        metadata: Symbol.for("cordis.metadata"),
+        extend: Symbol.for("cordis.extend"),
+        tracker: Symbol.for("cordis.tracker"),
+        mergeIntercept: Symbol.for("cordis.mergeIntercept"),
+        resolveIntercept: Symbol.for("cordis.resolveIntercept")
       };
       GeneratorFunction = function* () {
       }.constructor;
       AsyncGeneratorFunction = async function* () {
       }.constructor;
-      kValidationError = /* @__PURE__ */ Symbol.for("ValidationError");
+      kValidationError = Symbol.for("ValidationError");
       ValidationError = class ValidationError2 extends TypeError {
         issues;
         name = "ValidationError";
@@ -2063,7 +2055,7 @@
           return !!value?.[Context2.is];
         }
         static {
-          Context2.is[Symbol.toPrimitive] = () => /* @__PURE__ */ Symbol.for("cordis.is");
+          Context2.is[Symbol.toPrimitive] = () => Symbol.for("cordis.is");
           Context2.prototype[Context2.is] = true;
         }
         /** Create the root context and install the built-in services. */
@@ -2081,7 +2073,7 @@
           this.fiber._disposables.clear();
           return self;
         }
-        [/* @__PURE__ */ Symbol.for("nodejs.util.inspect.custom")]() {
+        [Symbol.for("nodejs.util.inspect.custom")]() {
           return `Context <${this.fiber.name}>`;
         }
         /**
@@ -2129,9 +2121,9 @@
     }
   });
 
-  // entry.js
+  // entry.cjs
   var require_entry = __commonJS({
-    "entry.js"() {
+    "entry.cjs"() {
       var cordis = (init_lib2(), __toCommonJS(lib_exports));
       window.__DSHR_MODULES__ = window.__DSHR_MODULES__ || {};
       window.__DSHR_MODULES__["@deepseek-ai/cordis"] = cordis;

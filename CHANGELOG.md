@@ -26,6 +26,34 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Паритет с DeepSeek Harness 0.3.0-rc.4 (2026-12-21)
+
+- **Правая панель файлов и preview:** официальный React-shell получил правую
+  боковую панель с вкладками, файловым деревом и навигатором; Markdown, код
+  (Shiki), plain text, изображения, PDF, HTML (sandbox+CSP), CSV/TSV и Office
+  best-effort; reload/wrap/changed/line-navigation/fullscreen, персистентность
+  по сессиям; серверные маршруты `/v1/workspace-files/*` с session cwd,
+  containment, paging, лимитами и symlink-семантикой (`fs_api.rs`,
+  `file-sidebar.js`, `crates/office`).
+- **«/»-меню инструментов и команд:** официальные `ui-input-trigger` и
+  `ui-commands` 0.3.0-rc.4; host-команды `/goal`, `/plan`, `/feedback`,
+  `/compact`, `/permission`, `/export`, `/file`; `/model` popupSelect,
+  `/permission` с RiskConfirmation, `/feedback` диалог; `/plan` реально ставит
+  `TurnPreset::Plan`; `/export` — ZIP session log; `/feedback` — synced JSONL.
+  Отклонения: `/goal` — явная ошибка (нет durable goal-loop); `/plan off` —
+  process-local; вложения для этих команд отклоняются.
+- **Full access и unknown/MCP:** при `danger_full` неизвестные и `mcp__*`
+  инструменты больше не спрашивают approval (ALLOW); остальные режимы
+  сохраняют ASK/DENY, read-only/preset/path/BASH-предохранители не тронуты.
+- **Вендор-инвентарь 0.3.0-rc.4:** 38 вендоренных `ui-*` обновлены до
+  0.3.0-rc.4, `cordis` пересобран из 4.2.1 (cosmokit 1.10.1), reference —
+  74 пакета / `22a53e1`; пять R1-пакетов — `implemented-in-shell`, 7 новых —
+  `accepted-gap`; store shim поддерживает `persist:{name}`.
+- **Проверки:** server 213 + kernels 46 + agent 8 passed, desktop check,
+  web-e2e 352/352 (I1 61, I2 56), doc pairs 142, vendor inventory clean,
+  `dist/dshr.app` и `target/debug/dshr` пересобраны. Отчёт —
+  `docs/plans/2026-12-20-parity-integration.md`.
+
 ### Документация
 
 - Карта документации упрощена (19.12.2026): `README.md` стал короткой входной

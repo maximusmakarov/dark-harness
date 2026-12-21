@@ -1,0 +1,17 @@
+{
+ "question_event": {
+  "type": "question",
+  "id": "q_1",
+  "question": "Which R2 option?",
+  "options": [
+   "A",
+   "B"
+  ]
+ },
+ "tool_result": {
+  "name": "ask_user",
+  "is_error": false,
+  "content": "B"
+ },
+ "done_seen": true
+}

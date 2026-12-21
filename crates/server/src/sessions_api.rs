@@ -178,6 +178,27 @@ fn session_markdown(session: &dshr_session::Session) -> String {
     out
 }
 
+/// Package a session log as a one-entry ZIP archive, the download shape of
+/// the reference `/export` command (`dsh-session-log-export`). The Markdown
+/// representation stays available without `format=zip` for existing clients.
+fn session_zip(id: &str, markdown: &str) -> Result<Vec<u8>, StatusCode> {
+    use std::io::{Cursor, Write as _};
+    let cursor = Cursor::new(Vec::new());
+    let mut writer = zip::ZipWriter::new(cursor);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    writer
+        .start_file(format!("{id}.md"), options)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    writer
+        .write_all(markdown.as_bytes())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let cursor = writer
+        .finish()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(cursor.into_inner())
+}
+
 pub(crate) async fn export_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -187,6 +208,19 @@ pub(crate) async fn export_session(
     authorize(&state, &headers, query.get("token").map(String::as_str))?;
     let session = state.store.open(&id).map_err(not_found)?;
     let markdown = session_markdown(&session);
+    if query.get("format").map(String::as_str) == Some("zip") {
+        let archive = session_zip(&id, &markdown)?;
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "application/zip")
+            .header(
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{id}.zip\""),
+            )
+            .header(header::CACHE_CONTROL, "no-store")
+            .body(Body::from(archive))
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR);
+    }
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/markdown; charset=utf-8")

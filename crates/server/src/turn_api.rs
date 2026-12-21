@@ -49,20 +49,20 @@ pub(crate) struct AttachmentRequest {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct TurnRequest {
-    prompt: String,
+    pub(crate) prompt: String,
     /// Slash-selected role preset; absent keeps the legacy behavior.
     #[serde(default)]
-    preset: Option<String>,
+    pub(crate) preset: Option<String>,
     /// Access level selected in the composer; cannot exceed the server mode.
     #[serde(default)]
-    access: Option<String>,
+    pub(crate) access: Option<String>,
     /// Explicit confirmation for `access: "danger_full"` (D-4). The value is
     /// exactly `"full-access"`; any other/missing value is a `400`.
     #[serde(default)]
-    acknowledge: Option<String>,
+    pub(crate) acknowledge: Option<String>,
     /// Inline images; text-only turns leave this empty.
     #[serde(default)]
-    attachments: Vec<AttachmentRequest>,
+    pub(crate) attachments: Vec<AttachmentRequest>,
 }
 
 /// A full-access turn needs a bash tool whose sandbox is actually DangerFull;

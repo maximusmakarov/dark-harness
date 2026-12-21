@@ -261,6 +261,9 @@ fn reference_decide(policy: &ApprovalPolicy, tool: &str, input: &Value) -> Decis
         {
             Decision::Allow
         }
+        // R1 option A: Full access does not ask for unknown/MCP/plugin tools.
+        // The policy allows the attempt; the registry rejects unknown names.
+        _ if mode == PermissionMode::DangerFull => Decision::Allow,
         _ => Decision::Ask("unknown tool".into()),
     }
 }
@@ -359,6 +362,7 @@ fn kernel_matches_the_original_policy_matrix() {
         "team",
         "schedule",
         "unknown",
+        "mcp__atlassian-internal__jira_search_jql",
         "Bash",
         "",
     ];
@@ -797,15 +801,209 @@ async fn apply_patch_asks_in_read_only_mode() {
         .expect("workspace write");
 }
 
+/// Counts approval-card requests and denies each one.
+struct CountingApprover {
+    calls: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[async_trait]
+impl Approver for CountingApprover {
+    async fn approve(&self, _request: ApprovalRequest) -> bool {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        false
+    }
+}
+
+const MCP_TOOL: &str = "mcp__atlassian-internal__jira_search_jql";
+
 #[tokio::test]
-async fn unknown_tool_escalates() {
+async fn full_access_skips_approval_for_unknown_and_mcp_tools() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     let dir = tempfile::tempdir().expect("tempdir");
-    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(DenyApprover));
-    let error = policy
-        .check_test("unknown", &json!({}))
+    let calls = Arc::new(AtomicUsize::new(0));
+    let policy = policy(
+        &dir,
+        PermissionMode::DangerFull,
+        Arc::new(CountingApprover {
+            calls: Arc::clone(&calls),
+        }),
+    );
+    for tool in ["unknown", MCP_TOOL] {
+        policy
+            .check_test(tool, &json!({"query": "project = X"}))
+            .await
+            .expect("full access skips approval");
+        assert_eq!(policy.decide(tool, &json!({})), Decision::Allow, "{tool}");
+    }
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        0,
+        "no approval card may be requested in Full access"
+    );
+}
+
+#[tokio::test]
+async fn full_access_access_level_overrides_mode_and_preset_for_unknown_tools() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let policy = ApprovalPolicy {
+        mode: PermissionMode::WorkspaceWrite,
+        workspace: dir.path().to_path_buf(),
+        approver: Arc::new(CountingApprover {
+            calls: Arc::clone(&calls),
+        }),
+        preset: Some(TurnPreset::Plan),
+        access: Some(PermissionMode::DangerFull),
+        reviewer: None,
+        review_audit: None,
+        live_access: None,
+    };
+    for tool in ["unknown", MCP_TOOL] {
+        assert_eq!(policy.decide(tool, &json!({})), Decision::Allow, "{tool}");
+        policy
+            .check_test(tool, &json!({}))
+            .await
+            .expect("explicit Full access skips approval");
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "no approval card");
+}
+
+#[tokio::test]
+async fn unknown_and_mcp_tools_still_ask_outside_full_access() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    for mode in [
+        PermissionMode::ReadOnly,
+        PermissionMode::WorkspaceWrite,
+        PermissionMode::AutoReview,
+    ] {
+        for tool in ["unknown", MCP_TOOL] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let policy = policy(
+                &dir,
+                mode,
+                Arc::new(CountingApprover {
+                    calls: Arc::clone(&calls),
+                }),
+            );
+            assert_eq!(
+                policy.decide(tool, &json!({})),
+                Decision::Ask("unknown tool".into()),
+                "mode={mode:?} tool={tool}"
+            );
+            let error = policy
+                .check_test(tool, &json!({}))
+                .await
+                .expect_err("must ask outside Full access");
+            assert!(
+                matches!(error, AgentError::Denied(_)),
+                "{mode:?} {tool}: {error:?}"
+            );
+            assert_eq!(
+                calls.load(Ordering::SeqCst),
+                1,
+                "approval must be requested once for {mode:?} {tool}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn read_only_access_denies_unknown_and_mcp_tools() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let policy = ApprovalPolicy {
+        mode: PermissionMode::ReadOnly,
+        workspace: dir.path().to_path_buf(),
+        approver: Arc::new(DenyApprover),
+        preset: None,
+        access: Some(PermissionMode::ReadOnly),
+        reviewer: None,
+        review_audit: None,
+        live_access: None,
+    };
+    for tool in ["unknown", MCP_TOOL] {
+        let error = policy
+            .check_test(tool, &json!({}))
+            .await
+            .expect_err("read-only access denies");
+        assert!(
+            matches!(error, AgentError::Denied(_)),
+            "tool={tool}: {error:?}"
+        );
+        assert!(matches!(policy.decide(tool, &json!({})), Decision::Deny(_)));
+    }
+}
+
+/// In Full access the policy lets an MCP-shaped name through, but the registry
+/// has no such tool: the turn receives a tool error and no body runs.
+#[tokio::test]
+async fn unregistered_mcp_tool_is_a_registry_error_in_full_access() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let policy = policy(
+        &dir,
+        PermissionMode::DangerFull,
+        Arc::new(CountingApprover {
+            calls: Arc::clone(&calls),
+        }),
+    );
+    let mut agent = agent(
+        &dir,
+        vec![
+            tool_response(MCP_TOOL, json!({"query": "project = X"})),
+            text_response("reported the tool error"),
+        ],
+        policy,
+        4,
+    );
+    let report = agent
+        .run_turn("search Jira", CancellationToken::new(), &NullObserver)
         .await
-        .expect_err("unknown");
-    assert!(matches!(error, AgentError::Denied(_)));
+        .expect("turn");
+    assert_eq!(report.text, "reported the tool error");
+    assert_eq!(report.tool_calls, 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "no approval card");
+    let result = agent
+        .session()
+        .events
+        .iter()
+        .find_map(|event| match event {
+            SessionEvent::ToolResult {
+                content, is_error, ..
+            } => Some((content.clone(), *is_error)),
+            _ => None,
+        })
+        .expect("tool result");
+    assert!(result.1, "registry error must be a tool error");
+    assert_eq!(
+        result.0,
+        format!("invalid arguments: unknown tool '{MCP_TOOL}'")
+    );
+
+    let registry = ToolRegistry::with_builtin();
+    assert!(!registry.contains(MCP_TOOL));
+    let ctx = ToolCtx {
+        cwd: dir.path().to_path_buf(),
+        session_id: dshr_core::SessionId::new(),
+        output_limit: 10_000,
+        spill_dir: dir.path().join("spills"),
+        cancel: CancellationToken::new(),
+        prompt: None,
+    };
+    let error = registry
+        .execute(MCP_TOOL, json!({"query": "project = X"}), &ctx)
+        .await
+        .expect_err("unregistered tool must not execute");
+    assert!(
+        matches!(error, dshr_tools::ToolError::InvalidArgs(ref message) if message == &format!("unknown tool '{MCP_TOOL}'")),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]

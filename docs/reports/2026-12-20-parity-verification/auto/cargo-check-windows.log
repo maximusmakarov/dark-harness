@@ -1,0 +1,80 @@
+    Checking hashbrown v0.17.1
+    Checking tokio v1.54.1
+    Checking futures-util v0.3.34
+    Checking markup5ever v0.40.0
+   Compiling zstd-sys v2.1.3+zstd.1.5.7
+    Checking time v0.3.55
+    Checking dshr-sandbox v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/sandbox)
+   Compiling anyhow v1.0.104
+   Compiling wasm-encoder v0.261.0
+    Checking ignore v0.4.34
+    Checking either v1.19.0
+    Checking zopfli v0.8.4
+    Checking futures-io v0.3.34
+    Checking serde-saphyr v2.1.1
+    Checking dshr-kernels v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/kernels)
+    Checking tempfile v3.27.0
+   Compiling wit-parser v0.261.0
+    Checking html5ever v0.40.1
+    Checking itertools v0.14.0
+    Checking tower-http v0.7.1
+    Checking indexmap v2.14.2
+    Checking wasmtime-internal-core v50.0.5
+    Checking regalloc2 v0.15.2
+    Checking hashlink v0.12.3
+    Checking yaml-rust2 v0.13.2
+    Checking html2text v0.17.4
+    Checking cranelift-bitset v0.137.5
+    Checking wasmtime-internal-jit-icache-coherence v50.0.5
+    Checking cranelift-entity v0.137.5
+    Checking pulley-interpreter v50.0.5
+    Checking gimli v0.33.0
+    Checking object v0.40.0
+    Checking lopdf v0.48.0
+    Checking cranelift-bforest v0.137.5
+   Compiling wasm-metadata v0.261.0
+    Checking dshr-config v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/config)
+    Checking futures v0.3.34
+   Compiling wit-component v0.261.0
+    Checking tokio-util v0.7.20
+    Checking hyper v1.12.0
+    Checking tower v0.5.3
+    Checking tokio-rustls v0.26.6
+    Checking dshr-llm v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/llm)
+    Checking tower-http v0.6.11
+   Compiling zstd-safe v8.3.0
+    Checking hyper-util v0.1.21
+    Checking pdf-extract v0.12.1 (/Users/maksim/DeepSeekHarnessRust/vendor/pdf-extract)
+    Checking dshr-session v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/session)
+    Checking zstd v0.14.4
+    Checking dshr-session-jsonl v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/session-jsonl)
+    Checking zip v9.5.1
+    Checking dshr-compaction v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/compaction)
+   Compiling wasmtime-internal-wit-bindgen v50.0.5
+    Checking hyper-rustls v0.27.10
+    Checking axum v0.8.9
+    Checking reqwest v0.12.28
+    Checking wasmtime-environ v50.0.5
+    Checking calamine v0.39.0
+    Checking rust_xlsxwriter v0.102.0
+    Checking cranelift-codegen v0.137.5
+    Checking dshr-tools v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/tools)
+    Checking dshr-npm v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/npm)
+   Compiling wasmtime-internal-component-macro v50.0.5
+    Checking dshr-mcp v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/mcp)
+    Checking dshr-skills v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/skills)
+    Checking dshr-agent v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/agent)
+    Checking dshr-jobs v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/jobs)
+    Checking dshr-office v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/office)
+    Checking dshr-cordis v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/cordis)
+    Checking wasmtime-internal-fiber v50.0.5
+    Checking cranelift-native v0.137.5
+    Checking wasmtime-internal-unwinder v50.0.5
+    Checking cranelift-frontend v0.137.5
+    Checking wasmtime-internal-cranelift v50.0.5
+    Checking wasmtime v50.0.5
+    Checking wasmtime-wasi-io v50.0.5
+    Checking wasmtime-wasi v50.0.5
+    Checking dshr-wasm v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/wasm)
+    Checking dshr-server v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.91s

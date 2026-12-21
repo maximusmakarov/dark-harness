@@ -1,0 +1,2229 @@
+{
+ "tools_total": 247,
+ "invoked": 245,
+ "excluded": [
+  "ask_user",
+  "mcp__memory-service__memory_cleanup"
+ ],
+ "invalid_args_forced": [
+  "mcp__memory-service__memory_delete",
+  "mcp__memory-service__memory_distill",
+  "mcp__postgres-redos03__query",
+  "mcp__postgres-redos08__query",
+  "mcp__project-knowledge__collect_tests",
+  "mcp__tla__tla_run"
+ ],
+ "done": 245,
+ "timeouts": [],
+ "errors": [],
+ "is_error_true": 198,
+ "is_error_false": 47,
+ "elapsed_seconds": 35.3,
+ "results": [
+  {
+   "name": "apply_patch",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'patch'",
+   "content_redacted": true
+  },
+  {
+   "name": "bash",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'command'",
+   "content_redacted": true
+  },
+  {
+   "name": "browser_click",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'selector'",
+   "content_redacted": true
+  },
+  {
+   "name": "browser_close",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "browser_eval",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 53,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'script'",
+   "content_redacted": true
+  },
+  {
+   "name": "browser_open",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'url'",
+   "content_redacted": true
+  },
+  {
+   "name": "browser_screenshot",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 108,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "browser_type",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'selector'",
+   "content_redacted": true
+  },
+  {
+   "name": "edit",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 24,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "denied: path is required",
+   "content_redacted": true
+  },
+  {
+   "name": "glob",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'pattern'",
+   "content_redacted": true
+  },
+  {
+   "name": "grep",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'pattern'",
+   "content_redacted": true
+  },
+  {
+   "name": "job_kill",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 49,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'id'",
+   "content_redacted": true
+  },
+  {
+   "name": "job_list",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 9,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "job_output",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 49,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'id'",
+   "content_redacted": true
+  },
+  {
+   "name": "job_start",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'command'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__bitbucket_get_pull_request",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__bitbucket_healthcheck",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 145,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__bitbucket_list_projects",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 148,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__bitbucket_list_pull_requests",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__bitbucket_list_repos",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_get_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_get_page_children",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_healthcheck",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 143,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_list_spaces",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_search_cql",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'cql'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_search_text",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__confluence_update_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__jira_get_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__jira_get_issue_comments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__jira_healthcheck",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 123,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__jira_list_components",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__jira_list_projects",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 95,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__jira_search_jql",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'jql'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__list_prompts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 12,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian-internal__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_add_comment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_add_inline_comment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_add_label",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_check_content_permissions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_copy_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 61,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'source_page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_create_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'space_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_create_page_from_template",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'space_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_delete_attachment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 60,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'attachment_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_delete_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_download_attachment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 60,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'attachment_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_download_content_attachments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_attachments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_comments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_inline_comments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_labels",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 97,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_children",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'parent_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_diff",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_history",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_images",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_restrictions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_template",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'template_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_page_views",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_space_page_tree",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'space_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_get_space_permissions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'space_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_list_page_templates",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 165,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_move_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_reply_to_comment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'comment_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_search",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_search_user",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_set_page_restrictions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_update_page",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_update_page_section",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'page_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_upload_attachment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__confluence_upload_attachments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_add_comment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_add_issues_to_sprint",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'sprint_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_add_watcher",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_add_worklog",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_assign_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_batch_create_issues",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 53,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issues'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_batch_create_versions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_create_customer_request",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 62,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'service_desk_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_create_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_create_issue_link",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'link_type'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_create_remote_issue_link",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_create_sprint",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'board_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_create_version",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_delete_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_download_attachments",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_edit_comment",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_agile_boards",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_all_projects",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_board_issues",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'board_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_create_fields",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_cross_project_dependencies",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_field_options",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'field_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue_dates",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue_development_info",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue_images",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue_proforma_forms",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue_sla",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issue_watchers",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_issues_development_info",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_keys'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_link_types",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_proforma_form_details",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_project_components",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_project_epic_hierarchy",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_project_fields",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_project_issue_types",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_project_issues",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_project_versions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_queue_issues",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 62,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'service_desk_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_request_type_fields",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 62,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'service_desk_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_request_types",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 62,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'service_desk_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_service_desk_for_project",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'project_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_service_desk_queues",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 62,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'service_desk_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_sprint_issues",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'sprint_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_sprints_from_board",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 55,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'board_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_transitions",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_user_profile",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 62,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'user_identifier'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_get_worklog",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_link_to_epic",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_move_issues_to_backlog",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_keys'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_remove_issue_link",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'link_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_remove_watcher",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_search",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'jql'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_search_assignable_users",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_search_fields",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_search_projects",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_transition_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_update_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_update_proforma_form_answers",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'issue_key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_update_sprint",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'sprint_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__jira_update_version",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'version_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__list_prompts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 12,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__atlassian__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__context7__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__context7__list_prompts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 12,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__context7__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__context7__query-docs",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'libraryId'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__context7__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__context7__resolve-library-id",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__jev_ask",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'questions'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__jev_check",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'claim'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__jev_rank",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__list_prompts",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 34,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "MCP error -32601: Method not found",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__list_resources",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 34,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "MCP error -32601: Method not found",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__jev__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__commit_session_legacy",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 57,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'session_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__get_bootstrap_profile",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'agent_ids'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__get_onboarding_guide",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__get_quarantined_memories",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 37,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__list_prompts",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 48,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "MCP error -32601: Method not found: prompts/list",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__list_resources",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "MCP error -32601: Method not found: resources/list",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_conflicts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 30,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_consolidate",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 53,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'action'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_delete",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $.content_hash: unexpected type",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_detail",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'entity_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_distill",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 48,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $.batch_size: unexpected type",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_explore",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_graph",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 53,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'action'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_health",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_list",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_quality",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 53,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'action'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_resolve",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 58,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'winner_hash'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_search",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 78,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_stats",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_store",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_store_session",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'turns'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__memory_update",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 59,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_hash'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__mistake_note_add",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 60,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'error_pattern'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__mistake_note_delete",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 59,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_hash'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__mistake_note_search",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__mistake_note_update",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 59,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_hash'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__memory-service__unquarantine_memory",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 59,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'content_hash'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos03__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos03__list_prompts",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 34,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "MCP error -32601: Method not found",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos03__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos03__query",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 41,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $.sql: unexpected type",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos03__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos08__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos08__list_prompts",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 34,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "MCP error -32601: Method not found",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos08__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos08__query",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 41,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $.sql: unexpected type",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__postgres-redos08__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__collect_tests",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 240,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__dag_impact",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 53,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'target'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__dag_node",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__doc",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'path'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__find_symbol",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__get_symbol",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__glossary",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__java_class",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__java_search",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__jira_issue",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__jira_search",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__knowledge_status",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__lesson",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 56,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'lesson_id'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__list_prompts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 12,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__project_map",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__registry_entry",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'key'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__runs_summary",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__schema_table",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__schema_tables",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__search",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__project-knowledge__tla_model",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__remote-ssh__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__remote-ssh__list_prompts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 12,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__remote-ssh__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__remote-ssh__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__remote-ssh__run_remote_command",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 54,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'command'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__remote-ssh__run_remote_pytest",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 60,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'pytest_target'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__get_prompt",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__list_prompts",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 12,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__list_resources",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 14,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__read_resource",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'uri'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_healthcheck",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_last_results",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 2,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_list_counterexamples",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_list_models",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_read_model",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'spec'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_run",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 45,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $.timeout: unexpected type",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_run_counterexample",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'spec'",
+   "content_redacted": true
+  },
+  {
+   "name": "mcp__tla__tla_validate_configs",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 67,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "office_create_docx",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'path'",
+   "content_redacted": true
+  },
+  {
+   "name": "office_create_pptx",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'path'",
+   "content_redacted": true
+  },
+  {
+   "name": "office_create_xlsx",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'path'",
+   "content_redacted": true
+  },
+  {
+   "name": "office_read",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'path'",
+   "content_redacted": true
+  },
+  {
+   "name": "present",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'paths'",
+   "content_redacted": true
+  },
+  {
+   "name": "read",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 24,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "denied: path is required",
+   "content_redacted": true
+  },
+  {
+   "name": "skill",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 240,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "todo",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'items'",
+   "content_redacted": true
+  },
+  {
+   "name": "web_fetch",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 50,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'url'",
+   "content_redacted": true
+  },
+  {
+   "name": "web_search",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 52,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'query'",
+   "content_redacted": true
+  },
+  {
+   "name": "worktree_create",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'name'",
+   "content_redacted": true
+  },
+  {
+   "name": "worktree_list",
+   "status": "DONE",
+   "is_error": false,
+   "content_len": 102,
+   "content_kind": "tool_result",
+   "content_prefix": "",
+   "content_redacted": true
+  },
+  {
+   "name": "worktree_remove",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 51,
+   "content_kind": "local_validation_or_policy_error",
+   "content_prefix": "invalid arguments: $: missing required field 'path'",
+   "content_redacted": true
+  },
+  {
+   "name": "write",
+   "status": "DONE",
+   "is_error": true,
+   "content_len": 24,
+   "content_kind": "tool_or_server_error",
+   "content_prefix": "denied: path is required",
+   "content_redacted": true
+  }
+ ]
+}

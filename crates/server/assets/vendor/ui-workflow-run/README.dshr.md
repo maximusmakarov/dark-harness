@@ -1,14 +1,14 @@
 # Vendored `@deepseek-ai/dsh-client-ui-workflow-run`
 
 - **Package:** `@deepseek-ai/dsh-client-ui-workflow-run`
-- **Version:** `0.2.3-alpha.4` (the reference pin)
-- **Source:** npm tarball `deepseek-ai-dsh-client-ui-workflow-run-0.2.3-alpha.4.tgz` (sha256 `1478ab05d00b3ea5f57db25cdcf4b1780a4c027ecbec474fdcce3a4766d5dbb6`)
+- **Version:** `0.3.0-rc.4` (the reference pin)
+- **Source:** npm tarball `deepseek-ai-dsh-client-ui-workflow-run-0.3.0-rc.4.tgz` (sha256 `e23194a5ec1342f9422547705dec6909bd7b877ae26203e940cfe5ec6903caaa`)
 - **License:** MIT (see `LICENSE`)
 - **Files:** `client.js` (the official client-half bundle, source-map comment
   removed).
 - **Why vendored:** one of the 24 official feature `ui-*` packages missing from
   the design-system core; vendored from the pinned reference
-  (`reference-ui-packages.txt`, 0.2.3-alpha.4) so the shell can mount the complete
+  (`reference-ui-packages.txt`, 0.3.0-rc.4) so the shell can mount the complete
   official surface (FP-1, t2).
 - **Runtime:** the bundle registers its module with the vendor loader
   (`window.__ModuleLoader__`). The shell mounts it through the official slot

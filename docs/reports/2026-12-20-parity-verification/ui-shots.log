@@ -1,0 +1,14 @@
+format-markdown {'renderer': 'markdown', 'unsupported': False, 'text': '/tmp/v1fixture/r2/\nmarkdown-full.md\nMarkdown\nКод\nОбычный текст\nR2 Markdown Heading\n\nThis is bold and italic text with a link.\n\none\ntwo\n\nquot'}
+format-code {'renderer': 'markdown', 'unsupported': False, 'text': '/tmp/v1fixture/r2/\nnotes.md\nMarkdown\nКод\nОбычный текст\nNotes\n\nhello R2'}
+format-text {'renderer': 'text', 'unsupported': False, 'text': '/tmp/v1fixture/\nnotes.txt\n1\nalpha\n2\nbeta\n3\nalpha'}
+format-image {'renderer': 'image', 'unsupported': False, 'text': '/tmp/v1fixture/r2/img/\nicon.png'}
+format-csv {'renderer': 'excel', 'unsupported': False, 'text': '/tmp/v1fixture/r2/\ndata.csv\nТаблица\nКод\nОбычный текст\nname\tvalue\na,1\t2\nmulti\nline\t3'}
+format-html {'renderer': 'html', 'unsupported': False, 'text': '/tmp/v1fixture/r2/\npage.html\nHTML\nКод\nОбычный текст'}
+format-docx {'renderer': 'office', 'unsupported': False, 'text': '/tmp/v1fixture/r2/office/\nword.docx\n\nI am a test document\n\nThis is page 1\n\nI am Calibri (Body) in font size 11\n\nThis is page two\n\nIt’s Arial'}
+format-xlsx {'renderer': 'office', 'unsupported': False, 'text': '/tmp/v1fixture/r2/office/\nsheet.xlsx\nFirst Sheet\nSheet Number 2\nSheet3\nTest spreadsheet\t\n2nd row\t2nd row 2nd column\n\t\nThis one is red\t'}
+format-pdf {'renderer': 'pdf', 'unsupported': False, 'text': '/tmp/v1fixture/r2/\nsample.pdf\nsample.pdf\nИзвлечь текст\n\n\nHello PDF Page One'}
+format-unsupported {'renderer': None, 'unsupported': True, 'text': ''}
+menu {"rows": [["Файл", "file"], ["Цель", "goal", "Установите или просмотрите цель для долгосрочной задачи"], ["План", "plan", "Войти в режим плана или выйти из него"], ["Обратная связь", "feedback", "Запишите отзыв об этом сеансе"], ["Компактный", "compact", "Сжать старую историю разговоров"], ["Разрешение", "permission", "Переключение настроек разрешений (режим песочницы + политика утверждения)"], ["Модель", "model", "Выберите модель для этого разговора"], ["Экспорт", "export", "Загрузите этот журн
+menu mod {"rows": [["Модель", "model", "Выберите модель для этого разговора"]], "headings": ["Команды"], "active": "dsh-slash-option-command-0", "focus": "true"}
+DONE
+ui-shots exit=0

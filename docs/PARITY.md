@@ -73,7 +73,7 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 | persistent bash, diff-view | `bash` — persistent shell на Unix (cwd/env между вызовами, изоляция сессий); Windows stateless; TUI diff-детали | ✅ |
 | MCP: stdio/HTTP, tools/resources/prompts/sampling, OAuth refresh, elicitation | elicitation в stdio, HTTP POST-SSE и фоновом GET-SSE | ✅ |
 | ACP v1: сессии, permissions, fs, terminal, image/audio/resource, MCP | есть; `session/list`, `session/set_mode`, `session/close`, `session/resume` | ✅ |
-| Плагины: WASM core/component, Ed25519, Cordis-sidecar | Cordis: audit-log, fs-гранты, hot reload (watcher + endpoint); клиентская половина — 38 официальных ui-пакетов (14 ядра + 24 feature; React 19.3.1), контракт 1.2, shell-context, SlotMap/owner-renderer/store-seats, conformance n=11; host-сервисы/config/thread — эквиваленты t5/t6; установка — собственный резолвер/CAS/lock, lifecycle policy, native addons opt-in; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 external-boundary AB-2), `/` и desktop — официальный React-shell (t4), Leptos — fallback `/legacy` | ⚠️ |
+| Плагины: WASM core/component, Ed25519, Cordis-sidecar | Cordis: audit-log, fs-гранты, hot reload (watcher + endpoint); клиентская половина — 38 официальных ui-пакетов (14 ядра + 24 feature; React 19.3.1), контракт 1.2, shell-context, SlotMap/owner-renderer/store-seats, conformance n=11; host-сервисы/config/thread — эквиваленты t5/t6; установка — собственный резолвер/CAS/lock, lifecycle policy, native addons opt-in; оставшиеся 36 reference-пакетов — решения владельца (23 equivalent-in-shell, 5 implemented-in-shell, 7 accepted-gap, 1 external-boundary AB-2), `/` и desktop — официальный React-shell (t4), Leptos — fallback `/legacy` | ⚠️ |
 | Плагин-маркет/экосистема (official bundles, recommendations) | `GET /v1/plugins/official` и `/v1/plugins/recommendations` (30 записей, 1 совместимая; перепроверены 18.12.2026), установка совместимых через `plugin npm add`, несовместимые помечены reason/missing/owner; веб-UI секция Official DSH bundles с владельцем; отзывы — локальные + peer-to-peer федерация (`plugins.review_federation`) | ⚠️ |
 | Субагенты, teams, workflows, schedules, jobs (durable), LSP, Office, CUA | есть | ✅ |
 | Windows sandbox/network | AppContainer включён по умолчанию, fail-closed; сеть только deny — решение владельца (`--network allow` отклоняется, `ensure_network_supported`); CI гоняет argv/runtime-тесты и `the_helper_rejects_network_allow` | ✅ |
@@ -104,8 +104,8 @@ reference-клон community-плагина `dsh-desktop@233b76c`, устано�
 - **C-full закрыт в объёме local owner-scope parity (t8 16.12.2026, t2 17.12.2026):**
   38 официальных ui-пакетов (14 ядра + 24 feature; React 19.3.1), контракт 1.2,
   shell-context v1, SlotMap/owner-renderer/store-seats/`hoc`, официальный shell — штатный на `/` и в desktop (t4), Leptos — fallback `/legacy`;
-  conformance n=11. Принятые границы: оставшиеся 29 reference-пакетов — решения
-  владельца (28 equivalent-in-shell, 1 external-boundary AB-2),
+  conformance n=11. Принятые границы: оставшиеся 36 reference-пакетов — решения
+  владельца (23 equivalent-in-shell, 5 implemented-in-shell, 7 accepted-gap, 1 external-boundary AB-2),
   builtin-capture реализован (t3), golden-diff — ручной; `crates/server/assets/vendor/decisions.json`.
 - **Host/config/thread:** эквиваленты t5/t6 (`sandboxPolicy`/`spillStore`/`configEditor`
   с мутирующими операциями, слоями, ревизиями и миграциями profile-документа,
@@ -298,7 +298,7 @@ client-мост; свежие изменения и текущее состоя�
   ui-пакетов: 14 ядра + 24 feature, React 19.3.1, контракт 1.2, shell-context,
   SlotMap/owner-renderer, conformance n=11; официальный React-shell — штатный на
   `/` и в desktop (t4), plugin-кадры/слоты (t16), chain/anchor/builtin-capture
-  (t18); Leptos — fallback `/legacy`; принятые границы — 29 reference-пакетов
+  (t18); Leptos — fallback `/legacy`; принятые границы — 36 reference-пакетов
   с решениями владельца, golden-diff ручной);
 - host/config/thread: эквиваленты t5/t6 с границами (см. TECH-DEBT/COMPATIBILITY-GAPS);
 - установка: собственный pnpm-совместимый резолвер/CAS/lock, npm-алиасы,

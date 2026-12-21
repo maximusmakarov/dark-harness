@@ -13,18 +13,40 @@
   // an opaque origin and therefore no storage of its own.
   var STORE_WRITE_DELAY_MS = 120;
 
+  function webStorage() {
+    try {
+      var storage = window.localStorage;
+      if (!storage || typeof storage.getItem !== "function") return null;
+      return {
+        read: function (key) { return storage.getItem(key); },
+        write: function (key, value) { storage.setItem(key, value); },
+        remove: function (key) { storage.removeItem(key); },
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
   function storeStorage() {
     var adapter = window.__DSHR_STORAGE__;
-    if (!adapter || typeof adapter.read !== "function") return null;
-    if (typeof adapter.write !== "function" || typeof adapter.remove !== "function") return null;
-    return adapter;
+    if (adapter && typeof adapter.read === "function"
+        && typeof adapter.write === "function" && typeof adapter.remove === "function") {
+      return adapter;
+    }
+    // The main shell page has a real origin and localStorage; only opaque-origin
+    // plugin frames need the bridge adapter. 0.3.0-rc.4 packages (ui-layout
+    // widths, ui-workspace current selection, ui-trajectory, ...) declare
+    // `persist: { name }` on createSnapshotStore/defineStore and expect it to
+    // land in the page storage under exactly that key.
+    return webStorage();
   }
 
   function persistKeyOf(spec) {
     var persist = spec && spec.persist;
     if (typeof persist === "string") return persist || null;
-    if (persist && typeof persist === "object" && typeof persist.key === "string" && persist.key) {
-      return persist.key;
+    if (persist && typeof persist === "object") {
+      if (typeof persist.key === "string" && persist.key) return persist.key;
+      if (typeof persist.name === "string" && persist.name) return persist.name;
     }
     return null;
   }
@@ -58,9 +80,51 @@
     }
   }
 
-  function createSnapshotStore(initial) {
+  function createSnapshotStore(initial, spec) {
+    var key = persistKeyOf(spec || {});
+    var adapter = key === null ? null : storeStorage();
     var state = initial;
     var listeners = new Set();
+    function notify() {
+      listeners.forEach(function (listener) {
+        try {
+          listener();
+        } catch (error) {
+          console.error("[dshr-store] subscriber failed:", error);
+        }
+      });
+    }
+    function save() {
+      if (!adapter) return;
+      try {
+        var pending = adapter.write(key, JSON.stringify(state === undefined ? null : state));
+        if (pending && typeof pending.catch === "function") pending.catch(reportStorageError);
+      } catch (error) {
+        reportStorageError(error);
+      }
+    }
+    if (adapter) {
+      try {
+        var raw = adapter.read(key);
+        if (raw && typeof raw.then === "function") {
+          // The opaque-frame bridge may answer asynchronously; hydrate as soon
+          // as the snapshot arrives.
+          raw.then(function (value) {
+            if (typeof value !== "string" || value === "") return;
+            try {
+              state = JSON.parse(value);
+              notify();
+            } catch (error) {
+              reportStorageError(error);
+            }
+          }).catch(reportStorageError);
+        } else if (typeof raw === "string" && raw !== "") {
+          state = JSON.parse(raw);
+        }
+      } catch (error) {
+        reportStorageError(error);
+      }
+    }
     return {
       getSnapshot: function () {
         return state;
@@ -74,13 +138,8 @@
       },
       set: function (next) {
         state = next;
-        listeners.forEach(function (listener) {
-          try {
-            listener();
-          } catch (error) {
-            console.error("[dshr-store] subscriber failed:", error);
-          }
-        });
+        save();
+        notify();
       },
       update: function (mutator) {
         var draft;
@@ -91,13 +150,17 @@
         }
         mutator(draft);
         state = draft;
-        listeners.forEach(function (listener) {
-          try {
-            listener();
-          } catch (error) {
-            console.error("[dshr-store] subscriber failed:", error);
-          }
-        });
+        save();
+        notify();
+      },
+      clearPersisted: function () {
+        if (!adapter) return;
+        try {
+          var pending = adapter.remove(key);
+          if (pending && typeof pending.catch === "function") pending.catch(reportStorageError);
+        } catch (error) {
+          reportStorageError(error);
+        }
       },
     };
   }

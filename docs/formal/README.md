@@ -74,9 +74,10 @@ cargo anneal setup
   билет действует при `now < expires`; `now == expires` — уже истёк.
 - `ApprovalGate`: инструменты — атомарные действия без аргументов; политика
   `never` соответствует `DangerFull`-режиму, `ask` — approvals в UI. Политика
-  `never` — нижняя граница «спрашиваний»: код может спросить для unknown-
-  инструмента или write вне workspace, но safety-контракт
-  `NoUnapprovedExecution` проверяется для `ask`.
+  `never` — нижняя граница «спрашиваний»: код может спросить для write вне
+  workspace, но unknown/MCP-инструменты в Full access больше не спрашивают
+  (R1, вариант A, 20.12.2026); предохранители read-only/preset/path сохранены.
+  Safety-контракт `NoUnapprovedExecution` проверяется для `ask`.
 - Anneal: Profile v1 поддерживает только скалярные/fieldless-enum функции без
   вызовов; `read_only_allowed_code` специально сделан call-free, а полная
   `decide_code` (`u8`/`bool`) и тонкая обёртка `decide` со структурами/строками

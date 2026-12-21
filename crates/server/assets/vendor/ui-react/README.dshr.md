@@ -1,8 +1,8 @@
 # Vendored `@deepseek-ai/dsh-client-ui-react`
 
 - **Package:** `@deepseek-ai/dsh-client-ui-react`
-- **Version:** `0.2.3-alpha.4` (the reference pin)
-- **Source:** npm tarball `dsh-client-ui-react-0.2.3-alpha.4.tgz`
+- **Version:** `0.3.0-rc.4` (the reference pin)
+- **Source:** npm tarball `dsh-client-ui-react-0.3.0-rc.4.tgz`
 - **License:** MIT (see `LICENSE`)
 - **Files:** `client.js` and its `client.*.js` chunks (React 19, ReactDOM,
   jsx-runtime, react-dom/client and `@tanstack/react-virtual`); source-map

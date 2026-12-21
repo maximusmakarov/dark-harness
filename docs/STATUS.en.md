@@ -11,8 +11,10 @@ plans, the round ledger and old reviews are in
 - Version **0.3.0**. A Rust implementation of an agent-coding harness: CLI/TUI,
   HTTP/SSE Web UI, desktop and ACP; the model is external.
 - Functional parity with DSH 0.2.2-rc.3 in the main scenarios is closed; C-full
-  is accepted at the local owner-scope parity scope. Details:
-  [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md), [PARITY](PARITY.en.md).
+  is accepted at the local owner-scope parity scope. **2026-12-21:** UX parity
+  with DSH 0.3.0-rc.4 for R1 (file right sidebar and previews, "/" menu, Full
+  access/unknown/MCP) is accepted — [t10 report](plans/2026-12-20-parity-integration.en.md).
+  Details: [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.en.md), [PARITY](PARITY.en.md).
 - No code rows remain open. Accepted boundaries and owner decisions remain —
   [LIMITATIONS](LIMITATIONS.en.md), [TECH-DEBT](TECH-DEBT.en.md).
 - Latest confirmed green code CI — run `50533105292` on `ca67ccc`, 10/10 jobs.
@@ -22,6 +24,7 @@ plans, the round ledger and old reviews are in
 
 | Date | Check | Result |
 |---|---|---|
+| 2026-12-21 | DSH 0.3.0-rc.4 parity (t10 INT): right sidebar and formats, "/" menu, Full access | **PASS**; server 213 + kernels 46 + agent 8, e2e 352/352, desktop check — [report](plans/2026-12-20-parity-integration.en.md) |
 | 2026-12-19 | Interactive macOS Desktop GUI via CUA | **15/15**; the language-change crash was found and fixed — [report](reports/macos-gui-2026-12-19.en.md) |
 | 2026-12-19 | B8: Windows Server 2019 x64, non-elevated | **passed**; 18/18 Windows sandbox — [report](reports/b8-native-2026-12-19.en.md) |
 | 2026-11-12–2026-12-14 | live DeepSeek provider and OAuth | [PROVIDER-VERIFICATION](PROVIDER-VERIFICATION.en.md), [DESKTOP](DESKTOP.en.md) |

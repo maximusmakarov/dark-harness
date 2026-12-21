@@ -1,0 +1,355 @@
+PASS web ui renders the chat composer
+PASS chat output has left and right resize handles
+PASS dragging the handle widens the output
+PASS double-click resets the output width
+PASS empty conversation shows the hero
+PASS installed plugin shows its package and manifest version
+PASS the installed tab offers an on-demand update check
+PASS market warns about the insecure http index
+PASS market shows the first page with the server total and range
+PASS market Next advances the offset
+PASS market Previous returns to the first page
+PASS Per page changes the limit to 10
+PASS category filter keeps only media plugins
+PASS All categories restores the list
+PASS label filter requires the selected label
+PASS clearing the label restores every plugin
+PASS declared sortKey orders the index by its default direction
+PASS Direction switches the sort ascending
+PASS Index order restores the server order
+PASS version picker preselects the server default
+PASS version picker switches versions
+PASS install opens a confirmation with package, version, source and script risk
+PASS lifecycle scripts stay opt-in and unchecked by default
+PASS nothing is installed before confirmation
+PASS confirming installs the selected version from the index source
+PASS a failed install reports the error instead of claiming success
+PASS version picker preselects a compatible default that is not the first option
+PASS an incompatible version explains engines.dsh and disables install
+PASS the incompatible option is marked in the version picker
+PASS an http source is blocked with an opt-in hint when insecure indexes are off
+PASS composer exposes the model picker
+PASS composer previews an image attachment
+PASS attachment can be removed before sending
+PASS a text file is attached as a chip, not an image preview
+PASS the text attachment can be removed too
+PASS an unsupported file is refused with a visible reason
+PASS a pasted image becomes an attachment
+PASS slash menu lists the four modes
+PASS slash menu names each role
+PASS selecting Plan updates the mode chip
+PASS mode chip returns to Coding
+PASS changing mode from the chip keeps the draft
+PASS access menu lists four levels
+PASS full access is offered on a workspace server
+PASS full access gate starts unchecked and disabled
+PASS acknowledging the risk enables full access
+PASS full access chip is applied after confirmation
+PASS auto review is available and marked experimental
+PASS access chip switches to Read only
+PASS official DSH tokens are loaded
+PASS New session button starts a session
+PASS sessions are grouped by day
+PASS sidebar collapses to the 56px rail
+PASS sidebar reopens at 280px
+PASS sidebar resizer grows the column
+PASS sidebar resizer restores the default width
+PASS approval dialog is shown for bash
+PASS approval names the tool
+PASS Allow button resolves the approval
+PASS streamed answer is rendered
+PASS context meter appears after a turn
+PASS turn tail exposes the turn navigator
+PASS assistant answers render through markdown
+PASS a chat row copies its text
+PASS Cmd+K opens the command palette
+PASS the palette runs the selected command
+PASS Escape closes the command palette
+PASS messages carry the shell turn ordinal
+PASS shell mounts composer and message action regions
+PASS tool card is rendered for bash
+PASS a renamed session is persisted
+PASS session search hides non-matching sessions
+PASS clearing the search restores the sessions
+PASS plugin settings renders schema fields
+PASS plugin settings are persisted
+PASS account shows the local home, workspace and version
+PASS general reads the configured language
+PASS desktop update status stays hidden without the desktop shell
+PASS language applies live to the Models tab
+PASS language applies live to the shell
+PASS language switches back without a reload
+PASS with the toggle off, Enter does not send
+PASS the enter toggle round-trips through config.yaml
+PASS agent presets list all four roles
+PASS agent presets mark the configured default
+PASS changing the default moves the badge
+PASS the new-session default reaches the composer
+PASS the first-run notice is acknowledged durably
+PASS onboarding stores the key write-only
+PASS the credentials file is private
+PASS models mounts its child slot regions
+PASS models lists the active provider with its catalog models
+PASS add card keeps the catalog draft across modes
+PASS the Models profile is written to models.yaml
+PASS the added provider is persisted next to the active one
+PASS cancel preserves a key staged for removal
+PASS saving a staged removal deletes the credential
+PASS deleting a provider restores the catalog defaults
+PASS discovery lists the endpoint models
+PASS model deletion names the model
+PASS a custom provider is persisted with its protocol, display name, model, reasoning levels and retry policy
+PASS diff preview shows the removed line
+PASS diff preview shows the added line
+PASS the edit really changed the file
+PASS the tool really wrote the file
+PASS live refresh keeps the open editor draft
+PASS a revision conflict keeps the draft after reloading the snapshot
+PASS the queue order can be changed
+PASS the reordered queue is persisted in order
+PASS a queued message can be pulled back into the composer
+PASS Clear empties the queue
+PASS a follow-up submitted while a turn runs waits in the queue dock
+PASS the send action becomes a queue action while a turn runs
+PASS the queued turn is persisted next to the journal
+PASS the queued message is sent after the running turn
+PASS the persisted queue drains after sending
+PASS the running message keeps its own turn
+PASS the plan dock lists the todo tool state
+PASS legacy full access gate is unchecked and disabled with an active session
+PASS legacy Full access sends acknowledge: full-access to the server
+PASS auto review runs the tool without asking the user
+PASS the reviewer decision is audited
+PASS the composer draft survives a reload
+PASS session is journaled
+PASS the session exports as markdown
+PASS the sidebar offers the export link
+PASS deleting a session removes its row
+PASS deleting the open session closes the chat
+PASS the deleted session is gone from the server
+PASS first send from the empty shell creates a session
+PASS first send dispatches the turn
+PASS shell follows ui.language=ru
+PASS models tab follows ui.language=ru
+PASS russian models tab keeps the wire route values
+PASS default `/` opens the official React shell with sessions, sidebar and chat composer
+PASS default official shell mounts an external plugin frame in a real slot
+PASS default official shell plugin frame captures a built-in chat component
+PASS default official shell anchors a renderSlot child frame with ownerProps
+PASS default official shell chain election advances past a declining candidate
+PASS default Settings panel loads the server config
+PASS default Plugins panel lists installed plugins and client halves
+PASS default Market panel lists the configured index
+PASS default Market preview renders the selected package
+PASS default `/#settings` opens the Settings panel (desktop settings window)
+PASS Settings model draft is editable before the language switch
+PASS ru Settings panel renders Russian headings, tabs, labels, buttons and notice
+PASS switching the language re-renders the open Settings panel without reload or state loss
+PASS ru Settings panel leaks no raw message keys or placeholders
+PASS missing Russian keys fall back to English and unknown keys stay keys
+PASS invalid model API keeps the legacy English error and returns a Russian message
+PASS RU Settings invalid model shows the Russian server message in role=alert
+PASS ru Plugins panel translates the title, plugin meta, toggle buttons and client halves
+PASS ru Plugins panel leaks no raw message keys or placeholders
+PASS ru Market panel translates the title, search, status, previews and installed suffix
+PASS ru Market panel leaks no raw message keys or placeholders
+PASS ru Market preview and confirmation labels are Russian
+PASS ru→en switch keeps the same Settings panel node and the model draft
+PASS EN Settings panel regression: the previous English labels are unchanged
+PASS EN invalid model API keeps the legacy error and an English message
+PASS EN Settings invalid model keeps the English server message in role=alert
+PASS EN Plugins panel regression: English meta, toggles and client halves
+PASS EN Market panel regression: English search, status, previews and installed suffix
+PASS EN Market preview regression: Confirm install, Cancel and Preview: labels
+PASS official shell session permission reset to Coding + Workspace write
+PASS official `/` renders preset and access chips in the composer
+PASS official `/` consumes the /v1/health access handshake
+PASS official access menu lists all four levels with the current one selected
+PASS official Full access dialog shows consequences and starts unchecked
+PASS opening the Full access dialog changes neither permission nor audit
+PASS cancelling the Full access dialog leaves access unchanged
+PASS acknowledging the consequences enables the Full access confirm button
+PASS official Full access sends acknowledge: full-access and is audited
+PASS persistent session banner shows the active Full access consequences
+PASS preset descriptions with Full active state that the full-access override lifts read-only limits
+PASS Full access stays effective in Plan mode with the persistent full_access banner
+PASS returning to Coding keeps Full access and its session banner
+PASS Full access permission and its banner persist across reload
+PASS leaving Full access is audited and clears the session banner
+PASS official preset menu lists the four roles with Coding selected and accurate non-Full Plan text
+PASS official preset chip switches to Plan and persists it
+PASS official preset chip switches back to Coding
+PASS Auto review is applied without a full-access ack and keeps a session warning
+PASS official access chip restores Workspace write from Auto review
+PASS clean-home server starts unconfigured without a key
+PASS clean-home `/` shows welcome onboarding on the official React shell
+PASS composer banner without a key sits above the composer and leads to onboarding
+PASS onboarding asks for an API key before the first chat
+PASS saving an API key shows only the server mask and clears the input
+PASS test connection classifies a rejected key as an authentication error
+PASS replacing the key keeps only its mask and never leaks the value
+PASS test connection classifies an unreachable provider as a network error
+PASS test connection reports the stub model listing as OK
+PASS test connection treats a provider without a model listing as reachable
+PASS test connection classifies an HTTP 5xx from the provider as a provider error
+PASS test connection classifies a non-JSON model listing as a protocol error
+PASS test connection recovers to OK after the typed failures
+PASS onboarding removes the stored key
+PASS test connection without a key reports the missing credential
+PASS onboarding asks for a model before starting the chat
+PASS saving the model configures the running server without a restart
+PASS onboarding stayed on `/` without legacy navigation
+PASS first answer on `/` comes from the configured stub model
+PASS the saved key never appears in the page or server log
+PASS reloading `/` after onboarding shows the normal chat, not onboarding
+PASS ru clean-home server starts unconfigured on `/`
+PASS RU onboarding on `/` renders the Russian welcome, provider cards and steps
+PASS official locale face uses Russian and falls back to English for missing keys
+PASS RU composer banner is localized and reopens onboarding
+PASS RU onboarding asks for an API key before the first chat
+PASS RU onboarding saves a key write-only and shows only the mask
+PASS RU test connection classifies a rejected key as an authentication error
+PASS switching onboarding to English keeps provider, model, mask and the check result
+PASS switching language while replacing a key keeps the unsaved draft and provider state
+PASS unsaved draft key survives switching back to Russian
+PASS RU onboarding replaces the key, shows only the mask and never leaks it
+PASS RU test connection reports a provider without a model listing as reachable
+PASS RU test connection classifies an HTTP 5xx as a provider error
+PASS RU test connection classifies a non-JSON model listing as a protocol error
+PASS RU test connection reports the stub listing as OK
+PASS RU test connection classifies an unreachable provider as a network error
+PASS RU test connection recovers to OK after the stub is reachable again
+PASS RU onboarding removes the stored key
+PASS RU test connection without a key reports the missing credential
+PASS RU onboarding asks for a model before starting the chat
+PASS RU onboarding saves the model and configures the running server without a restart
+PASS RU first answer on `/` comes from the configured stub model
+PASS RU onboarding never leaks the saved key into the page or server log
+PASS reloading `/` in Russian after onboarding shows the normal chat, not onboarding
+PASS Russian `/` localizes access and preset chips, the menu and the Full access gate
+PASS danger server /v1/health lists only the three active banner codes
+PASS dangerous server modes stay visible on `/` with stable banner codes and severities
+PASS danger server Plan without explicit access does not inherit Full access
+PASS danger server Coding without explicit access inherits Full access again
+PASS read-only server health reports read_only and no full access
+PASS read-only server disables non-read-only access levels on `/`
+PASS I1: fileAddressFor/parseFileAddress encode spaces, #, ?, Cyrillic, drive ':' and %2F per segment
+PASS I1: Windows drive and UNC addresses stay absolute and round-trip through parseFileAddress
+PASS I1: an absolute-scope address is parsed but not claimed/opened by the text type
+PASS I1: candidatesFor returns the reference renderer order for every listed suffix
+PASS I1: sanitizeHtml strips scripts/handlers/href/iframe and keeps inline styles + data images
+PASS I1: htmlDocumentFor wraps the sanitized HTML in a strict CSP document
+PASS I1: collapsed right sidebar exposes an expand button in the conversation header
+PASS I1: expanding the sidebar seeds the files guide tab
+PASS I1: file tree click opens the file in the right sidebar (not a modal)
+PASS I1: Markdown renders semantically (heading, strong, table, fenced code, link), not as plain text
+PASS I1: Markdown toolbar offers Markdown/Code/Plain text and no wrap toggle
+PASS I1: preview toolbar shows the absolute path and the tab chip the basename
+PASS I1: file navigator marks the current file with aria-current after auto-expanding ancestors
+PASS I1: navigator click replaces the preview tab (replaceTab) with the code renderer
+PASS I1: Code renderer shows line numbers, language label, syntax highlighting, copy and wrap
+PASS I1: opening the same file address again focuses the existing tab (no duplicate)
+PASS I1: Escape closes the file navigator
+PASS I1: primary+alt+P opens the workspace files tab
+PASS I1: primary+alt+W closes the focused right-sidebar tab
+PASS I1: primary+alt+Enter toggles the fullscreen presentation
+PASS I1: primary+shift+B toggles the right sidebar
+PASS I1: wrap starts on (pre-wrap) and toggling it gives a non-wrapped horizontal-scroll view
+PASS I1: viewer menu switches the renderer (code -> plain text) and drops the code banner
+PASS I1: paged text loads the first 5000 lines and Load more appends to EOF
+PASS I1: external edit raises the changed banner without wiping the loaded content
+PASS I1: Reload now rereads the file and clears the changed banner
+PASS I1: params.line scrolls the code renderer to line 40 and highlights its band
+PASS I1: Markdown ignores source-line navigation (no sourceLines)
+PASS I1: PNG opens as an image (blob URL) and offers no plain-text candidate
+PASS I1: SVG opens as an image (blob URL in <img>) and offers Code/Plain text
+PASS I1: CSV opens as a spreadsheet table with quoted/escaped/multiline fields, not <pre>
+PASS I1: TSV opens as a tab-delimited table and offers Excel/Plain text
+PASS I1: HTML renders in a fully sandboxed srcdoc iframe with scripts/handlers stripped and CSP set
+PASS I1: DOCX renders its document text (Office renderer, not plain text)
+PASS I1: XLSX renders worksheet tabs and the stored grid values (no plain-text candidate)
+PASS I1: PPTX renders slides with their text
+PASS I1: PDF renders through the native page viewer and exposes extracted page text
+PASS I1: a known binary container (zip) shows the unsupported state without a viewer control
+PASS I1: NUL/invalid UTF-8 text shows the typed not-text state
+PASS I1: a missing file shows the localized not-found error with Retry
+PASS I1: legacy .doc reports clear Office-converter guidance (not plain text or a blank pane)
+PASS I1: no uncaught React errors during the sidebar scenario
+PASS I1: a workspace directory shows the files-page handoff without Retry
+PASS I1: directory handoff opens the files page rooted at that folder
+PASS I1: a symlink file shows the notSymlink text with not-regular-file and no files handoff
+PASS I1: a directory outside the workspace is an explanation with neither Retry nor handoff
+PASS I1: closing the active tab focuses the remaining tab
+PASS I1: fullscreen API toggles the panel into fullscreen presentation
+PASS I1: fullscreen API toggles back to the push presentation
+PASS I1: a narrow viewport (<768px) presents the right sidebar as fullscreen
+PASS I1: collapsing hides the panel and brings the expand button back
+I1 tabs before close loop: [{'kind': 'guide', 'title': 'Files'}, {'kind': 'files', 'title': 'Files'}, {'kind': 'file', 'title': 'long.txt'}, {'kind': 'file', 'title': 'code.rs'}, {'kind': 'file', 'title': 'big.txt'}, {'kind': 'file', 'title': 'readme.md'}, {'kind': 'file', 'title': 'icon.png'}, {'kind': 'file', 'title': 'shape.svg'}, {'kind': 'file', 'title': 'data.csv'}, {'kind': 'file', 'title': 'data.tsv'}, {'kind': 'file', 'title': 'page.html'}, {'kind': 'file', 'title': 'word-sample.docx'}, {'kind': 'file', 'title': 'excel-sample.xlsx'}, {'kind': 'file', 'title': 'deck.pptx'}, {'kind': 'file', 'title': 'sample.pdf'}, {'kind': 'file', 'title': 'archive.zip'}, {'kind': 'file', 'title': 'notes.dat'}, {'kind': 'file', 'title': 'missing.txt'}, {'kind': 'file', 'title': 'legacy.doc'}, {'kind': 'file', 'title': 'docs'}, {'kind': 'file', 'title': 'link-to-readme.md'}]
+PASS I1: closing the last ordinary tab collapses the right sidebar
+PASS I1: the sole docked guide tab has no close control
+PASS I1: dragging the rightbar handle persists widths in dsh.layout.widths
+PASS I1: reload restores per-session tabs from dsh.sidebar-right.v1.<sessionId>
+PASS I1: reload restores the persisted rightbar width (dsh.layout.widths)
+PASS I1: switching to a second Session starts it collapsed with its own surface
+PASS I1: the first Session's stored layout is untouched by the switch
+PASS I1: the second Session seeds its own guide page
+PASS I1: the second Session persists under its own key without leaking into the first
+PASS I1: switching back restores the first Session's sidebar tabs
+PASS I2: the official input-trigger/command-UI services are mounted in the React shell
+PASS I2: typing / opens Add then Commands with the eight DSH rows in order
+PASS I2: rows carry the reference titles, descriptions and icons (File has no description)
+PASS I2: the listbox tracks aria-activedescendant on the first row and keeps focus in the composer
+PASS I2: typing after / filters to Model (the source group title replaces section headings)
+PASS I2: /per filters to Permission
+PASS I2: an unmatched query yields an empty list without errors
+PASS I2: descriptions do not participate in the fuzzy filter
+PASS I2: an inline / keeps only non-hint rows (File, Compact, Model, Export)
+PASS I2: / inside a word does not open the menu
+PASS I2: / inside a URL does not open the menu
+PASS I2: ArrowDown moves the highlight (aria-activedescendant and aria-selected)
+PASS I2: ArrowUp moves the highlight back
+PASS I2: Escape closes the menu without changing the draft and returns focus to the composer
+PASS I2: typing a new query after Escape re-opens the menu
+PASS I2: Shift+Tab closes the menu without selecting and keeps the composer focused
+PASS I2: Tab accepts the highlighted row and the popup focuses its search input
+PASS I2: Escape from a popup returns focus to the composer without touching the draft
+PASS I2: /model opens popupSelect with the model catalog and the current model active
+PASS I2: typing in the model popup filters its rows locally
+PASS I2: choosing a model changes the session model, clears the draft and restores composer focus
+PASS I2: Shift+Tab closes the model popup without selecting
+PASS I2: a failed model catalog shows an error with Retry and keeps the draft
+PASS I2: Retry after a failed model catalog recovers the options
+PASS I2: an empty model catalog shows the localized empty state
+PASS I2: /permission opens the preset popup with the current value highlighted
+PASS I2: choosing a permission preset applies it, clears the draft and restores composer focus
+PASS I2: selecting Full access asks for explicit acknowledgement first
+PASS I2: cancelling the Full access confirmation keeps the current preset
+PASS I2: mousedown on Compact executes the host command and leaves focus in the composer
+PASS I2: Enter on /export executes the host command and triggers the log download
+PASS I2: picking Goal turns the token into a leading claim (not a prompt)
+PASS I2: /goal reports goals unsupported (no false success), clears the draft and shows the error
+PASS I2: picking Plan turns the token into a leading claim
+PASS I2: picking Feedback opens the feedback dialog and consumes the command token
+PASS I2: submitting the feedback dialog runs the host command and restores composer focus
+PASS I2: typed /feedback <text> goes to the host command without opening the dialog
+PASS I2: /feedback records the remarks in the durable feedback store
+PASS I2: picking File opens the file input and leaves the composer empty
+PASS I2: Space after /permission turns the token into a leading claim
+PASS I2: a pointer press outside the menu closes it without touching the draft or focus
+PASS I2: the composer + button opens the same Add/Commands menu
+PASS I2: a seventh remote.commands.list descriptor appears in Commands after Export
+PASS I2: an inline / hides the data-driven hint command
+PASS I2: picking the data-driven command executes /foo through the same execute path
+PASS I2: the fresh session starts with no transcript messages
+PASS I2: /plan really switches the session to the Plan preset and the composer chip updates
+PASS I2: /plan off restores the previous preset and the composer chip
+PASS I2: /compact on an empty session shows the result as a composer role=status notice
+PASS I2: /permission with an invalid preset shows the error text to the user
+PASS I2: /compact with attachments shows the localized refusal, keeps draft+attachments and skips host
+PASS I2: /export with attachments shows the localized refusal, keeps draft+attachments and skips host
+PASS I2: no command line entered the session transcript as a user message
+PASS I2: ru locale renders Добавить/Команды with the reference labels, aliases and icons
+PASS I2: ru locale localizes the model permission popup labels
+PASS I2: ru locale shows the localized attachmentsUnsupported toast and keeps draft+attachment
+web-e2e: 352/352 checks passed
+EXIT=0

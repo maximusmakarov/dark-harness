@@ -1,0 +1,11 @@
+cargo test -p dshr-server exit=0
+cargo test -p dshr-kernels -p dshr-agent exit=0
+cargo check desktop exit=0
+web-e2e exit=0
+cargo check linux target exit=101
+cargo check windows target exit=0
+cargo zigbuild windows exit=0
+python3 scripts/check-doc-pairs.py exit=0
+# Lima (guest annex): cargo test -p dshr-kernels -p dshr-agent exit=0 (46 + 8 passed) -> auto/linux-kernels-agent.log
+# Lima (guest annex): cargo test -p dshr-server running at report cutoff; finished test binaries ok (57,5,6,4,3,4,...), no failed; partial log -> auto/linux-server.log
+# Windows VM: C:\work\v1\dshr.exe --version -> dshr 0.3.0; serve --safe-mode -> GET /v1/tools 29 tools -> auto/windows-vm-tools.log

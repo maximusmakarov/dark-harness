@@ -74,9 +74,10 @@ it runs on push to `main`, on PRs touching `formal/**` or
   a ticket is valid when `now < expires`; `now == expires` is already expired.
 - `ApprovalGate`: tools are atomic actions without arguments; policy
   `never` corresponds to `DangerFull` mode, `ask` — approvals in the UI. Policy
-  `never` is a lower bound on "asking": code may ask for an unknown
-  tool or a write outside the workspace, but the safety contract
-  `NoUnapprovedExecution` is checked for `ask`.
+  `never` is a lower bound on "asking": code may ask for a write outside the
+  workspace, but unknown/MCP tools no longer ask in Full access (R1, option A,
+  20.12.2026); the read-only/preset/path guards are preserved. The safety
+  contract `NoUnapprovedExecution` is checked for `ask`.
 - Anneal: Profile v1 supports only scalar/fieldless-enum functions without
   calls; `read_only_allowed_code` is deliberately call-free, while the full
   `decide_code` (`u8`/`bool`) and the thin wrapper `decide` with structs/strings

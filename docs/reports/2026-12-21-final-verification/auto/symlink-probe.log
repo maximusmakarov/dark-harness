@@ -1,0 +1,10 @@
+{
+ "normal_markdown": true,
+ "symlink": {
+  "code": "workspace-file/not-regular-file",
+  "openFiles": false,
+  "retry": false,
+  "text": "Это символическая ссылка; ссылки не открываются как файлы. Откройте файлы рабочей папки."
+ }
+}
+symlink probe exit=0

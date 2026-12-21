@@ -1,0 +1,155 @@
+[
+ {
+  "id": "FA-01",
+  "desc": "Full access + MCP jira_search_jql: no approval, tool executes",
+  "access": "danger_full",
+  "tool": "mcp__atlassian-internal__jira_search_jql",
+  "status": "RESULT",
+  "is_error": false,
+  "content_len": 218,
+  "content_prefix": "",
+  "approval_events": 0,
+  "question_events": 0,
+  "events": [
+   {
+    "type": "tool_start",
+    "name": "mcp__atlassian-internal__jira_search_jql",
+    "summary": "{\"jql\":\"project is not EMPTY ORDER BY created DESC\",\"limit\":1}"
+   },
+   {
+    "type": "tool_end",
+    "name": "mcp__atlassian-internal__jira_search_jql",
+    "ok": true
+   },
+   {
+    "type": "done"
+   }
+  ],
+  "cancelled_after": false
+ },
+ {
+  "id": "FA-02",
+  "desc": "Full access + unknown name: policy Allow, registry error",
+  "access": "danger_full",
+  "tool": "definitely_unknown_r2_tool",
+  "status": "RESULT",
+  "is_error": true,
+  "content_len": 60,
+  "content_prefix": "invalid arguments: unknown tool 'definitely_unknown_r2_tool'",
+  "approval_events": 0,
+  "question_events": 0,
+  "events": [
+   {
+    "type": "tool_start",
+    "name": "definitely_unknown_r2_tool",
+    "summary": "{}"
+   },
+   {
+    "type": "tool_end",
+    "name": "definitely_unknown_r2_tool",
+    "ok": false
+   },
+   {
+    "type": "done"
+   }
+  ],
+  "cancelled_after": false
+ },
+ {
+  "id": "FA-06",
+  "desc": "Workspace write + MCP: approval event, no result until resolved",
+  "access": "workspace_write",
+  "tool": "mcp__atlassian-internal__jira_search_jql",
+  "status": "NO_RESULT_WAITING",
+  "is_error": null,
+  "approval_events": 1,
+  "question_events": 0,
+  "events": [
+   {
+    "type": "approval",
+    "id": "appr_1",
+    "tool": "mcp__atlassian-internal__jira_search_jql",
+    "reason": "unknown tool",
+    "summary": "mcp__atlassian-internal__jira_search_jql {\"jql\":\"project is not EMPTY ORDER BY created DESC\",\"limit\":1}"
+   },
+   {
+    "type": "cancelled"
+   }
+  ],
+  "cancelled_after": true
+ },
+ {
+  "id": "FA-09",
+  "desc": "Read-only access + MCP: denied without approval",
+  "access": "read_only",
+  "tool": "mcp__atlassian-internal__jira_search_jql",
+  "status": "RESULT",
+  "is_error": true,
+  "content_len": 86,
+  "content_prefix": "denied: read-only access does not allow mcp__atlassian-internal__jira_search_jql tools",
+  "approval_events": 0,
+  "question_events": 0,
+  "events": [
+   {
+    "type": "tool_end",
+    "name": "mcp__atlassian-internal__jira_search_jql",
+    "ok": false
+   },
+   {
+    "type": "done"
+   }
+  ],
+  "cancelled_after": false
+ },
+ {
+  "id": "FA-03",
+  "desc": "Full access + bash: no approval",
+  "access": "danger_full",
+  "tool": "bash",
+  "status": "RESULT",
+  "is_error": false,
+  "content_len": 33,
+  "content_prefix": "",
+  "approval_events": 0,
+  "question_events": 0,
+  "events": [
+   {
+    "type": "tool_start",
+    "name": "bash",
+    "summary": "{\"command\":\"echo v1-full-access-ok\"}"
+   },
+   {
+    "type": "tool_end",
+    "name": "bash",
+    "ok": true
+   },
+   {
+    "type": "done"
+   }
+  ],
+  "cancelled_after": false
+ },
+ {
+  "id": "FA-08",
+  "desc": "Workspace write + bash: approval event",
+  "access": "workspace_write",
+  "tool": "bash",
+  "status": "NO_RESULT_WAITING",
+  "is_error": null,
+  "approval_events": 1,
+  "question_events": 0,
+  "events": [
+   {
+    "type": "approval",
+    "id": "appr_1",
+    "tool": "bash",
+    "reason": "shell commands require approval",
+    "summary": "bash {\"command\":\"echo v1-workspace-write\"}"
+   },
+   {
+    "type": "cancelled"
+   }
+  ],
+  "cancelled_after": true
+ }
+]

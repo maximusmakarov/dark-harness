@@ -55,7 +55,7 @@ Reference DSH screenshots are captured manually per the checklist [UI-PARITY-MAT
 
 ## Branding
 
-Since 20.12.2026 the Dark Harness mark and icons are an orca:
-[dshr-orca-mark.svg](dshr-orca-mark.svg) (monochrome mark) and
-[dshr-orca-icon.svg](dshr-orca-icon.svg) (application icon). Screenshots taken
-earlier may show the previous whale mark as a historical baseline.
+Since 20.12.2026 the Dark Harness mark and icons are the Rust Edition:
+an orange cog with a woven H. See the [presentation board](../../../branding/dark-harness/00-presentation.png)
+and [branding/dark-harness](../../../branding/dark-harness/README.en.md).
+Screenshots taken earlier may show the previous mark as a historical baseline.

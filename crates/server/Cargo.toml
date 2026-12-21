@@ -22,6 +22,7 @@ dshr-skills.workspace = true
 dshr-core.workspace = true
 dshr-jobs.workspace = true
 dshr-llm.workspace = true
+dshr-office.workspace = true
 dshr-npm.workspace = true
 semver.workspace = true
 node-semver.workspace = true
@@ -45,6 +46,7 @@ tower-http = { version = "0.7", features = ["cors", "trace"] }
 tracing.workspace = true
 uuid.workspace = true
 pdf-extract = { path = "../../vendor/pdf-extract", default-features = false }
+zip.workspace = true
 
 [dev-dependencies]
 dshr-llm-mock.workspace = true

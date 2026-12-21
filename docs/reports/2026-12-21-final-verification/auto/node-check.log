@@ -1,0 +1,5 @@
+node --check OK crates/server/assets/next/next.js
+node --check OK crates/server/assets/next/file-sidebar.js
+node --check OK crates/server/assets/next/commands.js
+node --check OK crates/server/assets/next/input-trigger.js
+node --check OK crates/server/assets/runtime/bootstrap.js

@@ -531,6 +531,12 @@ fn runtime_body(shell: bool, _probe: bool) -> Vec<u8> {
             // The official conversation/chat stack is part of the shell tier:
             // `/` is the default official shell since t4 (FP-2).
             include_bytes!("../assets/vendor/ui-conversation/client.js").as_slice(),
+            // The official `/` trigger pipeline and command UI (DSH 0.3.0-rc.4):
+            // bundled from the installed app.asar, byte-identical to the
+            // upstream `@deepseek-ai/dsh-client-ui-input-trigger` and
+            // `@deepseek-ai/dsh-client-ui-commands` client halves.
+            include_bytes!("../assets/next/input-trigger.js").as_slice(),
+            include_bytes!("../assets/next/commands.js").as_slice(),
             include_bytes!("../assets/vendor/ui-chat/client.js").as_slice(),
             // The 24 official feature ui-* packages vendored from the pinned
             // reference (FP-1, t2). They register lazily; the shell materializes

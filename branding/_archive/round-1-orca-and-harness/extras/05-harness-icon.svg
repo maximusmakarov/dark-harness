@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="300 96 600 600" role="img" aria-labelledby="title desc">
+<title id="title">Dark Harness — harness icon</title>
+<desc id="desc">Standalone app icon: a bone-colored H woven with a rust-orange strap on a near-black tile.</desc>
+<g id="harness-mark" transform="translate(300 96) scale(0.6666666666666666)">
+      <rect width="900" height="900" rx="190" fill="#0B0D0F"/>
+      <rect x="196" y="160" width="148" height="580" rx="40" fill="#F1ECE2"/>
+      <rect x="556" y="160" width="148" height="580" rx="40" fill="#F1ECE2"/>
+      <rect x="240" y="404" width="420" height="92" rx="18" fill="#F15A2B" stroke="#0B0D0F" stroke-width="26" paint-order="stroke"/>
+      <rect x="556" y="160" width="148" height="580" rx="40" fill="#F1ECE2" stroke="#0B0D0F" stroke-width="26" paint-order="stroke"/>
+      <rect x="398" y="438" width="104" height="24" rx="12" fill="#0B0D0F"/>
+      <g fill="#0B0D0F">
+        <rect x="242" y="206" width="56" height="10" rx="5"/><rect x="242" y="236" width="56" height="10" rx="5"/>
+        <rect x="242" y="654" width="56" height="10" rx="5"/><rect x="242" y="684" width="56" height="10" rx="5"/>
+        <rect x="602" y="206" width="56" height="10" rx="5"/><rect x="602" y="236" width="56" height="10" rx="5"/>
+        <rect x="602" y="654" width="56" height="10" rx="5"/><rect x="602" y="684" width="56" height="10" rx="5"/>
+      </g>
+    </g>
+</svg>

@@ -1,0 +1,29 @@
+R2 (t1) preflight evidence — 2026-12-20, macOS host, tree d5a4813 + WIP I1-I3.
+Product code was not changed by t1.
+
+1) Inventory probe (real home, default profile, --port 0 --token <ephemeral>; GET /v1/tools; server stopped):
+   total 247 tools = 30 builtin + 217 MCP; 0 plugin tools.
+   builtin: apply_patch ask_user bash browser_click browser_close browser_eval browser_open
+            browser_screenshot browser_type edit glob grep job_kill job_list job_output
+            job_start office_create_docx office_create_pptx office_create_xlsx office_read
+            present read skill todo web_fetch web_search worktree_create worktree_list
+            worktree_remove write
+   MCP by server: atlassian 100, atlassian-internal 22, context7 6, jev 7, memory-service 30,
+                  postgres-redos03 5, postgres-redos08 5, project-knowledge 24, remote-ssh 6, tla 12.
+   codebase-memory-mcp is unavailable (stdio initialize: secure daemon endpoint could not be created).
+   Cordis plugin sync failed twice at the last desktop start; no cordis__/cmd__/wasm__ names.
+   Safe-mode probe with real home: 30 builtin (same list minus MCP; includes skill).
+   Safe-mode probe with an empty home: 29 (no skill).
+
+2) Documented inventory: docs/reports/2026-12-20-desktop-tools-inventory.json
+   raw /v1/tools response sha256: see "raw_response_sha256" in that file (schemas not stored).
+
+3) Cassette recipe smoke test (target/debug/dshr, --cassette, temp home, --safe-mode):
+   tool=glob args={"pattern":"*.md","path":"docs/plans"} -> tool_result name=glob is_error=false
+     content lists the four docs/plans/*.md files of the snapshot moment.
+   tool=definitely_unknown_r2_tool args={} access=danger_full
+     -> tool_result is_error=true content="invalid arguments: unknown tool 'definitely_unknown_r2_tool'"
+     returned immediately, no approval wait. exit 0.
+
+4) helper scripts in this directory were smoke-tested:
+   make_cassette.sh (glob cassette), drive_tool.py (tool_result above), probe_tools.sh (--safe-mode).

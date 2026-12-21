@@ -1,0 +1,356 @@
+   Compiling syn v2.0.119
+   Compiling serde v1.0.230
+   Compiling jobserver v0.1.35
+   Compiling hashbrown v0.17.1
+   Compiling cc v1.11.2
+   Compiling smallvec v1.16.5
+   Compiling futures-util v0.3.34
+   Compiling getrandom v0.4.3
+   Compiling indexmap v2.14.2
+   Compiling uuid v1.29.2
+   Compiling wasmtime-internal-core v50.0.5
+   Compiling ring v0.17.14
+   Compiling icu_normalizer v2.4.0
+   Compiling tokio-util v0.7.20
+   Compiling idna_adapter v1.2.2
+   Compiling parking_lot_core v0.9.12
+   Compiling cranelift-bitset v0.137.5
+   Compiling dshr-core v0.3.0 (/home/maksim.guest/dshr/crates/core)
+   Compiling pulley-macros v50.0.5
+   Compiling rustix v1.1.6
+   Compiling heck v0.5.0
+   Compiling hyper v1.12.0
+   Compiling rustls v0.23.46
+   Compiling parking_lot v0.12.5
+   Compiling zeroize_derive v1.5.0
+   Compiling tracing-attributes v0.1.31
+   Compiling zeroize v1.9.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling block-buffer v0.12.1
+   Compiling digest v0.11.3
+   Compiling idna v1.1.0
+   Compiling rustls-webpki v0.103.17
+   Compiling tracing v0.1.44
+   Compiling string_cache v0.11.0
+   Compiling hyper-util v0.1.21
+   Compiling tower v0.5.3
+   Compiling url v2.5.9
+   Compiling pulley-interpreter v50.0.5
+   Compiling cranelift-entity v0.137.5
+   Compiling dshr-llm v0.3.0 (/home/maksim.guest/dshr/crates/llm)
+   Compiling serde_derive_internals v0.29.1
+   Compiling cobs v0.3.0
+   Compiling cranelift-codegen-meta v0.137.5
+   Compiling gimli v0.33.0
+   Compiling schemars_derive v0.8.22
+   Compiling serde_urlencoded v0.7.1
+   Compiling postcard v1.1.3
+   Compiling web_atoms v0.3.0
+   Compiling tokio-rustls v0.26.6
+   Compiling cranelift-bforest v0.137.5
+   Compiling webpki-roots v1.0.12
+   Compiling anyhow v1.0.104
+   Compiling semver v1.0.28
+   Compiling schemars v0.8.22
+   Compiling zstd-sys v2.1.3+zstd.1.5.7
+   Compiling wasmparser v0.261.0
+   Compiling cranelift-codegen v0.137.5
+   Compiling markup5ever v0.40.0
+   Compiling hyper-rustls v0.27.10
+   Compiling tower-http v0.6.11
+   Compiling wasmtime-internal-versioned-export-macros v50.0.5
+   Compiling reqwest v0.12.28
+   Compiling regalloc2 v0.15.2
+   Compiling dshr-sandbox v0.3.0 (/home/maksim.guest/dshr/crates/sandbox)
+   Compiling html5ever v0.40.1
+   Compiling wasm-encoder v0.261.0
+   Compiling html2text v0.17.4
+   Compiling sha2 v0.11.1
+   Compiling object v0.40.0
+   Compiling wasmprinter v0.261.0
+   Compiling zstd-safe v8.3.0
+   Compiling aes v0.9.4
+   Compiling wit-parser v0.261.0
+   Compiling dshr-tools v0.3.0 (/home/maksim.guest/dshr/crates/tools)
+   Compiling wasmtime-environ v50.0.5
+   Compiling wasm-metadata v0.261.0
+   Compiling wit-component v0.261.0
+   Compiling wasmtime-internal-fiber v50.0.5
+   Compiling hmac v0.13.0
+   Compiling either v1.19.0
+   Compiling itertools v0.14.0
+   Compiling pbkdf2 v0.13.0
+   Compiling zstd v0.14.4
+   Compiling wasmtime-internal-wit-bindgen v50.0.5
+   Compiling lzma-rust2 v0.25.0
+   Compiling wasmtime v50.0.5
+   Compiling zopfli v0.8.4
+   Compiling sha1 v0.11.0
+   Compiling anstyle v1.0.14
+   Compiling zip v9.5.1
+   Compiling annotate-snippets v0.12.18
+   Compiling wasmtime-internal-component-macro v50.0.5
+   Compiling granit-parser v2.1.0
+   Compiling memfd v0.6.6
+   Compiling wasmtime-internal-jit-icache-coherence v50.0.5
+   Compiling futures-io v0.3.34
+   Compiling futures v0.3.34
+   Compiling serde-saphyr v2.1.1
+   Compiling dirs-sys v0.5.0
+   Compiling dshr-session v0.3.0 (/home/maksim.guest/dshr/crates/session)
+   Compiling xattr v1.7.0
+   Compiling filetime v0.2.29
+   Compiling cfb v0.16.0
+   Compiling tar v0.4.46
+   Compiling rand v0.10.3
+   Compiling dshr-session-jsonl v0.3.0 (/home/maksim.guest/dshr/crates/session-jsonl)
+   Compiling dirs v7.0.0
+   Compiling rustix-linux-procfs v0.1.1
+   Compiling md-5 v0.11.0
+   Compiling dshr-sign v0.3.0 (/home/maksim.guest/dshr/crates/sign)
+   Compiling async-stream-impl v0.3.6
+   Compiling thiserror-impl v1.0.69
+   Compiling miette-derive v7.6.0
+   Compiling wasmtime-internal-unwinder v50.0.5
+   Compiling cranelift-frontend v0.137.5
+   Compiling cranelift-native v0.137.5
+   Compiling hashlink v0.12.3
+   Compiling wasmtime-internal-cranelift v50.0.5
+   Compiling miette v7.6.0
+   Compiling yaml-rust2 v0.13.2
+   Compiling lopdf v0.48.0
+   Compiling axum-core v0.5.6
+   Compiling calamine v0.39.0
+   Compiling thiserror v1.0.69
+   Compiling async-stream v0.3.6
+   Compiling dshr-config v0.3.0 (/home/maksim.guest/dshr/crates/config)
+   Compiling dshr-compaction v0.3.0 (/home/maksim.guest/dshr/crates/compaction)
+   Compiling rust_xlsxwriter v0.102.0
+   Compiling dshr-mcp v0.3.0 (/home/maksim.guest/dshr/crates/mcp)
+   Compiling pdf-extract v0.12.1 (/home/maksim.guest/dshr/vendor/pdf-extract)
+   Compiling wasmtime-wasi-io v50.0.5
+   Compiling dshr-cordis v0.3.0 (/home/maksim.guest/dshr/crates/cordis)
+   Compiling dshr-agent v0.3.0 (/home/maksim.guest/dshr/crates/agent)
+   Compiling wasmtime-wasi v50.0.5
+   Compiling node-semver v2.2.0
+   Compiling tempfile v3.27.0
+   Compiling axum v0.8.9
+   Compiling dshr-office v0.3.0 (/home/maksim.guest/dshr/crates/office)
+   Compiling dshr-npm v0.3.0 (/home/maksim.guest/dshr/crates/npm)
+   Compiling dshr-skills v0.3.0 (/home/maksim.guest/dshr/crates/skills)
+   Compiling dshr-jobs v0.3.0 (/home/maksim.guest/dshr/crates/jobs)
+   Compiling tower-http v0.7.1
+   Compiling dshr-prompt v0.3.0 (/home/maksim.guest/dshr/crates/prompt)
+   Compiling dshr-i18n v0.3.0 (/home/maksim.guest/dshr/crates/i18n)
+   Compiling dshr-attachment v0.3.0 (/home/maksim.guest/dshr/crates/attachment)
+   Compiling dshr-llm-mock v0.3.0 (/home/maksim.guest/dshr/crates/llm-mock)
+   Compiling dshr-wasm v0.3.0 (/home/maksim.guest/dshr/crates/wasm)
+   Compiling dshr-server v0.3.0 (/home/maksim.guest/dshr/crates/server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23m 30s
+     Running unittests src/lib.rs (target/debug/build/dshr-server/988867950280910f/out/dshr_server-988867950280910f)
+
+running 42 tests
+test auth::tests::constant_time_comparison_matches_equality ... ok
+test plugin_control::tests::official_install_command_pins_the_spec_and_blocks_scripts ... ok
+test plugin_control::tests::package_names_of_non_registry_specs_fall_back_to_the_spec ... ok
+test plugin_control::tests::official_catalog_has_verified_entries_and_keeps_install_targets ... ok
+test plugin_control::tests::incompatible_official_packages_are_refused_by_name ... ok
+test plugin_index::tests::install_command_blocks_lifecycle_scripts_by_default ... ok
+test plugin_index::tests::evaluates_engines_dsh_compatibility_and_default_version ... ok
+test plugin_index::tests::normalizes_index_urls ... ok
+test plugin_index::tests::parses_git_index_sources_with_ref_and_path ... ok
+test plugin_index::tests::preview_describes_the_target_and_warns_about_lifecycle_scripts ... ok
+test auth::tests::rate_limit_evicts_stale_buckets ... ok
+test plugin_index::tests::rejects_bad_index_documents ... ok
+test plugin_index::tests::validates_a_format_one_index_and_builds_install_targets ... ok
+test plugin_index::tests::searches_and_filters_entries ... ok
+test plugin_index::tests::accepts_dsh_nulls_and_normalizes_metadata ... ok
+test plugin_registry::tests::plugin_update_respects_the_wrapper_range ... ok
+test plugin_market::tests::saves_and_loads_plugin_ratings ... ok
+test plugin_reviews::tests::summarizes_reviews_and_rejects_bad_feeds ... ok
+test queue_export_tests::export_clips_long_tool_output ... ok
+test queue_export_tests::the_self_request_uses_the_bound_interface ... ok
+test plugin_web::tests::host_bridge_is_written_private ... ok
+test setup_api::tests::listing_urls_follow_the_protocol ... ok
+test setup_api::tests::the_check_timeout_sits_between_five_and_ten_seconds ... ok
+test plugin_index::tests::validates_dsh_format_1_negative_cases_with_paths ... ok
+test security_audit::tests::same_level_is_not_a_change_and_writes_nothing ... ok
+test setup_api::tests::the_placeholder_is_typed_and_names_the_configured_route ... ok
+test skills_bridge::tests::unattached_source_loads_nothing ... ok
+test skills_bridge::tests::no_sidecars_means_no_candidates ... ok
+test skills_bridge::tests::refresh_clears_candidates_when_plugins_are_gone ... ok
+test tests::cancel_denies_every_pending_approval ... ok
+test tests::cancel_clears_every_pending_question ... ok
+test tests::a_session_runs_in_its_recorded_folder ... ok
+test tests::full_access_releases_pending_approvals ... ok
+test tests::dropping_a_pending_http_approval_removes_its_slot ... ok
+test tests::capability_is_scoped_to_one_plugin_and_expires ... ok
+test tests::tool_end_event_carries_content ... ok
+test tests::host_header_cannot_inject_into_the_asset_csp ... ok
+test turn_runtime::answer_tests::an_answer_is_honoured ... ok
+test turn_runtime::review_tests::destructive_shell_commands_are_denied_without_the_llm ... ok
+test tests::question_observer_waits_for_the_answer ... ok
+test turn_runtime::answer_tests::an_unanswered_approval_times_out_to_denial ... ok
+test plugin_index::tests::validates_public_format_one_index_when_online ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.92s
+
+     Running tests/ask_user.rs (target/debug/build/dshr-server/e7edde6db09c1359/out/ask_user-e7edde6db09c1359)
+
+running 1 test
+test answers_an_ask_user_question_over_http ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+     Running tests/auto_review.rs (target/debug/build/dshr-server/2578f15cb2322445/out/auto_review-2578f15cb2322445)
+
+running 3 tests
+test a_read_only_server_refuses_auto_review ... ok
+test a_stored_auto_review_level_is_refused_on_a_read_only_restart ... ok
+test the_reviewer_decides_and_the_decision_is_audited ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+     Running tests/http.rs (target/debug/build/dshr-server/5a86c1748a0575a0/out/http-5a86c1748a0575a0)
+
+running 57 tests
+test audit_records_full_access ... ok
+test a_finished_turn_pushes_usage_to_the_internal_feed ... ok
+test a_drain_starts_the_queued_turn_through_the_self_endpoint ... ok
+test browse_workspace_lists_only_directories ... ok
+test config_forms_address_scoped_entries ... ok
+test config_forms_persist_with_a_revision_fence ... ok
+test config_forms_reject_bad_entries_and_accept_the_internal_token ... ok
+test cors_allows_opaque_and_loopback_origins_only ... ok
+test config_forms_wait_for_the_writer_lock ... ok
+test creating_a_session_pushes_it_to_the_internal_feed ... ok
+test danger_full_does_not_bypass_read_only_server ... ok
+test default_root_serves_the_official_shell_and_legacy_keeps_leptos ... ok
+test desktop_update_reads_the_shell_state_file ... ok
+test audit_skips_noop_and_preset_only_access_changes ... ok
+test creates_session_runs_turn_and_lists_it ... ok
+test fs_dirs_lists_only_directories ... ok
+test health_reports_the_configured_language ... ok
+test internal_agents_publish_live_agents ... ok
+test internal_agents_require_the_bridge_token ... ok
+test json_rpc_session_methods ... ok
+test internal_session_events_require_the_bridge_token ... ok
+test lists_registered_tools ... ok
+test lists_installed_cordis_plugins ... ok
+test image_attachments_reach_the_session_and_are_validated ... ok
+test lists_the_featured_plugin_catalog ... ok
+test loopback_index_authenticates_the_shell_with_a_session_cookie ... ok
+test new_sessions_inherit_the_configured_default_preset ... ok
+test plugin_commands_are_listed_and_run_over_http ... ok
+test permission_requires_ack_for_danger_full ... ok
+test plugin_endpoints_accept_the_internal_bridge_token ... ok
+test plugin_manifest_ignores_escaping_dependency_keys ... ok
+test plugin_update_rejects_unknown_and_unsafe_names ... ok
+test rate_limits_api_requests ... ok
+test rejects_invalid_plugin_info_names ... ok
+test rejects_invalid_plugin_names ... ok
+test rejects_invalid_plugin_ratings ... ok
+test rejects_invalid_plugin_toggle_names ... ok
+test rejects_missing_token ... ok
+test serves_embedded_ui ... ok
+test serves_leptos_assets ... ok
+test serves_openapi ... ok
+test orchestration_mode_can_delegate_to_a_coding_subagent ... ok
+test serves_pwa_assets ... ok
+test session_delete_removes_the_journal ... ok
+test session_permission_round_trips_and_validates ... ok
+test a_large_text_attachment_passes_the_body_limit ... ok
+test session_queue_persists_and_validates ... ok
+test shell_page_has_a_content_security_policy ... ok
+test session_exports_markdown ... ok
+test session_rename_persists_and_validates ... ok
+test stores_reviews_and_aggregates ... ok
+test the_public_session_feed_requires_the_token_and_pushes_sessions ... ok
+test workspace_file_rejects_a_path_outside_the_workspace ... ok
+test turn_presets_are_validated_and_forwarded ... ok
+test the_session_list_cache_updates_after_create_and_turn ... ok
+test workspaces_round_trip_and_validate ... ok
+test text_and_pdf_attachments_reach_the_session ... ok
+
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.91s
+
+     Running tests/live_reload.rs (target/debug/build/dshr-server/4ea1e161e9a17b27/out/live_reload-4ea1e161e9a17b27)
+
+running 5 tests
+test a_failed_reload_keeps_the_old_provider_and_reports_the_error ... ok
+test a_model_write_swaps_the_provider_and_reports_applied ... ok
+test the_feed_pushes_a_snapshot_after_an_applied_write ... ok
+test an_external_config_edit_reloads_and_pushes_a_snapshot ... ok
+test the_feed_reports_a_failed_reload ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/localization.rs (target/debug/build/dshr-server/bfee0e342fd1b0b3/out/localization-bfee0e342fd1b0b3)
+
+running 6 tests
+test error_bodies_do_not_leak_credentials ... ok
+test rate_limit_error_carries_localized_message ... ok
+test http_plugin_and_market_errors_are_localized_with_stable_codes ... ok
+test embedded_settings_and_market_errors_are_localized_with_stable_codes ... ok
+test setup_and_provider_check_error_messages_are_localized ... ok
+test sse_turn_failure_is_localized_with_stable_code ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+     Running tests/model_config.rs (target/debug/build/dshr-server/ae3ff895df4b212f/out/model_config-ae3ff895df4b212f)
+
+running 4 tests
+test reports_the_active_provider_and_routes ... ok
+test rejects_unknown_routes_models_and_urls ... ok
+test base_url_can_be_cleared ... ok
+test writes_the_user_layer_and_preserves_other_keys ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests/official_bundles.rs (target/debug/build/dshr-server/0ab8bac894216a19/out/official_bundles-0ab8bac894216a19)
+
+running 3 tests
+test install_endpoint_accepts_a_compatible_official_bundle ... ok
+test lists_official_bundles_with_compatibility_and_recommendations ... ok
+test marks_installed_official_runtime_and_refuses_incompatible_installs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+
+     Running tests/plugin_index.rs (target/debug/build/dshr-server/c448b3363a214f3c/out/plugin_index-c448b3363a214f3c)
+
+running 4 tests
+test http_market_indexes_require_explicit_config_opt_in ... ok
+test manages_sources_and_searches_a_format_one_index ... ok
+test sorts_filters_pages_and_reports_engines_compatibility ... ok
+test serves_local_git_index_with_ref_and_path ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+     Running tests/plugins_live.rs (target/debug/build/dshr-server/97fdd83ef8b258b8/out/plugins_live-97fdd83ef8b258b8)
+
+running 29 tests
+test hostile_host_header_cannot_inject_the_asset_csp ... ok
+test hostile_host_cannot_inject_the_shared_runtime_csp ... ok
+test host_page_opts_into_the_shared_runtime ... ok
+test host_navigation_gets_a_token_free_capability ... ok
+test internal_host_info_lists_presets_defaults_and_workspaces has been running for over 60 seconds
+test internal_jobs_endpoint_lists_and_rejects_unknown_ids has been running for over 60 seconds
+test internal_llm_stream_returns_ndjson_chunks has been running for over 60 seconds
+test internal_session_snapshot_exposes_turn_outline_and_thread_lineage has been running for over 60 seconds
+test internal_jobs_endpoint_lists_and_rejects_unknown_ids ... ok
+test internal_host_info_lists_presets_defaults_and_workspaces ... ok
+test internal_llm_stream_returns_ndjson_chunks ... ok
+test internal_session_snapshot_exposes_turn_outline_and_thread_lineage ... ok
+test internal_session_snapshot_feeds_the_host_bridge has been running for over 60 seconds
+test lists_and_serves_client_halves has been running for over 60 seconds
+test multi_file_client_bundle_uses_capability_assets has been running for over 60 seconds
+test plain_frames_stay_network_free has been running for over 60 seconds
+test multi_file_client_bundle_uses_capability_assets ... ok
+test lists_and_serves_client_halves ... ok
+test plain_frames_stay_network_free ... ok
+test plugin_frame_unsafe_eval_is_opt_in has been running for over 60 seconds
+test plugin_routes_are_loopback_only_unless_opted_in has been running for over 60 seconds
+test plugin_routes_require_auth_and_accept_the_frame_capability has been running for over 60 seconds
+test internal_session_snapshot_feeds_the_host_bridge ... ok
+test plugin_routes_are_loopback_only_unless_opted_in ... ok
+test plugin_routes_require_auth_and_accept_the_frame_capability ... ok

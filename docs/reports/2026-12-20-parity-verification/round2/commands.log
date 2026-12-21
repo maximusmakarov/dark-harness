@@ -1,0 +1,4 @@
+cargo test -p dshr-server exit=0
+cargo check desktop exit=0
+DSHR_REQUIRE_LIVE=1 python3 scripts/web-e2e.py --binary target/debug/dshr exit=0
+python3 scripts/check-doc-pairs.py exit=0

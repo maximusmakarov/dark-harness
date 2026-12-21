@@ -1,0 +1,177 @@
+{
+ "session": "ses_01a2951b-bee4-7456-85b6-4c924a7c8f8e",
+ "records": [
+  {
+   "id": "session-open",
+   "body_prefix": "Отправьте сообщение или запустите задачу, /команды, @файлы или сеансы\nПресет\nКодинг\nДоступ\nЗапись в рабочей папке\nНастройки\nПлагины\nМаркет\nНевозможно создать рабочую область по умолчанию. Используйте "
+  },
+  {
+   "id": "format-markdown",
+   "file": "r2/markdown-full.md",
+   "expected_renderer": "markdown",
+   "dom": {
+    "renderer": "markdown",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/\nmarkdown-full.md\nMarkdown\nКод\nОбычный текст\nR2 Markdown Heading\n\nThis is bold and italic text with a link.\n\none\ntwo\n\nquot"
+   }
+  },
+  {
+   "id": "format-code",
+   "file": "r2/notes.md",
+   "expected_renderer": null,
+   "dom": {
+    "renderer": "markdown",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/\nnotes.md\nMarkdown\nКод\nОбычный текст\nNotes\n\nhello R2"
+   }
+  },
+  {
+   "id": "format-text",
+   "file": "notes.txt",
+   "expected_renderer": "text",
+   "dom": {
+    "renderer": "text",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/\nnotes.txt\n1\nalpha\n2\nbeta\n3\nalpha"
+   }
+  },
+  {
+   "id": "format-image",
+   "file": "r2/img/icon.png",
+   "expected_renderer": "image",
+   "dom": {
+    "renderer": "image",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/img/\nicon.png"
+   }
+  },
+  {
+   "id": "format-csv",
+   "file": "r2/data.csv",
+   "expected_renderer": null,
+   "dom": {
+    "renderer": "excel",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/\ndata.csv\nТаблица\nКод\nОбычный текст\nname\tvalue\na,1\t2\nmulti\nline\t3"
+   }
+  },
+  {
+   "id": "format-html",
+   "file": "r2/page.html",
+   "expected_renderer": "html",
+   "dom": {
+    "renderer": "html",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/\npage.html\nHTML\nКод\nОбычный текст"
+   }
+  },
+  {
+   "id": "format-docx",
+   "file": "r2/office/word.docx",
+   "expected_renderer": null,
+   "dom": {
+    "renderer": "office",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/office/\nword.docx\n\nI am a test document\n\nThis is page 1\n\nI am Calibri (Body) in font size 11\n\nThis is page two\n\nIt’s Arial"
+   }
+  },
+  {
+   "id": "format-xlsx",
+   "file": "r2/office/sheet.xlsx",
+   "expected_renderer": null,
+   "dom": {
+    "renderer": "office",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/office/\nsheet.xlsx\nFirst Sheet\nSheet Number 2\nSheet3\nTest spreadsheet\t\n2nd row\t2nd row 2nd column\n\t\nThis one is red\t"
+   }
+  },
+  {
+   "id": "format-pdf",
+   "file": "r2/sample.pdf",
+   "expected_renderer": "pdf",
+   "dom": {
+    "renderer": "pdf",
+    "unsupported": false,
+    "text": "/tmp/v1fixture/r2/\nsample.pdf\nsample.pdf\nИзвлечь текст\n\n\nHello PDF Page One"
+   }
+  },
+  {
+   "id": "format-unsupported",
+   "file": "r2/archive.zip",
+   "expected_renderer": null,
+   "dom": {
+    "renderer": null,
+    "unsupported": true,
+    "text": ""
+   }
+  },
+  {
+   "id": "slash-menu",
+   "open": {
+    "rows": [
+     [
+      "Файл",
+      "file"
+     ],
+     [
+      "Цель",
+      "goal",
+      "Установите или просмотрите цель для долгосрочной задачи"
+     ],
+     [
+      "План",
+      "plan",
+      "Войти в режим плана или выйти из него"
+     ],
+     [
+      "Обратная связь",
+      "feedback",
+      "Запишите отзыв об этом сеансе"
+     ],
+     [
+      "Компактный",
+      "compact",
+      "Сжать старую историю разговоров"
+     ],
+     [
+      "Разрешение",
+      "permission",
+      "Переключение настроек разрешений (режим песочницы + политика утверждения)"
+     ],
+     [
+      "Модель",
+      "model",
+      "Выберите модель для этого разговора"
+     ],
+     [
+      "Экспорт",
+      "export",
+      "Загрузите этот журнал сеанса в виде ZIP-архива."
+     ]
+    ],
+    "headings": [
+     "Добавить",
+     "Команды"
+    ],
+    "active": "dsh-slash-option-command-0",
+    "focus": "true"
+   },
+   "filtered_mod": {
+    "rows": [
+     [
+      "Модель",
+      "model",
+      "Выберите модель для этого разговора"
+     ]
+    ],
+    "headings": [
+     "Команды"
+    ],
+    "active": "dsh-slash-option-command-0",
+    "focus": "true"
+   },
+   "after_escape_menu_open": false,
+   "focus_after_escape": true
+  }
+ ]
+}

@@ -3,247 +3,248 @@
   "reference": {
     "file": "reference-ui-packages.txt",
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "tag": "dsh-v0.2.3-alpha.4",
-    "version": "0.2.3-alpha.4",
-    "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8"
+    "tag": "dsh-v0.3.0-rc.4",
+    "version": "0.3.0-rc.4",
+    "commit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+    "count": 74
   },
   "decisionOwner": "project owner",
   "decisionDate": "2026-12-17",
   "decisionSource": "docs/history/FULL-PARITY-PLAN.md FP-1 (t2, 17.12.2026): the 24 feature packages are vendored from the pinned npm reference with recorded provenance; the remaining entries carry the owner decision of 13.12.2026 (docs/C-FULL-ACCEPTANCE.md CF-1)",
   "vendored": {
     "@deepseek-ai/cordis": {
-      "version": "4.2.0-alpha.3",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/cordis/-/cordis-4.2.0-alpha.3.tgz",
-      "tarball_sha256": "b40b4ffcb98f8b3387a5fc6d6b743f1325376f85f90b107b47dc0ea987c1e03a",
-      "integrity": "sha512-ouJHIPn844K9kHUsqy48NDlzdHjZtX+tOrqUkPVcNwo5MJ/p7K495Mc3/W3w491TlUlDKl42oFUoq4ykERnKnw=="
+      "version": "4.2.1",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/cordis/-/cordis-4.2.1.tgz",
+      "tarball_sha256": "45b08bbc4ecdc78a7b78260dbedefd1c82d338720fb64eef9db2502fd07060ec",
+      "integrity": "sha512-Rjk4v00CUpqyKhH9jdvK+Y8nPLQs249EiCz363d+rApBuGsPGTreV6zP3UAsS+7D2MAmwhT4S6kk20S2Pv8Irw=="
     },
     "@deepseek-ai/dsh-client-ui-account-notifications": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-account-notifications/-/dsh-client-ui-account-notifications-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "61fded0a682813e181e679278e8884d2e31e917e6dcd6404da351b03c5868feb",
-      "integrity": "sha512-9lYrv54THB0CrmwkS+Z06anHxkOkcPyssgBfErNBdZruOAIS+Mb1JLUOt9VyQEd0dK6PZOlxzWmLhG2Lv+M0vQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-account-notifications/-/dsh-client-ui-account-notifications-0.3.0-rc.4.tgz",
+      "tarball_sha256": "2f19b593680fce2c3048aeb48abcbe304c855e481b04021a63df7da4729aa7ba",
+      "integrity": "sha512-JkU4SGp9tPX2PIUL416KvBoSQZjVEeW55mqUWMua1vvMyKHbO2NtSBiRnic3D6oTNZOD6gdimgNHNIG7ulKPvQ=="
     },
     "@deepseek-ai/dsh-client-ui-action-cards": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-action-cards/-/dsh-client-ui-action-cards-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "1dcdadce3b8b60f8818677b385a2161040d2e22c488c5a29453025b164608c45",
-      "integrity": "sha512-bTEOJWjMjneSvH3WjUfZDMW+a+Xn8ztSgf6y2kqYRtK13kGpnjp7l8GBzc1zzRCCye0AFnY5LyJGWLu74YE4eg=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-action-cards/-/dsh-client-ui-action-cards-0.3.0-rc.4.tgz",
+      "tarball_sha256": "6f4416a8aab33a6d23ab91b4c1cfc1e0766c0c372b9158520f2c4b777bb37973",
+      "integrity": "sha512-VTmnpNCgPN9lljOLkskszMtqPLvHH7oBOFz0DEW64SszN3xhb+kDUczzNMsqhBP14AuSQsQWkRIeh8wgXyygWA=="
     },
     "@deepseek-ai/dsh-client-ui-agent-preset": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-agent-preset/-/dsh-client-ui-agent-preset-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "56f18f029e200fb3ed9362e6078751660d643c1b92ae456c3cca743f70b45044",
-      "integrity": "sha512-NMAqc7Vf9JGym3genvsAVlYQAj0rdI3FI+OZjsqBwB4okb4Qy/rHZrzw266Bdkn4MOGHbGBix1Kr/hyS2c68LA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-agent-preset/-/dsh-client-ui-agent-preset-0.3.0-rc.4.tgz",
+      "tarball_sha256": "1370ff76bd42faf6337cda22bf3435e07a2897752df6a94ac70fbcccbd5b70ab",
+      "integrity": "sha512-YPAh3DNiApvnoBT71tmclp1xqtpe1kspE++p+2oHXETMrckOjiOVbOz0KmfazsRdTZ/W4cX6hLaSWQCKwQkcDQ=="
     },
     "@deepseek-ai/dsh-client-ui-agent-team": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-agent-team/-/dsh-client-ui-agent-team-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "f1d29a58cee8190a87324015c25708a6c2faa3e43f7a5b1d5d5e4eeb8085fe5b",
-      "integrity": "sha512-56HjiNPvSjlQEO5dX667PJ3A0bd9AYM8DV8djZoEUvMuX55QVEm+xrog26I4NG8Th8/69W+9ZVm+7csDhjDkQQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-agent-team/-/dsh-client-ui-agent-team-0.3.0-rc.4.tgz",
+      "tarball_sha256": "8a41f7d44b12c1f6ecc6f667d9fdbb2bdcbd4bc3c8a011738ef8f3cc42e20669",
+      "integrity": "sha512-xENhyxrY0rs44cjh301evHRJdh+LPCjy3Vpes4OktKWclzf5ckkItPLXk2Xh8guF24224OR6EYRKDZRfdyrPSg=="
     },
     "@deepseek-ai/dsh-client-ui-brand-official": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-brand-official/-/dsh-client-ui-brand-official-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "47b2a4e06f4558d5ccf65633d4b87bb51b654ed7d7fcc5643d67855d1fd77f51",
-      "integrity": "sha512-ezVmVL/O6wZYGdAubS7r4g5uuDfvZfvKVQWnVUMd1vUBibVjh2Riss8u7RUbKY6lT6IUAIAy3C0AXv6Igs8j6A=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-brand-official/-/dsh-client-ui-brand-official-0.3.0-rc.4.tgz",
+      "tarball_sha256": "34e45e486ac6f21b787a225faafbb2507507afb226f62d3be263f1202960b871",
+      "integrity": "sha512-jlfV2HqfRvezXgvxGYjmp/cFJHu0fKfJ21smKIIpUx5qscCaC2SSSI02mBsHjKds5L+KXuyaSG3ifmdkuZrTPw=="
     },
     "@deepseek-ai/dsh-client-ui-chat": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-chat/-/dsh-client-ui-chat-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "6fb29f9eeaf282cf88826e7c6d1122381838e45c9c198cea82844d8c0a898280",
-      "integrity": "sha512-RCEZcJvTQpEG7HzwOwUTYhtGKzDwVN8wvX8C0DVTXxHI3h9ydzLPWY9Y+QbnzGfw6Es8/iFV5bQMPrRRJzoSjw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-chat/-/dsh-client-ui-chat-0.3.0-rc.4.tgz",
+      "tarball_sha256": "16e06d877a53351c64ca5b9d2af967c37becbccae9e937ce7168ae5fd2aa323d",
+      "integrity": "sha512-IEJ8zadxBnRucFwzVX0lbb0ET5SvNmS/ZnrDKOVlxcqKzR//WgI9AoZB3q0epNqGOgImQspWicyMlb7V82tuoQ=="
     },
     "@deepseek-ai/dsh-client-ui-connector-account": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-connector-account/-/dsh-client-ui-connector-account-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "e928c2cd326c5dd16499c3bd8ba1a1ea1ed5987eaa2aeb9580ded6dcf43e9c56",
-      "integrity": "sha512-EMYnOYiAF3H0CsaMMU162Rle3WU6IOgXfjysKgVlU5SZjR0OKKOJ0+zREMdLCfq6AyDs+HJxoUQXpHQ3vxA9Gg=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-connector-account/-/dsh-client-ui-connector-account-0.3.0-rc.4.tgz",
+      "tarball_sha256": "1da48670bb58ad7c12cab5655f6b3e3f13215470526fae7718c4ad3fd29f2af5",
+      "integrity": "sha512-p3rJT16d/pMaSTh3ALba8Yq5dSBV6FVNXqRdL+QECKlB4m3oMaQgkAyRwMsS/nV332oR8kVMKk3gJrMg7WhkMw=="
     },
     "@deepseek-ai/dsh-client-ui-context-menu": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-context-menu/-/dsh-client-ui-context-menu-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "721b46ddd6c9fbcc4bf219983adceaa36bae6fbe05f3a139b6d4a9d835ac7c4b",
-      "integrity": "sha512-pdF2km2fn0MJj+/JBZ0JDkSGOrzZ8/VKB1VcTAocN09OX9LHyfln1gOy3PZRxlYl8EDkZs/aDJwkiZg3lNgyqw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-context-menu/-/dsh-client-ui-context-menu-0.3.0-rc.4.tgz",
+      "tarball_sha256": "7f1725b92a91ae6dca854cde617be6eb4e708d02c81f764045c734d78ac736e7",
+      "integrity": "sha512-BKmLNeybJ5oBVnE26wZUQeeuhxwmUouWRMsos+mkSh1OCVfl0UZhgdGKsHl7KngtwIOYivgtlEOC80rAS9REJA=="
     },
     "@deepseek-ai/dsh-client-ui-conversation": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-conversation/-/dsh-client-ui-conversation-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "1a310fd121068c2d96e37eba9c7cabc9ed6576ff6b8adcf78a5fd2c1fcad0e27",
-      "integrity": "sha512-gSi+2fhWvv4qykgxwTzxeGh1K+/9Lg4xlQQWfaAVDHeQByQx4WOAHVUwFyfTKfV9QO6fZw7Iz2oc4vUIg2Axsw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-conversation/-/dsh-client-ui-conversation-0.3.0-rc.4.tgz",
+      "tarball_sha256": "12fefb6afaac66c165b334942aa2f9a20fcbaaeb13bdcd5bee2f537db08e5611",
+      "integrity": "sha512-ioeslUNMnaKn11gzs2BeOJ6dgpJAL/u3nokV9+FpzUG5dcFBEV6jvC5Z1m9VX0k+mQ1kCn5/2o2K3EvpNBmcyw=="
     },
     "@deepseek-ai/dsh-client-ui-creation-recommendations": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-creation-recommendations/-/dsh-client-ui-creation-recommendations-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "f96a62e45e5c2d13e2a198a68b26b6f0278d2beb35aab6481dff119277b74869",
-      "integrity": "sha512-1NHayPL5u/oIL57YfZ4KxtZ5etCxk0vgOsomD53Oe5BsmiYkJYNXNonaUv/kMwiOHsWSOByaPiHKB5uo/X9t8A=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-creation-recommendations/-/dsh-client-ui-creation-recommendations-0.3.0-rc.4.tgz",
+      "tarball_sha256": "86d48f59fe5ba653cbfcdc335463188d9eca73fdb13ebefdf6477384380db38a",
+      "integrity": "sha512-88+jzKDAvGoe+KA6KRiDc1KsoL6KU44BIM8AiD1TjyQ2JG03a06/+YmctwBZqtrS9aTo+KyCgTOCzZyTEF/9Xw=="
     },
     "@deepseek-ai/dsh-client-ui-deliverables": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-deliverables/-/dsh-client-ui-deliverables-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "c32e34636b37afdbc6d1bfbaff77315033aa397b168db1fef335e4b6ebf24ae1",
-      "integrity": "sha512-2tfuQi2wwlr4P/UKzB11KAhmQp6nGo9ProPHa6NeDyH8ifgGHpQnlZVcqogwQ47xPESzndXoLPrmnGFwKhl9XQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-deliverables/-/dsh-client-ui-deliverables-0.3.0-rc.4.tgz",
+      "tarball_sha256": "fb25e709c6f944c6ef46005815ae6fc7351efaa0b92aa670ab48a399b5ce7150",
+      "integrity": "sha512-L25+faNGqKMEckaAt5bQcJO5M965dYF2zk09tn4NNTXtnVSE2gcfwr4C+M/0uYu/jXxSmsgZbDXqPDd1MRgKiQ=="
     },
     "@deepseek-ai/dsh-client-ui-entry-customization": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-entry-customization/-/dsh-client-ui-entry-customization-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "d4f4022dcea48bb0146c8d8cb0cf46797517f853f9a4011e9116c9d26b59c8ba",
-      "integrity": "sha512-cSvM+x9FuFCism5Uoam+lSWYb56u2qgwL7/nEaHPwalluPPJe8WCLRVmE4jQqqtDL7WXdketrDp70nIciq91fw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-entry-customization/-/dsh-client-ui-entry-customization-0.3.0-rc.4.tgz",
+      "tarball_sha256": "915143dbddf6dd80577bb5dad33bfb31e9d7b3785105961ac09365f7faa37b77",
+      "integrity": "sha512-w625rAFx5QP/UiJikcff2SAItSd5xCOx03maQQBYLnwCd66JENflFMSZrkfzd8gV1IYaE3+OIG4YqPyxTSln8w=="
     },
     "@deepseek-ai/dsh-client-ui-goal": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-goal/-/dsh-client-ui-goal-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "0a4d6a12ba7630dfdaec9db071f3c497b1c6e8903366c6cfd6a66858b63e7fd5",
-      "integrity": "sha512-rJ0uH8Us3AIUpkUYgTCtpWqEzZ4BtTaLwP9o3mbqAhuLXSVl81mCjHLBrkiQ4zVjIQN5aLicuyHbaRNF+rVTsQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-goal/-/dsh-client-ui-goal-0.3.0-rc.4.tgz",
+      "tarball_sha256": "030b6d67c8885010a4e6d7745e24fdea2c6c42a0df52c554b218b8c245827325",
+      "integrity": "sha512-e2N3abGUeII0Fip8M8wbF0uKz7a2D2UuQJoDA+2aRAd8Oukn3IP5EI+djMrIDJbsAcswHf30FbvKxbxU6XtmYQ=="
     },
     "@deepseek-ai/dsh-client-ui-jobs": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-jobs/-/dsh-client-ui-jobs-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "39aa8d4b87745a99b5572c02ea8dbb2ab6b5d4b270ec4661f528147a6fdf9b73",
-      "integrity": "sha512-vqJPqXHdHetATvp+aHAFd9uHXwDw7EQ0Zi7BVLgXMCrBxVum21ry4z48NuuN9dSCw9fjt+uOR70NUD4cKHMzIw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-jobs/-/dsh-client-ui-jobs-0.3.0-rc.4.tgz",
+      "tarball_sha256": "0258756383581c3d4f943c801eed39972d133b06a4afb318678a3aca78e83d55",
+      "integrity": "sha512-L5CDk1Pr6VXwAxXMcL0PvZKYvV1r1Fs316hWt8odJGuixFcVObCWFuecjxysKM1rlOkvx1Yo2q+BLfCQiDxyDA=="
     },
     "@deepseek-ai/dsh-client-ui-layout": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-layout/-/dsh-client-ui-layout-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "ac781dd6731b5e6df209f605b717894cdc191f9b77e38e2376d57f5fc22c1cbc",
-      "integrity": "sha512-sVz1m3eFz3BLVG/4wHYqAq8baCjipt9lCwegi7hmLJMq+qTIxzqvU7DeaYoDtjdW0pdJhzijvuroG7GB3mMx9A=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-layout/-/dsh-client-ui-layout-0.3.0-rc.4.tgz",
+      "tarball_sha256": "82f573ff28a747a1d33fbf358dc6fc80f15702bbc0f846c194262f19ba601794",
+      "integrity": "sha512-OIZ7wOKCRz+CWehZCkpQ4KS2IkKcERcpw6SRnjs4x7evjGmwEmmsQywctd9RXjp0G/uuNj3Htu9rHor78OwgvQ=="
     },
     "@deepseek-ai/dsh-client-ui-message-feedback": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-message-feedback/-/dsh-client-ui-message-feedback-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "d307c8f74e80028003e95ce0ee6dbe921e03e244e8f31b041e6cbd9dc819cc94",
-      "integrity": "sha512-fjSDxWXZu6N34yEMhLSEE++My9NeoXmbF8xLphfAykTKUe8aNmr0iEQ5DEnnf0GqQ5ZpSzCGmlOS8gJnYMtsjw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-message-feedback/-/dsh-client-ui-message-feedback-0.3.0-rc.4.tgz",
+      "tarball_sha256": "99392a1fab101af6da2f882a589babcf46a334fbc12cd6ea6fb8d5985ce6d586",
+      "integrity": "sha512-O4/bLldso+mM8eNF3vDS0IaMVR7ya1x+MRAvpfg3mLWzLFQfoVNJvc2b4Cat9Y0oVHdSvTJrus/y+8NOyNjE2g=="
     },
     "@deepseek-ai/dsh-client-ui-model-selection": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-model-selection/-/dsh-client-ui-model-selection-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "629c257758bb4cb9e949bce33f97e45c3f201a532c858f5007e7850acb1bab97",
-      "integrity": "sha512-p3s/Bw3er/cwEPnN6wFio+rvnjY6IJAHEjiFy7MFdSz6S0bYxH09yPR18vVLh4Cs+X/D1kTcOqFa7/8a2W+Jww=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-model-selection/-/dsh-client-ui-model-selection-0.3.0-rc.4.tgz",
+      "tarball_sha256": "a2b0990a7994d4646e8112d40c24cf16219479c40013b8ee8494d6295a51e88c",
+      "integrity": "sha512-MORxInFzlYVnuOk696DjitCZFh5KGyoFvEQzjV3LqelxZOgtYzsR+0KZmDZHguW4bQmzq4JfCVAUAsSQb58mcg=="
     },
     "@deepseek-ai/dsh-client-ui-open-in-app": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-open-in-app/-/dsh-client-ui-open-in-app-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "9984b040c4b42cf1fc1b9285695edfb45ad2e1dd484ba8eaf524715ef982131e",
-      "integrity": "sha512-PadX0mtYwXeXYJ2jukjuT9d7278uHV+WieXvRbtr3tmAHp3REnnI/HGLjT6st0oEILexy+jyRHwzXyPqf04N8A=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-open-in-app/-/dsh-client-ui-open-in-app-0.3.0-rc.4.tgz",
+      "tarball_sha256": "8823eebf822c17004bc8566483192e852b2269189d262ddb3c0d354425e9037f",
+      "integrity": "sha512-tY3LDFxeu5slkSe2s4QsVn7NI+pdrx1uT25kbAOViaguZKeZBok9Lxr/YGY/a2zCZB9JKShtwRZ6sZuVCPQTPQ=="
     },
     "@deepseek-ai/dsh-client-ui-permission-presets": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-permission-presets/-/dsh-client-ui-permission-presets-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "8a31ed3fc9cecb8b5a03c0e29664fa60f9cd741c2af25402f3cd496a1425e654",
-      "integrity": "sha512-wsk8EE/RXTW8rhHDVw6fZpio44K5MhoW1/lDBUgCqrh5wQsTsnC9MdQ3oAsQSLiJU7kjrrTqCiyeLhKS4RUKfA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-permission-presets/-/dsh-client-ui-permission-presets-0.3.0-rc.4.tgz",
+      "tarball_sha256": "ca8f15ffaffcb611548aae23d3426797585152c0f28276d710952a2f5f818eec",
+      "integrity": "sha512-NCipz+Ou/qgOyElfVhN/HxMHp0hppIakXyo7p8N2eFcsNARNX+jfndIBwtsrxI67im869nb861koEs/GGQpZtw=="
     },
     "@deepseek-ai/dsh-client-ui-plan": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-plan/-/dsh-client-ui-plan-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "722e1950e4d256820608dad975304553cd5f3f25af2dd932d22a1c18bf43e9c6",
-      "integrity": "sha512-goRV7PBreHHGAusOiiEOJTKiUI3PZZW1GNRb7iaQQU/TTc3fq0LmuGH7U4JCoSl9klRZ/zO0f+Qp8xq/Lhx4iA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-plan/-/dsh-client-ui-plan-0.3.0-rc.4.tgz",
+      "tarball_sha256": "780c06d806464bdc0ffed2236d4b427d07d810203f0aea2fdf492a2cad7c40d6",
+      "integrity": "sha512-aJvfnmMPWNP77awYSlK8/bqqPdUlPgnnYwBj2xKMTAYdTc84Yqhfeayu0YAwZsrlowYeXGRZg29n1n72WqwHRQ=="
     },
     "@deepseek-ai/dsh-client-ui-primitives": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-primitives/-/dsh-client-ui-primitives-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "97a066b8df6830815060e764fd4c89c8566f84a92e2ed518a2a3142a04b9455b",
-      "integrity": "sha512-wKT/QrJ+z9NDk3bVqnAo9nH/yr5GnodlQikV8HeTFz6kc+4vms48kYI/zEgcIS8c6jInIm8nNEoCoudN5PHS5Q=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-primitives/-/dsh-client-ui-primitives-0.3.0-rc.4.tgz",
+      "tarball_sha256": "31b4e36aab87eb7f002a67981566b397635a9dfdd18a791f68073482f0d1bf28",
+      "integrity": "sha512-IcHD9a4u5rx8n3+EnO9XBoQh5kUXsojIbAu460AFESArsSgnkQwG1mwtNGrU7YLycZ+MjuPjG/SN/TRHuz6h6A=="
     },
     "@deepseek-ai/dsh-client-ui-react": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-react/-/dsh-client-ui-react-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "eee2913ba1fc4047be5dc5fd4c2d5c34d95a4f24d141421729874863c43c1c45",
-      "integrity": "sha512-uJ+HWNWZGyEVDOapjkgrkLsRdR4qtnRBApaokj5Mj3Ck1nhk7Xa5IyqoRDFGSCR9GY/x6MQPlW49cQsf9ckI2w=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-react/-/dsh-client-ui-react-0.3.0-rc.4.tgz",
+      "tarball_sha256": "9054bfe36d938fbf2c30681bede1456be12178410245082912d14c7ada746594",
+      "integrity": "sha512-DWphTpAncokw1E/4U60fH9HskxDlVxwm7vFAIXnja8maP4UaFfvCq78OPI5SE85V2ibxB4RdNdT3GjbucI5avA=="
     },
     "@deepseek-ai/dsh-client-ui-reference": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-reference/-/dsh-client-ui-reference-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "02c1cd1fd68579bc4f2f55c780e2a0b6c1f10fd6cf36ba64ede128f909d9eb01",
-      "integrity": "sha512-RHNtGQaMiKGI88JkgJUTfAN5MZFPy/STOIGJ8dezxlrpST+YRwJpyMBf87gMU1puCQpn+ZhApBl3SJAjVavYhA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-reference/-/dsh-client-ui-reference-0.3.0-rc.4.tgz",
+      "tarball_sha256": "bdd8fa105a65e1a8058d5999691e1e89d386ad17499c1d192d20a2124c949af6",
+      "integrity": "sha512-SuZYX76d/CXlIdW7kcDZkBx8NlQAonY5DuFOA8Ec40bXmLBcJAytWD4SI5RBhARUMCfJ+uih9CVmH7PK4pnf8Q=="
     },
     "@deepseek-ai/dsh-client-ui-renderer": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-renderer/-/dsh-client-ui-renderer-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "79483b5f495377787475ef1b817260d21dedc1b8a38acc21938d103c84658db6",
-      "integrity": "sha512-V3Lw/OdCgYXMGUwo4d4EV6icI9WO1DtvFDyRmNhM9TmKgquGG8P+hFhOqv7YejBiaEdDKxW3WRqENufvgo3tFw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-renderer/-/dsh-client-ui-renderer-0.3.0-rc.4.tgz",
+      "tarball_sha256": "7a6fed0d3ea2293a9074e659fa10247120e45a243c03e09d7a2f790aef740d27",
+      "integrity": "sha512-I59Mj47QALCTGqI2NRIYx6c1cs6XoLUmr1Is1xv+I/MR/j3exUAjUugr80FFUDReZymew4YsYmmvztBJaQyhNQ=="
     },
     "@deepseek-ai/dsh-client-ui-responsive": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-responsive/-/dsh-client-ui-responsive-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "7406f98aef9b8dfafcfa514f4be52be75b3c914ba631ca5ab73a4a96c13224f9",
-      "integrity": "sha512-EzyOZRNa6sbXdGc8++2yDvgeZWgRnDLIV6S2zJpR3i2J5cqHl0hNJeKbCxhqkQbP4R6g1wslhH2jD35teVWkQA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-responsive/-/dsh-client-ui-responsive-0.3.0-rc.4.tgz",
+      "tarball_sha256": "08cd1f5035954a7c8433cc6c0f2e5471e78b72fe87c6f30d2324f4b4b659eb10",
+      "integrity": "sha512-M+iYUV1LUyUCnooJUDMvnJnSa3XizJpQwNGTPpX4Gn3CrnwfwC011vLMBM4AiTSCl+CtmNiE6fk3lEjy+iimLg=="
     },
     "@deepseek-ai/dsh-client-ui-schedule": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-schedule/-/dsh-client-ui-schedule-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "4c73de587770cdf96b73af82d0dd8588ed404088b31765008da40416244fba93",
-      "integrity": "sha512-KAo4Y7xrpyg7yqZm0mC3TCvvjxWXpAmsNyxKGyAK/hWdDqaXtj6IJuqQaZt3Xx3mufAR6eXQFEjw6cLh7NR3wQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-schedule/-/dsh-client-ui-schedule-0.3.0-rc.4.tgz",
+      "tarball_sha256": "537e430ddfd062fe61720c105bc9acfdf54fec842610d9bdec4e3537f986e1b4",
+      "integrity": "sha512-U82//H1pNa5Te/rFs5S246jYQfP6SVX0v7fMoQsfc4aJuIPwDGmsvDMgh1E+aNNhceB6wBM+owC2qxFb0mMzHw=="
     },
     "@deepseek-ai/dsh-client-ui-secret-mask": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-secret-mask/-/dsh-client-ui-secret-mask-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "1bf14c7ee7fb39aaebe7f574f127099d613aba684101280af5f78d0257b171c0",
-      "integrity": "sha512-eGgg6DjBgmLIDWyzGYi+p0f1mGIxi2C2E/92iBggaQV6dfQc07/IZ/98QkoFY3sd/CcVsTUmKS8yM6tfLMpGmQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-secret-mask/-/dsh-client-ui-secret-mask-0.3.0-rc.4.tgz",
+      "tarball_sha256": "600d59693cc89a8b1099a714c68f796b9eca010f1f498abb7de7c99954a47d0f",
+      "integrity": "sha512-4iV1ifKpGTWdW8qwyCR4s6qOBReAuF99FzevpsjO8lxw96ka8MDr0CXVYmUzpZYSB4x2p0HpFeW89WehK6Q8Cw=="
     },
     "@deepseek-ai/dsh-client-ui-session": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-session/-/dsh-client-ui-session-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "88acacc7c3788a82af9047cd6f734bc6379fa58f0c58cdd2908fcfee76c73fd0",
-      "integrity": "sha512-Azt4MA8+mg/g0zU4ehiKUO0EO3CZNaDjEHzmo0YzwwQf7jYyVMZcUazCx+zXc39Fie5TeyuHCpaxrlbUnvpQFQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-session/-/dsh-client-ui-session-0.3.0-rc.4.tgz",
+      "tarball_sha256": "709ebc0fc32bc8f1265bbfe2337835b8e1068ec40f008ce180e7d8364837f0e5",
+      "integrity": "sha512-AOBcd34TCz7xEV1hJ1vaArZ/do7jvrU3FH3kGdiLdoMcmCLy9shyzERq54g5jOdL9tv06TPhWMdlVlWQlHUXBg=="
     },
     "@deepseek-ai/dsh-client-ui-session-panel": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-session-panel/-/dsh-client-ui-session-panel-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "e02e634e653fadb187941d0fd50223ffd20d137803abe7a2ec2fbfdaf2e7b381",
-      "integrity": "sha512-nwbqnmwG6xcz7LnYqRN6hiICFmYOuNyWO+LE5K6y1ubVi2zTFbwyiTmawvrIfQjiSZyr2knOWF+GaREW/PcJrQ=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-session-panel/-/dsh-client-ui-session-panel-0.3.0-rc.4.tgz",
+      "tarball_sha256": "7fb2718ef6175d548047204e2f99cae62f16155bed0030296aac2ed31c81b2e0",
+      "integrity": "sha512-blukwKGLXWj/KKEC9B1YuFvr/NwSt6q8Zs9u7vAUVkE+2tfdNEdHnEYnOWDfsetnhP4WCO9AXT28H8EsnEzysw=="
     },
     "@deepseek-ai/dsh-client-ui-shortcuts": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-shortcuts/-/dsh-client-ui-shortcuts-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "c3f0b7940f58d98a2147f7c80c251d82fe27be40bb65a630639906c010de4a81",
-      "integrity": "sha512-XxR4rwwGBpez7WVcz4vbhKDCxXTYAl6F46WaEu/TM3MQaRWCp8vsRerGEtGjsOEGWrIkOQ1QuZmg82ZWA47cCw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-shortcuts/-/dsh-client-ui-shortcuts-0.3.0-rc.4.tgz",
+      "tarball_sha256": "271a2f8891347d3884d24b2fac5e26413ea87df937bba7b49268b40fc488c6de",
+      "integrity": "sha512-HZm98y6h5E0Q4MyIYM57NqrYwIrqxct+XTLQxmkVippNV+6PbSeiMBg51ZS6NoIk0lOvaVZDCNvwXQOjt+vIEQ=="
     },
     "@deepseek-ai/dsh-client-ui-sidebar": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-sidebar/-/dsh-client-ui-sidebar-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "bcf43b92725a488d0e4114bafbee9e1fd858f758817993c683f7e83ff853cbe5",
-      "integrity": "sha512-qybhgNWBfyhEF3nAOk/RNM135fl24hKFA9GArxIPcgoeO3381CLdBERriQtbSIE5PCaPRLb8SNqBEe0j/AuMFw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-sidebar/-/dsh-client-ui-sidebar-0.3.0-rc.4.tgz",
+      "tarball_sha256": "7131978d0cee5af37afbae41bfdaaef2c841de15dba747ce8ace0aa0bb3a1aee",
+      "integrity": "sha512-6/u2pBivXEjAq/wspL+xJd43u4X1/y3oaJBqXcGrJMqrIW3hk19XPAkAf5mW4DPyzu/nUv6DIKUZ6TzbShxJqA=="
     },
     "@deepseek-ai/dsh-client-ui-skill": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-skill/-/dsh-client-ui-skill-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "967ace7cbf69d7f54474fb105c84c739b9089384ac83bd9717e3689d4a87e7be",
-      "integrity": "sha512-bCQfsM1uR2nARmyU4Al/3TRdfrZ0sIxmpVaSTGjpHAX5FAp2YLsWAzMpMX5/a9KpD0wqUgoqyjIrgKfJ1Cel3w=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-skill/-/dsh-client-ui-skill-0.3.0-rc.4.tgz",
+      "tarball_sha256": "bf60bcad82c90adafc757ec436c0796990cf9aa0b174c9cc7792ecfc4a19b5c9",
+      "integrity": "sha512-rnxq8jAEVhCXrSR6SyDTGNXW9dxP5x6vIkDQIP1ln/ZGaR2MbH6cHwNv+cr+md1Kb4tzkMxJKtKBHlKs713P4Q=="
     },
     "@deepseek-ai/dsh-client-ui-slots": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-slots/-/dsh-client-ui-slots-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "affa149190ed29e3b9ff5e1b9eaac2d283a297bcc0d42afd0af294ed88086711",
-      "integrity": "sha512-pTzonkZM99bD1jarkT6p2K2LLDVyManqho6YtXNIQ93G4Hi9RPjiZ3e3lHez0ZDWIrdkCM38Du92ZoY08UkvNw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-slots/-/dsh-client-ui-slots-0.3.0-rc.4.tgz",
+      "tarball_sha256": "007edcd97ce185744b1991c2db232c5a335c3172aac1f6b9aa2b925d53f1908a",
+      "integrity": "sha512-NjJmId0TbdIcs0SPhpPxm7m9mPzqp3A3QXpjDLzXJYZ5lDiUBQGihJBHD2K/PHUaRQwbirHNHH3o28NdP/87Ug=="
     },
     "@deepseek-ai/dsh-client-ui-subagent": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-subagent/-/dsh-client-ui-subagent-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "0ce06ad909827e9067e13f813766ab1ae7c419699c87e7574ee2b89f4418628c",
-      "integrity": "sha512-NcHLMc7lFPzDGCTeaq/H6qIh8Osbw6DS1OLQ7aoOIvnioiZqFiTwAvritG62980pjVxEDhbB0xYFR71xmf7wJw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-subagent/-/dsh-client-ui-subagent-0.3.0-rc.4.tgz",
+      "tarball_sha256": "449995390000d693567b95ff3a2e2077be2fb067e65c2c4a993ae1782de2debf",
+      "integrity": "sha512-gAW10Mr1sL24I81hnmoF4XfUhFe2Hg1MPdXYJ5In2yNGNI9xysCOiyvfowz/HPAwAKkjQ0DXnYVdcDg6WXwZCw=="
     },
     "@deepseek-ai/dsh-client-ui-theme": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-theme/-/dsh-client-ui-theme-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "ee70a67b98437ccb814bdfe8bd066b9f3c69a509781bb7bca07514f9c498c53a",
-      "integrity": "sha512-9cYIi+NShvGgA5Q+uyyzaM30z5cfh0T0B5nO84GLQwjg9u/4+as2orKrNF0q9aQzh6j0wzLfEG8gg7E4YkdqaA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-theme/-/dsh-client-ui-theme-0.3.0-rc.4.tgz",
+      "tarball_sha256": "e91b242e1a7fdc986e1b9bbe6661ef30e006f10b3260ea5d905f2b1ae64fcdc2",
+      "integrity": "sha512-ILPZli59un1sCFd5NXfHYsKMDblH8yUKqSj1CbMJ/Lh7RQwlCUMvSsOpB8ggfMy2BAeZH748ShZNVCWEJHNwZw=="
     },
     "@deepseek-ai/dsh-client-ui-trajectory": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-trajectory/-/dsh-client-ui-trajectory-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "9c27b51baca77b98986297e4f73a15cbaf42f3be4b9bc950b950c6a5a07ac295",
-      "integrity": "sha512-x2W0MPj15Bf1Csc4wGtfW2uwdvZnlJJLCgTkpuwQpShVyGE+1w9PQUO9z8NEfkbFA5D/I4+oR2vavhVKVzeTsw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-trajectory/-/dsh-client-ui-trajectory-0.3.0-rc.4.tgz",
+      "tarball_sha256": "0bfc9a7f1313206a56806e345c3e9448c5a57d4e000067fa35ff506f238e7292",
+      "integrity": "sha512-W18tSR2ZLGQ/DC3GL5s+AnhCTLgTF4iL4pJHnM6/NI7Jaiqccxm7DikerCmr1nL7WDSBLPVyxLKWOUS1P8Wvqg=="
     },
     "@deepseek-ai/dsh-client-ui-workflow-run": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-workflow-run/-/dsh-client-ui-workflow-run-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "1478ab05d00b3ea5f57db25cdcf4b1780a4c027ecbec474fdcce3a4766d5dbb6",
-      "integrity": "sha512-ck2F4b3A5HRpFp9GfUHdSRefmZJU0BBj6LRvqi/ZiYexpE5WX6VLjuKX3VLjGddvR2voiouQyDxx925qJSq/OA=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-workflow-run/-/dsh-client-ui-workflow-run-0.3.0-rc.4.tgz",
+      "tarball_sha256": "e23194a5ec1342f9422547705dec6909bd7b877ae26203e940cfe5ec6903caaa",
+      "integrity": "sha512-2+9eyu8PFQO7k26KYkoKpamPRoVB5+7IBLmpJKMWTegMDZE2xaw7P3rxDhN9LzK6CuVASt7vRdLEF/nYvG3vmw=="
     },
     "@deepseek-ai/dsh-client-ui-workspace": {
-      "version": "0.2.3-alpha.4",
-      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-workspace/-/dsh-client-ui-workspace-0.2.3-alpha.4.tgz",
-      "tarball_sha256": "004e718b7745791332745873a39259995f8925e7d7e2253e7171fc099f43d5fe",
-      "integrity": "sha512-ud0XYwi/rotdj9fqOsDVzf6wODOPCOqxxcCwo4uS46449XjaB8F14snkSbPTjITs68dSSssyIg4qUF+TEIIqCw=="
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-workspace/-/dsh-client-ui-workspace-0.3.0-rc.4.tgz",
+      "tarball_sha256": "72d11662575522e45523c96550e5f374fb6e26104e8bef4c93bb31dd6f4b1851",
+      "integrity": "sha512-EPnQSugqwQuB3qxr6JiNR1szMQ7orSQqsGPJa/VvUM/439EX4+dMT+RwniBJ5xCy4d+81/g36Hn7TpIzNrw+9A=="
     },
     "zod": {
       "version": "4.6.6",
@@ -270,12 +271,39 @@
       "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
     },
     "@deepseek-ai/dsh-client-ui-commands": {
-      "status": "equivalent-in-shell",
+      "status": "implemented-in-shell",
       "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/server/assets/next/next.js, crates/web/src/ui/chat.rs, crates/web/src/approval_flow.rs",
-      "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
+      "date": "2026-12-21",
+      "source": "docs/UI-PARITY-MATRIX.md (I1/I2 sections) and docs/plans/2026-12-20-parity-integration.md",
+      "implementation": [
+        "crates/server/assets/next/commands.js",
+        "crates/server/assets/next/next.js",
+        "crates/server/src/slash_commands.rs",
+        "crates/server/tests/slash_commands.rs",
+        "scripts/web-e2e.py"
+      ],
+      "reason": "The official 0.3.0-rc.4 ui-commands client bundle is wired into the React shell from crates/server/assets/next/commands.js (ctx.commandUi, session-scope contribution, host /commands catalog via crates/server/src/slash_commands.rs). It is not kept in assets/vendor because the shell ships its own /-command menu integration; the prior equivalent-in-shell claim was false and is replaced by this concrete implementation."
+    },
+    "@deepseek-ai/dsh-client-ui-connectors": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
+    },
+    "@deepseek-ai/dsh-client-ui-cordis": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
+    },
+    "@deepseek-ai/dsh-client-ui-device-info": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
     },
     "@deepseek-ai/dsh-client-ui-directory-picker-browse": {
       "status": "equivalent-in-shell",
@@ -302,6 +330,13 @@
       "coveredBy": "crates/server/assets/next/next.js, crates/web/src/ui/chat.rs, crates/web/src/approval_flow.rs",
       "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
     },
+    "@deepseek-ai/dsh-client-ui-exec-host": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
+    },
     "@deepseek-ai/dsh-client-ui-file-actions": {
       "status": "equivalent-in-shell",
       "owner": "project owner",
@@ -319,12 +354,23 @@
       "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
     },
     "@deepseek-ai/dsh-client-ui-input-trigger": {
-      "status": "equivalent-in-shell",
+      "status": "implemented-in-shell",
       "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/server/assets/next/next.js, crates/web/src/ui/chat.rs, crates/web/src/approval_flow.rs",
-      "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
+      "date": "2026-12-21",
+      "source": "docs/UI-PARITY-MATRIX.md (I1/I2 sections) and docs/plans/2026-12-20-parity-integration.md",
+      "implementation": [
+        "crates/server/assets/next/input-trigger.js",
+        "crates/server/assets/next/next.js",
+        "scripts/web-e2e.py"
+      ],
+      "reason": "The official 0.3.0-rc.4 ui-input-trigger client bundle is wired into the React shell from crates/server/assets/next/input-trigger.js (ctx.inputTriggers; trigger detection for the /-menu). It is not kept in assets/vendor; the prior equivalent-in-shell claim was false and is replaced by this concrete implementation."
+    },
+    "@deepseek-ai/dsh-client-ui-office-frame-forwarding": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
     },
     "@deepseek-ai/dsh-client-ui-plugin-manager": {
       "status": "equivalent-in-shell",
@@ -349,6 +395,13 @@
       "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
       "coveredBy": "crates/web/src/plugins_dialog.rs, crates/web/src/plugin_market_index.rs, crates/server/src/plugin_market.rs",
       "reason": "Installed/Discover plugin management and the plugin market are implemented in the dshr shell; the upstream feature package is not vendored."
+    },
+    "@deepseek-ai/dsh-client-ui-read-aloud": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
     },
     "@deepseek-ai/dsh-client-ui-session-status": {
       "status": "equivalent-in-shell",
@@ -439,28 +492,42 @@
       "reason": "Sidebar/workspace/file surfaces are implemented in the dshr shells; the upstream sidebar feature package is not vendored."
     },
     "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": {
-      "status": "equivalent-in-shell",
+      "status": "implemented-in-shell",
       "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/web/src/sidebar.rs, crates/web/src/workspace_tree.rs, crates/server/assets/next/next.js",
-      "reason": "Sidebar/workspace/file surfaces are implemented in the dshr shells; the upstream sidebar feature package is not vendored."
+      "date": "2026-12-21",
+      "source": "docs/UI-PARITY-MATRIX.md (I1/I2 sections) and docs/plans/2026-12-20-parity-integration.md",
+      "implementation": [
+        "crates/server/assets/next/file-sidebar.js",
+        "crates/server/src/fs_api.rs",
+        "crates/office/src/lib.rs",
+        "scripts/web-e2e.py"
+      ],
+      "reason": "Document previews (Markdown, code, plain text, image, PDF, HTML, table, Office, unsupported/error states) are implemented natively in file-sidebar.js with server support in fs_api.rs and crates/office; the official package is not vendored. The prior equivalent-in-shell claim was false and is replaced by this concrete implementation."
     },
     "@deepseek-ai/dsh-client-ui-sidebar-files": {
-      "status": "equivalent-in-shell",
+      "status": "implemented-in-shell",
       "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/web/src/sidebar.rs, crates/web/src/workspace_tree.rs, crates/server/assets/next/next.js",
-      "reason": "Sidebar/workspace/file surfaces are implemented in the dshr shells; the upstream sidebar feature package is not vendored."
+      "date": "2026-12-21",
+      "source": "docs/UI-PARITY-MATRIX.md (I1/I2 sections) and docs/plans/2026-12-20-parity-integration.md",
+      "implementation": [
+        "crates/server/assets/next/file-sidebar.js",
+        "crates/server/src/fs_api.rs",
+        "crates/server/tests/workspace_files.rs",
+        "scripts/web-e2e.py"
+      ],
+      "reason": "Workspace file navigator/files page is implemented natively in file-sidebar.js against the session-scoped /v1/workspace-files/* routes in crates/server/src/fs_api.rs; the official package is not vendored. The prior equivalent-in-shell claim was false and is replaced by this concrete implementation."
     },
     "@deepseek-ai/dsh-client-ui-sidebar-right": {
-      "status": "equivalent-in-shell",
+      "status": "implemented-in-shell",
       "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/web/src/sidebar.rs, crates/web/src/workspace_tree.rs, crates/server/assets/next/next.js",
-      "reason": "Sidebar/workspace/file surfaces are implemented in the dshr shells; the upstream sidebar feature package is not vendored."
+      "date": "2026-12-21",
+      "source": "docs/UI-PARITY-MATRIX.md (I1/I2 sections) and docs/plans/2026-12-20-parity-integration.md",
+      "implementation": [
+        "crates/server/assets/next/file-sidebar.js",
+        "crates/server/assets/next/next.js",
+        "scripts/web-e2e.py"
+      ],
+      "reason": "Right-sidebar tabs/persistence/fullscreen surface is implemented natively in crates/server/assets/next/file-sidebar.js (ctx.sidebarRight, ctx.sidebarRightTabs) and registered in next.js; the official package is not vendored. The prior equivalent-in-shell claim was false and is replaced by this concrete implementation."
     },
     "@deepseek-ai/dsh-client-ui-sidebar-terminal": {
       "status": "equivalent-in-shell",
@@ -469,6 +536,13 @@
       "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
       "coveredBy": "crates/web/src/sidebar.rs, crates/web/src/workspace_tree.rs, crates/server/assets/next/next.js",
       "reason": "Sidebar/workspace/file surfaces are implemented in the dshr shells; the upstream sidebar feature package is not vendored."
+    },
+    "@deepseek-ai/dsh-client-ui-slot-inspector": {
+      "status": "accepted-gap",
+      "owner": "project owner",
+      "date": "2026-12-21",
+      "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
+      "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
     },
     "@deepseek-ai/dsh-client-ui-tool": {
       "status": "equivalent-in-shell",
@@ -486,5 +560,12 @@
       "coveredBy": "crates/server/assets/next/next.js, crates/web/src/ui/chat.rs, crates/web/src/approval_flow.rs",
       "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
     }
+  },
+  "refresh": {
+    "task": "t10 (INT)",
+    "date": "2026-12-21",
+    "from": "0.2.3-alpha.4",
+    "to": "0.3.0-rc.4",
+    "note": "38 vendored dsh-client-ui-* bundles moved to npm 0.3.0-rc.4; @deepseek-ai/cordis moved to 4.2.1; reference list 67 -> 74 packages; five R1 packages switched from the false equivalent-in-shell decision to implemented-in-shell with concrete implementation paths; seven new packages recorded as accepted-gap."
   }
 }

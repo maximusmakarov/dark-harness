@@ -140,6 +140,55 @@ Integrity: `SHA256SUMS` is required and verified with the built-in SHA-256 (no e
 
 Owner's decision (08.12.2026, confirmed 2026-12-17): notarization is not required — the product is for personal use, an ad-hoc signature is sufficient. Since round 199 the same is available in Settings → **Updates**: Stable/Beta channel, Check now / Download / Install and status (phase + version + typed error `network|disk|checksum|signature|asset|install|other`). Each step writes `<home>/desktop-update-state.json`, which the server exposes at `/v1/desktop/update` (read-only), and the web UI General shows the "Desktop update" row when the file exists. Before downloading, free space is checked (`df -k` on macOS/Linux, PowerShell `Get-PSDrive` on Windows, minimum 250 MiB), so that a full disk is an error `disk` rather than a truncated archive. After a successful Install from Settings the app exits so the helper can replace the files; on an error the window stays open with the typed status. The recovery window (Retry/Safe mode/Diagnostics/Config/plugins/profiles/Quit) and window modes (compatibility/extended/enhanced + Material) are implemented; the matrix — [PARITY.md](PARITY.en.md), the official `apps/desktop` 0.2.2-rc.3 — there too.
 
+
+## Right file sidebar and previews (DSH 0.3.0-rc.4 parity, I1)
+
+The official React shell (`/`) now has the right-side file sidebar of the installed
+DeepSeek Harness 0.3.0-rc.4 (requirements — `docs/plans/2026-12-20-dsh-parity-requirements.md` §3).
+The panel lives in the `rightbar` slot (`crates/server/assets/next/file-sidebar.js` +
+wiring in `next.js`), opens from the conversation header button and restores tabs
+per session from `localStorage['dsh.sidebar-right.v1.<sessionId>']`; column widths
+live in `localStorage['dsh.layout.widths']` (clamped, a no-op drag writes nothing).
+
+- **Opening:** a click on a file in the tree (guide → "Browse workspace files" →
+  tree) or a file link / `@` mention / `:line` reference in the chat opens the file
+  in the right panel, not a modal. The navigator beside a preview replaces that tab;
+  the files page opens a new one; reopening focuses the existing tab with a new
+  revision.
+- **Formats (React render, not `<pre>`):** Markdown (`ui.MarkdownText`: headings,
+  emphasis, lists, quotes, GFM tables, highlighted fenced code with copy, links,
+  images); Code (Shiki highlighting, line numbers, language, copy, wrap); Plain
+  text; images PNG/JPEG/GIF/WebP/BMP/ICO/SVG (blob URL, SVG only inside `<img>`);
+  PDF (native page viewer + accessible text via `pdf-extract`); HTML (static
+  sandbox: `sandbox=""` srcdoc iframe, CSP, no script/on*/href); Office
+  `.docx/.pptx/.xlsx/.xls` (structured document / slides / sheets view;
+  `.doc/.ppt` show clear LibreOffice-provider guidance); `.csv/.tsv` tables
+  (quotes, escaping, multi-line fields; Plain text/Code stay in the renderer
+  menu). Unknown binary containers (`zip`, `mp4`, …) are unsupported without a
+  read; NUL/invalid UTF-8 → `not-text`; >32 MiB → `too-large`.
+- **Controls:** "Open with" menu (only with >1 candidates), wrap (Code/Plain text
+  only, on by default), Reload (keeps scroll), loading indicator, "File changed on
+  disk" banner + Reload now, Load more past the 5000-line page and `params.line`
+  navigation with a highlight band (Code/Plain text). Tabs: close chip, closing
+  the last tab collapses the column, the sole guide tab cannot close; fullscreen
+  toggle and auto-fullscreen below 768px; `ctx.sidebarRight` exposes
+  `isFullscreen/enterFullscreen/exitFullscreen`.
+- **Server:** `crates/server/src/fs_api.rs` — `/v1/workspace-files/{stat,read,bytes,list,changes,office,pdf-text}`
+  relative to `session.header.cwd`; containment after canonicalize (Windows
+  case-insensitive, POSIX case-sensitive); `\`→`/` normalization; limits 32 MiB
+  (bytes/read), 5000 lines/2 MiB per page, 2000 listing entries, 16 MiB/250k cells
+  for the Office model. `crates/office` gained `preview()` (docx blocks, pptx
+  slides, xlsx sheets via calamine).
+- **Limits:** P2 items of R1 (`newFilePreview`/Find in file, workspace search and
+  `workspace.files`, scripted HTML, full FortuneSheet, split/float dockkit, tab
+  context menu) are not implemented and are documented in
+  `docs/UI-PARITY-MATRIX.en.md` §6. The 74-package 0.3.0-rc.4 vendor inventory is
+  handed to INT (t10).
+- **Checks:** `cargo test -p dshr-server` (incl. `tests/workspace_files.rs`),
+  `DSHR_REQUIRE_LIVE=1 python3 scripts/web-e2e.py --binary target/debug/dshr` —
+  the `I1:` block covers the tree, every format, renderer menu, wrap, reload,
+  changed banner, line navigation, fullscreen, persistence and session isolation.
+
 ## DMG
 
 `scripts/package-dmg.sh <version>` builds `dist/dshr-<version>.dmg` from the `.app` (Applications link, UDZO); the release workflow adds it to the release, notarization is not planned

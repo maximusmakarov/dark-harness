@@ -274,11 +274,16 @@ pub const fn decide_code(
         || tool == TOOL_TEAM
         || tool == TOOL_SCHEDULE
     {
-        if preset_orchestration {
+        if preset_orchestration || mode == MODE_DANGER_FULL {
             OUTCOME_ALLOW
         } else {
             OUTCOME_ASK_UNKNOWN
         }
+    } else if mode == MODE_DANGER_FULL {
+        // Full access skips approvals for unknown/MCP/plugin tools too: the
+        // policy allows the attempt, and the tool registry still rejects an
+        // unregistered name with a tool error.
+        OUTCOME_ALLOW
     } else {
         OUTCOME_ASK_UNKNOWN
     }
@@ -360,6 +365,11 @@ mod tests {
         ToolClass::Unknown,
     ];
 
+    const MODE_WORKSPACE_WRITE: u8 = 1;
+    const MODE_AUTO_REVIEW: u8 = 3;
+    const TOOL_UNKNOWN: u8 = 14;
+    const MCP_NAME: &str = "mcp__atlassian-internal__jira_search_jql";
+
     #[test]
     fn the_read_codes_are_contiguous() {
         assert_eq!(
@@ -415,6 +425,111 @@ mod tests {
                 OUTCOME_DENY_PRESET,
                 "{tool:?}"
             );
+        }
+    }
+
+    #[test]
+    fn unknown_and_mcp_names_share_the_unknown_class() {
+        assert_eq!(ToolClass::from_name("unknown"), ToolClass::Unknown);
+        assert_eq!(ToolClass::from_name(MCP_NAME), ToolClass::Unknown);
+        assert_eq!(ToolClass::from_name("Bash"), ToolClass::Unknown);
+        assert_eq!(ToolClass::from_name("bash"), ToolClass::Bash);
+    }
+
+    #[test]
+    fn mode_matrix_for_unknown_and_mcp_tools() {
+        let mcp = ToolClass::from_name(MCP_NAME);
+        for (mode, expected) in [
+            (MODE_READ_ONLY, OUTCOME_ASK_UNKNOWN),
+            (MODE_WORKSPACE_WRITE, OUTCOME_ASK_UNKNOWN),
+            (MODE_DANGER_FULL, OUTCOME_ALLOW),
+            (MODE_AUTO_REVIEW, OUTCOME_ASK_UNKNOWN),
+        ] {
+            for tool in [ToolClass::Unknown, mcp] {
+                assert_eq!(
+                    decide_code(mode, false, false, false, tool.code(), true, true),
+                    expected,
+                    "mode={mode} tool={tool:?}"
+                );
+            }
+        }
+        let inputs = |mode| PolicyInputs {
+            mode,
+            read_only_access: false,
+            preset_denies: false,
+            preset_orchestration: false,
+        };
+        let no_path = PathState {
+            present: false,
+            inside: false,
+        };
+        assert_eq!(
+            decide(inputs(Mode::DangerFull), mcp, no_path),
+            Decision {
+                verdict: Verdict::Allow,
+                reason: Reason::None,
+            }
+        );
+        for mode in [Mode::ReadOnly, Mode::WorkspaceWrite, Mode::AutoReview] {
+            assert_eq!(
+                decide(inputs(mode), mcp, no_path),
+                Decision {
+                    verdict: Verdict::Ask,
+                    reason: Reason::UnknownTool,
+                },
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn full_access_preserves_hard_guards_for_unknown_tools() {
+        assert_eq!(
+            decide_code(
+                MODE_DANGER_FULL,
+                true,
+                false,
+                false,
+                TOOL_UNKNOWN,
+                true,
+                true
+            ),
+            OUTCOME_DENY_READ_ONLY
+        );
+        assert_eq!(
+            decide_code(
+                MODE_DANGER_FULL,
+                false,
+                true,
+                false,
+                TOOL_UNKNOWN,
+                true,
+                true
+            ),
+            OUTCOME_DENY_PRESET
+        );
+    }
+
+    #[test]
+    fn orchestration_tools_are_allowed_in_full_access_without_approval() {
+        for tool in [TOOL_SUBAGENT, TOOL_WORKFLOW, TOOL_TEAM, TOOL_SCHEDULE] {
+            assert_eq!(
+                decide_code(MODE_DANGER_FULL, false, false, false, tool, true, true),
+                OUTCOME_ALLOW,
+                "tool={tool}"
+            );
+            for mode in [MODE_READ_ONLY, MODE_WORKSPACE_WRITE, MODE_AUTO_REVIEW] {
+                assert_eq!(
+                    decide_code(mode, false, false, false, tool, true, true),
+                    OUTCOME_ASK_UNKNOWN,
+                    "mode={mode} tool={tool}"
+                );
+                assert_eq!(
+                    decide_code(mode, false, false, true, tool, true, true),
+                    OUTCOME_ALLOW,
+                    "mode={mode} orchestration tool={tool}"
+                );
+            }
         }
     }
 }

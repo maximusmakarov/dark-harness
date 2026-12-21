@@ -26,6 +26,10 @@ pub enum OfficeError {
 
     #[error("office write: {0}")]
     Write(String),
+
+    /// An archive entry/materialization would exceed the preview budget.
+    #[error("office file is too large to preview safely: {0}")]
+    TooLarge(String),
 }
 
 #[must_use]
@@ -45,17 +49,113 @@ pub fn read_text(path: &Path) -> Result<String, OfficeError> {
     }
 }
 
-pub fn read_docx(path: &Path) -> Result<String, OfficeError> {
+/// Largest uncompressed XML entry read for one Office document.
+pub const MAX_PREVIEW_ENTRY_BYTES: u64 = 32 * 1024 * 1024;
+/// Total uncompressed Office XML read for one preview request.
+pub const MAX_PREVIEW_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum number of slides materialized for one presentation.
+pub const MAX_PREVIEW_SLIDES: usize = 512;
+/// Maximum zip entries inspected for one preview.
+pub const MAX_PREVIEW_ENTRIES: usize = 20_000;
+/// Preflight cap for the total declared uncompressed size of a workbook zip.
+pub const MAX_WORKBOOK_UNCOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
+
+struct UnzipBudget {
+    remaining: u64,
+    entries: usize,
+}
+
+impl UnzipBudget {
+    fn new() -> Self {
+        Self {
+            remaining: MAX_PREVIEW_TOTAL_BYTES,
+            entries: 0,
+        }
+    }
+}
+
+fn open_zip(path: &Path) -> Result<zip::ZipArchive<File>, OfficeError> {
     let file = File::open(path).map_err(|error| OfficeError::Io(error.to_string()))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|error| OfficeError::Parse(error.to_string()))?;
-    let mut document = archive
-        .by_name("word/document.xml")
-        .map_err(|error| OfficeError::Parse(format!("word/document.xml: {error}")))?;
-    let mut xml = String::new();
-    document
-        .read_to_string(&mut xml)
+    zip::ZipArchive::new(file).map_err(|error| OfficeError::Parse(error.to_string()))
+}
+
+/// Read one zip entry under the preview budget.
+///
+/// The declared uncompressed size (`ZipFile::size()`) is checked *before* any
+/// allocation, and the stream is additionally capped with `Read::take(limit+1)`
+/// so a hostile header that under-reports its size still cannot expand past
+/// the limit. Oversize is refused (`TooLarge`), never truncated.
+fn read_entry_limited(
+    archive: &mut zip::ZipArchive<File>,
+    name: &str,
+    budget: &mut UnzipBudget,
+) -> Result<String, OfficeError> {
+    budget.entries += 1;
+    if budget.entries > MAX_PREVIEW_ENTRIES {
+        return Err(OfficeError::TooLarge(format!(
+            "archive has more than {MAX_PREVIEW_ENTRIES} entries"
+        )));
+    }
+    let entry = archive
+        .by_name(name)
+        .map_err(|error| OfficeError::Parse(format!("{name}: {error}")))?;
+    let declared = entry.size();
+    let allowed = budget.remaining.min(MAX_PREVIEW_ENTRY_BYTES);
+    if declared > allowed {
+        return Err(OfficeError::TooLarge(format!(
+            "{name}: declared uncompressed size {declared} exceeds the {allowed} byte preview limit"
+        )));
+    }
+    let mut buffer = Vec::new();
+    let mut limited = entry.take(allowed.saturating_add(1));
+    limited
+        .read_to_end(&mut buffer)
         .map_err(|error| OfficeError::Io(error.to_string()))?;
+    if buffer.len() as u64 > allowed {
+        return Err(OfficeError::TooLarge(format!(
+            "{name}: uncompressed content exceeds the {allowed} byte preview limit"
+        )));
+    }
+    budget.remaining -= buffer.len() as u64;
+    String::from_utf8(buffer).map_err(|error| OfficeError::Parse(format!("{name}: {error}")))
+}
+
+/// Reject a workbook whose declared uncompressed members exceed the cap before
+/// calamine materializes them (an xlsx is a zip as well).
+fn preflight_workbook(path: &Path) -> Result<(), OfficeError> {
+    if !matches!(extension(path).as_str(), "xlsx" | "ods") {
+        return Ok(());
+    }
+    // Keep the historical `Parse` error for a missing/invalid workbook that
+    // `read_xlsx_reports_parse_error_for_missing_or_invalid_files` pins.
+    let mut archive = open_zip(path).map_err(|error| match error {
+        OfficeError::Io(message) => OfficeError::Parse(message),
+        other => other,
+    })?;
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        if index + 1 > MAX_PREVIEW_ENTRIES {
+            return Err(OfficeError::TooLarge(format!(
+                "archive has more than {MAX_PREVIEW_ENTRIES} entries"
+            )));
+        }
+        let entry = archive
+            .by_index(index)
+            .map_err(|error| OfficeError::Parse(error.to_string()))?;
+        total = total.saturating_add(entry.size());
+        if total > MAX_WORKBOOK_UNCOMPRESSED_BYTES {
+            return Err(OfficeError::TooLarge(format!(
+                "workbook declares more than {MAX_WORKBOOK_UNCOMPRESSED_BYTES} uncompressed bytes"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn read_docx(path: &Path) -> Result<String, OfficeError> {
+    let mut archive = open_zip(path)?;
+    let mut budget = UnzipBudget::new();
+    let xml = read_entry_limited(&mut archive, "word/document.xml", &mut budget)?;
 
     let mut reader = XmlReader::from_str(&xml);
     reader.config_mut().trim_text(false);
@@ -83,6 +183,7 @@ pub fn read_docx(path: &Path) -> Result<String, OfficeError> {
 }
 
 pub fn read_xlsx(path: &Path) -> Result<String, OfficeError> {
+    preflight_workbook(path)?;
     let mut workbook =
         open_workbook_auto(path).map_err(|error| OfficeError::Parse(error.to_string()))?;
     let mut output = String::new();
@@ -116,26 +217,197 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
-pub fn read_pptx(path: &Path) -> Result<String, OfficeError> {
-    let file = File::open(path).map_err(|error| OfficeError::Io(error.to_string()))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|error| OfficeError::Parse(error.to_string()))?;
-    let mut slides = archive
-        .file_names()
-        .filter_map(|name| name.ok())
-        .filter_map(|name| slide_number(&name).map(|number| (number, name.into_owned())))
-        .collect::<Vec<_>>();
-    slides.sort_by_key(|(number, _)| *number);
+/// Maximum number of worksheet cells returned for one preview request.
+pub const PREVIEW_MAX_CELLS: usize = 250_000;
+/// Maximum number of rows returned for one worksheet.
+pub const PREVIEW_MAX_ROWS: usize = 20_000;
 
+/// Structured preview model of an Office document for the file sidebar.
+///
+/// This is the Dark Harness equivalent of the reference `ui-sidebar-documentpreview`
+/// Office renderer: Word/PowerPoint become a readable document, spreadsheets a
+/// grid of sheets. It only exposes stored cell values (no recalculation).
+pub fn preview(path: &Path) -> Result<Value, OfficeError> {
+    match extension(path).as_str() {
+        "docx" => {
+            let blocks = preview_docx_blocks(path)?;
+            Ok(json!({ "kind": "document", "blocks": blocks }))
+        }
+        "pptx" => {
+            let (slides, truncated) = preview_pptx_slides(path)?;
+            Ok(json!({ "kind": "slides", "slides": slides, "truncated": truncated }))
+        }
+        "xlsx" | "xls" | "ods" => {
+            let (sheets, truncated) = preview_sheets(path)?;
+            Ok(json!({ "kind": "spreadsheet", "sheets": sheets, "truncated": truncated }))
+        }
+        other => Err(OfficeError::Unsupported(other.to_owned())),
+    }
+}
+
+fn preview_docx_blocks(path: &Path) -> Result<Vec<Value>, OfficeError> {
+    let mut archive = open_zip(path)?;
+    let mut budget = UnzipBudget::new();
+    let xml = read_entry_limited(&mut archive, "word/document.xml", &mut budget)?;
+    let mut reader = XmlReader::from_str(&xml);
+    reader.config_mut().trim_text(false);
+    let mut blocks = Vec::new();
+    let mut in_text = false;
+    let mut in_paragraph = false;
+    let mut paragraph_style = String::new();
+    let mut line = String::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(event)) => match event.name().as_ref() {
+                "w:p" => {
+                    in_paragraph = true;
+                    paragraph_style.clear();
+                    line.clear();
+                }
+                "w:t" => in_text = true,
+                "w:pStyle" => {
+                    for attribute in event.attributes().flatten() {
+                        if attribute.key.as_ref() == "w:val" {
+                            paragraph_style = attribute.value.to_string();
+                        }
+                    }
+                }
+                "w:tab" if in_paragraph => line.push('\t'),
+                "w:br" if in_paragraph => line.push('\n'),
+                _ => {}
+            },
+            Ok(Event::End(event)) => match event.name().as_ref() {
+                "w:t" => in_text = false,
+                "w:p" => {
+                    in_paragraph = false;
+                    let text = line.trim().to_owned();
+                    if !text.is_empty() {
+                        let level = heading_level(&paragraph_style);
+                        if level > 0 {
+                            blocks.push(json!({ "type": "heading", "level": level, "text": text }));
+                        } else {
+                            blocks.push(json!({ "type": "paragraph", "text": text }));
+                        }
+                    }
+                    line.clear();
+                }
+                _ => {}
+            },
+            Ok(Event::Text(text)) if in_text => line.push_str(text.as_ref()),
+            Ok(Event::Eof) => break,
+            Err(error) => return Err(OfficeError::Parse(error.to_string())),
+            _ => {}
+        }
+    }
+    Ok(blocks)
+}
+
+fn heading_level(style: &str) -> u8 {
+    let lower = style.to_ascii_lowercase();
+    if lower == "title" {
+        return 1;
+    }
+    if let Some(rest) = lower.strip_prefix("heading") {
+        let digits: String = rest.chars().filter(char::is_ascii_digit).collect();
+        if let Ok(level) = digits.parse::<u8>() {
+            return level.clamp(1, 6);
+        }
+    }
+    0
+}
+
+/// Sorted `(slide number, entry name)` pairs, scanning at most
+/// [`MAX_PREVIEW_ENTRIES`] archive names.
+fn slide_entries(archive: &mut zip::ZipArchive<File>) -> Result<Vec<(u32, String)>, OfficeError> {
+    let mut scanned = 0usize;
+    let mut slides = Vec::new();
+    for name in archive.file_names() {
+        scanned += 1;
+        if scanned > MAX_PREVIEW_ENTRIES {
+            return Err(OfficeError::TooLarge(format!(
+                "archive has more than {MAX_PREVIEW_ENTRIES} entries"
+            )));
+        }
+        let Ok(name) = name else {
+            continue;
+        };
+        if let Some(number) = slide_number(&name) {
+            slides.push((number, name.into_owned()));
+        }
+    }
+    slides.sort_by_key(|(number, _)| *number);
+    Ok(slides)
+}
+
+fn preview_pptx_slides(path: &Path) -> Result<(Vec<Value>, bool), OfficeError> {
+    let mut archive = open_zip(path)?;
+    let mut slides = slide_entries(&mut archive)?;
+    let truncated = slides.len() > MAX_PREVIEW_SLIDES;
+    if truncated {
+        slides.truncate(MAX_PREVIEW_SLIDES);
+    }
+    let mut budget = UnzipBudget::new();
+    let mut output = Vec::new();
+    for (number, name) in slides {
+        let xml = read_entry_limited(&mut archive, &name, &mut budget)?;
+        let text = pptx_text(&xml)?;
+        let paragraphs = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| Value::String(line.to_owned()))
+            .collect::<Vec<_>>();
+        output.push(json!({ "number": number, "paragraphs": paragraphs }));
+    }
+    Ok((output, truncated))
+}
+
+fn preview_sheets(path: &Path) -> Result<(Vec<Value>, bool), OfficeError> {
+    preflight_workbook(path)?;
+    let mut workbook =
+        open_workbook_auto(path).map_err(|error| OfficeError::Parse(error.to_string()))?;
+    let mut sheets = Vec::new();
+    let mut cells = 0usize;
+    let mut truncated = false;
+    for name in workbook.sheet_names().to_owned() {
+        let range = workbook
+            .worksheet_range(&name)
+            .map_err(|error| OfficeError::Parse(error.to_string()))?;
+        let mut rows = Vec::new();
+        let mut row_count = 0usize;
+        for row in range.rows() {
+            if row_count >= PREVIEW_MAX_ROWS || cells + row.len() > PREVIEW_MAX_CELLS {
+                truncated = true;
+                break;
+            }
+            cells += row.len();
+            row_count += 1;
+            rows.push(
+                row.iter()
+                    .map(cell_text)
+                    .map(Value::String)
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+        sheets.push(json!({ "name": name, "rows": rows, "columns": columns }));
+        if truncated {
+            break;
+        }
+    }
+    Ok((sheets, truncated))
+}
+
+pub fn read_pptx(path: &Path) -> Result<String, OfficeError> {
+    let mut archive = open_zip(path)?;
+    let mut slides = slide_entries(&mut archive)?;
+    if slides.len() > MAX_PREVIEW_SLIDES {
+        slides.truncate(MAX_PREVIEW_SLIDES);
+    }
+    let mut budget = UnzipBudget::new();
     let mut output = String::new();
     for (number, name) in slides {
-        let mut entry = archive
-            .by_name(&name)
-            .map_err(|error| OfficeError::Parse(error.to_string()))?;
-        let mut xml = String::new();
-        entry
-            .read_to_string(&mut xml)
-            .map_err(|error| OfficeError::Io(error.to_string()))?;
+        let xml = read_entry_limited(&mut archive, &name, &mut budget)?;
         output.push_str(&format!("## Slide {number}\n"));
         output.push_str(&pptx_text(&xml)?);
     }
@@ -1097,5 +1369,102 @@ mod tests {
                 "office_read",
             ]
         );
+    }
+
+    fn write_zip_deflated(path: &Path, entries: &[(&str, &str)]) {
+        let file = File::create(path).expect("zip file");
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, content) in entries {
+            writer.start_file(*name, options).expect("zip entry");
+            std::io::Write::write_all(&mut writer, content.as_bytes()).expect("zip write");
+        }
+        writer.finish().expect("zip finish");
+    }
+
+    #[test]
+    fn docx_zip_bomb_is_refused_as_too_large_without_reading_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("bomb.docx");
+        // 40 MiB of one repeated character: a deflate ratio far above 1000.
+        let payload = format!(
+            r#"<w:document><w:body><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:body></w:document>"#,
+            "A".repeat(40 * 1024 * 1024)
+        );
+        write_zip_deflated(&path, &[("word/document.xml", payload.as_str())]);
+        let compressed = std::fs::metadata(&path).expect("meta").len();
+        assert!(
+            compressed < 256 * 1024,
+            "the bomb fixture must compress to a tiny archive, got {compressed} bytes"
+        );
+        match preview(&path) {
+            Err(OfficeError::TooLarge(message)) => {
+                assert!(message.contains("word/document.xml"), "{message}");
+            }
+            other => panic!("expected TooLarge from preview, got {other:?}"),
+        }
+        // The plain-text office_read path refuses the same archive.
+        assert!(matches!(read_docx(&path), Err(OfficeError::TooLarge(_))));
+    }
+
+    #[test]
+    fn pptx_zip_bomb_is_refused_as_too_large() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("bomb.pptx");
+        let payload = format!(
+            r#"<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+            "B".repeat(40 * 1024 * 1024)
+        );
+        write_zip_deflated(&path, &[("ppt/slides/slide1.xml", payload.as_str())]);
+        let compressed = std::fs::metadata(&path).expect("meta").len();
+        assert!(compressed < 256 * 1024, "bomb fixture size {compressed}");
+        match preview(&path) {
+            Err(OfficeError::TooLarge(message)) => {
+                assert!(message.contains("ppt/slides/slide1.xml"), "{message}");
+            }
+            other => panic!("expected TooLarge from preview, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pptx_slide_count_is_capped() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("many.pptx");
+        let entries: Vec<(String, String)> = (0..MAX_PREVIEW_SLIDES + 3)
+            .map(|index| {
+                (
+                    format!("ppt/slides/slide{}.xml", index + 1),
+                    format!("<p:sld><a:p><a:r><a:t>slide {}</a:t></a:r></a:p></p:sld>", index + 1),
+                )
+            })
+            .collect();
+        let file = File::create(&path).expect("zip file");
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, content) in &entries {
+            writer.start_file(name.as_str(), options).expect("zip entry");
+            std::io::Write::write_all(&mut writer, content.as_bytes()).expect("zip write");
+        }
+        writer.finish().expect("zip finish");
+        let model = preview(&path).expect("preview");
+        assert_eq!(model["kind"], "slides");
+        assert_eq!(model["truncated"], true);
+        assert_eq!(
+            model["slides"].as_array().expect("slides").len(),
+            MAX_PREVIEW_SLIDES
+        );
+    }
+
+    #[test]
+    fn normal_docx_and_pptx_stay_under_the_budget() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let docx = dir.path().join("ok.docx");
+        create_docx(&docx, "Title", &["Body".into()]).expect("docx");
+        assert_eq!(preview(&docx).expect("docx preview")["kind"], "document");
+        let pptx = dir.path().join("ok.pptx");
+        create_pptx(&pptx, "Deck", &[("First".into(), vec!["one".into()])]).expect("pptx");
+        assert_eq!(preview(&pptx).expect("pptx preview")["kind"], "slides");
     }
 }

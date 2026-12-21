@@ -73,7 +73,7 @@ on 16.11.2026.
 | persistent bash, diff-view | `bash` — a persistent shell on Unix (cwd/env between calls, session isolation); Windows stateless; TUI diff details | ✅ |
 | MCP: stdio/HTTP, tools/resources/prompts/sampling, OAuth refresh, elicitation | elicitation in stdio, HTTP POST-SSE and background GET-SSE | ✅ |
 | ACP v1: sessions, permissions, fs, terminal, image/audio/resource, MCP | present; `session/list`, `session/set_mode`, `session/close`, `session/resume` | ✅ |
-| Plugins: WASM core/component, Ed25519, Cordis sidecar | Cordis: audit-log, fs grants, hot reload (watcher + endpoint); the client half — 38 official ui packages (14 core + 24 feature; React 19.3.1), contract 1.2, shell-context, SlotMap/owner-renderer/store-seats, conformance n=11; host services/config/thread — t5/t6 equivalents; installation — own resolver/CAS/lock, lifecycle policy, native addons opt-in; the remaining 29 reference packages carry owner decisions (28 equivalent-in-shell, 1 external boundary AB-2), `/` and desktop serve the official React shell (t4), Leptos is the `/legacy` fallback | ⚠️ |
+| Plugins: WASM core/component, Ed25519, Cordis sidecar | Cordis: audit-log, fs grants, hot reload (watcher + endpoint); the client half — 38 official ui packages (14 core + 24 feature; React 19.3.1), contract 1.2, shell-context, SlotMap/owner-renderer/store-seats, conformance n=11; host services/config/thread — t5/t6 equivalents; installation — own resolver/CAS/lock, lifecycle policy, native addons opt-in; the remaining 36 reference packages carry owner decisions (23 equivalent-in-shell, 5 implemented-in-shell, 7 accepted-gap, 1 external boundary AB-2), `/` and desktop serve the official React shell (t4), Leptos is the `/legacy` fallback | ⚠️ |
 | Plugin market/ecosystem (official bundles, recommendations) | `GET /v1/plugins/official` and `/v1/plugins/recommendations` (30 entries, 1 compatible; re-verified 2026-12-18), compatible entries install via `plugin npm add`, incompatible ones carry reason/missing/owner; web UI Official DSH bundles section shows the owner; reviews are local + peer-to-peer `plugins.review_federation` feeds | ⚠️ |
 | Subagents, teams, workflows, schedules, jobs (durable), LSP, Office, CUA | present | ✅ |
 | Windows sandbox/network | AppContainer by default, fail-closed; network deny-only — owner decision (`--network allow` is rejected, `ensure_network_supported`); CI runs argv/runtime tests and `the_helper_rejects_network_allow` | ✅ |
@@ -104,8 +104,8 @@ Current as of 2026-12-16 (compat-hardening t2–t14; full register — [COMPATIB
 - **C-full closed at the local owner-scope parity scope (t8 2026-12-16, t2 2026-12-17):**
   38 official ui packages (14 core + 24 feature; React 19.3.1), contract 1.2,
   shell-context v1, SlotMap/owner-renderer/store-seats/`hoc`, the official shell is the stock shell on `/` and in desktop (t4), Leptos is the
-  `/legacy` fallback; conformance n=11. Accepted boundaries: the remaining 29
-  reference packages carry owner decisions (28 equivalent-in-shell, 1 external
+  `/legacy` fallback; conformance n=11. Accepted boundaries: the remaining 36
+  reference packages carry owner decisions (23 equivalent-in-shell, 5 implemented-in-shell, 7 accepted-gap, 1 external
   boundary AB-2), builtin capture is implemented (t3), golden diffs are manual;
   `crates/server/assets/vendor/decisions.json`.
 - **Host/config/thread:** t5/t6 equivalents (`sandboxPolicy`/`spillStore`/`configEditor`
@@ -310,7 +310,7 @@ State as of 2026-12-18 (compat-hardening and full-parity-hardening t2–t18, doc
   ui packages: 14 core + 24 feature, React 19.3.1, contract 1.2, shell-context,
   SlotMap/owner-renderer, conformance n=11; the official React shell is the stock
   shell on `/` and in desktop (t4), plugin frames/slots (t16), chain/anchor/builtin
-  capture (t18); Leptos is the `/legacy` fallback; accepted boundaries — 29 reference
+  capture (t18); Leptos is the `/legacy` fallback; accepted boundaries — 36 reference
   packages with owner decisions, manual golden diff);
 - host/config/thread: t5/t6 equivalents with boundaries (see TECH-DEBT/COMPATIBILITY-GAPS);
 - installation: own pnpm-compatible resolver/CAS/lock, npm aliases,

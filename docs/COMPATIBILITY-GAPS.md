@@ -9,6 +9,25 @@
 > статус-разделы ниже, где B8 ещё назван внешним остатком, сохранены как
 > история.
 
+## Статус 21.12.2026: паритет 0.3.0-rc.4 (t10 INT)
+
+Паритет R1/I1–I3 по 0.3.0-rc.4 закрыт: правая панель файлов и preview,
+«/»-меню, Full access/unknown/MCP; ревью RV1–RV3 и V1 пройдены; вендор-инвентарь
+обновлён (74 reference-пакета, 38 вендоренных `ui-*` 0.3.0-rc.4, cordis 4.2.1,
+пять R1-пакетов — `implemented-in-shell`, 7 новых — `accepted-gap`). Отчёт:
+[plans/2026-12-20-parity-integration.md](plans/2026-12-20-parity-integration.md).
+Числовые сведения о 67 пакетах / 0.2.3-alpha.4 в исторических разделах ниже
+относятся к состоянию до t10; актуальное — `crates/server/assets/vendor/decisions.json`.
+
+Принятые ограничения (не открытые разрывы): Office `.docx/.pptx/.xlsx/.xls` —
+P1 best-effort, `.doc/.ppt` — guidance, PDF-конвертация через LibreOffice — P2;
+`newFilePreview` (CodeMirror 6/Find in file) и workspace search — P2; `/goal` —
+явная ошибка (B-07 P0 частично), `/plan off` process-local, вложения с `/plan`
+отклоняются, `/feedback` — свой synced JSONL-стор; 36 reference-пакетов не
+вендорятся по owner-решению (23 `equivalent-in-shell`, 5 `implemented-in-shell`,
+7 `accepted-gap`, 1 `external-boundary` AB-2); Windows GUI в этой сессии не
+перепроверялся (компиляция target'ов и CLI-смоук — зелёные).
+
 Реестр разрывов, ограничений и не-лучших практик, собранный аудитом
 16.12.2026 по `docs/TECH-DEBT.md`, `docs/LIMITATIONS.md`, `docs/PARITY.md`,
 `docs/COMPATIBILITY.md`, `docs/C-FULL-SPEC.md`, `docs/C-FULL-ACCEPTANCE.md`,

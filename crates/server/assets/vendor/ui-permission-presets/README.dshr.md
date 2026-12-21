@@ -1,14 +1,14 @@
 # Vendored `@deepseek-ai/dsh-client-ui-permission-presets`
 
 - **Package:** `@deepseek-ai/dsh-client-ui-permission-presets`
-- **Version:** `0.2.3-alpha.4` (the reference pin)
-- **Source:** npm tarball `deepseek-ai-dsh-client-ui-permission-presets-0.2.3-alpha.4.tgz` (sha256 `8a31ed3fc9cecb8b5a03c0e29664fa60f9cd741c2af25402f3cd496a1425e654`)
+- **Version:** `0.3.0-rc.4` (the reference pin)
+- **Source:** npm tarball `deepseek-ai-dsh-client-ui-permission-presets-0.3.0-rc.4.tgz` (sha256 `ca8f15ffaffcb611548aae23d3426797585152c0f28276d710952a2f5f818eec`)
 - **License:** MIT (see `LICENSE`)
 - **Files:** `client.js` (the official client-half bundle, source-map comment
   removed).
 - **Why vendored:** one of the 24 official feature `ui-*` packages missing from
   the design-system core; vendored from the pinned reference
-  (`reference-ui-packages.txt`, 0.2.3-alpha.4) so the shell can mount the complete
+  (`reference-ui-packages.txt`, 0.3.0-rc.4) so the shell can mount the complete
   official surface (FP-1, t2).
 - **Runtime:** the bundle registers its module with the vendor loader
   (`window.__ModuleLoader__`). The shell mounts it through the official slot

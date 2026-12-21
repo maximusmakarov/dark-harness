@@ -1,0 +1,92 @@
+   Compiling dshr-llm v0.3.0 (/home/maksim.guest/dshr/crates/llm)
+   Compiling dshr-core v0.3.0 (/home/maksim.guest/dshr/crates/core)
+   Compiling time v0.3.55
+   Compiling dshr-telemetry v0.3.0 (/home/maksim.guest/dshr/crates/telemetry)
+   Compiling dshr-sandbox v0.3.0 (/home/maksim.guest/dshr/crates/sandbox)
+   Compiling dshr-kernels v0.3.0 (/home/maksim.guest/dshr/crates/kernels)
+   Compiling dshr-tools v0.3.0 (/home/maksim.guest/dshr/crates/tools)
+   Compiling dshr-llm-mock v0.3.0 (/home/maksim.guest/dshr/crates/llm-mock)
+   Compiling dshr-session v0.3.0 (/home/maksim.guest/dshr/crates/session)
+   Compiling dshr-session-jsonl v0.3.0 (/home/maksim.guest/dshr/crates/session-jsonl)
+   Compiling dshr-compaction v0.3.0 (/home/maksim.guest/dshr/crates/compaction)
+   Compiling dshr-agent v0.3.0 (/home/maksim.guest/dshr/crates/agent)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 24s
+     Running unittests src/lib.rs (target/debug/build/dshr-agent/2bf74bd607c440fe/out/dshr_agent-2bf74bd607c440fe)
+
+running 46 tests
+test tests::a_non_normalized_workspace_resolves_to_the_real_workspace ... ok
+test tests::approval_summary_names_the_tool ... ok
+test tests::apply_patch_asks_in_read_only_mode ... ok
+test tests::ask_user_is_always_allowed ... ok
+test tests::auto_review_tests::a_denying_reviewer_denies_and_records_the_reason ... ok
+test tests::auto_review_tests::a_read_tool_never_reaches_the_reviewer ... ok
+test tests::auto_review_tests::an_allowing_reviewer_replaces_the_human_approver ... ok
+test tests::bash_is_allowed_in_danger_mode ... ok
+test tests::bash_requires_approval_outside_danger_mode ... ok
+test tests::budget_exhaustion_stops_turn ... ok
+test tests::budget_saturates_and_refuses ... ok
+test tests::ask_user_is_answered_by_the_observer ... ok
+test tests::ask_user_fails_closed_without_an_interface ... ok
+test tests::an_empty_completion_after_tools_asks_for_a_final_answer ... ok
+test tests::cancellation_clears_a_pending_approval ... ok
+test tests::cancellation_ends_turn ... ok
+test tests::cancellation_clears_a_pending_question ... ok
+test tests::full_access_access_level_overrides_mode_and_preset_for_unknown_tools ... ok
+test tests::full_access_skips_approval_for_unknown_and_mcp_tools ... ok
+test tests::cancellation_wins_a_race_with_a_ready_approval ... ok
+test tests::live_access_switches_the_policy_without_a_new_turn ... ok
+test tests::denied_bash_becomes_error_result ... ok
+test tests::missing_path_is_rejected ... ok
+test tests::preset_prompts_require_grounding_and_verification ... ok
+test tests::plan_preset_denies_writes_even_with_an_auto_approver ... ok
+test tests::preset_roles_have_distinct_tool_allowlists ... ok
+test tests::executes_tool_and_finishes ... ok
+test tests::read_only_access_denies_mutations_with_an_auto_approver ... ok
+test tests::read_is_allowed_in_every_mode ... ok
+test tests::read_only_access_denies_unknown_and_mcp_tools ... ok
+test tests::read_only_mode_escalates_writes ... ok
+test tests::read_outside_workspace_requires_approval ... ok
+test tests::search_tools_are_allowed ... ok
+test tests::subagent_tool_returns_child_text ... ok
+test tests::symlink_outside_workspace_requires_approval ... ok
+test tests::traversal_outside_workspace_escalates ... ok
+test tests::unknown_and_mcp_tools_still_ask_outside_full_access ... ok
+test tests::stops_at_max_steps ... ok
+test tests::write_inside_workspace_is_allowed ... ok
+test tests::read_only_calls_of_one_step_run_concurrently ... ok
+test tests::write_outside_workspace_can_be_approved ... ok
+test tests::write_outside_workspace_requires_approval ... ok
+test title::tests::empty_answer_is_none ... ok
+test title::tests::generates_and_sanitizes_a_title ... ok
+test tests::unregistered_mcp_tool_is_a_registry_error_in_full_access ... ok
+test tests::kernel_matches_the_original_policy_matrix ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running unittests src/lib.rs (target/debug/build/dshr-kernels/e6e0413dfd203386/out/dshr_kernels-e6e0413dfd203386)
+
+running 8 tests
+test tests::full_access_preserves_hard_guards_for_unknown_tools ... ok
+test tests::mode_matrix_for_unknown_and_mcp_tools ... ok
+test tests::orchestration_tools_are_allowed_in_full_access_without_approval ... ok
+test tests::preset_denial_precedes_the_tool_match ... ok
+test tests::read_only_denies_exactly_the_non_allowlisted_tools ... ok
+test tests::the_scalar_allowlist_matches_the_enum_helper ... ok
+test tests::the_read_codes_are_contiguous ... ok
+test tests::unknown_and_mcp_names_share_the_unknown_class ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests dshr_agent
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dshr_kernels
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0

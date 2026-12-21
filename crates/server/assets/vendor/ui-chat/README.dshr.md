@@ -1,9 +1,9 @@
 # Vendored `@deepseek-ai/dsh-client-ui-chat`
 
 - **Package:** `@deepseek-ai/dsh-client-ui-chat`
-- **Version:** `0.2.3-alpha.4` (the reference pin)
-- **Source:** npm tarball `deepseek-ai-dsh-client-ui-chat-0.2.3-alpha.4.tgz`
-  (sha256 `6fb29f9eeaf282cf88826e7c6d1122381838e45c9c198cea82844d8c0a898280`)
+- **Version:** `0.3.0-rc.4` (the reference pin)
+- **Source:** npm tarball `deepseek-ai-dsh-client-ui-chat-0.3.0-rc.4.tgz`
+  (sha256 `16e06d877a53351c64ca5b9d2af967c37becbccae9e937ce7168ae5fd2aa323d`)
 - **License:** MIT (see `LICENSE`)
 - **Files:** `client.js` (the official chat transcript view).
 - **Why vendored:** the official chat surface used by the React shell's

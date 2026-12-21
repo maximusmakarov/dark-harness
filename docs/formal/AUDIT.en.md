@@ -26,7 +26,7 @@ The verification ran in three independent layers:
 3. **Rust tests.** For each action of a TLA model there is an executable test
    ([`docs/testing/test-cases.md`](../testing/test-cases.en.md)); for the policy port
    into the kernel, a matrix equivalence test was added (4 modes × 5 access ×
-   5 presets × 17 names × 4 `path` forms = 6,800 cases) plus a separate test
+   5 presets × 18 names × 4 `path` forms = 7,200 cases) plus a separate test
    for a non-normalized workspace.
 
 ## 2. Findings
@@ -38,7 +38,7 @@ The verification ran in three independent layers:
 | **F3** | `formal/CordisSupervisor.tla` | `Call` and `FinishCall` simultaneously assigned `inflight'` and included `inflight` in `UNCHANGED`. Both actions were unexecutable: `inflight` was always empty, and `InflightSound` was vacuous. The model "proved" a property that checked no calls at all. | **High (spec)** | `inflight` removed from `UNCHANGED`; `Call`/`FinishCall` satisfiable, TLC explores 84,100 states. |
 | **F4** | `formal/ClientAssets.tla` | TTL boundary: the code accepts a ticket when `expires > now`, the model when `now <= Expiry`; `LateNeverAllowed` caught only `at > Expiry`. At the boundary `now == expires` the model allowed what the code forbids. | **Medium (spec)** | Model aligned to strict `<`; a comment added that equality means "already expired". |
 | **F5** | `docs/testing/test-cases.md` | AGT-08 ("cancellation with a pending approval clears waiters") was marked ✅ without an automated test. | **Medium (docs)** | Two tests added (F1), status confirmed. |
-| **F6** | `formal/ApprovalGate.tla` | The `never` policy in the model allows everything, while `DangerFull` in the code still asks for unknown tools and writes outside the workspace. The model is a lower bound of "asking", not an exact trace. | Low | Documented in the abstractions section; the safety property `NoUnapprovedExecution` is checked only for `Policy="ask"`, which is the contract. |
+| **F6** | `formal/ApprovalGate.tla` | The `never` policy in the model allows everything, while `DangerFull` in the code still asks for writes outside the workspace. Unknown/MCP tools no longer ask in `DangerFull` (R1, option A, 20.12.2026: `decide_code` turns `OUTCOME_ASK_UNKNOWN` into `OUTCOME_ALLOW`; the read-only/preset/path guards are preserved). The model is a lower bound of "asking", not an exact trace. | Low | Documented in the abstractions section; the safety property `NoUnapprovedExecution` is checked only for `Policy="ask"`, which is the contract. The unknown/MCP gap is closed. |
 | **F7** | `crates/cordis` | The model has an explicit `failed`/`Crash` phase, while the implementation notices sidecar death lazily (on a call error) and does not set a phase. This is an abstraction, not a safety violation: tools remain registered, calls fail, reload recovers. | Low | Documented; the model's `Retry` models recovery from such a failure. |
 | **F8** | `formal/anneal` | Anneal alpha verifies only `dshr-kernels::read_only_allowed_code` (Profile v1): safety/termination **and** its functional postcondition `read_only_guard`; the full `decide_code` policy remains out of scope. The functional part of the policy is covered by TLA and the matrix equivalence test. | Boundary | `Spec.lean`/README record the boundary; receipt (round 249) without `trivial_property`. |
 | **F9** | `formal/anneal` | An attempt to close the functional contract (round 240) exposed the tool's boundary: `decide_code` does not pass `AutoProve` even after inlining the scalar guard (`autoVerifyAcyclic` is not equal to `true`), and the `read_only_allowed_code` postcondition requires a manual `Executes` derivation. | Closed (round 249) | `Specs.property = read_only_guard` proven (`evalStep_of_single_frame` + `Anneal.LoopInv.evalStatement_assign_binaryOp`); receipt without `trivial_property`. `decide_code` remains out of scope. |
@@ -75,9 +75,20 @@ The verification ran in three independent layers:
 
 ### Rust tests
 
-- `kernel_matches_the_original_policy_matrix` — 6,800 combinations
-  (4 modes × 5 access × 5 presets × 17 names × 4 `path` forms): verdict and
-  reason text match the old implementation.
+- `kernel_matches_the_original_policy_matrix` — 7,200 combinations
+  (4 modes × 5 access × 5 presets × 18 names × 4 `path` forms, including
+  `mcp__atlassian-internal__jira_search_jql`): verdict and reason text match the
+  old implementation.
+- `full_access_skips_approval_for_unknown_and_mcp_tools`,
+  `unknown_and_mcp_tools_still_ask_outside_full_access`,
+  `unregistered_mcp_tool_is_a_registry_error_in_full_access` — R1 option A:
+  `DangerFull` does not request approval for unknown/MCP, other modes still ask,
+  and an unregistered name comes back as a registry error
+  (`invalid arguments: unknown tool '<name>'`) without executing. The kernel
+  unit tests `mode_matrix_for_unknown_and_mcp_tools`,
+  `full_access_preserves_hard_guards_for_unknown_tools` and
+  `orchestration_tools_are_allowed_in_full_access_without_approval` pin the mode
+  matrix and the preserved guards.
 - `cancellation_clears_a_pending_approval` — cancellation does not execute the tool,
   adds a paired `ToolResult{cancelled}` and writes `TurnEnd{Cancelled}`.
 - `cancellation_clears_a_pending_question` — cancellation during `ask_user`

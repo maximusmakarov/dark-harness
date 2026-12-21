@@ -1,0 +1,11 @@
+progress 25 / 245
+progress 50 / 245
+progress 75 / 245
+progress 100 / 245
+progress 125 / 245
+progress 150 / 245
+progress 175 / 245
+progress 200 / 245
+progress 225 / 245
+{"tools_total": 247, "invoked": 245, "excluded": ["ask_user", "mcp__memory-service__memory_cleanup"], "invalid_args_forced": ["mcp__memory-service__memory_delete", "mcp__memory-service__memory_distill", "mcp__postgres-redos03__query", "mcp__postgres-redos08__query", "mcp__project-knowledge__collect_tests", "mcp__tla__tla_run"], "done": 245, "timeouts": [], "errors": [], "is_error_true": 198, "is_error_false": 47, "elapsed_seconds": 35.3}
+sweep exit=0

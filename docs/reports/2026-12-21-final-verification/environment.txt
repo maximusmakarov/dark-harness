@@ -1,0 +1,15 @@
+date_utc=2026-12-20T22:35:20Z
+head=d5a481357d57b18fe9dca7048bb5f254e52169b6
+status_count=235
+sha256: fea6ec00ef71ad56144959d6fa2f1c4389f7eba41ade85bf48f62d750878b2b5  target/debug/dshr
+sha256: 3fa26733feeb61beca0b518908f54db512e55bf87107d06c85d6f5c8205ef8db  dist/dshr
+mtime: Dec 21 01:22:31 2026 target/debug/dshr
+mtime: Dec 21 01:30:45 2026 dist/dshr
+mtime: Dec 21 00:18:07 2026 crates/server/assets/next/next.js
+mtime: Dec 21 01:18:08 2026 crates/server/assets/next/file-sidebar.js
+mtime: Dec 21 01:22:17 2026 crates/server/assets/runtime/bootstrap.js
+mtime: Dec 21 01:16:30 2026 crates/server/assets/vendor/ui-layout/client.js
+mtime: Dec 21 01:25:47 2026 scripts/web-e2e.py
+mtime: Dec 21 01:16:49 2026 crates/server/assets/vendor/decisions.json
+node=/opt/homebrew/bin/node v26.13.0
+vendor_packages=38

@@ -4144,6 +4144,8 @@
       "@deepseek-ai/dsh-client-ui-workspace",
       "@deepseek-ai/dsh-client-ui-conversation",
       "@deepseek-ai/dsh-client-ui-chat",
+      "@deepseek-ai/dsh-client-ui-input-trigger",
+      "@deepseek-ai/dsh-client-ui-commands",
     ];
     var loaded = {};
     for (var index = 0; index < modulesToLoad.length; index += 1) {
@@ -4547,13 +4549,113 @@
         });
       },
     };
+    function triggerSessionExport(sessionId) {
+      try {
+        var link = document.createElement("a");
+        link.href = "/v1/sessions/" + encodeURIComponent(sessionId) + "/export?token=" + encodeURIComponent(token) + "&format=zip";
+        link.download = sessionId + ".zip";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(function () {
+          if (link.parentNode) link.parentNode.removeChild(link);
+        }, 0);
+        window.__dshrLastExport = sessionId;
+      } catch (error) {
+        window.__dshrExportError = String(error && error.message || error);
+      }
+    }
+    function sessionCommandFetch(sessionId, suffix, method, body) {
+      var headers = { Authorization: "Bearer " + token };
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      return fetch(
+        "/v1/sessions/" + encodeURIComponent(sessionId) + suffix,
+        {
+          method: method,
+          headers: headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+      )
+        .then(function (response) {
+          return response.text().then(function (text) {
+            var data = null;
+            try { data = text ? JSON.parse(text) : null; } catch (ignored) { data = null; }
+            if (!response.ok) {
+              return {
+                ok: false,
+                error: {
+                  code: "HTTP_" + response.status,
+                  message: String((data && (data.error || data.message)) || ("HTTP " + response.status)),
+                },
+              };
+            }
+            return { ok: true, value: data };
+          });
+        })
+        .catch(function (error) {
+          return {
+            ok: false,
+            error: { code: "COMMAND_FAILED", message: String(error && error.message || error) },
+          };
+        });
+    }
+    var sessionCommandsRemote = {
+      list: function (sessionId) {
+        return sessionCommandFetch(sessionId, "/commands", "GET").then(function (result) {
+          if (!result.ok) return result;
+          var data = result.value;
+          var list = data && Array.isArray(data.commands)
+            ? data.commands
+            : (Array.isArray(data) ? data : []);
+          return { ok: true, value: list };
+        });
+      },
+      execute: function (sessionId, line, attachments) {
+        var payload = {
+          line: String(line || ""),
+          attachments: Array.isArray(attachments) ? attachments : [],
+        };
+        return sessionCommandFetch(sessionId, "/commands/execute", "POST", payload).then(function (result) {
+          if (!result.ok) return result;
+          var data = result.value || {};
+          if (data.matched === false) return { ok: true, value: undefined };
+          var name = String(line || "").trim().replace(/^\//, "").split(/\s/)[0];
+          if (name === "export" && data.result && data.result.kind === "success") {
+            triggerSessionExport(sessionId);
+          }
+          return {
+            ok: true,
+            value: {
+              commandId: "command-" + Date.now() + "-" + Math.random().toString(16).slice(2),
+              result: data.result || { kind: "success" },
+            },
+          };
+        });
+      },
+    };
+    var remoteListeners = Object.create(null);
+    function remoteOn(event, listener) {
+      var name = String(event);
+      if (typeof listener !== "function") return function () {};
+      var bucket = remoteListeners[name] || (remoteListeners[name] = []);
+      bucket.push(listener);
+      return function () {
+        var list = remoteListeners[name];
+        if (!list) return;
+        var at = list.indexOf(listener);
+        if (at >= 0) list.splice(at, 1);
+      };
+    }
     ctx.provide("remote", {
       $host: hostFacts,
+      $on: remoteOn,
       directoryPicker: directoryPicker,
       session: {},
+      commands: sessionCommandsRemote,
     });
     ctx.provide("remote.directoryPicker", directoryPicker);
     ctx.provide("remote.session", {});
+    ctx.provide("remote.commands", sessionCommandsRemote);
     ctx.provide("fileUpload", {
       upload: function (sessionId, file, name, signal, onProgress) {
         return readUpload(file, file.type, name, onProgress);
@@ -4566,98 +4668,19 @@
       profiles: [],
       state: connectionState,
     });
-    var fileViewer = nextLive(null);
-    window.__nextFileViewer = fileViewer;
-    function openFileResource(address) {
-      var match = /^dsh-resource:\/\/file\/session\/[^/]+\/(.+)$/.exec(String(address));
-      if (!match) return;
-      var path = decodeURIComponent(match[1]);
-      var title = path.split("/").filter(Boolean).pop() || path;
-      fileViewer.set({ loading: true, path: path, title: title });
-      fetch("/v1/workspace/file?path=" + encodeURIComponent(path), {
-        headers: { Authorization: "Bearer " + token },
-      })
-        .then(function (response) {
-          if (!response.ok) throw new Error("HTTP " + response.status);
-          return response.json();
+    // Right-side file sidebar (I1): the native equivalent of the reference
+    // ui-sidebar-right / ui-sidebar-files / ui-sidebar-documentpreview packages.
+    // `file-sidebar.js` is loaded before this script and defines the factory.
+    var fileSidebar = typeof window.__DSHR_FILE_SIDEBAR__ === "function"
+      ? window.__DSHR_FILE_SIDEBAR__({
+          ctx: ctx,
+          token: token,
+          environment: environment,
+          hostFacts: hostFacts,
+          locale: locale.face,
         })
-        .then(function (data) {
-          fileViewer.set({
-            loading: false,
-            path: data.path || path,
-            title: title,
-            content: data.content || "",
-            truncated: data.truncated === true,
-          });
-        })
-        .catch(function (error) {
-          fileViewer.set({
-            loading: false,
-            path: path,
-            title: title,
-            error: String(error && error.message || error),
-          });
-        });
-    }
-    function FileViewer() {
-      var state = React.useSyncExternalStore(fileViewer.subscribe, fileViewer.getSnapshot);
-      if (state === null) return null;
-      return h(
-        "div",
-        {
-          id: "next-file-viewer",
-          style: {
-            display: "flex",
-            flexDirection: "column",
-            height: "100%",
-            minWidth: "280px",
-            borderLeft: "0.5px solid var(--dsw-alias-border-l2, #333)",
-          },
-        },
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "8px 12px",
-              borderBottom: "0.5px solid var(--dsw-alias-border-l2, #333)",
-              fontSize: "13px",
-            },
-          },
-          h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" } }, state.title || state.path),
-          h(
-            "button",
-            {
-              type: "button",
-              "aria-label": "Close file viewer",
-              onClick: function () { fileViewer.set(null); },
-            },
-            "×",
-          ),
-        ),
-        h(
-          "pre",
-          {
-            style: {
-              flex: 1,
-              margin: 0,
-              padding: "12px",
-              overflow: "auto",
-              whiteSpace: "pre-wrap",
-              wordBreak: "break-word",
-              font: "12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace",
-            },
-          },
-          state.loading
-            ? "Loading…"
-            : state.error
-              ? "Failed: " + state.error
-              : state.content + (state.truncated ? "\n… (truncated)" : ""),
-        ),
-      );
-    }
+      : null;
+    window.__dshrFileSidebar = fileSidebar ? fileSidebar.api : null;
     function UserImages(props) {
       var images = props.images || [];
       var loadImage = props.loadImage;
@@ -4924,11 +4947,8 @@
         ),
       );
     }
-    ctx.provide("sidebarRight", {
-      openContent: function () {},
-      openResource: openFileResource,
-      openTab: function () {},
-    });
+    ctx.provide("sidebarRight", fileSidebar.service);
+    ctx.provide("sidebarRightTabs", fileSidebar.tabs);
     ctx.provide("fileDrag", { actions: createFileDragActions() });
     function updateWorkspaces(mutate) {
       var current = workspacesState.getSnapshot();
@@ -5153,6 +5173,409 @@
       runtime: {},
     });
     window.__nextShellContext = ctx;
+
+    // -----------------------------------------------------------------------
+    // I2 (t4): the official `/` trigger pipeline and command UI (DSH
+    // 0.3.0-rc.4). The vendored packages provide detection, filtering,
+    // grouping, keyboard/ARIA, popupSelect and dispatch; this block supplies
+    // the session-scope/remote.commands adapters and the three client
+    // contributions the reference business packages own for this build
+    // (/model popup, /permission popup decoration, /feedback dialog).
+    // -----------------------------------------------------------------------
+    var slashErrors = [];
+    window.__nextSlashErrors = slashErrors;
+    function slashError(error) {
+      var text = String((error && error.stack) || error);
+      slashErrors.push(text);
+      if (window.console) console.error("[dshr slash]", error);
+    }
+    function slashText(en, ru) {
+      return currentUiLanguage() === "ru" ? ru : en;
+    }
+    function focusComposerFor(sessionId) {
+      try {
+        var actx = environment.sessions.scope(sessionId);
+        var conversation = actx ? actx.get("conversation") : ctx.get("conversation");
+        if (actx && conversation && conversation.input && typeof conversation.input.for === "function") {
+          conversation.input.for(actx).focus();
+          return;
+        }
+      } catch (ignored) {}
+      try {
+        var input = document.querySelector("[data-composer-input]");
+        if (input && typeof input.focus === "function") input.focus();
+      } catch (ignored) {}
+    }
+    function selectModel(optionId, sessionId) {
+      var cut = optionId.indexOf("/");
+      if (cut <= 0) return Promise.reject(new Error("malformed model option"));
+      var provider = optionId.slice(0, cut);
+      var model = optionId.slice(cut + 1);
+      return fetch("/v1/config/model", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: provider, model: model }),
+      }).then(function (response) {
+        if (!response.ok) throw new Error("Could not save the model (HTTP " + response.status + ")");
+        return response.json().catch(function () { return {}; });
+      }).then(function () {
+        return fetch("/v1/sessions", { headers: { Authorization: "Bearer " + token } });
+      }).then(function (response) { return response.ok ? response.json() : null; }).then(function (data) {
+        if (data && Array.isArray(data.sessions) && typeof environment.setSessions === "function") {
+          data.sessions.forEach(function (session) {
+            if (session && session.id === sessionId) session.model = model;
+          });
+          environment.setSessions(data.sessions);
+        }
+        window.__dshrLastModel = { provider: provider, model: model };
+      });
+    }
+    function loadModelOptions() {
+      return fetch("/v1/config/providers", {
+        headers: { Authorization: "Bearer " + token },
+      }).then(function (response) {
+        if (!response.ok) throw new Error("Could not load the model catalog (HTTP " + response.status + ")");
+        return response.json();
+      }).then(function (data) {
+        var rows = [];
+        var active = (data && data.active) || {};
+        var providers = Array.isArray(data && data.providers) ? data.providers : [];
+        providers.forEach(function (provider) {
+          if (!provider) return;
+          var models = Array.isArray(provider.models) ? provider.models : [];
+          models.forEach(function (model) {
+            if (!model || !model.id) return;
+            var option = {
+              id: String(provider.id) + "/" + String(model.id),
+              label: String(model.name || model.id),
+              group: { name: String(provider.id), label: String(provider.display_name || provider.id) },
+            };
+            if (active.provider === provider.id && active.model === model.id) option.active = true;
+            rows.push(option);
+          });
+        });
+        return rows;
+      });
+    }
+    function readSessionAccess(sessionId) {
+      var headers = { Authorization: "Bearer " + token };
+      return Promise.all([
+        fetch("/v1/health", { headers: headers }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+        fetch("/v1/sessions/" + encodeURIComponent(sessionId) + "/permission", { headers: headers })
+          .then(function (r) { return r.ok ? r.json() : {}; })
+          .catch(function () { return {}; }),
+      ]).then(function (pair) {
+        var health = pair[0] || {};
+        var permission = pair[1] || {};
+        var preset = permission.preset || health.default_preset || "coding";
+        var access = permission.access;
+        if (!access) {
+          if (preset === "coding") {
+            access = (health.access && health.access.mode) || health.permission_mode || "workspace_write";
+          } else {
+            access = "read_only";
+          }
+        }
+        return access;
+      });
+    }
+    var PERMISSION_ROWS = [
+      { id: "read-only", access: "read_only", en: "Read Only", ru: "Только чтение" },
+      { id: "workspace-write", access: "workspace_write", en: "Workspace Write", ru: "Запись в рабочей области" },
+      { id: "danger-full-access", access: "danger_full", en: "Full access", ru: "Полный доступ", confirm: true },
+      { id: "auto", access: "auto_review", en: "Auto review", ru: "Автопроверка", confirm: "auto" },
+    ];
+    function permissionConfirmation(kind) {
+      if (kind === "auto") {
+        return {
+          title: slashText("Enable Auto review (experimental)?", "Включить автопроверку (экспериментально)?"),
+          description: slashText(
+            "Auto review runs without a sandbox. Before every native tool call and PTC inner call, the same model as the current agent reviews whether to allow it; you approve or reject each call it denies. This feature is experimental, can falsely allow or deny actions, and uses additional tokens.",
+            "Автопроверка выполняется без песочницы. Перед каждым вызовом встроенного инструмента и внутренним вызовом PTC та же модель, что у текущего агента, решает, разрешить ли его; отклонённые вызовы подтверждаете или отклоняете вы. Функция экспериментальная: возможны ошибочные разрешения или отказы, а также дополнительные затраты токенов.",
+          ),
+          acknowledgeLabel: slashText("I understand these risks and want to continue", "Я понимаю эти риски и хочу продолжить"),
+          cancelLabel: slashText("Cancel", "Отмена"),
+          confirmLabel: slashText("Enable Auto review", "Включить автопроверку"),
+        };
+      }
+      return {
+        title: slashText("Enable Full access?", "Включить полный доступ?"),
+        description: slashText(
+          "Full access lets new sessions reduce confirmation steps and perform more actions directly, including sensitive operations, file changes, or external commands. Only use it when you trust subsequent tasks.",
+          "Полный доступ позволяет новым сеансам сократить количество шагов подтверждения и напрямую выполнять больше действий, включая конфиденциальные операции, изменение файлов или внешние команды. Используйте его только в том случае, если вы доверяете последующим задачам.",
+        ),
+        acknowledgeLabel: slashText("I understand the risks and want to continue", "Я понимаю риски и хочу продолжить"),
+        cancelLabel: slashText("Cancel", "Отмена"),
+        confirmLabel: slashText("Enable Full access", "Включить полный доступ"),
+      };
+    }
+    function loadPermissionOptions(sessionId) {
+      return readSessionAccess(sessionId).then(function (currentAccess) {
+        return PERMISSION_ROWS.map(function (row) {
+          var option = {
+            id: row.id,
+            label: slashText(row.en, row.ru),
+            detail: accessT("access.desc." + row.access),
+          };
+          if (row.access === currentAccess) option.active = true;
+          if (row.access === "auto_review") option.badge = slashText("EXP", "ЭКСП");
+          if (row.confirm) option.confirmation = permissionConfirmation(row.confirm);
+          return option;
+        });
+      });
+    }
+    function switchPermission(optionId, sessionId) {
+      return sessionCommandsRemote.execute(sessionId, "/permission " + optionId, []).then(function (result) {
+        if (!result.ok) throw new Error((result.error && result.error.message) || "permission switch failed");
+        if (!result.value || !result.value.result || result.value.result.kind === "error") {
+          throw new Error((result.value && result.value.result && result.value.result.text) || "permission switch failed");
+        }
+      });
+    }
+    // A compact feedback dialog mirrors the official bare `/feedback` action.
+    var feedbackStore = (function () {
+      var snapshot = { open: false, sessionId: null, draft: "", error: "", busy: false };
+      var listeners = new Set();
+      function publish(next) {
+        snapshot = next;
+        listeners.forEach(function (listener) { try { listener(); } catch (ignored) {} });
+      }
+      return {
+        getSnapshot: function () { return snapshot; },
+        subscribe: function (listener) {
+          listeners.add(listener);
+          return function () { listeners.delete(listener); };
+        },
+        open: function (sessionId) {
+          publish({ open: true, sessionId: sessionId, draft: "", error: "", busy: false });
+        },
+        close: function () {
+          publish({ open: false, sessionId: snapshot.sessionId, draft: "", error: "", busy: false });
+        },
+        edit: function (draft) {
+          publish(Object.assign({}, snapshot, { draft: draft, error: "" }));
+        },
+        busy: function (busy) {
+          publish(Object.assign({}, snapshot, { busy: busy, error: busy ? "" : snapshot.error }));
+        },
+        fail: function (error) {
+          publish(Object.assign({}, snapshot, { busy: false, error: error }));
+        },
+      };
+    })();
+    var feedbackRoot = null;
+    function FeedbackDialog() {
+      var state = React.useSyncExternalStore(
+        feedbackStore.subscribe,
+        feedbackStore.getSnapshot,
+        feedbackStore.getSnapshot,
+      );
+      if (!state.open) return null;
+      function close() {
+        var sessionId = state.sessionId;
+        feedbackStore.close();
+        if (sessionId) focusComposerFor(sessionId);
+      }
+      function submit() {
+        var text = state.draft.trim();
+        if (!text) {
+          feedbackStore.fail(slashText("Feedback text is required.", "Введите текст отзыва."));
+          return;
+        }
+        if (state.busy) return;
+        feedbackStore.busy(true);
+        sessionCommandsRemote.execute(state.sessionId, "/feedback " + text, []).then(function (result) {
+          if (!result.ok) throw new Error((result.error && result.error.message) || "feedback failed");
+          if (!result.value || !result.value.result || result.value.result.kind === "error") {
+            throw new Error((result.value && result.value.result && result.value.result.text) || "feedback failed");
+          }
+          var sessionId = state.sessionId;
+          feedbackStore.close();
+          if (sessionId) focusComposerFor(sessionId);
+        }).catch(function (error) {
+          feedbackStore.fail(String(error && error.message || error));
+        });
+      }
+      return h("div", {
+        style: { position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.45)" },
+        onMouseDown: function (event) { if (event.target === event.currentTarget) close(); },
+      }, h("div", {
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": slashText("Feedback", "Обратная связь"),
+        "data-dshr-feedback-dialog": "true",
+        style: {
+          width: "min(440px, calc(100vw - 32px))",
+          boxSizing: "border-box",
+          padding: "16px",
+          borderRadius: "12px",
+          border: "1px solid var(--dsw-alias-border-l2, #333)",
+          background: "var(--dsw-alias-bg-l1, #1c1c1e)",
+          color: "var(--dsw-alias-label-primary, #eee)",
+          boxShadow: "0 16px 48px rgba(0,0,0,.4)",
+        },
+        onKeyDown: function (event) {
+          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
+        },
+      },
+        h("div", { style: { fontSize: "15px", fontWeight: 600, marginBottom: "10px" } }, slashText("Feedback about this session", "Отзыв об этом сеансе")),
+        h("textarea", {
+          "data-feedback-input": "true",
+          autoFocus: true,
+          value: state.draft,
+          placeholder: slashText("Tell us what worked or what should change…", "Расскажите, что получилось или что стоит изменить…"),
+          onChange: function (event) { feedbackStore.edit(event.target.value); },
+          style: { width: "100%", boxSizing: "border-box", minHeight: "110px", resize: "vertical", padding: "8px", borderRadius: "8px", border: "1px solid var(--dsw-alias-border-l2, #444)", background: "transparent", color: "inherit", font: "inherit" },
+        }),
+        state.error ? h("div", { "data-feedback-error": "true", role: "alert", style: { color: "var(--dsw-alias-state-error-primary, #ef4444)", marginTop: "8px", fontSize: "12px" } }, state.error) : null,
+        h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "12px" } },
+          h("button", { type: "button", "data-feedback-cancel": "true", onClick: close, disabled: state.busy, style: { padding: "6px 12px", borderRadius: "8px", border: "1px solid var(--dsw-alias-border-l2, #444)", background: "transparent", color: "inherit", cursor: "pointer" } }, slashText("Cancel", "Отмена")),
+          h("button", { type: "button", "data-feedback-submit": "true", onClick: submit, disabled: state.busy || state.draft.trim() === "", style: { padding: "6px 12px", borderRadius: "8px", border: "none", background: "var(--dsw-alias-brand-primary, #4d8dff)", color: "#fff", cursor: "pointer" } }, state.busy ? slashText("Sending…", "Отправка…") : slashText("Send feedback", "Отправить")),
+        ),
+      ));
+    }
+    function openFeedbackDialog(sessionId) {
+      if (!feedbackRoot) {
+        var host = document.createElement("div");
+        host.id = "dshr-feedback-dialog-root";
+        document.body.appendChild(host);
+        feedbackRoot = ReactDOM.createRoot(host);
+        feedbackRoot.render(h(FeedbackDialog, {}));
+      }
+      feedbackStore.open(sessionId);
+    }
+    try {
+      ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-input-trigger"]);
+      ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-commands"]);
+    } catch (error) {
+      slashError(error);
+    }
+    try {
+      // The official detached/claim paths surface handler errors themselves;
+      // successful host outcomes (compact, plan, export, permission) are
+      // otherwise silent because the host flow-node renderer is not part of
+      // this shell. Publish their text as the composer's info notice
+      // (`role=status`), resolved through the session-scope conversation.
+      ctx.on("command/executed", function (sessionId, name, result) {
+        if (!result || typeof result.text !== "string" || result.text === "") return;
+        var level = result.kind === "error" ? "error" : "info";
+        try {
+          var actx = environment.sessions.scope(sessionId);
+          if (actx) {
+            var conversation = actx.get("conversation") || ctx.get("conversation");
+            if (conversation && conversation.input && typeof conversation.input.for === "function") {
+              conversation.input.for(actx).notify(level, result.text);
+            }
+          }
+        } catch (error) {
+          slashError(error);
+        }
+        try {
+          if (officialAccessStore && typeof officialAccessStore.refreshPermission === "function") {
+            officialAccessStore.refreshPermission();
+          }
+        } catch (ignored) {}
+      });
+    } catch (error) {
+      slashError(error);
+    }
+    ctx.inject(["commandUi"], function (commandScope) {
+      var commandUi = commandScope.commandUi || commandScope.get("commandUi");
+      if (!commandUi) return;
+      try {
+        // Menu picks (mouse/keyboard selection of a row) bypass the composer's
+        // submit adjudication in the official command service. Enforce the
+        // same attachment contract here: a command whose descriptor does not
+        // declare input.attachments (or a non-action contribution/decoration)
+        // refuses with the localized notice while the draft, token and
+        // attachments stay in place; the host is never called.
+        var originalDispatch = commandUi.dispatch;
+        commandUi.dispatch = function (pick) {
+          try {
+            var session = pick && pick.session;
+            var candidate = pick && pick.candidate;
+            var name = candidate && candidate.name;
+            if (session && name) {
+              var actx = environment.sessions.scope(session.sessionId);
+              var conversation = actx ? (actx.get("conversation") || ctx.get("conversation")) : null;
+              if (actx && conversation && conversation.input && typeof conversation.input.for === "function") {
+                var shell = conversation.input.for(actx);
+                var attachmentIds = (shell && shell.snapshot && shell.snapshot.attachmentIds) || [];
+                if (attachmentIds.length > 0) {
+                  var allows = false;
+                  var live = commandUi.live;
+                  var contribution = live && live.contributions && live.contributions.get(name);
+                  var decoration = live && live.decorations && live.decorations.get(name);
+                  if (contribution) {
+                    allows = !!(contribution.ui && contribution.ui.kind === "action");
+                  } else if (decoration) {
+                    allows = !!(decoration.ui && decoration.ui.kind === "action");
+                  } else {
+                    var desc = commandUi.directory && typeof commandUi.directory.resolve === "function"
+                      ? commandUi.directory.resolve(session.sessionId, name)
+                      : undefined;
+                    allows = !!(desc && desc.input && desc.input.attachments === true);
+                  }
+                  if (!allows) {
+                    shell.notify("error", slashText(
+                      "/" + name + " does not accept attachments; remove them first",
+                      "/" + name + " не принимает вложения; сначала удали их"));
+                    return "handled";
+                  }
+                }
+              }
+            }
+          } catch (error) {
+            slashError(error);
+          }
+          return originalDispatch.call(commandUi, pick);
+        };
+      } catch (error) {
+        slashError(error);
+      }
+      try {
+        commandUi.register({
+          name: "model",
+          label: function () { return slashText("Model", "Модель"); },
+          description: function () { return slashText("Select the model for this conversation", "Выберите модель для этого разговора"); },
+          icon: ui.IconDataOutlineRegular,
+          available: function (session) { return !!(session && session.sessionId); },
+          ui: {
+            kind: "popupSelect",
+            searchLabels: function () {
+              return {
+                placeholder: slashText("Search models…", "Поиск моделей…"),
+                empty: slashText("No models available.", "Нет доступных моделей."),
+                noResults: slashText("No matching models.", "Нет подходящих моделей."),
+              };
+            },
+            options: function () { return loadModelOptions(); },
+            onSelect: function (option, session) { return selectModel(option.id, session.sessionId); },
+          },
+        });
+      } catch (error) { slashError(error); }
+      try {
+        commandUi.decorate({
+          name: "permission",
+          available: function () { return true; },
+          ui: {
+            kind: "popupSelect",
+            options: function (session) { return loadPermissionOptions(session.sessionId); },
+            onSelect: function (option, session) { return switchPermission(option.id, session.sessionId); },
+          },
+        });
+      } catch (error) { slashError(error); }
+      try {
+        commandUi.decorate({
+          name: "feedback",
+          available: function () { return true; },
+          ui: {
+            kind: "action",
+            run: function (session) { openFeedbackDialog(session.sessionId); },
+          },
+        });
+      } catch (error) { slashError(error); }
+    });
 
     // -----------------------------------------------------------------------
     // t16: external Cordis client halves and plugin slots in the official shell.
@@ -6023,10 +6446,11 @@
       scope.slots.installLocale(locale.face);
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-session"]);
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-layout"]);
+      if (fileSidebar) fileSidebar.attachLayout(ctx.get("layout"));
       scope.slots.inject("rightbar", function () {
         return scope.slots.register(
-          { name: "rightbar", id: "dshr-file-viewer" },
-          FileViewer,
+          { name: "rightbar", id: "dshr-right-sidebar" },
+          fileSidebar.RightSidebar,
         );
       });
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-context-menu"]);
@@ -6060,6 +6484,16 @@
               AccessControls,
             );
           });
+          try {
+            inner.slots.inject("conversation.session.header.corner", function () {
+              return inner.slots.register(
+                { name: "conversation.session.header.corner", id: "dshr-rightbar-expand" },
+                fileSidebar.ExpandButton,
+              );
+            });
+          } catch (error) {
+            window.__nextSidebarExpanderError = String(error && error.message || error);
+          }
           inner.slots.inject("conversation.chat.user.images", function () {
             return inner.slots.register(
               { name: "conversation.chat.user.images", id: "dshr-user-images" },
@@ -6362,6 +6796,19 @@
     var listValue = { byId: sessionsById, ids: ids, projectionsBySession: projectionsBySession, phase: "ready" };
     var conversation = null;
     var ctx = null;
+    // Session-scoped Cordis contexts for the official input-trigger and
+    // command UI packages: `sessions.scope(id)` resolves the same context
+    // `sessionOf(ctx)` maps back to its session controller.
+    var sessionScopes = {};
+    var scopeIds = new WeakMap();
+    function sessionScopeFor(id) {
+      if (sessionScopes[id]) return sessionScopes[id];
+      if (!ctx || typeof ctx.extend !== "function") return undefined;
+      var actx = ctx.extend();
+      scopeIds.set(actx, id);
+      sessionScopes[id] = actx;
+      return actx;
+    }
     var listSource = {
       getSnapshot: function () { return listValue; },
       subscribe: function (listener) {
@@ -6662,7 +7109,7 @@
           sessionId: id,
           session: controllerFor(id),
           eventSource: eventSourceFor(id),
-          ctx: ctx,
+          ctx: sessionScopeFor(id) || ctx,
         };
       }
       return bindings[id];
@@ -6936,18 +7383,32 @@
       binding: bindingFor,
       create: createSession,
       refreshProjections: function () { return Promise.resolve(); },
-      sessionOf: function () { return undefined; },
-      subagentAddress: function () { return undefined; },
-      scope: function (sessionId) {
-        return {
-          get: function (name) {
-            if (name !== "conversation") return undefined;
-            return {
-              cancel: function () { return cancelSession(sessionId); },
-            };
-          },
-        };
+      sessionOf: function (actx) {
+        var id = scopeIds.get(actx);
+        if (id === undefined) id = mainId === null ? undefined : mainId;
+        if (id === undefined || !sessionsById[id]) return undefined;
+        return controllerFor(id);
       },
+      scopeOf: function (actx) {
+        var id = scopeIds.get(actx);
+        if (id !== undefined) return id;
+        return mainId === null ? undefined : mainId;
+      },
+      subagentAddress: function () { return undefined; },
+      using: function (sessionId, options, callback) {
+        var binding = bindingFor(sessionId);
+        if (!binding) return Promise.reject(new Error('unknown session "' + sessionId + '"'));
+        try {
+          return Promise.resolve(callback({
+            binding: binding,
+            sessionId: sessionId,
+            release: function () {},
+          }));
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      },
+      scope: function (sessionId) { return sessionScopeFor(sessionId); },
     };
     return {
       sessions: sessions,
@@ -6974,8 +7435,9 @@
       },
       attach: function (value) {
         ctx = value;
+        Object.keys(sessionScopes).forEach(function (id) { delete sessionScopes[id]; });
         Object.keys(bindings).forEach(function (id) {
-          bindings[id].ctx = value;
+          bindings[id].ctx = sessionScopeFor(id) || value;
         });
       },
       setConversation: function (service) {

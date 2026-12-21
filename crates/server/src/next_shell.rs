@@ -49,6 +49,7 @@ fn page_with_runtime(runtime: &str) -> Response {
 <body data-ds-dark-theme>
 <div id="root"></div>
 <script src="{runtime}"></script>
+<script src="/next-file-sidebar.js"></script>
 <script src="/next.js"></script>
 </body>
 </html>"#
@@ -102,6 +103,22 @@ pub(crate) async fn script() -> Response {
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         include_bytes!("../assets/next/next.js").as_slice(),
+    )
+        .into_response()
+}
+
+/// Serves the right-sidebar / document-preview module of the official shell.
+pub(crate) async fn script_file_sidebar() -> Response {
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "no-cache"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        include_bytes!("../assets/next/file-sidebar.js").as_slice(),
     )
         .into_response()
 }

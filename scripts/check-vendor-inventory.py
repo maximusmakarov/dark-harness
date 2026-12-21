@@ -16,6 +16,9 @@ The gate fails when:
     not the pinned reference version, or the digest/integrity is malformed;
   * a reference package is neither vendored nor covered by a recorded
     owner decision in `decisions.json` (and the decision lacks owner/date/reason).
+  * an `implemented-in-shell` decision does not name existing implementation
+    files: that status means the surface is implemented in the Dark Harness
+    shell, not that the upstream package is equivalent or vendored.
 
 Usage:
     python3 scripts/check-vendor-inventory.py [--verbose]
@@ -179,8 +182,33 @@ def main() -> int:
             if not str(decision.get(field) or "").strip():
                 problems.append(f"{package}: decision is missing '{field}'")
         status = str(decision.get("status") or "?")
-        if status not in ("equivalent-in-shell", "accepted-gap", "external-boundary"):
+        if status not in (
+            "equivalent-in-shell",
+            "accepted-gap",
+            "external-boundary",
+            "implemented-in-shell",
+        ):
             problems.append(f"{package}: unknown decision status '{status}'")
+        if status == "implemented-in-shell":
+            implementation = decision.get("implementation")
+            if not isinstance(implementation, list) or not implementation:
+                problems.append(
+                    f"{package}: implemented-in-shell needs a non-empty 'implementation' path list"
+                )
+            else:
+                for rel in implementation:
+                    if not isinstance(rel, str) or not rel.strip():
+                        problems.append(
+                            f"{package}: implementation entry is not a repo-relative path"
+                        )
+                    elif not (ROOT / rel).exists():
+                        problems.append(
+                            f"{package}: implementation path does not exist: {rel}"
+                        )
+        elif "implementation" in decision:
+            problems.append(
+                f"{package}: 'implementation' is only valid for implemented-in-shell"
+            )
 
     # Decisions must not linger after a package is vendored or removed upstream.
     for package, decision in sorted(decided.items()):

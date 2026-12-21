@@ -28,6 +28,7 @@ mod plugin_web;
 pub mod security_audit;
 mod sessions_api;
 mod setup_api;
+mod slash_commands;
 mod turn_api;
 mod turn_runtime;
 mod web_assets;
@@ -653,6 +654,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/runtime/{file}", get(plugin_web::shared_runtime))
         .route("/next", get(next_shell::page))
         .route("/next.js", get(next_shell::script))
+        .route(
+            "/next-file-sidebar.js",
+            get(next_shell::script_file_sidebar),
+        )
         .route("/slot-catalog.json", get(next_shell::slot_catalog))
         .route("/next-runtime.js", get(plugin_web::next_runtime))
         .route("/probe-runtime.js", get(plugin_web::probe_runtime))
@@ -681,6 +686,14 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/internal/agents", get(sessions_api::internal_agents))
         .route("/v1/commands", get(list_commands))
         .route("/v1/commands/{name}", post(run_command))
+        .route(
+            "/v1/sessions/{id}/commands",
+            get(slash_commands::list_commands),
+        )
+        .route(
+            "/v1/sessions/{id}/commands/execute",
+            post(slash_commands::execute_command),
+        )
         .fallback(plugin_proxy::plugin_http_proxy)
         .route(
             "/v1/plugins/{name}/asset/{capability}/{*path}",
@@ -692,6 +705,19 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/plugins/updates", get(plugin_registry::plugin_updates))
         .route("/v1/desktop/update", get(settings_api::desktop_update))
         .route("/v1/workspace/file", get(fs_api::workspace_file))
+        .route("/v1/workspace-files/stat", get(fs_api::workspace_file_stat))
+        .route("/v1/workspace-files/read", get(fs_api::workspace_file_read))
+        .route("/v1/workspace-files/bytes", get(fs_api::workspace_file_bytes))
+        .route("/v1/workspace-files/list", get(fs_api::workspace_file_list))
+        .route(
+            "/v1/workspace-files/changes",
+            get(fs_api::workspace_file_changes),
+        )
+        .route("/v1/workspace-files/office", get(fs_api::workspace_file_office))
+        .route(
+            "/v1/workspace-files/pdf-text",
+            get(fs_api::workspace_file_pdf_text),
+        )
         .route("/v1/fs/dirs", get(fs_api::list_dirs))
         .route(
             "/v1/sessions",

@@ -72,6 +72,7 @@ access: предупреждение, обязательный checkbox и disab
 
 ## Бренд
 
-С 20.12.2026 знак и иконки Dark Harness — касатка: [dshr-orca-mark.svg](dshr-orca-mark.svg)
-(монохромный mark) и [dshr-orca-icon.svg](dshr-orca-icon.svg) (иконка приложения).
-Скриншоты, снятые ранее, могут показывать прежний whale mark как исторический baseline.
+С 20.12.2026 знак и иконки Dark Harness — Rust Edition: оранжевая шестерня с H.
+См. [презентационный лист](../../../branding/dark-harness/00-presentation.png) и
+[branding/dark-harness](../../../branding/dark-harness/README.md). Скриншоты,
+снятые ранее, могут показывать прежний знак как исторический baseline.

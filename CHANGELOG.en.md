@@ -26,6 +26,34 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### DeepSeek Harness 0.3.0-rc.4 parity (2026-12-21)
+
+- **File right sidebar and previews:** the official React shell gained a right
+  sidebar with tabs, a file tree and a navigator; Markdown, code (Shiki), plain
+  text, images, PDF, HTML (sandbox+CSP), CSV/TSV and best-effort Office;
+  reload/wrap/changed/line navigation/fullscreen and per-session persistence;
+  server routes `/v1/workspace-files/*` with session cwd, containment, paging,
+  limits and symlink semantics (`fs_api.rs`, `file-sidebar.js`,
+  `crates/office`).
+- **Tool and command "/" menu:** official `ui-input-trigger` and `ui-commands`
+  0.3.0-rc.4; host commands `/goal`, `/plan`, `/feedback`, `/compact`,
+  `/permission`, `/export`, `/file`; `/model` popupSelect, `/permission` with
+  RiskConfirmation, `/feedback` dialog; `/plan` really sets
+  `TurnPreset::Plan`; `/export` — a ZIP session log; `/feedback` — synced JSONL.
+  Deviations: `/goal` is an explicit error (no durable goal loop); `/plan off`
+  is process-local; attachments for these commands are refused.
+- **Full access and unknown/MCP:** in `danger_full` unknown and `mcp__*` tools
+  no longer ask for approval (ALLOW); other modes keep ASK/DENY, the
+  read-only/preset/path/BASH guards are untouched.
+- **0.3.0-rc.4 vendor inventory:** 38 vendored `ui-*` refreshed to 0.3.0-rc.4,
+  `cordis` rebuilt from 4.2.1 (cosmokit 1.10.1), reference — 74 packages /
+  `22a53e1`; five R1 packages `implemented-in-shell`, 7 new `accepted-gap`; the
+  store shim supports `persist:{name}`.
+- **Checks:** server 213 + kernels 46 + agent 8 passed, desktop check,
+  web-e2e 352/352 (I1 61, I2 56), doc pairs 142, vendor inventory clean,
+  `dist/dshr.app` and `target/debug/dshr` rebuilt. Report —
+  `docs/plans/2026-12-20-parity-integration.md`.
+
 ### Documentation
 
 - The documentation map was simplified (2026-12-19): `README.en.md` is now a

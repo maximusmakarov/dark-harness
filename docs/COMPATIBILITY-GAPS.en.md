@@ -9,6 +9,28 @@
 > status sections below that still call B8 an external remainder are kept as
 > history.
 
+## Status 2026-12-21: 0.3.0-rc.4 parity (t10 INT)
+
+R1/I1–I3 parity against 0.3.0-rc.4 is closed: the file right sidebar and
+previews, the "/" menu, Full access/unknown/MCP; reviews RV1–RV3 and V1 passed;
+the vendor inventory is refreshed (74 reference packages, 38 vendored `ui-*`
+0.3.0-rc.4, cordis 4.2.1, five R1 packages `implemented-in-shell`, 7 new
+`accepted-gap`). Report:
+[plans/2026-12-20-parity-integration.en.md](plans/2026-12-20-parity-integration.en.md).
+The 67-package / 0.2.3-alpha.4 numbers in the historical sections below describe
+the state before t10; the current state is
+`crates/server/assets/vendor/decisions.json`.
+
+Accepted limitations (not open gaps): Office `.docx/.pptx/.xlsx/.xls` — P1
+best-effort, `.doc/.ppt` — guidance, PDF conversion via LibreOffice — P2;
+`newFilePreview` (CodeMirror 6/Find in file) and workspace search — P2; `/goal` —
+an explicit error (B-07 P0 partial), `/plan off` process-local, `/plan` with
+attachments refused, `/feedback` — its own synced JSONL store; 36 reference
+packages are not vendored by owner decision (23 `equivalent-in-shell`,
+5 `implemented-in-shell`, 7 `accepted-gap`, 1 `external-boundary` AB-2); the
+Windows GUI was not re-checked in this session (target compilation and CLI smoke
+are green).
+
 A register of gaps, limitations and non-best practices collected by the audit of
 2026-12-16 over `docs/TECH-DEBT.md`, `docs/LIMITATIONS.md`, `docs/PARITY.md`,
 `docs/COMPATIBILITY.md`, `docs/C-FULL-SPEC.md`, `docs/C-FULL-ACCEPTANCE.md`,

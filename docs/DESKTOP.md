@@ -273,6 +273,55 @@ Check now / Download / Install и статус (фаза + версия + тип
 (compatibility/extended/enhanced + Material) реализованы; матрица — [PARITY.md](PARITY.md),
 официальный `apps/desktop` 0.2.2-rc.3 — там же.
 
+
+## Правая панель файлов и предпросмотр (паритет DSH 0.3.0-rc.4, I1)
+
+Официальный React-shell (`/`) получил правую боковую панель файлов, как в установленном
+DeepSeek Harness 0.3.0-rc.4 (требования — `docs/plans/2026-12-20-dsh-parity-requirements.md` §3).
+Панель живёт в слоте `rightbar` (`crates/server/assets/next/file-sidebar.js` +
+регистрация в `next.js`), раскрывается кнопкой в заголовке разговора и запоминает
+вкладки per-session в `localStorage['dsh.sidebar-right.v1.<sessionId>']`; ширины
+колонок — `localStorage['dsh.layout.widths']` (clamp, no-op drag).
+
+- **Открытие:** клик по файлу в дереве (guide → «Browse workspace files» → дерево)
+  или файловая ссылка/`@`-ссылка/ссылка с `:line` в чате открывают файл в правой
+  панели, не модалкой. Навигатор у preview заменяет текущую вкладку, страница files
+  открывает новую; повторное открытие фокусирует существующую вкладку и шлёт новую
+  ревизию.
+- **Форматы (React-render, не `<pre>`):** Markdown (`ui.MarkdownText`: заголовки,
+  emphasis, списки, цитаты, таблицы GFM, fenced code с подсветкой/копированием,
+  ссылки, изображения); Code (Shiki-подсветка, номера строк, язык, copy, wrap);
+  Plain text; изображения PNG/JPEG/GIF/WebP/BMP/ICO/SVG (Blob URL, SVG — только в
+  `<img>`); PDF (нативный page viewer + доступный текст через `pdf-extract`);
+  HTML (статический sandbox: srcdoc-iframe `sandbox=""`, CSP, без script/on*/href);
+  Office `.docx/.pptx/.xlsx/.xls` (структурированный просмотр: документ, слайды,
+  листы/ячейки; `.doc/.ppt` — понятная инструкция про LibreOffice-провайдер);
+  таблицы `.csv/.tsv` (кавычки, экранирование, многострочные поля; Plain text/Code
+  в меню выбора рендерера). Неизвестные бинарные контейнеры (`zip`, `mp4`, …) —
+  unsupported без чтения; NUL/не-UTF8 — `not-text`; >32 MiB — `too-large`.
+- **Управление:** меню «Open with» (только при >1 кандидате), wrap (только
+  Code/Plain text, по умолчанию включён), Reload (сохраняет scroll), индикатор
+  загрузки, баннер «Файл изменён на диске» + Reload now, Load more для страниц
+  >5000 строк, переход к строке `params.line` с подсветкой (Code/Plain text).
+  Вкладки: закрытие чипом, закрытие последней сворачивает колонку, одиночная
+  guide-вкладка не закрывается; fullscreen-переключатель и auto-fullscreen <768px;
+  `ctx.sidebarRight` даёт `isFullscreen/enterFullscreen/exitFullscreen`.
+- **Сервер:** `crates/server/src/fs_api.rs` — `/v1/workspace-files/{stat,read,bytes,list,changes,office,pdf-text}`
+  относительно `session.header.cwd`; containment после canonicalize (Windows —
+  case-insensitive, POSIX — case-sensitive); перенос `\`→`/`; лимиты 32 MiB
+  (bytes/read), 5000 строк/2 MiB на страницу, 2000 записей листинга, 16 MiB/250k
+  ячеек для Office-модели. `crates/office` получил `preview()` (docx-блоки,
+  pptx-слайды, xlsx-листы через calamine).
+- **Ограничения:** P2-пункты R1 (`newFilePreview`/Find in file, поиск по workspace
+  и `workspace.files`, scripted HTML, полный FortuneSheet, split/float dockkit,
+  контекстное меню вкладок) не реализованы и задокументированы в матрице
+  `docs/UI-PARITY-MATRIX.md` §6. Вендор-инвентарь 74 пакетов 0.3.0-rc.4 —
+  передача INT (t10).
+- **Проверки:** `cargo test -p dshr-server` (включая `tests/workspace_files.rs`),
+  `DSHR_REQUIRE_LIVE=1 python3 scripts/web-e2e.py --binary target/debug/dshr` —
+  блок `I1:` покрывает дерево, все форматы, меню рендерера, wrap, reload,
+  changed-banner, line-navigation, fullscreen, персистентность и изоляцию сессий.
+
 ## DMG
 
 `scripts/package-dmg.sh <version>` собирает `dist/dshr-<version>.dmg` из `.app`

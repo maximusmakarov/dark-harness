@@ -1,0 +1,86 @@
+{
+  "home": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-verification3-settings-ovoep48g/home",
+  "port": 62862,
+  "nav_desktop": [
+    "General",
+    "Models",
+    "Agent presets"
+  ],
+  "initial": {
+    "value": "stable",
+    "options": [
+      "stable",
+      "beta"
+    ],
+    "title": "Update channel",
+    "toast": "",
+    "spinner": false
+  },
+  "unlock_dialog_text": "Switch to nightly updates?\nNightly builds contain changes that have not been fully tested. They may crash, behave unexpectedly, or make sessions and local data incompatible with other versions. Back up important data before switching.\nCancel\nSwitch to nightly",
+  "after_unlock_cancel": {
+    "value": "stable",
+    "options": [
+      "stable",
+      "beta"
+    ],
+    "title": "Update channel",
+    "toast": "",
+    "spinner": false
+  },
+  "unlock_file_after_cancel": false,
+  "after_unlock_confirm": {
+    "value": "nightly",
+    "options": [
+      "stable",
+      "beta",
+      "nightly"
+    ],
+    "title": "Update channel",
+    "toast": "Update channel changed",
+    "spinner": false
+  },
+  "unlock_file_after_confirm": "1",
+  "channel_file_after_confirm": "nightly",
+  "channel_confirm_text": "Switch update channel?\nSwitch the update channel from Nightly to Stable?\nCancel\nSwitch channel",
+  "channel_file_before_confirm": "nightly",
+  "after_channel_cancel": {
+    "value": "nightly",
+    "options": [
+      "stable",
+      "beta",
+      "nightly"
+    ],
+    "title": "Update channel",
+    "toast": "Update channel changed",
+    "spinner": false
+  },
+  "presets": {
+    "groups": [
+      "builtin",
+      "custom"
+    ],
+    "customVisible": true,
+    "customEmpty": true,
+    "creatorInsideCustom": true,
+    "creatorOutside": false,
+    "customText": "Custom\nNo custom presets yet. Use Creator to make the first one.\nCreator\nStart a new task with the orchestration preset.\nCreator",
+    "presetIds": [
+      "coding",
+      "plan",
+      "question",
+      "orchestration",
+      "ptc",
+      "minimal"
+    ]
+  },
+  "nav_web": [
+    "General",
+    "Models",
+    "Agent presets",
+    "Remote connection"
+  ],
+  "presets_web_groups": [
+    "builtin",
+    "custom"
+  ]
+}

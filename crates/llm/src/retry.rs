@@ -183,6 +183,57 @@ impl RetryPlan {
         }
     }
 
+    /// Worst-case wall clock until the provider gives up when every attempt
+    /// waits `attempt_timeout` for response headers and every retry sleeps its
+    /// full (jitter-maximized) delay. `None` for `always` mode: it retries
+    /// until success or cancellation by design.
+    ///
+    /// This is the header-wait part of the terminal bound; a request that
+    /// receives headers on its last attempt can additionally stall for the
+    /// stream idle timeout — use [`Self::worst_case_terminal_budget`] for the
+    /// complete I3-02 bound. A disabled retry plan costs one attempt.
+    #[must_use]
+    pub fn worst_case_budget(&self, attempt_timeout: Duration) -> Option<Duration> {
+        if self.mode == RetryMode::Always {
+            return None;
+        }
+        let attempts = u64::from(self.max_retries).saturating_add(1);
+        let attempts = u32::try_from(attempts).unwrap_or(u32::MAX);
+        let mut total = attempt_timeout.saturating_mul(attempts);
+        for retry in 1..=self.max_retries {
+            let shift = retry.saturating_sub(1).min(16);
+            let base = self.initial_delay.saturating_mul(1u32 << shift).min(self.max_delay);
+            let factor = 1.0 + f64::from(self.jitter_ratio.clamp(0.0, 1.0));
+            let worst_ms = (base.as_secs_f64() * 1000.0 * factor).ceil();
+            let worst_ms = if worst_ms >= u64::MAX as f64 {
+                u64::MAX
+            } else {
+                worst_ms as u64
+            };
+            total = total.saturating_add(Duration::from_millis(worst_ms));
+        }
+        Some(total)
+    }
+
+    /// Worst-case wall clock until the request reaches a terminal error,
+    /// including the idle timeout of an attempt that received headers and then
+    /// stalled before its next chunk (stream errors are terminal, not retried).
+    ///
+    /// Default plan with the default 20 s header timeout and 30 s idle
+    /// timeout: 6×20 + 15.5×1.1 + 30 = 167.05 s ≤ 180 s (I3-02).
+    /// `None` for `always` mode. Keep in sync with the Models page budget.
+    #[must_use]
+    pub fn worst_case_terminal_budget(
+        &self,
+        attempt_timeout: Duration,
+        idle_timeout: Duration,
+    ) -> Option<Duration> {
+        Some(
+            self.worst_case_budget(attempt_timeout)?
+                .saturating_add(idle_timeout),
+        )
+    }
+
     /// The delay before retry number `attempt`, honoring a provider
     /// `Retry-After` when one was sent.
     #[must_use]
@@ -263,6 +314,59 @@ mod tests {
             plan.delay(1, Some(Duration::from_secs(60))),
             Duration::from_millis(10_000)
         );
+    }
+
+    #[test]
+    fn default_request_budget_fits_the_i3_limit() {
+        let plan = RetryPlan::default();
+        let attempt = crate::attempt::DEFAULT_ATTEMPT_TIMEOUT;
+        let idle = crate::attempt::DEFAULT_STREAM_IDLE_TIMEOUT;
+        let headers = plan.worst_case_budget(attempt).expect("normal mode is bounded");
+        // 6 attempts * 20 s + jitter-maximized backoff (0.5..8 s * 1.1) = 137.05 s.
+        assert!(headers <= Duration::from_secs(180), "{headers:?}");
+        let budget = plan
+            .worst_case_terminal_budget(attempt, idle)
+            .expect("normal mode is bounded (incl. idle)");
+        // 137.05 s + 30 s idle tail = 167.05 s <= 180 s.
+        assert!(budget <= Duration::from_secs(180), "{budget:?}");
+        assert!(budget >= Duration::from_secs(160), "{budget:?}");
+        assert_eq!(budget, headers + idle);
+
+        let no_retries = RetryPlan {
+            max_retries: 0,
+            ..RetryPlan::default()
+        };
+        let single = no_retries
+            .worst_case_terminal_budget(attempt, idle)
+            .expect("normal mode is bounded");
+        assert!(single <= Duration::from_secs(125), "{single:?}");
+        assert_eq!(single, attempt + idle);
+
+        let more = RetryPlan {
+            max_retries: 7,
+            ..RetryPlan::default()
+        };
+        let increased = more
+            .worst_case_terminal_budget(attempt, idle)
+            .expect("bounded");
+        assert!(increased > budget, "{increased:?} should exceed {budget:?}");
+    }
+
+    #[test]
+    fn always_mode_budget_is_unbounded() {
+        let plan = RetryPlan {
+            mode: RetryMode::Always,
+            ..RetryPlan::default()
+        };
+        assert!(plan
+            .worst_case_budget(crate::attempt::DEFAULT_ATTEMPT_TIMEOUT)
+            .is_none());
+        assert!(plan
+            .worst_case_terminal_budget(
+                crate::attempt::DEFAULT_ATTEMPT_TIMEOUT,
+                crate::attempt::DEFAULT_STREAM_IDLE_TIMEOUT
+            )
+            .is_none());
     }
 
     #[test]

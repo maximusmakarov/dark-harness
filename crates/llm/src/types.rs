@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::attempt::AttemptCallback;
+
 /// Conversation role on the provider-neutral wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -102,6 +104,11 @@ pub struct Request {
     pub tools: Vec<ToolDef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stop_sequences: Vec<String>,
+    /// Local-only progress callback used by the HTTP adapters (attempt,
+    /// retry, stream start). Never serialized to the provider and ignored by
+    /// adapters that do not emit attempt progress.
+    #[serde(skip)]
+    pub progress: Option<AttemptCallback>,
 }
 
 /// Token accounting reported by the provider.

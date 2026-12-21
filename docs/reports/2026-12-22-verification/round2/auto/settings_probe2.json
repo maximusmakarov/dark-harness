@@ -1,0 +1,850 @@
+{
+  "home": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-verification2-settings-2i9v6ohw/home",
+  "port": 57188,
+  "modes": {
+    "web": {
+      "nav": [
+        "General",
+        "Models",
+        "Agent presets",
+        "Remote connection"
+      ],
+      "modal_rect": {
+        "width": 824,
+        "height": 800
+      },
+      "general": {
+        "rows": [
+          "language",
+          "permission",
+          "action-cards",
+          "new-file-preview",
+          "session-log-deepseek"
+        ],
+        "text": "Settings\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nGeneral\nPreferences\nLanguage\nEnglish\n中文\n日本語\nEspañol\nFrançais\nDeutsch\nРусский\nPortuguês\nAppearance\nLight\nDark\nSystem\nFont size\nOnly affects conversation content\n14\npx\nChat experience\nDefault session permission\nThe permission new sessions start with\nRead Only\nWorkspace Write\nFull access\nWork details\nChoose how much detail to show for tool calls\nDetailed\nWhen to Collapse Work Details\nChoose when to automatically collapse work details\nOn completion\nReplies After Collapse\nChoose which assistant replies stay visible when work details collapse\nAll replies\nPersonalized recommendations\nShows recommendation cards below the answer. Turn off to hide them.\nShow coding view\nShows trajectory, code diffs, and all Agent presets\nPerformance & usage\nChoose how much performance and usage information to show\nDetailed\nEnable new file preview\nOpens source files in a read-only editor with Find in file.\nInteraction and shortcuts\nSend behavior while busy\nWhat Enter and the Send button do while the agent is running; Cmd/Ctrl+Enter uses the other behavior\nQueue\nKeyboard shortcuts\n\nView and edit available shortcuts and input actions\n\nEdit shortcuts\nData management\nUpload session log when using the official model API\nSends a diagnostic copy of this session when the official DeepSeek model API is used. Stored on this Host; applied by the runtime where supported.\nVersion and updates\nCurrent version: 0.3.0-rc.4",
+        "updateOptions": [],
+        "updateDisabled": false,
+        "account": false
+      },
+      "models": {
+        "modelRows": 2,
+        "draggableRows": 2,
+        "reasoning": "Reasoning levels",
+        "reasoningRows": 0,
+        "moveButtons": 2,
+        "modelFields": [
+          "id",
+          "name",
+          "context_window",
+          "max_tokens"
+        ],
+        "reasoningLabels": [
+          "Text",
+          "Image",
+          "Text",
+          "Image"
+        ]
+      },
+      "models_add_provider": {
+        "tabs": [
+          "Third-party model provider",
+          "Custom model API"
+        ],
+        "protocols": [],
+        "catalog": [
+          "deepseek-official",
+          "openai",
+          "openai-compatible",
+          "routerai"
+        ],
+        "text": "Third-party model provider\nCustom model API\nInstalled provider\nDeepSeek API (deepseek-official)\nOpenAI (openai)\nOpenAI-compatible gateway (openai-compatible)\nRouterAI (routerai)\nanthropic-messages\nConfigure provider\nCancel\nA DeepSeek API key from platform.deepseek.com",
+        "protocolsAfterCustom": [
+          "OpenAI Chat Completions",
+          "Anthropic Messages",
+          "OpenAI Responses",
+          "Gemini API"
+        ]
+      },
+      "agent_presets": {
+        "groups": [
+          "builtin"
+        ],
+        "groupTexts": [
+          "Built-in\nCoding\nDefault\nEdit the workspace and run commands with approvals.\nView configuration\nDefault\nPlan\nRead-only analysis; no edits, patches or shell commands.\nView configuration\nSet as default\nQuestion\nAnswer questions from read-only inspection.\nView configuration\nSet as default\nOrchestration\nDecompose work and delegate; no direct edits or shell.\nView configuration\nSet as default\nPTC\nProgrammatic tool calling: coding preset with the coding view's tool surface.\nView configuration\nSet as default\nMinimal\nMinimal coding preset surface; visible while Show coding view is on.\nView configuration\nSet as default"
+        ],
+        "presets": [
+          "coding",
+          "plan",
+          "question",
+          "orchestration",
+          "ptc",
+          "minimal"
+        ],
+        "creator": true,
+        "text": "Agent presets\nChoose the preset new sessions use. Built-in presets ship with the Host.\nBuilt-in\nCoding\nDefault\nEdit the workspace and run commands with approvals.\nView configuration\nDefault\nPlan\nRead-only analysis; no edits, patches or shell commands.\nView configuration\nSet as default\nQuestion\nAnswer questions from read-only inspection.\nView configuration\nSet as default\nOrchestration\nDecompose work and delegate; no direct edits or shell.\nView configuration\nSet as default\nPTC\nProgrammatic tool calling: coding preset with the coding view's tool surface.\nView configuration\nSet as default\nMinimal\nMinimal coding preset surface; visible while Show coding view is on.\nView configuration\nSet as default\nCreator\nStart a new task with the orchestration preset.\nCreator"
+      },
+      "remote": {
+        "qrCreate": true,
+        "pairing": true,
+        "devices": true,
+        "buttons": [
+          "Copy",
+          "Create QR code",
+          "Reload"
+        ],
+        "text": "Remote connection\nAccess this Host from another device with a one-time QR login, approve pairing requests and manage paired devices.\nAccess address\nhttp://127.0.0.1:57188\nCopy\nQR login\nScan the QR code to sign in from another device. The code is single-use.\nCreate QR code\nPairing requests\nNo pending pairing requests\nDevice management\nReload\nThis device\nThis device\nOnline · Last sign-in: 21.12.2026, 17:33:08"
+      }
+    },
+    "desktop": {
+      "nav": [
+        "General",
+        "Models",
+        "Agent presets"
+      ],
+      "modal_rect": {
+        "width": 824,
+        "height": 800
+      },
+      "general": {
+        "rows": [
+          "language",
+          "permission",
+          "action-cards",
+          "new-file-preview",
+          "session-log-deepseek",
+          "desktop-update-channel"
+        ],
+        "text": "Settings\nGeneral\nModels\nAgent presets\nOpen configuration file\nClose\nGeneral\nPreferences\nLanguage\nEnglish\n中文\n日本語\nEspañol\nFrançais\nDeutsch\nРусский\nPortuguês\nAppearance\nLight\nDark\nSystem\nFont size\nOnly affects conversation content\n14\npx\nChat experience\nDefault session permission\nThe permission new sessions start with\nRead Only\nWorkspace Write\nFull access\nWork details\nChoose how much detail to show for tool calls\nDetailed\nWhen to Collapse Work Details\nChoose when to automatically collapse work details\nOn completion\nReplies After Collapse\nChoose which assistant replies stay visible when work details collapse\nAll replies\nPersonalized recommendations\nShows recommendation cards below the answer. Turn off to hide them.\nShow coding view\nShows trajectory, code diffs, and all Agent presets\nPerformance & usage\nChoose how much performance and usage information to show\nDetailed\nEnable new file preview\nOpens source files in a read-only editor with Find in file.\nInteraction and shortcuts\nSend behavior while busy\nWhat Enter and the Send button do while the agent is running; Cmd/Ctrl+Enter uses the other behavior\nQueue\nKeyboard shortcuts\n\nView and edit available shortcuts and input actions\n\nEdit shortcuts\nData management\nUpload session log when using the official model API\nSends a diagnostic copy of this session when the official DeepSeek model API is used. Stored on this Host; applied by the runtime where supported.\nVersion and updates\nUpdate channel\nStable is suitable for everyday use. Development offers early access to new features but may be unstable.\nStable\nDevelopment\nCurrent version: 0.3.0-rc.4",
+        "updateOptions": [
+          {
+            "value": "stable",
+            "text": "Stable"
+          },
+          {
+            "value": "beta",
+            "text": "Development"
+          }
+        ],
+        "updateDisabled": false,
+        "account": false
+      },
+      "models": {
+        "modelRows": 2,
+        "draggableRows": 2,
+        "reasoning": "Reasoning levels",
+        "reasoningRows": 0,
+        "moveButtons": 2,
+        "modelFields": [
+          "id",
+          "name",
+          "context_window",
+          "max_tokens"
+        ],
+        "reasoningLabels": [
+          "Text",
+          "Image",
+          "Text",
+          "Image"
+        ]
+      },
+      "models_add_provider": {
+        "tabs": [
+          "Third-party model provider",
+          "Custom model API"
+        ],
+        "protocols": [],
+        "catalog": [
+          "deepseek-official",
+          "openai",
+          "openai-compatible",
+          "routerai"
+        ],
+        "text": "Third-party model provider\nCustom model API\nInstalled provider\nDeepSeek API (deepseek-official)\nOpenAI (openai)\nOpenAI-compatible gateway (openai-compatible)\nRouterAI (routerai)\nanthropic-messages\nConfigure provider\nCancel\nA DeepSeek API key from platform.deepseek.com",
+        "protocolsAfterCustom": [
+          "OpenAI Chat Completions",
+          "Anthropic Messages",
+          "OpenAI Responses",
+          "Gemini API"
+        ]
+      },
+      "agent_presets": {
+        "groups": [
+          "builtin"
+        ],
+        "groupTexts": [
+          "Built-in\nCoding\nDefault\nEdit the workspace and run commands with approvals.\nView configuration\nDefault\nPlan\nRead-only analysis; no edits, patches or shell commands.\nView configuration\nSet as default\nQuestion\nAnswer questions from read-only inspection.\nView configuration\nSet as default\nOrchestration\nDecompose work and delegate; no direct edits or shell.\nView configuration\nSet as default\nPTC\nProgrammatic tool calling: coding preset with the coding view's tool surface.\nView configuration\nSet as default\nMinimal\nMinimal coding preset surface; visible while Show coding view is on.\nView configuration\nSet as default"
+        ],
+        "presets": [
+          "coding",
+          "plan",
+          "question",
+          "orchestration",
+          "ptc",
+          "minimal"
+        ],
+        "creator": true,
+        "text": "Agent presets\nChoose the preset new sessions use. Built-in presets ship with the Host.\nBuilt-in\nCoding\nDefault\nEdit the workspace and run commands with approvals.\nView configuration\nDefault\nPlan\nRead-only analysis; no edits, patches or shell commands.\nView configuration\nSet as default\nQuestion\nAnswer questions from read-only inspection.\nView configuration\nSet as default\nOrchestration\nDecompose work and delegate; no direct edits or shell.\nView configuration\nSet as default\nPTC\nProgrammatic tool calling: coding preset with the coding view's tool surface.\nView configuration\nSet as default\nMinimal\nMinimal coding preset surface; visible while Show coding view is on.\nView configuration\nSet as default\nCreator\nStart a new task with the orchestration preset.\nCreator"
+      },
+      "remote": {
+        "absent": true
+      }
+    }
+  },
+  "agent_presets_list": [
+    200,
+    {
+      "actions": [
+        {
+          "description": "Start a new Creator task with the orchestration preset.",
+          "enabled": true,
+          "id": "creator",
+          "label": "Creator"
+        }
+      ],
+      "codingTools": true,
+      "default": "coding",
+      "groups": [
+        {
+          "id": "builtin",
+          "label": "Built-in",
+          "presets": [
+            {
+              "builtin": true,
+              "description": "Edit the workspace and run commands with approvals.",
+              "id": "coding",
+              "label": "Coding",
+              "name": "Coding",
+              "requiresCodingTools": false,
+              "role": "Engineer",
+              "turnPreset": "coding"
+            },
+            {
+              "builtin": true,
+              "description": "Read-only analysis; no edits, patches or shell commands.",
+              "id": "plan",
+              "label": "Plan",
+              "name": "Plan",
+              "requiresCodingTools": false,
+              "role": "Planner",
+              "turnPreset": "plan"
+            },
+            {
+              "builtin": true,
+              "description": "Answer questions from read-only inspection.",
+              "id": "question",
+              "label": "Question",
+              "name": "Question",
+              "requiresCodingTools": false,
+              "role": "Researcher",
+              "turnPreset": "question"
+            },
+            {
+              "builtin": true,
+              "description": "Decompose work and delegate; no direct edits or shell.",
+              "id": "orchestration",
+              "label": "Orchestration",
+              "name": "Orchestration",
+              "requiresCodingTools": false,
+              "role": "Orchestrator",
+              "turnPreset": "orchestration"
+            },
+            {
+              "builtin": true,
+              "description": "Programmatic tool calling: coding preset with the coding view's tool surface.",
+              "id": "ptc",
+              "label": "PTC",
+              "name": "PTC",
+              "requiresCodingTools": true,
+              "role": "Engineer",
+              "turnPreset": "coding"
+            },
+            {
+              "builtin": true,
+              "description": "Minimal coding preset surface; visible while Show coding view is on.",
+              "id": "minimal",
+              "label": "Minimal",
+              "name": "Minimal",
+              "requiresCodingTools": true,
+              "role": "Engineer",
+              "turnPreset": "coding"
+            }
+          ]
+        },
+        {
+          "id": "custom",
+          "label": "Custom",
+          "presets": []
+        }
+      ],
+      "presets": [
+        {
+          "builtin": true,
+          "description": "Edit the workspace and run commands with approvals.",
+          "id": "coding",
+          "label": "Coding",
+          "name": "Coding",
+          "requiresCodingTools": false,
+          "role": "Engineer",
+          "turnPreset": "coding"
+        },
+        {
+          "builtin": true,
+          "description": "Read-only analysis; no edits, patches or shell commands.",
+          "id": "plan",
+          "label": "Plan",
+          "name": "Plan",
+          "requiresCodingTools": false,
+          "role": "Planner",
+          "turnPreset": "plan"
+        },
+        {
+          "builtin": true,
+          "description": "Answer questions from read-only inspection.",
+          "id": "question",
+          "label": "Question",
+          "name": "Question",
+          "requiresCodingTools": false,
+          "role": "Researcher",
+          "turnPreset": "question"
+        },
+        {
+          "builtin": true,
+          "description": "Decompose work and delegate; no direct edits or shell.",
+          "id": "orchestration",
+          "label": "Orchestration",
+          "name": "Orchestration",
+          "requiresCodingTools": false,
+          "role": "Orchestrator",
+          "turnPreset": "orchestration"
+        },
+        {
+          "builtin": true,
+          "description": "Programmatic tool calling: coding preset with the coding view's tool surface.",
+          "id": "ptc",
+          "label": "PTC",
+          "name": "PTC",
+          "requiresCodingTools": true,
+          "role": "Engineer",
+          "turnPreset": "coding"
+        },
+        {
+          "builtin": true,
+          "description": "Minimal coding preset surface; visible while Show coding view is on.",
+          "id": "minimal",
+          "label": "Minimal",
+          "name": "Minimal",
+          "requiresCodingTools": true,
+          "role": "Engineer",
+          "turnPreset": "coding"
+        }
+      ],
+      "selectedDefault": "coding",
+      "source": "dshr-agent TurnPreset registry"
+    }
+  ],
+  "remote_state_initial": [
+    200,
+    {
+      "address": "http://127.0.0.1:57188",
+      "cookieMaxAgeDays": 30,
+      "currentDeviceId": "current",
+      "devices": [
+        {
+          "authority": "http://127.0.0.1:57188",
+          "current": true,
+          "id": "current",
+          "lastSignIn": 1797863583799,
+          "name": "This device",
+          "status": "online"
+        }
+      ],
+      "extensions": [],
+      "pairingRequests": [],
+      "pollIntervalMs": 1000,
+      "qr": null,
+      "ticketLifetimeMs": 120000
+    }
+  ],
+  "settings_describe": [
+    200,
+    {
+      "hasDocument": true,
+      "namespaces": [
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "enabled": true
+          },
+          "ns": "ui-settings",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "enabled": true
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "codeFontFamily": "",
+            "codeFontSize": 11,
+            "fontSize": 14,
+            "preference": "system",
+            "terminalFontFamily": "",
+            "terminalFontSize": 13,
+            "textFontFamily": ""
+          },
+          "ns": "ui-theme",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "codeFontFamily": "",
+            "codeFontSize": 11,
+            "fontSize": 14,
+            "preference": "system",
+            "terminalFontFamily": "",
+            "terminalFontSize": 13,
+            "textFontFamily": ""
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "collapseTiming": "completion",
+            "foldedReplies": "all",
+            "linkOpening": "sidebar",
+            "performanceUsage": "detailed",
+            "transcriptView": "detailed"
+          },
+          "ns": "ui-chat",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "collapseTiming": "completion",
+            "foldedReplies": "all",
+            "linkOpening": "sidebar",
+            "performanceUsage": "detailed",
+            "transcriptView": "detailed"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "busyEnter": "queue"
+          },
+          "ns": "ui-conversation",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "busyEnter": "queue"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "enabled": true
+          },
+          "ns": "action-cards",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "enabled": true
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "newFilePreview": false
+          },
+          "ns": "ui-sidebar-documentpreview",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "newFilePreview": false
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "welcomeNoticeVersion": 1
+          },
+          "ns": "ui-settings-general",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "welcomeNoticeVersion": 1
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {},
+          "ns": "ui-settings-account",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {}
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "defaultPreset": "workspace_write"
+          },
+          "ns": "permission",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "defaultPreset": "workspace_write"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {},
+          "ns": "locale",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {}
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          },
+          "ns": "bash-sandbox",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          },
+          "ns": "pwsh-sandbox",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxParallelToolCalls": 8
+          },
+          "ns": "agent-loop",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxParallelToolCalls": 8
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxActiveSubagents": 4,
+            "maxDepth": 3
+          },
+          "ns": "subagent",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxActiveSubagents": 4,
+            "maxDepth": 3
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "allowedModels": [],
+            "enabled": false
+          },
+          "ns": "subagent-model-selection-settings",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "allowedModels": [],
+            "enabled": false
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "fetchProvider": null,
+            "searchProvider": null
+          },
+          "ns": "web",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "fetchProvider": null,
+            "searchProvider": null
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "count": 10,
+            "fetchBilling": "auto",
+            "maxUses": 5,
+            "searchBilling": "auto"
+          },
+          "ns": "web-deepseek-api",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "count": 10,
+            "fetchBilling": "auto",
+            "maxUses": 5,
+            "searchBilling": "auto"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "apiKeyEnv": "DEEPSEEK_API_KEY",
+            "baseURL": "",
+            "maxUses": 5
+          },
+          "ns": "web-search-deepseek",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "apiKeyEnv": "DEEPSEEK_API_KEY",
+            "baseURL": "",
+            "maxUses": 5
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "enabled": false
+          },
+          "ns": "session-log-deepseek",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "enabled": false
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "selectedDefault": "coding"
+          },
+          "ns": "agent-preset-registry",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "selectedDefault": "coding"
+          }
+        }
+      ],
+      "revision": 0,
+      "writable": true
+    }
+  ]
+}

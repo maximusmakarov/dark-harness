@@ -180,6 +180,7 @@ fn request_from_body(state: &AppState, body: &Value) -> Result<Request, StatusCo
             .map(|value| value as f32),
         tools,
         stop_sequences: Vec::new(),
+        ..Request::default()
     })
 }
 

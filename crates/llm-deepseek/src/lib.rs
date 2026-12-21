@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use async_stream::stream;
 use dshr_llm::{
-    Capabilities, ChunkStream, ContentBlock, LlmError, LlmProvider, Request, RetryCode, RetryPlan,
-    Role, SseDecoder, SseEvent, StopReason, StreamChunk, Usage,
+    AttemptCallback, AttemptEvent, Capabilities, ChunkStream, ContentBlock, LlmError, LlmProvider,
+    Request, RetryCode, RetryMode, RetryPlan, Role, SseDecoder, SseEvent, StopReason, StreamChunk,
+    Usage, DEFAULT_ATTEMPT_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT, duration_ms, unix_ms_now,
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -84,6 +85,10 @@ struct DeepSeekConfigDebug<'a>(&'a DeepSeekConfig);
 pub struct DeepSeekProvider {
     client: reqwest::Client,
     config: DeepSeekConfig,
+    /// Bound for waiting on response headers of one attempt (I3-02).
+    attempt_timeout: Duration,
+    /// Bound for the pause between two streamed chunks (I3-06).
+    stream_idle_timeout: Duration,
 }
 
 impl fmt::Debug for DeepSeekProvider {
@@ -140,11 +145,40 @@ impl DeepSeekProvider {
         if let Some(effort) = config.reasoning_effort.as_deref() {
             check_reasoning_effort(effort)?;
         }
+        // No reqwest total timeout: it counted the whole streamed body and
+        // turned a long answer into a silent transport error after 120 s.
+        // The two bounded waits are enforced where their meaning is clear:
+        // waiting for headers per attempt and idle time between chunks.
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(120))
+            .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(|err| LlmError::Transport(err.to_string()))?;
-        Ok(Self { client, config })
+        Ok(Self {
+            client,
+            config,
+            attempt_timeout: env_duration(
+                "DSHR_LLM_ATTEMPT_TIMEOUT_MS",
+                DEFAULT_ATTEMPT_TIMEOUT,
+            ),
+            stream_idle_timeout: env_duration(
+                "DSHR_LLM_STREAM_IDLE_TIMEOUT_MS",
+                DEFAULT_STREAM_IDLE_TIMEOUT,
+            ),
+        })
+    }
+
+    /// Overrides the two bounded waits (tests, embeddings, e2e stands).
+    #[must_use]
+    pub fn with_timeouts(mut self, attempt_timeout: Duration, stream_idle_timeout: Duration) -> Self {
+        self.attempt_timeout = attempt_timeout.max(Duration::from_millis(1));
+        self.stream_idle_timeout = stream_idle_timeout.max(Duration::from_millis(1));
+        self
+    }
+
+    /// The bounded waits this provider was built with.
+    #[must_use]
+    pub fn timeouts(&self) -> (Duration, Duration) {
+        (self.attempt_timeout, self.stream_idle_timeout)
     }
 
     #[must_use]
@@ -156,9 +190,14 @@ impl DeepSeekProvider {
     pub async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
         let url = models_url(&self.config.base_url);
         let request = self.authorize(self.client.get(url));
-        let response = request
-            .send()
+        let response = tokio::time::timeout(self.attempt_timeout, request.send())
             .await
+            .map_err(|_| {
+                LlmError::Transport(format!(
+                    "timeout: model listing got no response headers within {} ms",
+                    duration_ms(self.attempt_timeout)
+                ))
+            })?
             .map_err(|err| LlmError::Transport(err.to_string()))?;
 
         let status = response.status();
@@ -195,42 +234,129 @@ impl DeepSeekProvider {
         url: &str,
         body: &Value,
         cancel: &CancellationToken,
+        progress: Option<&AttemptCallback>,
     ) -> Result<reqwest::Response, LlmError> {
         let plan = &self.config.retry;
-        let mut attempt = 1u32;
+        let mode = plan.mode;
+        let max_retries = plan.max_retries;
+        let max_attempts = match mode {
+            RetryMode::Normal => max_retries.saturating_add(1),
+            RetryMode::Always => 0,
+        };
+        let mut retry = 0u32;
         loop {
-            let result = self
-                .authorize(self.client.post(url).json(body))
-                .send()
-                .await;
-
-            match result {
-                Ok(response) if response.status().is_success() => return Ok(response),
-                Ok(response) => {
+            if cancel.is_cancelled() {
+                return Err(LlmError::Cancelled);
+            }
+            let attempt = retry.saturating_add(1);
+            let deadline_ms = unix_ms_now().saturating_add(duration_ms(self.attempt_timeout));
+            emit(
+                progress,
+                AttemptEvent::Attempt {
+                    attempt,
+                    max_attempts,
+                    deadline_ms,
+                },
+            );
+            // Cancel and the header deadline race the send itself: before I3
+            // a cancel during a hung `send().await` waited for the whole
+            // 120 s request timeout.
+            let result = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+                result = tokio::time::timeout(
+                    self.attempt_timeout,
+                    self.authorize(self.client.post(url).json(body)).send(),
+                ) => result,
+            };
+            let failed = match result {
+                Ok(Ok(response)) if response.status().is_success() => {
+                    emit(
+                        progress,
+                        AttemptEvent::Streaming {
+                            attempt,
+                            max_attempts,
+                            idle_timeout: self.stream_idle_timeout,
+                        },
+                    );
+                    return Ok(response);
+                }
+                Ok(Ok(response)) => {
                     let status = response.status();
-                    let code = RetryCode::from_status(status.as_u16());
-                    if !plan.should_retry(code) || !plan.has_attempts_left(attempt) {
-                        let body = response.text().await.unwrap_or_default();
-                        return Err(LlmError::Http {
+                    let retry_after = retry_after(response.headers());
+                    let body = tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+                        text = tokio::time::timeout(self.attempt_timeout, response.text()) => {
+                            text.ok().and_then(Result::ok).unwrap_or_default()
+                        }
+                    };
+                    AttemptError {
+                        code: RetryCode::from_status(status.as_u16()),
+                        message: format!("provider returned HTTP {}", status.as_u16()),
+                        error: LlmError::Http {
                             status: status.as_u16(),
                             body: truncate(&body, 2000),
-                        });
+                        },
+                        retry_after,
                     }
-                    let delay = plan.delay(attempt, retry_after(response.headers()));
-                    drop(response);
-                    sleep_or_cancel(cancel, delay).await?;
-                    attempt = attempt.saturating_add(1);
                 }
-                Err(err) => {
-                    let code = failure_code(&err);
-                    if !plan.should_retry(code) || !plan.has_attempts_left(attempt) {
-                        return Err(LlmError::Transport(err.to_string()));
+                Ok(Err(err)) => AttemptError {
+                    code: failure_code(&err),
+                    message: truncate(&err.to_string(), 300),
+                    error: LlmError::Transport(err.to_string()),
+                    retry_after: None,
+                },
+                Err(_elapsed) => {
+                    let message = format!(
+                        "no response headers within {} ms (attempt {} of {})",
+                        duration_ms(self.attempt_timeout),
+                        attempt,
+                        if max_attempts == 0 {
+                            "unlimited".to_owned()
+                        } else {
+                            max_attempts.to_string()
+                        }
+                    );
+                    AttemptError {
+                        code: RetryCode::Timeout,
+                        message: message.clone(),
+                        error: LlmError::Transport(format!("timeout: {message}")),
+                        retry_after: None,
                     }
-                    let delay = plan.delay(attempt, None);
-                    sleep_or_cancel(cancel, delay).await?;
-                    attempt = attempt.saturating_add(1);
                 }
+            };
+
+            let next_retry = retry.saturating_add(1);
+            if !plan.should_retry(failed.code) || !plan.has_attempts_left(next_retry) {
+                emit(
+                    progress,
+                    AttemptEvent::Failed {
+                        retry,
+                        max_retries,
+                        mode,
+                        code: failed.code,
+                        message: failed.message,
+                    },
+                );
+                return Err(failed.error);
             }
+            let delay = plan.delay(next_retry, failed.retry_after);
+            emit(
+                progress,
+                AttemptEvent::Retry {
+                    retry: next_retry,
+                    max_retries,
+                    mode,
+                    delay,
+                    retry_after: failed.retry_after,
+                    code: failed.code,
+                    message: failed.message,
+                },
+            );
+            sleep_or_cancel(cancel, delay).await?;
+            emit(progress, AttemptEvent::RetryStarted { retry: next_retry });
+            retry = next_retry;
         }
     }
 
@@ -267,26 +393,38 @@ impl LlmProvider for DeepSeekProvider {
         request: Request,
         cancel: CancellationToken,
     ) -> Result<ChunkStream, LlmError> {
+        let progress = request.progress.clone();
         let body = request_body(
             &request,
             self.config.max_tokens,
             self.config.reasoning_effort.as_deref(),
         )?;
         let url = format!("{}/v1/messages", self.config.base_url.trim_end_matches('/'));
-        let response = self.send_with_retry(&url, &body, &cancel).await?;
+        let response = self
+            .send_with_retry(&url, &body, &cancel, progress.as_ref())
+            .await?;
         let mut bytes = response.bytes_stream();
         let mut decoder = SseDecoder::new();
+        let idle_timeout = self.stream_idle_timeout;
 
         let stream = stream! {
             'outer: loop {
                 tokio::select! {
+                    biased;
                     _ = cancel.cancelled() => {
                         yield Err(LlmError::Cancelled);
                         break 'outer;
                     }
-                    item = bytes.next() => {
+                    item = tokio::time::timeout(idle_timeout, bytes.next()) => {
                         match item {
-                            None => {
+                            Err(_) => {
+                                yield Err(LlmError::Transport(format!(
+                                    "timeout: model stream was idle for more than {} ms",
+                                    duration_ms(idle_timeout)
+                                )));
+                                break 'outer;
+                            }
+                            Ok(None) => {
                                 for event in decoder.finish() {
                                     match map_event(event) {
                                         Ok(chunks) => for chunk in chunks { yield Ok(chunk); },
@@ -295,11 +433,11 @@ impl LlmProvider for DeepSeekProvider {
                                 }
                                 break 'outer;
                             }
-                            Some(Err(err)) => {
+                            Ok(Some(Err(err))) => {
                                 yield Err(LlmError::Transport(err.to_string()));
                                 break 'outer;
                             }
-                            Some(Ok(chunk)) => {
+                            Ok(Some(Ok(chunk))) => {
                                 for event in decoder.push(&chunk) {
                                     match map_event(event) {
                                         Ok(chunks) => for chunk in chunks { yield Ok(chunk); },
@@ -323,6 +461,30 @@ fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok())
         .map(Duration::from_secs)
+}
+
+/// One failed HTTP attempt: classified code + the error returned when no
+/// retry is left.
+struct AttemptError {
+    code: RetryCode,
+    message: String,
+    error: LlmError,
+    retry_after: Option<Duration>,
+}
+
+fn emit(progress: Option<&AttemptCallback>, event: AttemptEvent) {
+    if let Some(callback) = progress {
+        callback.emit(&event);
+    }
+}
+
+fn env_duration(name: &str, default: Duration) -> Duration {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|millis| *millis > 0)
+        .map(Duration::from_millis)
+        .unwrap_or(default)
 }
 
 fn failure_code(error: &reqwest::Error) -> RetryCode {
@@ -599,6 +761,7 @@ mod tests {
                 input_schema: json!({"type": "object"}),
             }],
             stop_sequences: vec!["STOP".into()],
+            ..Request::default()
         };
         let body = request_body(&request, 64, None).expect("body");
         assert_eq!(body["model"], "deepseek-flash");
@@ -941,5 +1104,526 @@ mod tests {
                 output.content
             );
         });
+    }
+
+    // ---- I3 regression tests: bounded retries, cancel, idle timeout --------
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+
+    fn timed_config(base_url: String, retry: RetryPlan) -> DeepSeekConfig {
+        DeepSeekConfig {
+            base_url,
+            model: "deepseek-flash".into(),
+            max_tokens: 32,
+            auth: Auth::ApiKey("test".into()),
+            retry,
+            reasoning_effort: None,
+        }
+    }
+
+    fn request_with_progress(
+        seen: Arc<Mutex<Vec<AttemptEvent>>>,
+    ) -> Request {
+        let sink = Arc::clone(&seen);
+        Request {
+            model: "deepseek-flash".into(),
+            messages: vec![Message::user("hi")],
+            max_tokens: 32,
+            progress: Some(AttemptCallback::new(move |event| {
+                sink.lock().expect("lock").push(event.clone());
+            })),
+            ..Request::default()
+        }
+    }
+
+    /// Accepts connections, reads the request and never answers.
+    async fn hanging_server() -> (String, Arc<AtomicUsize>) {
+        use tokio::io::AsyncReadExt;
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("addr");
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&accepted);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                counter.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut buffer = [0_u8; 4096];
+                    let _ = socket.read(&mut buffer).await;
+                    // Hold the request open until the client drops it.
+                    let mut sink = [0_u8; 1];
+                    let _ = socket.read(&mut sink).await;
+                });
+            }
+        });
+        (format!("http://{address}"), accepted)
+    }
+
+    #[tokio::test]
+    async fn a_hung_provider_is_bounded_and_reports_every_attempt() {
+        let (base_url, accepted) = hanging_server().await;
+        let plan = RetryPlan {
+            max_retries: 2,
+            initial_delay: Duration::from_millis(5),
+            max_delay: Duration::from_millis(5),
+            jitter_ratio: 0.0,
+            ..RetryPlan::default()
+        };
+        let provider = DeepSeekProvider::new(timed_config(base_url, plan))
+            .expect("provider")
+            .with_timeouts(Duration::from_millis(60), Duration::from_secs(5));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let started = Instant::now();
+        let error = match provider
+            .stream(
+                request_with_progress(Arc::clone(&events)),
+                CancellationToken::new(),
+            )
+            .await
+        {
+            Ok(_) => panic!("a hung provider must fail"),
+            Err(error) => error,
+        };
+        let elapsed = started.elapsed();
+        assert!(matches!(error, LlmError::Transport(_)), "{error}");
+        assert!(error.to_string().contains("no response headers"), "{error}");
+        assert!(error.to_string().contains("timeout"), "{error}");
+        // 3 attempts * 60 ms + 2 * 5 ms backoff, far below the old 6*120 s.
+        assert!(elapsed < Duration::from_millis(800), "{elapsed:?}");
+        assert_eq!(accepted.load(Ordering::SeqCst), 3);
+
+        let seen = events.lock().expect("lock").clone();
+        let attempts: Vec<u32> = seen
+            .iter()
+            .filter_map(|event| match event {
+                AttemptEvent::Attempt { attempt, .. } => Some(*attempt),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(attempts, vec![1, 2, 3]);
+        let retries: Vec<(u32, u64)> = seen
+            .iter()
+            .filter_map(|event| match event {
+                AttemptEvent::Retry {
+                    retry,
+                    delay,
+                    code,
+                    ..
+                } => Some((*retry, duration_ms(*delay))).map(|pair| {
+                    assert_eq!(*code, RetryCode::Timeout);
+                    pair
+                }),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(retries, vec![(1, 5), (2, 5)]);
+        assert!(seen.iter().any(|event| matches!(
+            event,
+            AttemptEvent::RetryStarted { retry: 1 }
+        )));
+        assert!(matches!(
+            seen.last(),
+            Some(AttemptEvent::Failed {
+                retry: 2,
+                max_retries: 2,
+                mode: RetryMode::Normal,
+                code: RetryCode::Timeout,
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test]
+    async fn cancel_interrupts_an_inflight_send_immediately() {
+        let (base_url, _accepted) = hanging_server().await;
+        let provider = DeepSeekProvider::new(timed_config(base_url, RetryPlan::default()))
+            .expect("provider")
+            .with_timeouts(Duration::from_secs(30), Duration::from_secs(30));
+        let cancel = CancellationToken::new();
+        let child = cancel.clone();
+        let task = tokio::spawn(async move {
+            provider
+                .stream(
+                    Request {
+                        model: "deepseek-flash".into(),
+                        messages: vec![Message::user("hi")],
+                        max_tokens: 32,
+                        ..Request::default()
+                    },
+                    child,
+                )
+                .await
+                .map(|_| ())
+        });
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        let started = Instant::now();
+        cancel.cancel();
+        let result = tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .expect("cancel must not wait for the 30 s attempt timeout")
+            .expect("task");
+        assert!(matches!(result, Err(LlmError::Cancelled)), "{result:?}");
+        assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
+    }
+
+    #[tokio::test]
+    async fn cancel_during_backoff_returns_promptly() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buffer = [0_u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            let _ = socket
+                .write_all(
+                    b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                )
+                .await;
+            let _ = socket.shutdown().await;
+        });
+        let plan = RetryPlan {
+            max_retries: 5,
+            initial_delay: Duration::from_secs(30),
+            max_delay: Duration::from_secs(30),
+            jitter_ratio: 0.0,
+            ..RetryPlan::default()
+        };
+        let provider = DeepSeekProvider::new(timed_config(format!("http://{address}"), plan))
+            .expect("provider")
+            .with_timeouts(Duration::from_secs(5), Duration::from_secs(5));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let cancel = CancellationToken::new();
+        let child = cancel.clone();
+        let request = request_with_progress(Arc::clone(&events));
+        let task = tokio::spawn(async move { provider.stream(request, child).await.map(|_| ()) });
+        // Wait until the retry was scheduled and the adapter is in its sleep.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if events
+                .lock()
+                .expect("lock")
+                .iter()
+                .any(|event| matches!(event, AttemptEvent::Retry { .. }))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let started = Instant::now();
+        cancel.cancel();
+        let result = tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .expect("cancel in backoff must not wait 30 s")
+            .expect("task");
+        assert!(matches!(result, Err(LlmError::Cancelled)), "{result:?}");
+        assert!(started.elapsed() < Duration::from_millis(500));
+    }
+
+    #[tokio::test]
+    async fn a_stalled_stream_fails_with_an_explicit_timeout() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buffer = [0_u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            let _ = socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
+                )
+                .await;
+            let first = concat!(
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"deepseek-flash\",\"usage\":{\"input_tokens\":2}}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"
+            );
+            let _ = socket.write_all(first.as_bytes()).await;
+            let _ = socket.flush().await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        });
+        let provider = DeepSeekProvider::new(timed_config(
+            format!("http://{address}"),
+            RetryPlan::default(),
+        ))
+        .expect("provider")
+        .with_timeouts(Duration::from_secs(1), Duration::from_millis(80));
+        let mut stream = provider
+            .stream(
+                Request {
+                    model: "deepseek-flash".into(),
+                    messages: vec![Message::user("hi")],
+                    max_tokens: 32,
+                    ..Request::default()
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .expect("headers arrived");
+        let mut text = String::new();
+        let error = loop {
+            match stream.next().await {
+                Some(Ok(StreamChunk::TextDelta { text: delta })) => text.push_str(&delta),
+                Some(Ok(_)) => {}
+                Some(Err(error)) => break error,
+                None => panic!("the stalled stream ended without a timeout error"),
+            }
+        };
+        assert_eq!(text, "partial");
+        assert!(matches!(error, LlmError::Transport(_)), "{error}");
+        assert!(error.to_string().contains("idle"), "{error}");
+        assert!(error.to_string().contains("timeout"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_long_stream_is_not_cut_while_chunks_keep_arriving() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buffer = [0_u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            let _ = socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
+                )
+                .await;
+            let start = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"deepseek-flash\",\"usage\":{\"input_tokens\":2}}}\n\n";
+            let _ = socket.write_all(start.as_bytes()).await;
+            // Six deltas 30 ms apart: 180 ms total, longer than the 80 ms idle
+            // timeout, but no single pause reaches it.
+            for letter in ["a", "b", "c", "d", "e", "f"] {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                let frame = format!(
+                    "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"text_delta\",\"text\":\"{letter}\"}}}}\n\n"
+                );
+                if socket.write_all(frame.as_bytes()).await.is_err() {
+                    return;
+                }
+                let _ = socket.flush().await;
+            }
+            let stop = concat!(
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":6}}\n\n",
+                "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+            );
+            let _ = socket.write_all(stop.as_bytes()).await;
+            let _ = socket.shutdown().await;
+        });
+        let provider = DeepSeekProvider::new(timed_config(
+            format!("http://{address}"),
+            RetryPlan::default(),
+        ))
+        .expect("provider")
+        .with_timeouts(Duration::from_secs(1), Duration::from_millis(80));
+        let mut stream = provider
+            .stream(
+                Request {
+                    model: "deepseek-flash".into(),
+                    messages: vec![Message::user("hi")],
+                    max_tokens: 32,
+                    ..Request::default()
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .expect("headers arrived");
+        let mut text = String::new();
+        let mut done = false;
+        while let Some(item) = stream.next().await {
+            match item.expect("the stream must not time out while chunks keep coming") {
+                StreamChunk::TextDelta { text: delta } => text.push_str(&delta),
+                StreamChunk::Done { .. } => done = true,
+                _ => {}
+            }
+        }
+        assert_eq!(text, "abcdef");
+        assert!(done);
+    }
+
+    #[tokio::test]
+    async fn retry_after_is_honored_and_reported() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            // First attempt: 429 with Retry-After: 0. Second: a short answer.
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = [0_u8; 4096];
+                let _ = socket.read(&mut buffer).await;
+                let _ = socket
+                    .write_all(
+                        b"HTTP/1.1 429 Too Many Requests\r\nretry-after: 0\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                    )
+                    .await;
+                let _ = socket.shutdown().await;
+            }
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = [0_u8; 4096];
+                let _ = socket.read(&mut buffer).await;
+                let body = concat!(
+                    "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"deepseek-flash\",\"usage\":{\"input_tokens\":1}}}\n\n",
+                    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+                    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}\n\n",
+                    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+                );
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        let plan = RetryPlan {
+            max_retries: 1,
+            initial_delay: Duration::from_secs(5),
+            max_delay: Duration::from_secs(5),
+            jitter_ratio: 0.0,
+            ..RetryPlan::default()
+        };
+        let provider = DeepSeekProvider::new(timed_config(format!("http://{address}"), plan))
+            .expect("provider")
+            .with_timeouts(Duration::from_secs(2), Duration::from_secs(2));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let started = Instant::now();
+        let mut stream = provider
+            .stream(
+                request_with_progress(Arc::clone(&events)),
+                CancellationToken::new(),
+            )
+            .await
+            .expect("the retry succeeds");
+        let mut text = String::new();
+        while let Some(item) = stream.next().await {
+            if let StreamChunk::TextDelta { text: delta } = item.expect("chunk") {
+                text.push_str(&delta);
+            }
+        }
+        assert_eq!(text, "ok");
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(2), "Retry-After: 0, not 5 s: {elapsed:?}");
+        let seen = events.lock().expect("lock").clone();
+        let retry = seen
+            .iter()
+            .find_map(|event| match event {
+                AttemptEvent::Retry {
+                    retry_after,
+                    delay,
+                    code,
+                    ..
+                } => Some((*retry_after, duration_ms(*delay), *code)),
+                _ => None,
+            })
+            .expect("a retry event");
+        assert_eq!(retry, (Some(Duration::ZERO), 0, RetryCode::RateLimit));
+    }
+
+    /// RV3-F3: the terminal bound includes the idle tail of the last attempt.
+    /// Scaled stand: attempt 1 stalls before headers (60 ms), attempt 2 gets
+    /// headers + message_start and then goes silent for the 80 ms idle timeout.
+    /// The measured time to the terminal error fits the documented formula
+    /// `worst_case_terminal_budget(attempt_timeout, idle_timeout)`.
+    #[tokio::test]
+    async fn a_header_stall_followed_by_an_idle_tail_fits_the_terminal_budget() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            // Attempt 1: accept the request and never send response headers.
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = [0_u8; 4096];
+                let _ = socket.read(&mut buffer).await;
+                let mut sink = [0_u8; 1];
+                let _ = socket.read(&mut sink).await;
+            }
+            // Attempt 2: send headers + message_start, then stay silent.
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = [0_u8; 4096];
+                let _ = socket.read(&mut buffer).await;
+                let _ = socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
+                    )
+                    .await;
+                let first = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"deepseek-flash\",\"usage\":{\"input_tokens\":1}}}\n\n";
+                let _ = socket.write_all(first.as_bytes()).await;
+                let _ = socket.flush().await;
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+        let attempt_timeout = Duration::from_millis(60);
+        let idle_timeout = Duration::from_millis(80);
+        let plan = RetryPlan {
+            max_retries: 1,
+            initial_delay: Duration::from_millis(5),
+            max_delay: Duration::from_millis(5),
+            jitter_ratio: 0.0,
+            ..RetryPlan::default()
+        };
+        let expected_budget = plan
+            .worst_case_terminal_budget(attempt_timeout, idle_timeout)
+            .expect("normal mode is bounded");
+        let provider = DeepSeekProvider::new(timed_config(format!("http://{address}"), plan))
+            .expect("provider")
+            .with_timeouts(attempt_timeout, idle_timeout);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let started = Instant::now();
+        let mut stream = provider
+            .stream(
+                request_with_progress(Arc::clone(&events)),
+                CancellationToken::new(),
+            )
+            .await
+            .expect("the second attempt receives headers after the first header stall");
+        let mut error = None;
+        while let Some(item) = stream.next().await {
+            if let Err(err) = item {
+                error = Some(err);
+                break;
+            }
+        }
+        let error = error.expect("the idle tail must fail explicitly");
+        assert!(error.to_string().contains("idle"), "{error}");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed <= expected_budget,
+            "terminal after {elapsed:?}, documented bound {expected_budget:?} (attempt {attempt_timeout:?} + idle {idle_timeout:?})"
+        );
+        let seen = events.lock().expect("lock").clone();
+        assert!(
+            seen.iter().any(|event| matches!(
+                event,
+                AttemptEvent::Attempt { attempt: 2, .. }
+            )),
+            "{seen:?}"
+        );
+        assert!(
+            seen.iter()
+                .any(|event| matches!(event, AttemptEvent::Streaming { .. })),
+            "{seen:?}"
+        );
     }
 }

@@ -20,6 +20,7 @@ pub async fn generate_title(
         temperature: Some(0.2),
         tools: Vec::new(),
         stop_sequences: vec!["\n".to_owned()],
+        ..Request::default()
     };
     let mut stream = provider.stream(request, CancellationToken::new()).await?;
     let mut text = String::new();

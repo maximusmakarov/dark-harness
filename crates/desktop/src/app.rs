@@ -69,6 +69,7 @@ pub(crate) fn run() {
             save_settings_form,
             update_state,
             save_update_channel_form,
+            unlock_nightly_channel,
             update_check,
             update_download,
             update_install,
@@ -176,7 +177,7 @@ pub(crate) fn run() {
             });
 
             #[allow(unused_mut)]
-            let mut url = window_url(&base_url, &token);
+            let mut url = desktop_shell_url(&base_url, &token);
             let window_settings = load_window_settings(&home);
             #[cfg(not(target_os = "macos"))]
             if window_settings.mode == "extended" {

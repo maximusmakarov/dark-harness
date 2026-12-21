@@ -11,7 +11,10 @@ use std::time::Instant;
 use crate::approval::Decision;
 use async_trait::async_trait;
 use dshr_core::{DshrError, TurnId};
-use dshr_llm::{BlockAssembler, ContentBlock, LlmError, LlmProvider, Request, StreamChunk, Usage};
+use dshr_llm::{
+    AttemptCallback, AttemptEvent, BlockAssembler, ContentBlock, LlmError, LlmProvider, Request,
+    StreamChunk, Usage,
+};
 use dshr_session::{Session, SessionEvent, TurnEndReason, now_rfc3339};
 use dshr_session_jsonl::SessionStore;
 use dshr_tools::{ToolCtx, ToolOutcome, ToolRegistry};
@@ -230,6 +233,11 @@ pub trait AgentObserver: Send + Sync {
     fn prompt(&self) -> Option<Arc<dyn dshr_tools::UserPrompt>> {
         None
     }
+
+    /// Progress of the model request: attempt started, retry scheduled,
+    /// response headers received. The server forwards these to the live SSE
+    /// feed so a retry wait is visible instead of looking like a hang.
+    async fn on_attempt(&self, _event: &AttemptEvent) {}
 }
 
 pub struct NullObserver;
@@ -303,6 +311,9 @@ pub struct AgentConfig {
     pub max_steps: usize,
     pub max_tokens: u32,
     pub output_limit: usize,
+    /// Maximum number of parallel-safe read-only tool calls in flight in one
+    /// batch (`tools.max_parallel`, Settings -> Agent loop).
+    pub max_parallel_tools: usize,
     pub compaction: Option<dshr_compaction::CompactionConfig>,
     pub budget: Option<Arc<Budget>>,
 }
@@ -483,7 +494,7 @@ impl Agent {
             }
 
             if let Some(compaction) = self.config.compaction.clone() {
-                dshr_compaction::maybe_compact(
+                if let Err(error) = dshr_compaction::maybe_compact(
                     self.provider.as_ref(),
                     &mut self.session,
                     &self.store,
@@ -491,7 +502,25 @@ impl Agent {
                     cancel.clone(),
                 )
                 .await
-                .map_err(|error| AgentError::Llm(error.to_string()))?;
+                {
+                    let message = error.to_string();
+                    tracing::warn!(
+                        session_id = %self.session.header.id,
+                        turn = turn.as_str(),
+                        step,
+                        error = %message,
+                        "compaction failed; closing the turn"
+                    );
+                    // A compaction error used to leave the turn without a
+                    // terminal journal record (`?` returned early): the log
+                    // stayed on tool_result and the next UI turn saw no end.
+                    if cancel.is_cancelled() {
+                        self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                        return Err(AgentError::Cancelled);
+                    }
+                    self.end_with_attempt(&turn, &message, TurnEndReason::Error)?;
+                    return Err(AgentError::Llm(message));
+                }
             }
 
             if self
@@ -500,7 +529,7 @@ impl Agent {
                 .as_ref()
                 .is_some_and(|budget| budget.remaining() == 0)
             {
-                self.end_turn(&turn, TurnEndReason::Error)?;
+                self.end_with_attempt(&turn, "token budget exhausted", TurnEndReason::Error)?;
                 return Err(AgentError::BudgetExceeded);
             }
 
@@ -514,7 +543,9 @@ impl Agent {
             };
 
             let model_started = Instant::now();
-            let mut stream = match self.provider.stream(request, cancel.clone()).await {
+            let mut stream =
+                match stream_with_progress(self.provider.as_ref(), request, &cancel, observer).await
+                {
                 Ok(stream) => stream,
                 Err(LlmError::Cancelled) => {
                     self.end_turn(&turn, TurnEndReason::Cancelled)?;
@@ -610,9 +641,19 @@ impl Agent {
                         ..Request::default()
                     };
                     let final_started = Instant::now();
-                    let mut final_stream = match self.provider.stream(request, cancel.clone()).await
+                    let mut final_stream = match stream_with_progress(
+                        self.provider.as_ref(),
+                        request,
+                        &cancel,
+                        observer,
+                    )
+                    .await
                     {
                         Ok(stream) => stream,
+                        Err(LlmError::Cancelled) => {
+                            self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                            return Err(AgentError::Cancelled);
+                        }
                         Err(error) => {
                             self.end_with_attempt(&turn, &error.to_string(), TurnEndReason::Error)?;
                             return Err(AgentError::Llm(error.to_string()));
@@ -650,6 +691,13 @@ impl Agent {
                     };
                     usage.merge(final_output.usage);
                     if !final_text.trim().is_empty() {
+                        // A cancel may land after the last chunk but before
+                        // this commit (CancelMonotonic): record Cancelled,
+                        // never Completed.
+                        if cancel.is_cancelled() {
+                            self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                            return Err(AgentError::Cancelled);
+                        }
                         let latency_ms =
                             u64::try_from(final_started.elapsed().as_millis()).unwrap_or(u64::MAX);
                         dshr_telemetry::record_model_call(
@@ -683,6 +731,11 @@ impl Agent {
                             reason: TurnEndReason::Completed,
                         });
                     }
+                }
+                // Same commit fence for the ordinary (non-prose) completion.
+                if cancel.is_cancelled() {
+                    self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                    return Err(AgentError::Cancelled);
                 }
                 let end_seq = self.session.next_seq() + 1;
                 self.append_batch(vec![
@@ -819,7 +872,12 @@ impl Agent {
                         return Err(AgentError::Cancelled);
                     }
                     Err(error) => {
+                        let message = error.to_string();
                         self.append_batch(std::mem::take(&mut step_events))?;
+                        // The policy can fail after tools already ran; the
+                        // turn still needs its terminal record (no
+                        // "SSE error without turn_end" path).
+                        self.end_with_attempt(&turn, &message, TurnEndReason::Error)?;
                         return Err(error);
                     }
                 };
@@ -862,6 +920,14 @@ impl Agent {
         error: &str,
         reason: TurnEndReason,
     ) -> Result<(), AgentError> {
+        let detail: String = error.chars().take(400).collect();
+        tracing::warn!(
+            session_id = %self.session.header.id,
+            turn = turn.as_str(),
+            ?reason,
+            error = %detail,
+            "turn ended with an error"
+        );
         let seq = self.session.next_seq();
         self.append_batch(vec![
             SessionEvent::AssistantAttempt {
@@ -909,42 +975,49 @@ impl Agent {
         step_events: &mut Vec<SessionEvent>,
         turn: &TurnId,
     ) -> Result<(), AgentError> {
-        let mut futures = Vec::with_capacity(calls.len());
-        for call in calls {
-            observer.on_tool_start(call).await;
-            let tools = self.tools.clone();
-            let name = call.name.clone();
-            let input = call.input.clone();
-            let ctx = ToolCtx {
-                cwd: self.policy.workspace.clone(),
-                session_id: self.session.header.id.clone(),
-                output_limit: self.config.output_limit,
-                spill_dir: self.store.root().join("spills"),
-                cancel: cancel.clone(),
-                prompt: observer.prompt(),
-            };
-            futures.push(async move { tools.execute(&name, input, &ctx).await });
-        }
-        let results = futures_util::future::join_all(futures).await;
-        for (call, result) in calls.iter().zip(results) {
-            let outcome = match result {
-                Ok(outcome) => outcome,
-                Err(dshr_tools::ToolError::Cancelled) => {
-                    ToolOutcome::error("turn cancelled before a tool result")
-                }
-                Err(error) => ToolOutcome::error(error.to_string()),
-            };
-            let seq = self.session.next_seq() + step_events.len() as u64;
-            step_events.push(SessionEvent::ToolResult {
-                seq,
-                at: now_rfc3339(),
-                turn: turn.clone(),
-                tool_call_id: call.id.clone(),
-                name: call.name.clone(),
-                content: outcome.content.clone(),
-                is_error: outcome.is_error,
-            });
-            observer.on_tool_end(call, &outcome).await;
+        // `max_parallel_tools` is the Settings -> Agent loop ceiling
+        // (`agent-loop.maxParallelToolCalls` -> tools.max_parallel), enforced
+        // in chunks: at most N tool futures are in flight, results are emitted
+        // in call order so the tool_use/tool_result pairing stays stable.
+        let limit = self.config.max_parallel_tools.max(1);
+        for chunk in calls.chunks(limit) {
+            let mut futures = Vec::with_capacity(chunk.len());
+            for call in chunk {
+                observer.on_tool_start(call).await;
+                let tools = self.tools.clone();
+                let name = call.name.clone();
+                let input = call.input.clone();
+                let ctx = ToolCtx {
+                    cwd: self.policy.workspace.clone(),
+                    session_id: self.session.header.id.clone(),
+                    output_limit: self.config.output_limit,
+                    spill_dir: self.store.root().join("spills"),
+                    cancel: cancel.clone(),
+                    prompt: observer.prompt(),
+                };
+                futures.push(async move { tools.execute(&name, input, &ctx).await });
+            }
+            let results = futures_util::future::join_all(futures).await;
+            for (call, result) in chunk.iter().zip(results) {
+                let outcome = match result {
+                    Ok(outcome) => outcome,
+                    Err(dshr_tools::ToolError::Cancelled) => {
+                        ToolOutcome::error("turn cancelled before a tool result")
+                    }
+                    Err(error) => ToolOutcome::error(error.to_string()),
+                };
+                let seq = self.session.next_seq() + step_events.len() as u64;
+                step_events.push(SessionEvent::ToolResult {
+                    seq,
+                    at: now_rfc3339(),
+                    turn: turn.clone(),
+                    tool_call_id: call.id.clone(),
+                    name: call.name.clone(),
+                    content: outcome.content.clone(),
+                    is_error: outcome.is_error,
+                });
+                observer.on_tool_end(call, &outcome).await;
+            }
         }
         Ok(())
     }
@@ -984,6 +1057,41 @@ impl Agent {
             turn: turn.clone(),
             reason,
         })
+    }
+}
+
+/// Awaits `provider.stream` while forwarding the request's local progress
+/// callback (attempt, retry, stream start) to the observer.
+///
+/// The callback is synchronous — adapters invoke it from the retry loop — so
+/// an unbounded channel bridges it into the async observer without blocking a
+/// backoff sleep. The channel is local to this call: no global state and no
+/// cross-session leakage.
+async fn stream_with_progress(
+    provider: &dyn LlmProvider,
+    mut request: Request,
+    cancel: &CancellationToken,
+    observer: &dyn AgentObserver,
+) -> Result<dshr_llm::ChunkStream, LlmError> {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<AttemptEvent>();
+    request.progress = Some(AttemptCallback::new(move |event| {
+        let _ = sender.send(event.clone());
+    }));
+    let streaming = provider.stream(request, cancel.clone());
+    tokio::pin!(streaming);
+    loop {
+        tokio::select! {
+            result = &mut streaming => {
+                // Adapters emit the terminal attempt event and then resolve
+                // the stream future in the same poll: drain what is queued so
+                // the failure/retry sequence is never lost.
+                while let Ok(event) = receiver.try_recv() {
+                    observer.on_attempt(&event).await;
+                }
+                return result;
+            }
+            Some(event) = receiver.recv() => observer.on_attempt(&event).await,
+        }
     }
 }
 

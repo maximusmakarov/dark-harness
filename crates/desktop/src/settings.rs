@@ -157,168 +157,54 @@ pub(crate) fn masked_secret(value: Option<&String>, lang: &str) -> String {
     }
 }
 
-/// In-app Settings window: the official design-system card layout with the
-/// provider rows (API key, base URL, model) and the server choice on one page.
-pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
-    if let Some(window) = app.get_webview_window("settings") {
-        let _ = window.set_focus();
-        return Ok(());
-    }
-    let home = home_dir();
-    let lang = ui_lang();
-    let server = load_server_settings(&home);
-    let provider = load_provider_settings(&home);
-    let env = provider
-        .as_ref()
-        .map(|settings| settings.env.clone())
-        .unwrap_or_default();
-    let route = provider
-        .as_ref()
-        .and_then(|settings| settings.provider.clone())
-        .unwrap_or_else(|| "deepseek-account".to_owned());
-    let model = provider
-        .as_ref()
-        .and_then(|settings| settings.model.clone())
-        .unwrap_or_else(|| "deepseek-flash".to_owned());
-    let openai_model = if route.starts_with("deepseek") {
-        "gpt-4o-mini".to_owned()
-    } else {
-        model.clone()
-    };
-    let user_config = dshr_config::read_user_config(&home);
-    let base_url = env
-        .get("OPENAI_BASE_URL")
-        .cloned()
-        .or_else(|| {
-            user_config
-                .get("model")
-                .and_then(|value| value.get("base_url"))
-                .and_then(serde_json::Value::as_str)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "https://api.openai.com/v1".to_owned());
-    let deepseek_secret = env
-        .get("DSH_DEEPSEEK_TOKEN")
-        .or_else(|| env.get("DEEPSEEK_API_KEY"));
-    let openai_secret = env
-        .get("OPENAI_API_KEY")
-        .or_else(|| env.get("ROUTERAI_API_KEY"));
-    let deepseek_dot = if deepseek_secret.is_some() {
-        "credentialDotConfigured"
-    } else {
-        "credentialDotMissing"
-    };
-    let openai_dot = if openai_secret.is_some() {
-        "credentialDotConfigured"
-    } else {
-        "credentialDotMissing"
-    };
-    let local_mode = server.mode == "local";
-    let account_auth = env.contains_key("DSH_DEEPSEEK_TOKEN");
-    let update = load_update_status(&home);
-    let update_channel = update.channel.clone();
-    let update_dot = if update.phase == "error" {
-        "credentialDotMissing"
-    } else {
-        "credentialDotConfigured"
-    };
-    let update_status = match &update.error_kind {
-        Some(kind) => format!("{} [{}]: {}", update.phase, kind, update.detail),
-        None => format!("{}: {}", update.phase, update.detail),
-    };
-    let update_stable = if update.channel == "stable" {
-        " selected"
-    } else {
-        ""
-    };
-    let update_beta = if update.channel == "beta" {
-        " selected"
-    } else {
-        ""
-    };
-    let project_folder = load_desktop_folder(&home)
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|| tr_for(lang, "server folder (not chosen)").to_owned());
-    let replace = |template: &str, pairs: &[(&str, String)]| {
-        let mut out = template.to_owned();
-        for (key, value) in pairs {
-            out = out.replace(&format!("{{{{{key}}}}}"), value);
-        }
-        out
-    };
-    let template = localize_settings_template(lang, include_str!("../ui/settings.html"));
-    let html = replace(
-        &template,
-        &[
-            ("BASE_CSS", include_str!("../ui/base.css").to_owned()),
-            ("TOKENS", include_str!("../ui/tokens.css").to_owned()),
-            ("MODELS_CSS", include_str!("../ui/models.css").to_owned()),
-            ("DEEPSEEK_DOT", deepseek_dot.to_owned()),
-            ("OPENAI_DOT", openai_dot.to_owned()),
-            ("SERVER_DOT", "credentialDotConfigured".to_owned()),
-            (
-                "SERVER_TAG",
-                tr_for(lang, if local_mode { "embedded" } else { "attach" }).to_owned(),
-            ),
-            (
-                "SERVER_ROUTE",
-                tr_for(
-                    lang,
-                    if local_mode {
-                        "127.0.0.1 · supervised"
-                    } else {
-                        "remote dshr serve"
-                    },
-                )
-                .to_owned(),
-            ),
-            ("MODEL", escape_html(&model)),
-            ("OPENAI_MODEL", escape_html(&openai_model)),
-            ("BASE_URL", escape_html(&base_url)),
-            (
-                "DEEPSEEK_MASK",
-                escape_html(&masked_secret(deepseek_secret, lang)),
-            ),
-            (
-                "OPENAI_MASK",
-                escape_html(&masked_secret(openai_secret, lang)),
-            ),
-            (
-                "DEEPSEEK_AUTH_ACCOUNT",
-                if account_auth { " selected" } else { "" }.to_owned(),
-            ),
-            (
-                "DEEPSEEK_AUTH_KEY",
-                if account_auth { "" } else { " selected" }.to_owned(),
-            ),
-            (
-                "SERVER_URL",
-                escape_html(server.url.as_deref().unwrap_or("")),
-            ),
-            (
-                "SERVER_LOCAL",
-                if local_mode { " selected" } else { "" }.to_owned(),
-            ),
-            (
-                "SERVER_ATTACH",
-                if local_mode { "" } else { " selected" }.to_owned(),
-            ),
-            ("PROJECT_FOLDER", escape_html(&project_folder)),
-            ("UPDATE_DOT", update_dot.to_owned()),
-            ("UPDATE_CHANNEL", escape_html(&update_channel)),
-            ("UPDATE_STATUS", escape_html(&update_status)),
-            ("UPDATE_STABLE", update_stable.to_owned()),
-            ("UPDATE_BETA", update_beta.to_owned()),
-        ],
-    );
-    let url = data_url(&html)
+/// URL of the main official shell, marked as the Desktop webview so the
+/// Settings page exposes Desktop-only rows (Update channel) and hides
+/// Web-only ones (Remote connection).
+pub(crate) fn desktop_shell_url(base_url: &str, token: &str) -> String {
+    let mut url = window_url(base_url, token);
+    url.push(if url.contains('?') { '&' } else { '?' });
+    url.push_str("desktop=1");
+    url
+}
+
+/// URL that opens the official Settings dialog (`#settings`) in the main
+/// official-shell webview.
+pub(crate) fn settings_shell_url(base_url: &str, token: &str) -> String {
+    format!("{}#settings", desktop_shell_url(base_url, token))
+}
+
+/// Navigates the main official-shell webview to the official Settings modal.
+/// The legacy hand-written Settings window template was removed: every
+/// Settings entry (tray, menu command, app settings action) lands here.
+pub(crate) fn open_settings_shell(app: &tauri::AppHandle) -> Result<(), String> {
+    let state = app
+        .try_state::<DesktopState>()
+        .ok_or_else(|| "the app is not running a server yet".to_owned())?;
+    let url = settings_shell_url(&state.base_url, &state.token);
+    let parsed = url
         .parse::<tauri::Url>()
-        .map_err(tauri::Error::InvalidUrl)?;
-    WebviewWindowBuilder::new(app, "settings", WebviewUrl::External(url))
-        .title(tr_for(lang, "dshr settings"))
-        .inner_size(720.0, 780.0)
-        .build()?;
+        .map_err(|error| format!("settings url: {error}"))?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "the main window is not open".to_owned())?;
+    window
+        .navigate(parsed)
+        .map_err(|error| format!("navigate: {error}"))?;
+    let _ = window.show();
+    let _ = window.set_focus();
+    if let Some(legacy) = app.get_webview_window("settings") {
+        let _ = legacy.close();
+    }
+    Ok(())
+}
+
+/// Tray/menu Settings entry. With a running server it routes to the official
+/// `#settings` modal in the main webview; without one (attach mode with no
+/// URL) it shows the recovery window with the concrete error.
+pub(crate) fn show_settings(app: &tauri::AppHandle) -> tauri::Result<()> {
+    if let Err(error) = open_settings_shell(app) {
+        show_recovery_window(app, &error)?;
+    }
     Ok(())
 }
 
@@ -423,29 +309,11 @@ pub(crate) fn validated_provider_settings(
     Ok(settings)
 }
 
-/// Opens the web UI Settings surface (Models / Web search / Plugins) in the
-/// main window; the desktop settings window only covers account + server.
+/// Opens the official Settings dialog in the main official-shell webview.
+/// Kept as a Tauri command for in-page buttons that predate the slot modal.
 #[tauri::command]
 pub(crate) fn open_app_settings(app: AppHandle) -> Result<(), String> {
-    let state = app
-        .try_state::<DesktopState>()
-        .ok_or_else(|| "the app is not running a server yet".to_owned())?;
-    let url = format!("{}#settings", window_url(&state.base_url, &state.token));
-    let parsed = url
-        .parse::<tauri::Url>()
-        .map_err(|error| format!("settings url: {error}"))?;
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "the main window is not open".to_owned())?;
-    window
-        .navigate(parsed)
-        .map_err(|error| format!("navigate: {error}"))?;
-    let _ = window.show();
-    let _ = window.set_focus();
-    if let Some(settings) = app.get_webview_window("settings") {
-        let _ = settings.close();
-    }
-    Ok(())
+    open_settings_shell(&app)
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

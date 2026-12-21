@@ -1,38 +1,16 @@
 #!/usr/bin/env bash
-# Runs every TLA+ model/config pair with TLC.
+# Runs every positive TLA+ model/config pair with TLC.
 #
 # Requires a JDK (17+) and tla2tools.jar. The jar is looked up in:
 #   $TLA2TOOLS_JAR, formal/tools/tla2tools.jar, then a few common locations.
+#
+# Negative controls (Bug = "..." counterexamples) and reachability witnesses
+# live in formal/counterexamples and formal/witnesses and are run by
+# ./formal/run_negative.sh -- they MUST fail, so they are not listed here.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-jar="${TLA2TOOLS_JAR:-}"
-if [ -z "$jar" ]; then
-  for candidate in \
-    "$root/tools/tla2tools.jar" \
-    "$HOME/.local/share/tla2tools/tla2tools.jar" \
-    "/Users/maksim/Orlan/run-test/tools/tla2tools.jar" \
-    "$(command -v tla2tools.jar 2>/dev/null || true)"; do
-    if [ -n "$candidate" ] && [ -f "$candidate" ]; then jar="$candidate"; break; fi
-  done
-fi
-if [ -z "$jar" ]; then
-  echo "tla2tools.jar not found; set TLA2TOOLS_JAR" >&2
-  exit 2
-fi
-
-java="${JAVA_HOME:+$JAVA_HOME/bin/java}"
-if [ -z "$java" ]; then
-  if [ -x /opt/homebrew/opt/openjdk@21/bin/java ]; then
-    java=/opt/homebrew/opt/openjdk@21/bin/java
-  elif command -v java >/dev/null 2>&1; then
-    java=java
-  else
-    echo "java not found; install a JDK 17+ or set JAVA_HOME" >&2
-    exit 2
-  fi
-fi
+source "$root/tlc-env.sh"
 
 pairs=(
   "CordisSupervisor.cfg:CordisSupervisor.tla"
@@ -40,6 +18,14 @@ pairs=(
   "ClientAssets.cfg:ClientAssets.tla"
   "ApprovalGate.cfg:ApprovalGate.tla"
   "ApprovalGateLive.cfg:ApprovalGate.tla"
+  # I4: turn delivery / ask_user / retry / cancel / queue (safety + liveness)
+  "TurnDelivery.cfg:TurnDelivery.tla"
+  "TurnDeliveryLive.cfg:TurnDelivery.tla"
+  # I4: marketplace fetch/cache/preview/confirm/install (safety + liveness)
+  "MarketInstall.cfg:MarketInstall.tla"
+  "MarketInstallLive.cfg:MarketInstall.tla"
+  # I4: settings revision fence / no lost update / mirror (safety + property)
+  "SettingsWrite.cfg:SettingsWrite.tla"
 )
 
 # Per-run directory: concurrent local runs must not share TLC logs/metadirs.
@@ -53,7 +39,8 @@ for pair in "${pairs[@]}"; do
   "$java" -cp "$jar" tlc2.TLC -workers auto -metadir "$meta" \
       -config "$root/$cfg" "$root/$tla" >"$log" 2>&1 || true
   if grep -qE "No error has been found" "$log"; then
-    echo "    ok"
+    states="$(grep -oE '[0-9,]+ distinct states found' "$log" | tail -1 || true)"
+    echo "    ok (${states:-state count unavailable})"
   else
     echo "    FAILED (see $log)"
     failures=$((failures + 1))

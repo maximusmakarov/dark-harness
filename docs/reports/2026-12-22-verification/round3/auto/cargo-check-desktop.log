@@ -1,0 +1,17 @@
+warning: function `settings_strings` is never used
+   --> src/i18n.rs:176:15
+    |
+176 | pub(crate) fn settings_strings() -> &'static [(&'static str, &'static str, &'static str)] {
+    |               ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `masked_secret` is never used
+   --> src/settings.rs:152:15
+    |
+152 | pub(crate) fn masked_secret(value: Option<&String>, lang: &str) -> String {
+    |               ^^^^^^^^^^^^^
+
+warning: `dshr-desktop` (bin "dshr-desktop") generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.46s
+EXIT=0

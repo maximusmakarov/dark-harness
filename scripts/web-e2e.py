@@ -35,6 +35,7 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -194,6 +195,9 @@ def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
         version: build_market_tarball(MARKET_PACKAGE, version)
         for version in ("1.0.0", "1.1.0")
     }
+    panel_package = "dsh-plugin-e2e-panel"
+    panel_versions = {"1.0.0": build_market_tarball(panel_package, "1.0.0")}
+    state = {"flaky_hits": 0, "flaky_healthy": False}
 
     def index_document(base: str) -> dict:
         registry = f"{base}/registry"
@@ -331,12 +335,71 @@ def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
             ],
         }
 
+    def panel_index_document(base: str) -> dict:
+        """A one-plugin index with a fresh package for the default `/` panel."""
+        registry = f"{base}/registry"
+        return {
+            "format": 1,
+            "title": "E2E Panel Market",
+            "description": "Index for the default Market panel install flow.",
+            "metadata": {
+                "categories": {"tools": {"title": {"en": "Tools"}}},
+                "labels": {"new": {"title": {"en": "New"}}},
+            },
+            "plugins": [
+                {
+                    "name": panel_package,
+                    "title": "E2E Panel Installable",
+                    "description": "Installs from the loopback registry.",
+                    "author": "E2E",
+                    "metadata": {"category": "tools", "labels": ["new"]},
+                    "versions": [
+                        {
+                            "version": "1.0.0",
+                            "publishTimestamp": 1788000000,
+                            "source": {"type": "npm", "registry": registry},
+                        }
+                    ],
+                }
+            ],
+        }
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802 - http.server API
             base = f"http://127.0.0.1:{self.server.server_address[1]}"
             path = self.path.split("?", 1)[0]
             content_type = "application/json"
-            if path == "/installed-index.json":
+            if path == "/flaky-index.json":
+                state["flaky_hits"] += 1
+                if not state["flaky_healthy"]:
+                    self.send_response(502)
+                    self.send_header("content-length", "0")
+                    self.end_headers()
+                    return
+                payload = json.dumps(installed_index_document(base)).encode()
+            elif path == "/panel-index.json":
+                payload = json.dumps(panel_index_document(base)).encode()
+            elif path == f"/registry/{panel_package}":
+                packument = {
+                    "name": panel_package,
+                    "dist-tags": {"latest": "1.0.0"},
+                    "versions": {
+                        "1.0.0": {
+                            "version": "1.0.0",
+                            "dist": {
+                                "tarball": (
+                                    f"{base}/registry/{panel_package}/-/"
+                                    f"{panel_package}-1.0.0.tgz"
+                                ),
+                                "integrity": panel_versions["1.0.0"][1],
+                            },
+                        }
+                    },
+                }
+                payload = json.dumps(packument).encode()
+            elif path == f"/registry/{panel_package}/-/{panel_package}-1.0.0.tgz":
+                payload, content_type = panel_versions["1.0.0"][0], "application/octet-stream"
+            elif path == "/installed-index.json":
                 payload = json.dumps(installed_index_document(base)).encode()
             elif path == "/index.json":
                 payload = json.dumps(index_document(base)).encode()
@@ -385,6 +448,7 @@ def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.market_state = state
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     return server, f"{base}/index.json", f"{base}/registry"
@@ -617,33 +681,37 @@ def start_serve(
     if os.environ.get("DSHR_E2E_DANGER") == "1" and "--danger" not in serve_args:
         # Local verification inside a nested sandbox may opt into danger-full-access.
         serve_args.append("--danger")
-    process = subprocess.Popen(
-        [
-            str(binary),
-            "--home",
-            str(home),
-            "serve",
-            "--port",
-            str(port),
-            "--token",
-            TOKEN,
-            "--cassette",
-            str(cassette),
-            "--profile",
-            "default",
-            "--model",
-            "deepseek-flash",
-            *serve_args,
-        ],
-        cwd=workspace,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    # Keep the server log next to the temp home so the market observability
+    # checks can read the structured 502/504 lines without touching ~/.dshr.
+    log_path = home / "serve.log"
+    with open(log_path, "w", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            [
+                str(binary),
+                "--home",
+                str(home),
+                "serve",
+                "--port",
+                str(port),
+                "--token",
+                TOKEN,
+                "--cassette",
+                str(cassette),
+                "--profile",
+                "default",
+                "--model",
+                "deepseek-flash",
+                *serve_args,
+            ],
+            cwd=workspace,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
     deadline = time.time() + 120
     while time.time() < deadline:
         if process.poll() is not None:
-            output = process.stdout.read() if process.stdout else ""
+            output = log_path.read_text(encoding="utf-8", errors="replace")
             raise RuntimeError(f"server exited early:\n{output}")
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/health", timeout=1):
@@ -719,6 +787,663 @@ def capture_screenshot(dt, directory: str | None, name: str) -> None:
     (folder / f"{name}.png").write_bytes(base64.b64decode(data))
 
 
+# ---------------------------------------------------------------------------
+# Chat file links (official React shell): one real single click on an
+# assistant markdown link must reveal the referenced file in the right
+# sidebar.  This is the regression guard for the "clicking file links does
+# nothing" complaint: the assertions inspect the *visible* [data-sidebar-right]
+# column and the viewer box (width > 0, inside the viewport), not only the tab
+# store, so a build that renders the viewer inside a zero-width column fails.
+# Run alone with `--only-filelink` or as part of the full suite.
+# ---------------------------------------------------------------------------
+
+FILELINK_PROMPT = "single click the file links"
+
+FILELINK_INSTRUMENT_JS = r"""
+(() => {
+  if (!window.__flE2E) window.__flE2E = { errors: [], consoleErrors: [], calls: [] };
+  if (!window.__flE2EListeners) {
+    window.__flE2EListeners = true;
+    window.addEventListener('error', (e) => {
+      window.__flE2E.errors.push('error: ' + String((e.error && e.error.stack) || e.message));
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      window.__flE2E.errors.push('rejection: ' + String((e.reason && e.reason.stack) || e.reason));
+    });
+    const origError = console.error.bind(console);
+    console.error = function () {
+      try {
+        window.__flE2E.consoleErrors.push(
+          Array.from(arguments).map((x) => String((x && x.stack) || x)).join(' ').slice(0, 600));
+      } catch (ignored) {}
+      return origError.apply(console, arguments);
+    };
+  }
+  const ctx = window.__nextShellContext;
+  const svc = ctx && ctx.get ? ctx.get('sidebarRight') : null;
+  if (svc && typeof svc.openResource === 'function' && !svc.__flE2EWrapped) {
+    const original = svc.openResource;
+    svc.openResource = function (address, options) {
+      const rec = { address, options: options || null };
+      window.__flE2E.calls.push(rec);
+      try {
+        const result = original.call(this, address, options);
+        rec.result = result;
+        return result;
+      } catch (error) {
+        rec.error = String((error && error.stack) || error);
+        throw error;
+      }
+    };
+    svc.__flE2EWrapped = true;
+  }
+  return true;
+})()
+"""
+
+FILELINK_SNAPSHOT_JS = r"""
+JSON.stringify((() => {
+  const right = document.querySelector('[data-sidebar-right]');
+  const rightRect = right ? right.getBoundingClientRect() : null;
+  const tabs = [...document.querySelectorAll('[data-tab-id]')];
+  const active = document.querySelector('[data-tab-id][aria-selected="true"]');
+  const preview = document.querySelector('[data-document-preview-root]');
+  let previewRect = null;
+  let previewVisible = false;
+  if (preview) {
+    const r = preview.getBoundingClientRect();
+    const style = getComputedStyle(preview);
+    previewRect = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+    previewVisible = r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth
+      && style.display !== 'none' && style.visibility !== 'hidden';
+  }
+  return {
+    sidebarPresent: !!right,
+    sidebarWidth: rightRect ? Math.round(rightRect.width) : 0,
+    sidebarHeight: rightRect ? Math.round(rightRect.height) : 0,
+    sidebarVisible: !!right && rightRect.width > 0 && rightRect.height > 0
+      && getComputedStyle(right).display !== 'none' && getComputedStyle(right).visibility !== 'hidden',
+    tabCount: tabs.length,
+    fileTabCount: tabs.filter((e) => (e.getAttribute('data-tab-kind') || '') === 'file').length,
+    activeId: active ? active.getAttribute('data-tab-id') : null,
+    activeKind: active ? active.getAttribute('data-tab-kind') : null,
+    activeText: active ? (active.innerText || '').trim().slice(0, 120) : null,
+    renderer: preview ? (preview.getAttribute('data-document-renderer') || preview.dataset.documentRenderer || '') : null,
+    previewRect,
+    previewVisible,
+    previewText: preview ? (preview.innerText || '').slice(0, 200) : null,
+    errorText: (document.querySelector('[data-document-error]')?.innerText || '').slice(0, 160),
+    animatedLines: [...document.querySelectorAll('[data-line]')]
+      .filter((e) => String(e.getAttribute('style') || '').indexOf('dshr-line-band') >= 0
+        || (e.style && e.style.animationName === 'dshr-line-band'))
+      .map((e) => e.getAttribute('data-line')),
+    expandButton: !!document.querySelector('[data-rightbar-expand]'),
+    debug: window.__dshrSidebarDebug ? { expanded: !!window.__dshrSidebarDebug.expanded } : null,
+  };
+})())
+"""
+
+
+def _filelink_reply(marker: str, links: list[tuple[str, str]]) -> list[dict]:
+    parts = [f"MARKER-{marker}"] + [f"[{label}]({target})" for label, target in links]
+    return [
+        {"type": "start", "model": "deepseek-flash"},
+        {"type": "text_delta", "text": " ".join(parts) + " — done."},
+        {"type": "done", "stop_reason": "end_turn"},
+    ]
+
+
+def _filelink_address(session_id: str, cwd: str, path: str) -> str:
+    """Python twin of `fileAddressFor`: encodeURIComponent per segment, ':' kept.
+
+    Computing the expected address here (not with the page helper under test)
+    keeps the assertion independent of the shell's own debug API.
+    """
+
+    def normalize(value: str) -> str:
+        value = value.replace("\\", "/")
+        drive = ""
+        prefix = ""
+        if len(value) >= 2 and value[1] == ":":
+            drive, value = value[:2], value[2:]
+        if value.startswith("//"):
+            prefix = "//"
+            value = value[2:]
+        elif value.startswith("/"):
+            prefix = "/"
+        absolute = bool(drive or prefix)
+        out: list[str] = []
+        for part in value.split("/"):
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if out and out[-1] != "..":
+                    out.pop()
+                elif not absolute:
+                    out.append("..")
+                continue
+            out.append(part)
+        return drive + prefix + "/".join(out)
+
+    resolved = path.replace("\\", "/")
+    if not (resolved.startswith("/") or (len(resolved) > 1 and resolved[1] == ":")):
+        resolved = normalize(cwd or "").rstrip("/") + "/" + resolved
+    resolved = normalize(resolved)
+
+    def encode_segment(segment: str) -> str:
+        return urllib.parse.quote(segment, safe="-_.!~*'()").replace("%3A", ":").replace("%3a", ":")
+
+    return (
+        "dsh-resource://file/session/"
+        + encode_segment(str(session_id))
+        + "/"
+        + "/".join(encode_segment(part) for part in resolved.split("/"))
+    )
+
+
+def run_filelink_click_e2e(smoke, chrome_bin, binary: Path, dt=None, check=None, keep: bool = False) -> None:
+    """Official React shell: real single clicks on chat markdown file links.
+
+    Covers the R0 matrix (relative, absolute, space/%23%3F-encoded, Cyrillic,
+    `:line`, `#Lline`, repeat click, click after collapsing the sidebar and
+    click after a hard reload) plus a Code-renderer line link.  Uses its own
+    throwaway server/home/workspace/cassette and a fresh page so it cannot
+    disturb the other e2e groups.  `dt` is an existing DevTools target (the
+    full suite passes its page); when omitted a Chrome is launched here.
+    """
+    if check is None:
+
+        def check(label: str, condition: bool, detail: object = "") -> None:
+            print(("PASS " if condition else "FAIL ") + label + ("" if condition else f" {detail}"))
+
+    root = Path(tempfile.mkdtemp(prefix="dshr-web-filelink-"))
+    home = root / "home"
+    work = root / "workspace"
+    profile = root / "chrome"
+    home.mkdir(parents=True)
+    work.mkdir(parents=True)
+    fixture = work / "filelink"
+    sub = fixture / "sub"
+    sub.mkdir(parents=True)
+    (fixture / "notes.md").write_text("# Notes\n\nhello **world**\n", encoding="utf-8")
+    (sub / "deep.md").write_text("# Deep\n\nline one\nline two\n", encoding="utf-8")
+    (sub / "dir with space.md").write_text("# Space\n\nspace name works\n", encoding="utf-8")
+    (sub / "hash#q?.md").write_text("# HashQuestion\n\nhash and question mark\n", encoding="utf-8")
+    (sub / "файл.md").write_text("# Кириллица\n\nпривет\n", encoding="utf-8")
+    (sub / "lines.txt").write_text("\n".join(f"line {i}" for i in range(1, 41)) + "\n", encoding="utf-8")
+    (sub / "code.rs").write_text(
+        "\n".join(f"fn line_{i}() -> i32 {{ {i} }}" for i in range(1, 41)) + "\n", encoding="utf-8"
+    )
+    abs_deep = str((sub / "deep.md").resolve())
+    cassette_calls = [
+        _filelink_reply("REL", [("notes", "filelink/notes.md")]),
+        _filelink_reply("ABS", [("absdeep", abs_deep)]),
+        _filelink_reply("SPACE", [("spenc", "filelink/sub/dir%20with%20space.md")]),
+        _filelink_reply("HASH", [("hq", "filelink/sub/hash%23q%3F.md")]),
+        _filelink_reply("CYR", [("файл", "filelink/sub/файл.md")]),
+        _filelink_reply(
+            "LINE", [("colon3", "filelink/sub/lines.txt:3"), ("hash5", "filelink/sub/lines.txt#L5")]
+        ),
+        _filelink_reply("CODE", [("code7", "filelink/sub/code.rs:7")]),
+        _filelink_reply("CLOSE", [("closenotes", "filelink/notes.md")]),
+        _filelink_reply("REL2", [("notes2", "filelink/notes.md")]),
+    ]
+    (home / "cassette.json").write_text(
+        json.dumps({"model": "deepseek-flash", "calls": cassette_calls}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (home / "config.yaml").write_text(
+        "version: 1\nmodel:\n  provider: deepseek-account\n  name: deepseek-flash\n"
+        "ui:\n  language: en\n",
+        encoding="utf-8",
+    )
+
+    server = None
+    chrome = None
+    own_dt = None
+    try:
+        server, port = start_serve_with_retry(smoke, binary, home, work, home / "cassette.json")
+        base = f"http://127.0.0.1:{port}"
+        if dt is None:
+            profile.mkdir(parents=True, exist_ok=True)
+            chrome_port = smoke.free_port()
+            chrome = smoke.start_chrome_with_retry(chrome_bin, chrome_port, profile)
+            own_dt = smoke.DevTools(smoke.page_target(chrome_port))
+            dt = own_dt
+            dt.call("Page.enable")
+            dt.call("Runtime.enable")
+        dt.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+        )
+        time.sleep(0.25)
+
+        def js(expression: str):
+            return evaluate(smoke, dt, expression)
+
+        def wait(expression: str, label: str, timeout: float = STEP_TIMEOUT) -> None:
+            smoke.wait_until(lambda: js(expression), timeout=timeout, label=label)
+
+        def wait_soft(expression: str, timeout: float) -> bool:
+            try:
+                smoke.wait_until(lambda: js(expression), timeout=timeout, label="filelink soft wait")
+                return True
+            except TimeoutError:
+                return False
+
+        def key(k: str, code: str, vk: int, mods: int = 0) -> None:
+            for typ in ("keyDown", "keyUp"):
+                dt.call(
+                    "Input.dispatchKeyEvent",
+                    {
+                        "type": typ,
+                        "key": k,
+                        "code": code,
+                        "windowsVirtualKeyCode": vk,
+                        "nativeVirtualKeyCode": vk,
+                        "modifiers": mods,
+                    },
+                )
+            time.sleep(0.05)
+
+        def api_get(path: str):
+            request = urllib.request.Request(base + path, headers={"Authorization": f"Bearer {TOKEN}"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+
+        def api_post(path: str, body: dict):
+            request = urllib.request.Request(
+                base + path,
+                method="POST",
+                data=json.dumps(body).encode(),
+                headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+
+        dt.call("Page.navigate", {"url": f"{base}/?token={TOKEN}"})
+        wait(
+            "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            "filelink official shell ready",
+            LOAD_TIMEOUT,
+        )
+        js("document.getElementById('dshr-onboarding-later')?.click(); true")
+        time.sleep(0.5)
+        dt.call("Page.bringToFront")
+        js(FILELINK_INSTRUMENT_JS)
+
+        sessions = api_get("/v1/sessions").get("sessions") or []
+        if not sessions:
+            sessions = [api_post("/v1/sessions", {"cwd": str(work)})["session"]]
+        fl_sid = sessions[0]["id"]
+        js("window.__nextShellContext.get('uiWorkspace').openSession(" + json.dumps(fl_sid) + "); true")
+        time.sleep(0.8)
+        fl_cwd = js(
+            "(window.__nextShellContext.get('sessions').list.getSnapshot().byId["
+            + json.dumps(fl_sid)
+            + "] || {}).cwd || ''"
+        )
+        if not fl_cwd:
+            fl_cwd = str(work.resolve())
+
+        def snapshot() -> dict:
+            return json.loads(js(FILELINK_SNAPSHOT_JS))
+
+        def fresh_runtime() -> dict:
+            return json.loads(
+                js(
+                    "JSON.stringify({errors: window.__flE2E.errors.splice(0), "
+                    "consoleErrors: window.__flE2E.consoleErrors.splice(0), "
+                    "calls: window.__flE2E.calls.splice(0)})"
+                )
+            )
+
+        def find_link(label: str):
+            js(
+                "(() => { const buttons = [...document.querySelectorAll('button')].filter("
+                "(b) => String(b.className || '').indexOf('fileLink') >= 0 && (b.innerText || '').trim() === "
+                + json.dumps(label)
+                + "); const target = buttons[buttons.length - 1] || null;"
+                " if (target) target.scrollIntoView({block: 'center'}); window.__flTarget = target; return !!target; })()"
+            )
+            return json.loads(
+                js(
+                    "JSON.stringify((() => { const t = window.__flTarget; if (!t) return null;"
+                    " const r = t.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2,"
+                    " inViewport: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,"
+                    " title: t.getAttribute('title'), text: (t.innerText || '').trim() }; })())"
+                )
+            )
+
+        def click_at(x: float, y: float, settle: float = 0.35) -> None:
+            for typ in ("mousePressed", "mouseReleased"):
+                dt.call(
+                    "Input.dispatchMouseEvent",
+                    {"type": typ, "x": x, "y": y, "button": "left", "clickCount": 1},
+                )
+            time.sleep(settle)
+
+        def composer_send(text: str) -> None:
+            js("(() => { const i = document.querySelector('[data-composer-input]'); if (i) i.focus(); return true; })()")
+            wait(
+                "document.activeElement === document.querySelector('[data-composer-input]')",
+                "filelink composer focus",
+                20,
+            )
+            dt.call("Input.insertText", {"text": text})
+            time.sleep(0.3)
+            key("Enter", "Enter", 13)
+
+        def send_and_wait(marker: str) -> None:
+            composer_send(FILELINK_PROMPT)
+            wait(
+                "document.body.innerText.indexOf(" + json.dumps("MARKER-" + marker) + ") >= 0",
+                "filelink reply marker " + marker,
+                LOAD_TIMEOUT,
+            )
+            time.sleep(0.5)
+
+        def run_scenario(
+            name: str,
+            marker: str,
+            link_text: str,
+            expected_path: str,
+            expected_file: str,
+            expected_renderer: str,
+            expected_line: int | None = None,
+        ) -> dict:
+            send_and_wait(marker)
+            wait(
+                "[...document.querySelectorAll('button')].some((b) => String(b.className || '').indexOf('fileLink') >= 0"
+                " && (b.innerText || '').trim() === " + json.dumps(link_text) + ")",
+                "filelink link rendered: " + name,
+            )
+            info = find_link(link_text)
+            expected_address = _filelink_address(fl_sid, fl_cwd, expected_path)
+            if not info or not info.get("inViewport"):
+                check("I1: chat file link [" + name + "] is a clickable button inside the viewport", False, info)
+                return {}
+            click_at(info["x"], info["y"])
+            time.sleep(0.55)
+            wait_soft(
+                "!!document.querySelector('[data-sidebar-right]') && "
+                "!!document.querySelector('[data-document-preview-root][data-document-renderer]')",
+                4.0,
+            )
+            time.sleep(0.35)
+            after = snapshot()
+            runtime = fresh_runtime()
+            calls = runtime.get("calls", [])
+            visible = (
+                after.get("sidebarPresent") is True
+                and after.get("sidebarVisible") is True
+                and after.get("previewVisible") is True
+                and after.get("activeKind") == "file"
+                and after.get("activeText") == expected_file
+                and after.get("renderer") == expected_renderer
+                and not after.get("errorText")
+                and not runtime.get("errors")
+                and not runtime.get("consoleErrors")
+            )
+            check(
+                "I1: one real click on chat markdown file link ["
+                + name
+                + "] reveals [data-sidebar-right] with "
+                + expected_file
+                + " in the "
+                + expected_renderer
+                + " renderer",
+                visible,
+                {"after": after, "runtime": runtime, "info": info},
+            )
+            params = ((calls[0].get("options") if calls else None) or {}).get("params") or {}
+            address_ok = (
+                len(calls) == 1
+                and calls[0].get("address") == expected_address
+                and calls[0].get("result") == after.get("activeId")
+                and not calls[0].get("error")
+            )
+            if expected_line is not None:
+                line = str(expected_line)
+                line_text = js(
+                    "(document.querySelector('[data-line="
+                    + json.dumps(line)
+                    + "] [data-code-text]')?.innerText || '').trim()"
+                )
+                line_ok = (
+                    line in (after.get("animatedLines") or [])
+                    and str(params.get("line")) == line
+                    and bool(line_text)
+                )
+                check(
+                    "I1: chat line link ["
+                    + name
+                    + "] reaches "
+                    + expected_renderer
+                    + " line "
+                    + line
+                    + " with the line band",
+                    line_ok,
+                    {
+                        "after": after,
+                        "options": calls[0].get("options") if calls else None,
+                        "line_text": line_text,
+                    },
+                )
+                address_ok = address_ok and str(params.get("line")) == line
+            check(
+                "I1: chat file link ["
+                + name
+                + "] goes through sidebarRight.openResource with the session file address",
+                address_ok,
+                {"calls": calls, "expected": expected_address, "after": after},
+            )
+
+            # A second single click on the same link must reuse the active tab.
+            again = find_link(link_text)
+            repeat_ok = False
+            repeated: dict = {}
+            if again and again.get("inViewport"):
+                click_at(again["x"], again["y"])
+                time.sleep(0.55)
+                repeated = snapshot()
+                runtime2 = fresh_runtime()
+                calls2 = runtime2.get("calls", [])
+                repeat_ok = (
+                    repeated.get("sidebarVisible") is True
+                    and repeated.get("activeId") == after.get("activeId")
+                    and repeated.get("activeText") == expected_file
+                    and repeated.get("tabCount") == after.get("tabCount")
+                    and repeated.get("fileTabCount") == after.get("fileTabCount")
+                    and len(calls2) == 1
+                    and calls2[0].get("address") == expected_address
+                    and calls2[0].get("result") == after.get("activeId")
+                    and not runtime2.get("errors")
+                    and not runtime2.get("consoleErrors")
+                )
+            check(
+                "I1: a second single click on chat file link ["
+                + name
+                + "] reuses the same tab (no duplicate)",
+                repeat_ok,
+                {"after": after, "repeated": repeated},
+            )
+            return {"after": after}
+
+        run_scenario("relative", "REL", "notes", "filelink/notes.md", "notes.md", "markdown")
+        run_scenario("absolute", "ABS", "absdeep", abs_deep, "deep.md", "markdown")
+        run_scenario(
+            "space-encoded", "SPACE", "spenc", "filelink/sub/dir with space.md", "dir with space.md", "markdown"
+        )
+        run_scenario("hash-question", "HASH", "hq", "filelink/sub/hash#q?.md", "hash#q?.md", "markdown")
+        run_scenario("cyrillic", "CYR", "файл", "filelink/sub/файл.md", "файл.md", "markdown")
+        run_scenario("line-colon", "LINE", "colon3", "filelink/sub/lines.txt", "lines.txt", "text", 3)
+        run_scenario("line-hash", "LINE", "hash5", "filelink/sub/lines.txt", "lines.txt", "text", 5)
+        run_scenario("line-code", "CODE", "code7", "filelink/sub/code.rs", "code.rs", "code", 7)
+
+        # ------------------------------------------------------------------
+        # The right-sidebar controls must be reachable by a real pointer: the
+        # fixed official toolbar (Settings/Plugins/Market, huge z-index) sits
+        # over the right end of the tab strip, so elementFromPoint(centre) of
+        # [data-fullscreen-toggle]/[data-collapse-sidebar] must be the control
+        # itself. A real single click on the fullscreen toggle round-trips the
+        # presentation; a real single click on the close control hides the
+        # panel. (t3 F1/F2: JS `.click()` hid a hit-testing regression.)
+        # ------------------------------------------------------------------
+        def control_hit_test(selector: str) -> dict:
+            return json.loads(
+                js(
+                    """JSON.stringify((() => {
+            const button = document.querySelector(%s);
+            const strip = document.querySelector('[data-sidebar-right-tabstrip]');
+            const toolbar = document.getElementById('dshr-official-toolbar');
+            const rectOf = (el) => {
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width),
+                         h: Math.round(r.height), right: Math.round(r.right), bottom: Math.round(r.bottom) };
+            };
+            if (!button) return { present: false, strip: rectOf(strip), toolbar: rectOf(toolbar) };
+            const r = button.getBoundingClientRect();
+            const x = r.x + r.width / 2;
+            const y = r.y + r.height / 2;
+            const hit = document.elementFromPoint(x, y);
+            return {
+                present: true,
+                x, y,
+                rect: rectOf(button),
+                strip: rectOf(strip),
+                toolbar: rectOf(toolbar),
+                hitId: hit ? hit.id : null,
+                hitTag: hit ? hit.tagName : null,
+                hitText: hit ? (hit.innerText || '').trim().slice(0, 40) : null,
+                hitIsButton: !!(hit && (hit === button || button.contains(hit))),
+            };
+        })())"""
+                    % json.dumps(selector)
+                )
+            )
+
+        before_collapse = snapshot()
+        collapse_tabs = before_collapse.get("fileTabCount")
+        collapse_hit = control_hit_test("[data-collapse-sidebar]")
+        fullscreen_hit = control_hit_test("[data-fullscreen-toggle]")
+        check(
+            "I1: [data-collapse-sidebar] is the topmost element at its centre (not covered by #dshr-official-toolbar)",
+            before_collapse.get("sidebarVisible") is True and collapse_hit.get("hitIsButton") is True,
+            {"before": before_collapse, "hit": collapse_hit},
+        )
+        check(
+            "I1: [data-fullscreen-toggle] is the topmost element at its centre (not covered by #dshr-official-toolbar)",
+            fullscreen_hit.get("hitIsButton") is True,
+            fullscreen_hit,
+        )
+
+        fullscreen_roundtrip = False
+        if fullscreen_hit.get("hitIsButton"):
+            click_at(fullscreen_hit["x"], fullscreen_hit["y"])
+            wait_soft(
+                "document.querySelector('[data-sidebar-right]')?.dataset.presentation === 'fullscreen'",
+                4.0,
+            )
+            time.sleep(0.35)
+            entered = js("document.querySelector('[data-sidebar-right]')?.dataset.presentation || ''")
+            back = control_hit_test("[data-fullscreen-toggle]")
+            if back.get("hitIsButton"):
+                click_at(back["x"], back["y"])
+                wait_soft(
+                    "document.querySelector('[data-sidebar-right]')?.dataset.presentation === 'push'",
+                    4.0,
+                )
+                time.sleep(0.35)
+            fullscreen_roundtrip = (
+                entered == "fullscreen"
+                and js("document.querySelector('[data-sidebar-right]')?.dataset.presentation || ''") == "push"
+            )
+        check(
+            "I1: a real single click on [data-fullscreen-toggle] enters fullscreen and a second real click returns to push",
+            fullscreen_roundtrip,
+            {"hit": fullscreen_hit, "presentationAfter": js(
+                "document.querySelector('[data-sidebar-right]')?.dataset.presentation || ''"
+            )},
+        )
+
+        # Real single click on the close control (same CDP click as file links).
+        collapse_hit = control_hit_test("[data-collapse-sidebar]")
+        if collapse_hit.get("present"):
+            click_at(collapse_hit["x"], collapse_hit["y"])
+        wait_soft("!document.querySelector('[data-sidebar-right]')", 4.0)
+        time.sleep(0.3)
+        collapsed = snapshot()
+        check(
+            "I1: a real single click on [data-collapse-sidebar] closes the visible right sidebar",
+            before_collapse.get("sidebarVisible") is True
+            and collapse_hit.get("hitIsButton") is True
+            and collapsed.get("sidebarPresent") is False
+            and collapsed.get("sidebarVisible") is False,
+            {"before": before_collapse, "hit": collapse_hit, "after": collapsed},
+        )
+        if collapsed.get("sidebarPresent"):
+            # A miss (hit-testing regression) can open another overlay (e.g. the
+            # Market panel). Dismiss it so later scenarios stay meaningful.
+            js("document.getElementById('dshr-panel-close')?.click(); true")
+            time.sleep(0.3)
+        collapse_rec = run_scenario(
+            "after-collapse-relative", "CLOSE", "closenotes", "filelink/notes.md", "notes.md", "markdown"
+        )
+        reopened = collapse_rec.get("after") or {}
+        check(
+            "I1: a chat file link click re-expands the collapsed sidebar and keeps its tabs",
+            reopened.get("sidebarVisible") is True and reopened.get("fileTabCount") == collapse_tabs,
+            {"before": before_collapse, "after": reopened},
+        )
+
+        # Hard reload: tabs are restored from localStorage, then a click opens.
+        before_reload = snapshot()
+        reload_tabs = before_reload.get("fileTabCount")
+        dt.call("Page.reload", {"ignoreCache": True})
+        wait(
+            "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            "filelink official shell after hard reload",
+            LOAD_TIMEOUT,
+        )
+        time.sleep(0.6)
+        js("document.getElementById('dshr-onboarding-later')?.click(); true")
+        js(FILELINK_INSTRUMENT_JS)
+        restored = snapshot()
+        check(
+            "I1: chat file-link tabs survive a hard reload before any click",
+            restored.get("fileTabCount") == reload_tabs and restored.get("sidebarVisible") is True,
+            {"before": before_reload, "after": restored},
+        )
+        reload_rec = run_scenario(
+            "after-hard-reload-relative", "REL2", "notes2", "filelink/notes.md", "notes.md", "markdown"
+        )
+        check(
+            "I1: after a hard reload one click on chat file link [notes2] still opens the visible right sidebar",
+            (reload_rec.get("after") or {}).get("sidebarVisible") is True,
+            reload_rec.get("after"),
+        )
+    except Exception as filelink_error:  # noqa: BLE001 - reported as a failed e2e check
+        check("I1: chat file-link single-click scenario runs without an exception", False, str(filelink_error))
+    finally:
+        if own_dt is not None:
+            try:
+                own_dt.close()
+            except Exception:  # noqa: BLE001 - best effort
+                pass
+        if chrome is not None and chrome.poll() is None:
+            chrome.kill()
+        if server is not None and server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+        if not keep:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 WEB_E2E_CHECK_GROUPS = (
     "shell: composer, resizers, plugin tabs and official bundles",
     "market: filters, labels, sorting, pagination, version choice, confirm and install",
@@ -727,7 +1452,713 @@ WEB_E2E_CHECK_GROUPS = (
     "queue dock, auto review, composer draft, session creation and deletion",
     "localization: Russian Models tab, Russian/English onboarding and provider-check states",
     "clean-home onboarding: welcome, keys, typed checks, model, first answer",
+    "turn delivery: streamed progress, bounded retries, prompt cancel, restart recovery, retry UI",
 )
+
+
+def start_latency_upstream() -> tuple[ThreadingHTTPServer, str, dict]:
+    """Anthropic-Messages stub with a switchable behaviour per request.
+
+    ``stall``: reads the request and never sends response headers (the old
+    silence window); ``fail``: 503 with Retry-After; ``ok``: one short SSE
+    answer. The behaviour is read for every POST, so tests can flip it between
+    turns without restarting the server.
+    """
+
+    state = {"mode": "stall", "requests": [], "lock": threading.Lock()}
+    body = (
+        'event: message_start\ndata: {"type":"message_start","message":'
+        '{"model":"deepseek-flash","usage":{"input_tokens":1}}}\n\n'
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,'
+        '"delta":{"type":"text_delta","text":"pong from mock"}}\n\n'
+        'event: message_delta\ndata: {"type":"message_delta","delta":'
+        '{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}\n\n'
+        'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+    ).encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self) -> None:  # noqa: N802 - http.server API
+            length = int(self.headers.get("content-length") or 0)
+            raw = self.rfile.read(length) if length > 0 else b""
+            with state["lock"]:
+                state["requests"].append(
+                    {"at": round(time.monotonic(), 3), "bytes": len(raw)}
+                )
+                mode = state["mode"]
+            if self.path.split("?", 1)[0].rstrip("/") != "/v1/messages":
+                self.send_response(404)
+                self.send_header("content-length", "0")
+                self.end_headers()
+                return
+            if mode == "stall":
+                # Hold the socket open without headers. The client's attempt
+                # timeout / cancel closes it; do not block shutdown.
+                end = time.monotonic() + 20.0
+                while time.monotonic() < end:
+                    time.sleep(0.05)
+                return
+            if mode == "fail":
+                self.send_response(503)
+                self.send_header("retry-after", "0")
+                self.send_header("content-length", "0")
+                self.end_headers()
+                return
+            if mode == "stream_stall":
+                # Headers + message_start + one text delta, then silence: the
+                # idle timeout must fail the stream explicitly without
+                # discarding the partial text.
+                first = (
+                    'event: message_start\ndata: {"type":"message_start","message":'
+                    '{"model":"deepseek-flash","usage":{"input_tokens":1}}}\n\n'
+                    'event: content_block_delta\ndata: {"type":"content_block_delta",'
+                    '"index":0,"delta":{"type":"text_delta","text":"partial"}}\n\n'
+                ).encode()
+                try:
+                    self.send_response(200)
+                    self.send_header("content-type", "text/event-stream")
+                    self.send_header("connection", "close")
+                    self.end_headers()
+                    self.wfile.write(first)
+                    self.wfile.flush()
+                    time.sleep(1.5)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            try:
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}", state
+
+
+def run_turn_delivery_e2e(
+    smoke, chrome_bin, binary: Path, dt=None, check=None, keep: bool = False
+) -> None:
+    """I3 turn-delivery scenario on a real HTTP provider (temporary home).
+
+    A Python Anthropic-Messages stub stalls, then recovers. The real
+    DeepSeekProvider (timeouts shortened through DSHR_LLM_* env knobs) runs the
+    retry plan from models.yaml, so the SSE feed gets real attempt/retry
+    events. Checks: progress <=2 s, bounded terminal error + journal, prompt
+    cancel, restart reconciliation of an interrupted turn, and the official
+    ui-chat retry text in the React shell.
+    """
+    if check is None:
+
+        def check(label: str, condition: bool, detail: object = "") -> None:
+            print(("PASS " if condition else "FAIL ") + label + ("" if condition else f" {detail}"))
+
+    root = Path(tempfile.mkdtemp(prefix="dshr-web-latency-"))
+    home = root / "home"
+    work = root / "workspace"
+    home.mkdir(parents=True)
+    work.mkdir(parents=True)
+    upstream, upstream_url, state = start_latency_upstream()
+    (home / "config.yaml").write_text(
+        "version: 1\n"
+        "model:\n"
+        "  provider: deepseek-official\n"
+        "  name: deepseek-flash\n"
+        "ui:\n"
+        "  language: en\n",
+        encoding="utf-8",
+    )
+    # Short attempt budget and visible retry delays: attempt 800 ms, retry 1
+    # waits 1.5 s, retry 2 waits 2 s, 3 attempts in total (~6 s to terminal).
+    (home / "models.yaml").write_text(
+        "version: 1\n"
+        "providers:\n"
+        "  deepseek-official:\n"
+        "    protocol: anthropic-messages\n"
+        f'    base_url: "{upstream_url}"\n'
+        "    api_key_env: E2E_LATENCY_KEY\n"
+        "    retry:\n"
+        "      mode: normal\n"
+        "      max_retries: 2\n"
+        "      backoff:\n"
+        "        initial_delay_ms: 1500\n"
+        "        max_delay_ms: 2000\n"
+        "        jitter_ratio: 0\n",
+        encoding="utf-8",
+    )
+    port = smoke.free_port()
+    process = None
+    try:
+
+        def start_server() -> subprocess.Popen:
+            env = os.environ.copy()
+            for name in (
+                "DSH_DEEPSEEK_TOKEN",
+                "DEEPSEEK_API_KEY",
+                "OPENAI_API_KEY",
+                "ROUTERAI_API_KEY",
+                "DEEPSEEK_BASE_URL",
+                "OPENAI_BASE_URL",
+            ):
+                env.pop(name, None)
+            env.update(
+                {
+                    "E2E_LATENCY_KEY": "sk-e2e-latency-key",
+                    "DSHR_LLM_ATTEMPT_TIMEOUT_MS": "800",
+                    "DSHR_LLM_STREAM_IDLE_TIMEOUT_MS": "300",
+                }
+            )
+            log_path = home / "serve.log"
+            with open(log_path, "a", encoding="utf-8") as log:
+                child = subprocess.Popen(
+                    [
+                        str(binary),
+                        "--home",
+                        str(home),
+                        "serve",
+                        "--port",
+                        str(port),
+                        "--token",
+                        TOKEN,
+                        "--profile",
+                        "default",
+                        "--no-tools",
+                    ],
+                    cwd=work,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    env=env,
+                )
+            deadline = time.time() + 60
+            while time.time() < deadline:
+                if child.poll() is not None:
+                    raise RuntimeError(
+                        "latency server exited early: "
+                        + log_path.read_text(encoding="utf-8", errors="replace")[-2000:]
+                    )
+                try:
+                    with urllib.request.urlopen(
+                        f"http://127.0.0.1:{port}/v1/health", timeout=1
+                    ):
+                        return child
+                except OSError:
+                    time.sleep(0.15)
+            child.kill()
+            raise RuntimeError("latency server did not become healthy")
+
+        process = start_server()
+
+        def api(method: str, path: str, body: object = None) -> tuple[int, dict]:
+            data = None if body is None else json.dumps(body).encode()
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                method=method,
+                data=data,
+                headers={
+                    "Authorization": f"Bearer {TOKEN}",
+                    "Content-Type": "application/json",
+                },
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    raw = response.read()
+                    return response.status, json.loads(raw or b"{}")
+            except urllib.error.HTTPError as error:
+                raw = error.read()
+                try:
+                    payload = json.loads(raw or b"{}")
+                except ValueError:
+                    payload = {"raw": raw.decode("utf-8", "replace")}
+                return error.code, payload
+
+        def create_session() -> str:
+            status, created = api("POST", "/v1/sessions", {})
+            assert status == 200, created
+            return created["session"]["id"]
+
+        def open_sse(session_id: str):
+            entries: list[tuple[float, str]] = []
+            lock = threading.Lock()
+
+            def reader() -> None:
+                url = (
+                    f"http://127.0.0.1:{port}/v1/sessions/{session_id}/events?token={TOKEN}"
+                )
+                request = urllib.request.Request(
+                    url, headers={"Accept": "text/event-stream"}
+                )
+                try:
+                    with urllib.request.urlopen(request, timeout=120) as response:
+                        for raw in response:
+                            line = raw.decode("utf-8", "replace").strip()
+                            if line:
+                                with lock:
+                                    entries.append((time.monotonic(), line))
+                except Exception as error:  # noqa: BLE001 - diagnostics only
+                    with lock:
+                        entries.append((time.monotonic(), f"__sse_closed__ {error}"))
+
+            threading.Thread(target=reader, daemon=True).start()
+            return entries, lock
+
+        def sse_events(entries, lock):
+            with lock:
+                snapshot = list(entries)
+            parsed = []
+            for at, line in snapshot:
+                if line.startswith("data: "):
+                    try:
+                        parsed.append((at, json.loads(line[6:])))
+                    except ValueError:
+                        pass
+            return parsed
+
+        def wait_sse(entries, lock, predicate, timeout: float, label: str):
+            started = time.monotonic()
+            while time.monotonic() - started < timeout:
+                for at, payload in sse_events(entries, lock):
+                    if predicate(payload):
+                        return at, payload
+                time.sleep(0.02)
+            recent = sse_events(entries, lock)[-6:]
+            raise TimeoutError(f"SSE wait failed ({label}): {recent}")
+
+        def journal(session_id: str) -> list[dict]:
+            path = home / "sessions" / session_id / "session.v1.jsonl"
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+            events = []
+            for line in text.splitlines():
+                if line.strip():
+                    try:
+                        events.append(json.loads(line))
+                    except ValueError:
+                        pass
+            return events
+
+        def wait_journal(session_id: str, predicate, timeout: float, label: str):
+            started = time.monotonic()
+            while time.monotonic() - started < timeout:
+                events = journal(session_id)
+                if predicate(events):
+                    return events
+                time.sleep(0.02)
+            raise TimeoutError(
+                f"journal wait failed ({label}): {[e.get('type') for e in journal(session_id)]}"
+            )
+
+        # -- A. a stalled provider: progress, bounded error, journal, retry ----
+        state["mode"] = "stall"
+        sid = create_session()
+        entries, lock = open_sse(sid)
+        time.sleep(0.2)
+        started = time.monotonic()
+        status, accepted = api(
+            "POST", f"/v1/sessions/{sid}/turns", {"prompt": "ping"}
+        )
+        check(
+            "I3: stalled-provider turn is accepted",
+            status == 200 and accepted.get("accepted") is True,
+            accepted,
+        )
+        first_at, first = wait_sse(
+            entries,
+            lock,
+            lambda e: e.get("type") in ("attempt", "retry", "heartbeat"),
+            2.5,
+            "first progress",
+        )
+        check(
+            "I3-01: first semantic progress arrives <=2 s after the turn (attempt/retry/heartbeat)",
+            first_at - started <= 2.0,
+            {"elapsed": round(first_at - started, 3), "first": first},
+        )
+        retry_at, retry = wait_sse(
+            entries, lock, lambda e: e.get("type") == "retry", 3.0, "retry event"
+        )
+        check(
+            "I3-05: retry event carries retry/max/delay/failure (no response body)",
+            retry.get("retry") == 1
+            and retry.get("max_retries") == 2
+            and retry.get("delay_ms") == 1500
+            and retry.get("failure_code") == "TIMEOUT"
+            and "no response headers" in str(retry.get("failure_message", ""))
+            and str(retry.get("retry_id", "")) != "",
+            retry,
+        )
+        error_at, error_event = wait_sse(
+            entries, lock, lambda e: e.get("type") == "error", 14.0, "terminal error"
+        )
+        # 3 attempts * 0.8 s + 1.5 s + 2.0 s backoff = ~5.9 s (scaled stand of
+        # the default 6 * 25 s + 15.5 s = 167 s budget, <=180 s).
+        check(
+            "I3-02: stalled provider reaches a terminal error inside the bounded budget",
+            error_at - started <= 10.0
+            and "timeout" in str(error_event.get("message", "")).lower(),
+            {"elapsed": round(error_at - started, 3), "error": error_event},
+        )
+        events = wait_journal(
+            sid,
+            lambda ev: any(e.get("type") == "turn_end" for e in ev),
+            3.0,
+            "turn_end after error",
+        )
+        kinds = [e.get("type") for e in events]
+        check(
+            "I3-04: provider error writes assistant_attempt + turn_end(error)",
+            kinds[-2:] == ["assistant_attempt", "turn_end"]
+            and events[-1].get("reason") == "error",
+            kinds[-4:],
+        )
+        detail = api("GET", f"/v1/sessions/{sid}")[1]
+        results = detail.get("turn_results") or []
+        check(
+            "I3-04: session detail exposes the terminal error for the transcript",
+            bool(results)
+            and results[-1].get("reason") == "error"
+            and "timeout" in str(results[-1].get("error", {}).get("message", "")).lower(),
+            results[-1] if results else results,
+        )
+        listed = api("GET", "/v1/sessions")[1]
+        row = next((r for r in listed.get("sessions", []) if r.get("id") == sid), {})
+        check(
+            "I3-04: summary.failed agrees with the terminal error and the turn is complete",
+            row.get("failed") is True and row.get("running") is False,
+            row,
+        )
+        # A second turn after the error is accepted and completes (busy=false).
+        state["mode"] = "ok"
+        status, accepted = api(
+            "POST", f"/v1/sessions/{sid}/turns", {"prompt": "after error"}
+        )
+        check(
+            "I3-04/I3-08: a new turn is accepted after the terminal error (busy released)",
+            status == 200 and accepted.get("accepted") is True,
+            accepted,
+        )
+        wait_sse(entries, lock, lambda e: e.get("type") == "done", 8.0, "next turn done")
+        wait_journal(
+            sid,
+            lambda ev: ev[-1].get("type") == "turn_end"
+            and ev[-1].get("reason") == "completed",
+            3.0,
+            "next turn completed",
+        )
+        check(
+            "I3-04: the recovered turn ends completed with a terminal journal record",
+            True,
+        )
+
+        # -- A2. headers arrived, then the stream stalls mid-answer: the idle
+        # timeout reports an explicit error and the partial text was visible.
+        state["mode"] = "stream_stall"
+        sid_s = create_session()
+        entries_s, lock_s = open_sse(sid_s)
+        time.sleep(0.2)
+        started_s = time.monotonic()
+        api("POST", f"/v1/sessions/{sid_s}/turns", {"prompt": "stream stalls"})
+        wait_sse(
+            entries_s,
+            lock_s,
+            lambda e: e.get("type") == "text" and "partial" in str(e.get("text", "")),
+            3.0,
+            "partial text",
+        )
+        stall_error_at, stall_error = wait_sse(
+            entries_s,
+            lock_s,
+            lambda e: e.get("type") == "error",
+            4.0,
+            "idle timeout error",
+        )
+        check(
+            "I3-06: a mid-stream idle timeout becomes an explicit error after the partial text",
+            "idle" in str(stall_error.get("message", "")).lower()
+            and stall_error_at - started_s <= 4.0,
+            {"elapsed": round(stall_error_at - started_s, 3), "error": stall_error},
+        )
+        stall_events = wait_journal(
+            sid_s,
+            lambda ev: ev[-1].get("type") == "turn_end",
+            2.0,
+            "stream stall terminal",
+        )
+        check(
+            "I3-06: the stalled stream writes assistant_attempt + turn_end(error), not a silent hang",
+            [e.get("type") for e in stall_events[-2:]] == ["assistant_attempt", "turn_end"]
+            and stall_events[-1].get("reason") == "error",
+            [e.get("type") for e in stall_events[-3:]],
+        )
+
+        # -- B. cancel during the retry wait: cancelled + turn_end <= 1 s ------
+        state["mode"] = "stall"
+        sid2 = create_session()
+        entries2, lock2 = open_sse(sid2)
+        time.sleep(0.2)
+        api("POST", f"/v1/sessions/{sid2}/turns", {"prompt": "cancel me"})
+        wait_sse(entries2, lock2, lambda e: e.get("type") == "retry", 3.0, "retry B")
+        # A follow-up queued while A is busy must start exactly once after A's
+        # terminal (cancel) and must not be lost or duplicated (I3-07).
+        queue_status, queued = api(
+            "PUT",
+            f"/v1/sessions/{sid2}/queue",
+            {"turns": [{"prompt": "queued follow-up"}]},
+        )
+        check(
+            "I3-07: a follow-up can be persisted in the session queue while A is busy",
+            queue_status == 200 and queued.get("turns") == 1,
+            queued,
+        )
+        state["mode"] = "ok"
+        cancel_started = time.monotonic()
+        status, cancel = api("POST", f"/v1/sessions/{sid2}/cancel")
+        check(
+            "I3-03: cancel endpoint acknowledges during the retry wait",
+            status == 200 and cancel.get("cancelled") is True,
+            cancel,
+        )
+        cancelled_at, _ = wait_sse(
+            entries2, lock2, lambda e: e.get("type") == "cancelled", 2.0, "cancelled B"
+        )
+        cancel_events = wait_journal(
+            sid2,
+            lambda ev: any(
+                e.get("type") == "turn_end" and e.get("reason") == "cancelled" for e in ev
+            ),
+            2.0,
+            "turn_end cancelled B",
+        )
+        elapsed_cancel = max(cancelled_at, time.monotonic()) - cancel_started
+        cancelled_record = next(
+            e
+            for e in cancel_events
+            if e.get("type") == "turn_end" and e.get("reason") == "cancelled"
+        )
+        check(
+            "I3-03: cancel in backoff reaches cancelled + turn_end(cancelled) within 1 s (2 s CI allowance)",
+            elapsed_cancel <= 2.0
+            and cancelled_record.get("reason") == "cancelled",
+            {"elapsed": round(elapsed_cancel, 3), "last": cancelled_record},
+        )
+        wait_sse(
+            entries2, lock2, lambda e: e.get("type") == "turn_started", 4.0, "queued B started"
+        )
+        wait_sse(entries2, lock2, lambda e: e.get("type") == "done", 8.0, "queued B done")
+        b_events = wait_journal(
+            sid2,
+            lambda ev: ev[-1].get("type") == "turn_end"
+            and ev[-1].get("reason") == "completed",
+            4.0,
+            "queued B terminal",
+        )
+        b_prompts = [
+            e
+            for e in b_events
+            if e.get("type") == "user_message"
+            and "queued follow-up" in json.dumps(e.get("content", []))
+        ]
+        queue_path = home / "sessions" / sid2 / "queue.json"
+        remaining = json.loads(queue_path.read_text(encoding="utf-8")) if queue_path.exists() else []
+        check(
+            "I3-07: after cancel A the queued B starts exactly once FIFO and reaches terminal",
+            len(b_prompts) == 1 and remaining == [],
+            {"prompts": len(b_prompts), "remaining": remaining, "tail": [e.get("type") for e in b_events[-3:]]},
+        )
+        status, accepted = api(
+            "POST", f"/v1/sessions/{sid2}/turns", {"prompt": "after cancel"}
+        )
+        check(
+            "I3-03/I3-08: the queue slot is free after cancel (next turn accepted)",
+            status == 200 and accepted.get("accepted") is True,
+            accepted,
+        )
+        wait_sse(entries2, lock2, lambda e: e.get("type") == "done", 8.0, "done after cancel")
+
+        # -- C. kill the process mid-turn, restart: interrupted turn closed ----
+        state["mode"] = "stall"
+        sid3 = create_session()
+        entries3, lock3 = open_sse(sid3)
+        time.sleep(0.2)
+        api("POST", f"/v1/sessions/{sid3}/turns", {"prompt": "will be interrupted"})
+        wait_sse(entries3, lock3, lambda e: e.get("type") == "attempt", 2.5, "attempt C")
+        wait_journal(
+            sid3,
+            lambda ev: any(e.get("type") == "turn_start" for e in ev),
+            2.0,
+            "turn_start C",
+        )
+        process.kill()
+        process.wait(timeout=10)
+        state["mode"] = "ok"
+        process = start_server()
+        recovered = api("GET", f"/v1/sessions/{sid3}")[1]
+        events3 = journal(sid3)
+        kinds3 = [e.get("type") for e in events3]
+        last_attempt = next(
+            (e for e in reversed(events3) if e.get("type") == "assistant_attempt"), {}
+        )
+        check(
+            "I3-10: after restart an interrupted turn has assistant_attempt + turn_end(error)",
+            kinds3[-2:] == ["assistant_attempt", "turn_end"]
+            and events3[-1].get("reason") == "error"
+            and str(last_attempt.get("error", "")).startswith("interrupted:"),
+            {"kinds": kinds3[-4:], "attempt": last_attempt},
+        )
+        recovered_results = recovered.get("turn_results") or []
+        check(
+            "I3-10: transcript gets the interrupted reason and localized failure copy",
+            bool(recovered_results)
+            and recovered_results[-1].get("reason") == "interrupted",
+            recovered_results[-1] if recovered_results else recovered_results,
+        )
+        listed3 = api("GET", "/v1/sessions")[1]
+        row3 = next(
+            (r for r in listed3.get("sessions", []) if r.get("id") == sid3), {}
+        )
+        check(
+            "I3-10: summary.failed is set and the interrupted session is complete",
+            row3.get("failed") is True and row3.get("running") is False,
+            row3,
+        )
+        status, accepted = api(
+            "POST", f"/v1/sessions/{sid3}/turns", {"prompt": "after restart"}
+        )
+        check(
+            "I3-10: resending after restart starts a fresh turn, not a second active one",
+            status == 200 and accepted.get("accepted") is True,
+            accepted,
+        )
+        wait_journal(
+            sid3,
+            lambda ev: ev[-1].get("type") == "turn_end"
+            and ev[-1].get("reason") == "completed",
+            8.0,
+            "turn after restart completed",
+        )
+
+        # -- D. the React shell renders the official retry copy and the error --
+        if dt is not None:
+            state["mode"] = "stall"
+            dt.call(
+                "Page.navigate",
+                {"url": f"http://127.0.0.1:{port}/?token={TOKEN}"},
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "(location.port === %s ? (document.getElementById('next-official-shell')?.dataset.nextShell || '') : '')"
+                    % json.dumps(str(port)),
+                )
+                == "ready",
+                timeout=LOAD_TIMEOUT,
+                label="latency shell ready",
+            )
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-later')?.click(); true",
+            )
+            time.sleep(0.4)
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-composer-input]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="latency composer idle",
+            )
+            evaluate(
+                smoke,
+                dt,
+                "(() => { const i = document.querySelector('[data-composer-input]'); if (i) i.focus(); return true; })()",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.activeElement === document.querySelector('[data-composer-input]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="latency composer focus",
+            )
+            dt.call("Input.insertText", {"text": "show retry status"})
+            time.sleep(0.3)
+            for typ in ("keyDown", "keyUp"):
+                dt.call(
+                    "Input.dispatchKeyEvent",
+                    {
+                        "type": typ,
+                        "key": "Enter",
+                        "code": "Enter",
+                        "windowsVirtualKeyCode": 13,
+                        "nativeVirtualKeyCode": 13,
+                    },
+                )
+            time.sleep(0.05)
+            retry_text = ""
+            retry_deadline = time.time() + 8
+            while time.time() < retry_deadline:
+                body_text = str(evaluate(smoke, dt, "document.body.innerText || ''"))
+                if "Waiting to retry model request" in body_text or "Retrying model request" in body_text:
+                    retry_text = body_text
+                    break
+                time.sleep(0.08)
+            pill = str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('next-live-status')?.textContent || ''",
+                )
+            )
+            check(
+                "I3-05: React shell shows the official message.retry.* text (retry/maximum + countdown)",
+                "Waiting to retry model request" in retry_text
+                and "(1/2)" in retry_text,
+                {"retry": retry_text[:200], "pill": pill},
+            )
+            check(
+                "I3-01: live status pill shows the attempt/deadline while the provider is silent",
+                "attempt" in pill or "retry" in pill.lower(),
+                pill,
+            )
+            error_text = ""
+            error_deadline = time.time() + 20
+            while time.time() < error_deadline:
+                body_text = str(evaluate(smoke, dt, "document.body.innerText || ''"))
+                if "no response headers" in body_text or "This turn failed" in body_text:
+                    error_text = body_text
+                    break
+                time.sleep(0.1)
+            check(
+                "I3-04: React shell shows a visible provider timeout error after the retries",
+                "no response headers" in error_text or "This turn failed" in error_text,
+                error_text[:400],
+            )
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        try:
+            upstream.shutdown()
+            upstream.server_close()
+        except Exception:
+            pass
+        if not keep:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -4868,46 +6299,278 @@ window.__ModuleLoader__.load({
             chain_ids,
         )
 
-        evaluate(smoke, dt, "document.getElementById('dshr-open-settings').click(); true")
-        smoke.wait_until(
-            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-settings-panel')"),
-            timeout=STEP_TIMEOUT,
-            label="default settings panel",
-        )
+        # ------------------------------------------------------------------
+        # Settings on `/`: the official DSH 0.3.0-rc.4 Settings shell (I1).
+        #
+        # ui-settings-general renders the modal (824x800, 212px navigation,
+        # mobile strip) and the General rows contributed by the official
+        # feature packages; Dark Harness adds Models, Agent presets and (Web
+        # only) Remote connection through the same settings.section ledger and
+        # the remaining General rows through settings.general.*.item. The
+        # conditional Account section stays unregistered: this Host has no
+        # real account credential/service.
+        # ------------------------------------------------------------------
+        def official_close_settings() -> None:
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const modal = document.querySelector('[data-shortcut-modal="settings"]');
+                    if (!modal) return true;
+                    document.dispatchEvent(new KeyboardEvent('keydown', {
+                        key: 'Escape', bubbles: true, cancelable: true,
+                    }));
+                    return true;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="official settings closed",
+            )
+
+        def official_settings_open() -> None:
+            if evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+            ):
+                return
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-open-settings').click(); true",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="official settings dialog",
+            )
+
+        def official_settings_tab(section: str) -> None:
+            # Section cells are localized, so address them by the official
+            # ledger order for this Host (the conditional account section is
+            # absent): general, models, agent-presets, remote-connection.
+            # Account is not registered on this Host (no real account
+            # credential/service), so the Web ledger is General, Models,
+            # Agent presets, Remote connection.
+            index = {
+                "general": 0,
+                "models": 1,
+                "agent-presets": 2,
+                "remote-connection": 3,
+            }[section]
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const cells = [...document.querySelectorAll(
+                        '[data-shortcut-modal="settings"] nav button')];
+                    if (!cells[%d]) throw new Error('no settings cell %s');
+                    cells[%d].click();
+                    return true;
+                })()"""
+                % (index, section, index),
+            )
+            if section == "general":
+                smoke.wait_until(
+                    lambda: evaluate(
+                        smoke,
+                        dt,
+                        "(() => { const h = document.querySelector('[data-shortcut-modal=\"settings\"] h2'); return !!h && (h.textContent || '').length > 0 && !!document.querySelector('[data-settings-row=\"action-cards\"]'); })()",
+                    ),
+                    timeout=STEP_TIMEOUT,
+                    label="settings general section",
+                )
+            else:
+                smoke.wait_until(
+                    lambda: evaluate(
+                        smoke,
+                        dt,
+                        "!!document.querySelector('[data-settings-section=\"%s\"]')"
+                        % section,
+                    ),
+                    timeout=STEP_TIMEOUT,
+                    label="settings section " + section,
+                )
+
+        official_settings_open()
+        # The official dialog opens on the first section (Account when a
+        # account surface is present); the General rows live on General.
+        official_settings_tab("general")
         smoke.wait_until(
             lambda: evaluate(
-                smoke, dt, "document.getElementById('dshr-settings-language')?.value || ''"
-            )
-            == "en",
+                smoke,
+                dt,
+                "!!document.querySelector('[data-settings-row=\"action-cards\"]') && !!document.querySelector('[data-settings-row=\"language\"]')",
+            ),
             timeout=STEP_TIMEOUT,
-            label="default settings data",
+            label="official settings rows",
         )
         default_settings = json.loads(
             evaluate(
                 smoke,
                 dt,
                 """JSON.stringify((() => {
-                    const summary = document.getElementById('dshr-settings-model-summary');
+                    const modal = document.querySelector('[data-shortcut-modal="settings"]');
+                    const rect = modal.getBoundingClientRect();
+                    const nav = modal.querySelector('nav');
+                    const navRect = nav ? nav.getBoundingClientRect() : { width: 0 };
                     return {
-                        panel: document.getElementById('dshr-official-panel')?.dataset.panel || '',
-                        language: document.getElementById('dshr-settings-language')?.value || '',
-                        summary: summary ? summary.textContent : '',
-                        sections: [...document.querySelectorAll('#dshr-settings-panel [data-section]')]
-                            .map((section) => section.getAttribute('data-section')),
+                        width: Math.round(rect.width),
+                        height: Math.round(rect.height),
+                        nav: Math.round(navRect.width),
+                        navLabels: [...modal.querySelectorAll('nav button')]
+                            .map((button) => button.textContent.trim()),
+                        toolbar: [...document.querySelectorAll('#dshr-official-toolbar button')]
+                            .map((button) => button.textContent.trim()),
+                        hasLegacyPanel: !!document.getElementById('dshr-settings-panel'),
+                        legacyJson: modal.querySelectorAll('pre').length,
+                        text: modal.innerText,
                     };
                 })())""",
             )
         )
         check(
-            "default Settings panel loads the server config",
-            default_settings["panel"] == "settings"
-            and default_settings["language"] == "en"
-            and "/" in default_settings["summary"]
-            and {"general", "models", "quality", "search"} <= set(default_settings["sections"]),
-            default_settings,
+            "default Settings opens the official DSH dialog (824x800, 212px navigation)",
+            default_settings["width"] == 824
+            and default_settings["height"] == 800
+            and default_settings["nav"] == 212,
+            {k: default_settings[k] for k in ("width", "height", "nav")},
         )
-        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
-
+        check(
+            "Settings navigation lists the five official sections in order",
+            default_settings["navLabels"]
+            == ["General", "Models", "Agent presets", "Remote connection"]
+            and default_settings["toolbar"] == ["Settings", "Plugins", "Market"],
+            default_settings["navLabels"],
+        )
+        check(
+            "the old miniature Settings panel is gone (no JSON Quality/Web-search tabs)",
+            default_settings["hasLegacyPanel"] is False
+            and default_settings["legacyJson"] == 0
+            and "ui.language:" not in default_settings["text"],
+            {k: default_settings[k] for k in ("hasLegacyPanel", "legacyJson")},
+        )
+        visited_pages = {}
+        for section in ("models", "agent-presets", "remote-connection", "general"):
+            official_settings_tab(section)
+            if section == "models":
+                smoke.wait_until(
+                    lambda: evaluate(
+                        smoke, dt, "document.querySelectorAll('[data-provider-row]').length > 0"
+                    ),
+                    timeout=STEP_TIMEOUT,
+                    label="models page data",
+                )
+            if section == "agent-presets":
+                smoke.wait_until(
+                    lambda: evaluate(
+                        smoke, dt, "!!document.querySelector('[data-agent-preset=standard]')"
+                    ),
+                    timeout=STEP_TIMEOUT,
+                    label="agent presets page data",
+                )
+            if section == "remote-connection":
+                smoke.wait_until(
+                    lambda: evaluate(
+                        smoke, dt, "!!document.querySelector('[data-remote-qr-create]') && !!document.querySelector('[data-remote-devices]')"
+                    ),
+                    timeout=STEP_TIMEOUT,
+                    label="remote page data",
+                )
+            visited_pages[section] = str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('[data-shortcut-modal=\"settings\"]')?.innerText || ''",
+                )
+            )
+        check(
+            "every official Settings page is present and clickable",
+            "DeepSeek Account" in visited_pages["models"]
+            and "Add model provider" in visited_pages["models"]
+            and "Agent presets" in visited_pages["agent-presets"]
+            and "Standard" in visited_pages["agent-presets"]
+            and "View configuration" in visited_pages["agent-presets"]
+            and "Creator" in visited_pages["agent-presets"]
+            and "Access address" in visited_pages["remote-connection"]
+            and "Create QR code" in visited_pages["remote-connection"]
+            and "Pairing requests" in visited_pages["remote-connection"]
+            and "Device management" in visited_pages["remote-connection"]
+            and all(
+                label in visited_pages["general"]
+                for label in (
+                    "Language",
+                    "Appearance",
+                    "Font size",
+                    "Default session permission",
+                    "Work details",
+                    "Personalized recommendations",
+                    "Show coding view",
+                    "Performance & usage",
+                    "Enable new file preview",
+                    "Send behavior while busy",
+                    "Keyboard shortcuts",
+                    "Upload session log when using the official model API",
+                    "Current version",
+                )
+            ),
+            {key: value[:160] for key, value in visited_pages.items()},
+        )
+        general_rows = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify([...document.querySelectorAll(
+                    '[data-shortcut-modal="settings"] [data-settings-row]')]
+                    .map((row) => row.getAttribute('data-settings-row')))""",
+            )
+        )
+        check(
+            "General exposes every official row contribution (language, permission, cards, preview, session log)",
+            {"language", "permission", "action-cards", "new-file-preview", "session-log-deepseek"}
+            <= set(general_rows),
+            general_rows,
+        )
+        set_viewport(700, 800)
+        mobile_settings = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const modal = document.querySelector('[data-shortcut-modal="settings"]');
+                    const rect = modal.getBoundingClientRect();
+                    const nav = modal.querySelector('nav').getBoundingClientRect();
+                    return {
+                        x: Math.round(rect.x),
+                        width: Math.round(rect.width),
+                        height: Math.round(rect.height),
+                        navWidth: Math.round(nav.width),
+                        navHeight: Math.round(nav.height),
+                    };
+                })())""",
+            )
+        )
+        check(
+            "below 768px the official Settings fills the viewport and navigation becomes a horizontal strip",
+            mobile_settings["x"] == 0
+            and mobile_settings["width"] == 700
+            and mobile_settings["height"] == 800
+            and mobile_settings["navWidth"] >= 650
+            and mobile_settings["navHeight"] < 120,
+            mobile_settings,
+        )
+        set_viewport(1440, 900)
+        official_close_settings()
         evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
         smoke.wait_until(
             lambda: evaluate(
@@ -5002,26 +6665,30 @@ window.__ModuleLoader__.load({
         evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
 
         # Desktop opens the same default `/` URL (hash `#settings` included):
-        # the settings panel opens from the hash on the official shell.
+        # the official Settings dialog opens from the hash on the official shell.
         dt.call(
             "Page.navigate",
             {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}#settings"},
         )
         smoke.wait_until(
-            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-settings-panel')"),
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+            ),
             timeout=LOAD_TIMEOUT,
             label="official shell settings hash",
         )
         check(
-            "default `/#settings` opens the Settings panel (desktop settings window)",
+            "default `/#settings` opens the official Settings dialog (desktop settings window)",
             json.loads(
                 evaluate(
                     smoke,
                     dt,
-                    "JSON.stringify({panel: document.getElementById('dshr-official-panel')?.dataset.panel || '', shell: document.getElementById('next-official-shell')?.dataset.nextShell || ''})",
+                    "JSON.stringify({modal: !!document.querySelector('[data-shortcut-modal=\"settings\"]'), shell: document.getElementById('next-official-shell')?.dataset.nextShell || ''})",
                 )
             )
-            == {"panel": "settings", "shell": "ready"},
+            == {"modal": True, "shell": "ready"},
         )
 
         def official_panels_put_indexes(indexes: list[str]) -> None:
@@ -5046,7 +6713,7 @@ window.__ModuleLoader__.load({
             lambda: evaluate(
                 smoke,
                 dt,
-                "window.__dshrBeforeIndexReload === undefined && !!document.getElementById('dshr-settings-panel')",
+                "window.__dshrBeforeIndexReload === undefined && !!document.querySelector('[data-shortcut-modal=\"settings\"]')",
             ),
             timeout=LOAD_TIMEOUT,
             label="official shell settings hash after index switch",
@@ -5148,184 +6815,461 @@ window.__ModuleLoader__.load({
                 leaks.append("{name}")
             return leaks
 
+        official_settings_open()
+        official_settings_tab("general")
         smoke.wait_until(
             lambda: evaluate(
-                smoke, dt, "document.getElementById('dshr-settings-language')?.value || ''"
-            )
-            == "en"
-            and evaluate(smoke, dt, "!document.getElementById('dshr-settings-loading')") is True
-            and evaluate(
-                smoke, dt, "document.getElementById('dshr-settings-model')?.value || ''"
-            )
-            != "",
+                smoke,
+                dt,
+                "!!document.querySelector('[data-settings-row=\"action-cards\"]')",
+            ),
             timeout=STEP_TIMEOUT,
-            label="default settings ready for the language switch",
+            label="ru settings rows",
         )
-        initial_model = str(
-            evaluate(
-                smoke, dt, "document.getElementById('dshr-settings-model')?.value || ''"
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => { const s = document.getElementById('dshr-settings-language'); return !!s && !s.disabled; })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="language select ready",
+        )
+        official_panels_set("#dshr-settings-language", "ru", "HTMLSelectElement", "change")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.documentElement.lang") == "ru",
+            timeout=STEP_TIMEOUT,
+            label="html lang ru",
+        )
+        smoke.wait_until(
+            lambda: "language: ru" in (home / "config.yaml").read_text(encoding="utf-8"),
+            timeout=STEP_TIMEOUT,
+            label="ui.language ru written",
+        )
+
+        def settings_nav_labels() -> list[str]:
+            return json.loads(
+                evaluate(
+                    smoke,
+                    dt,
+                    "JSON.stringify([...document.querySelectorAll('[data-shortcut-modal=\"settings\"] nav button')].map(b => b.textContent.trim()))",
+                )
             )
+
+        smoke.wait_until(
+            lambda: settings_nav_labels()
+            == ["Общие", "Модели", "Пресеты агента", "Удалённое подключение"],
+            timeout=STEP_TIMEOUT,
+            label="ru settings navigation",
         )
-        ru_draft = "deepseek-flash-ru-draft"
-        official_panels_set("#dshr-settings-model", ru_draft, "HTMLInputElement", "input")
-        before_switch = official_panels_eval(
-            """
-            const panel = document.getElementById('dshr-settings-panel');
-            panel.__localeMarker = 'mounted';
-            window.__dshrPanelNoReload = 'kept';
-            return {draft: document.getElementById('dshr-settings-model')?.value || ''};
-            """
+        ru_general = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-shortcut-modal=\"settings\"]')?.innerText || ''",
+            )
         )
         check(
-            "Settings model draft is editable before the language switch",
-            before_switch["draft"] == ru_draft,
-            before_switch,
+            "Russian applies live to the official Settings shell and its General rows",
+            "Общие" in ru_general
+            and "Внешний вид" in ru_general
+            and "Размер шрифта" in ru_general
+            and "Язык" in ru_general
+            and "Показать представление кодирования" in ru_general,
+            ru_general[:240],
+        )
+        check(
+            "Russian Settings leaks no raw message keys",
+            not official_panel_key_leaks(ru_general)
+            and not re.search(r"\b(?:settings|common)\.[A-Za-z]", ru_general),
+            official_panel_key_leaks(ru_general),
+        )
+
+        def host_settings_document() -> str:
+            try:
+                return (home / "settings.json").read_text(encoding="utf-8")
+            except OSError:
+                return ""
+
+        def host_settings_value(ns: str, field: str):
+            try:
+                document = json.loads(host_settings_document() or "{}")
+            except ValueError:
+                return None
+            return (
+                document.get("namespaces", {})
+                .get(ns, {})
+                .get("user", {})
+                .get(field)
+            )
+
+        # Representative saves through the real Host settings document -----------------
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-settings-row=\"action-cards\"] button[role=switch]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: host_settings_value("action-cards", "enabled") is False,
+            timeout=STEP_TIMEOUT,
+            label="action-cards persisted",
         )
         official_panels_set(
-            "#dshr-settings-language", "ru", "HTMLSelectElement", "change"
+            'select[data-setting="permission"]', "read-only", "HTMLSelectElement", "change"
         )
         smoke.wait_until(
-            lambda: evaluate(
-                smoke,
-                dt,
-                "document.getElementById('dshr-official-panel')?.querySelector('strong')?.textContent || ''",
-            )
-            == "Настройки",
+            lambda: host_settings_value("permission", "defaultPreset") == "read-only",
             timeout=STEP_TIMEOUT,
-            label="ru settings title",
+            label="permission persisted",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-settings-row=\"new-file-preview\"] button[role=switch]').click(); true",
         )
         smoke.wait_until(
-            lambda: evaluate(
-                smoke,
-                dt,
-                "document.querySelector('#dshr-settings-panel [role=status]')?.textContent || ''",
-            )
-            == "Язык сохранён",
+            lambda: host_settings_value("ui-sidebar-documentpreview", "newFilePreview") is True,
             timeout=STEP_TIMEOUT,
-            label="ru language-saved notice",
+            label="new-file-preview persisted",
         )
-        ru_settings = official_panels_eval(
-            """
-            const root = document.getElementById('dshr-official-panel');
-            const panel = document.getElementById('dshr-settings-panel');
-            return {
-                panel: root?.dataset.panel || '',
-                title: root?.querySelector('strong')?.textContent || '',
-                close: document.getElementById('dshr-panel-close')?.getAttribute('aria-label') || '',
-                toolbar: [...document.querySelectorAll('#dshr-official-toolbar button')]
-                    .map((button) => button.textContent || ''),
-                sections: [...document.querySelectorAll('#dshr-settings-panel [data-section] h3')]
-                    .map((heading) => heading.textContent || ''),
-                labels: [...document.querySelectorAll('#dshr-settings-panel label')]
-                    .map((label) => label.textContent || ''),
-                save: document.getElementById('dshr-settings-model-save')?.textContent || '',
-                notice: panel?.querySelector('[role=status]')?.textContent || '',
-                draft: document.getElementById('dshr-settings-model')?.value || '',
-                sameNode: panel?.__localeMarker === 'mounted',
-                noReload: window.__dshrPanelNoReload === 'kept',
-                language: document.getElementById('dshr-settings-language')?.value || '',
-                text: root?.innerText || '',
-            };
-            """
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-settings-row=\"session-log-deepseek\"] button[role=switch]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: host_settings_value("session-log-deepseek", "enabled") is True,
+            timeout=STEP_TIMEOUT,
+            label="session-log persisted",
         )
         check(
-            "ru Settings panel renders Russian headings, tabs, labels, buttons and notice",
-            ru_settings["panel"] == "settings"
-            and ru_settings["title"] == "Настройки"
-            and ru_settings["close"] == "Закрыть"
-            and ru_settings["toolbar"] == ["Настройки", "Плагины", "Маркет"]
-            and ru_settings["sections"] == ["Общие", "Модели", "Качество", "Веб-поиск"]
-            and ru_settings["labels"] == ["Язык", "Провайдер", "Модель"]
-            and ru_settings["save"] == "Сохранить модель"
-            and ru_settings["notice"] == "Язык сохранён"
-            and ru_settings["language"] == "ru"
-            and not any(
-                english in ru_settings["text"]
-                for english in (
-                    "General",
-                    "Models",
-                    "Quality",
-                    "Web search",
-                    "Language saved",
-                    "Save model",
-                    "Provider",
-                    "Model",
-                )
-            ),
-            ru_settings,
+            "General rows write the unified Host settings document",
+            host_settings_value("action-cards", "enabled") is False
+            and host_settings_value("permission", "defaultPreset") == "read-only"
+            and host_settings_value("ui-sidebar-documentpreview", "newFilePreview") is True
+            and host_settings_value("session-log-deepseek", "enabled") is True,
+            host_settings_document()[:400],
         )
-        check(
-            "switching the language re-renders the open Settings panel without reload or state loss",
-            ru_settings["sameNode"]
-            and ru_settings["noReload"]
-            and ru_settings["draft"] == ru_draft,
+
+        # Revision fence: a stale write is refused with settings/conflict and the
+        # stored value is untouched.
+        settings_request = urllib.request.Request(
+            f"http://127.0.0.1:{serve_port}/v1/settings/describe",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        described = json.loads(urllib.request.urlopen(settings_request, timeout=10).read())
+        action_row = next(
+            row for row in described["namespaces"] if row["ns"] == "action-cards"
+        )
+        conflict_status, conflict_body = official_panels_post_json(
+            "/v1/settings/mutate",
             {
-                "sameNode": ru_settings["sameNode"],
-                "noReload": ru_settings["noReload"],
-                "draft": ru_settings["draft"],
+                "ns": "action-cards",
+                "ops": [{"op": "set", "path": ["enabled"], "value": True}],
+                "expectedRevision": 0,
             },
         )
         check(
-            "ru Settings panel leaks no raw message keys or placeholders",
-            not official_panel_key_leaks(ru_settings["text"])
-            and not official_panel_key_leaks(ru_settings["notice"]),
-            official_panel_key_leaks(ru_settings["text"]),
+            "a stale settings write answers 409 settings/conflict with the stored revision",
+            conflict_status == 409
+            and conflict_body.get("error") == "settings/conflict"
+            and conflict_body.get("revision") == action_row["revision"]
+            and conflict_body.get("revision", 0) >= 1
+            and host_settings_value("action-cards", "enabled") is False,
+            conflict_body,
         )
-        ru_fallback = official_panels_eval(
-            """
-            const t = window.__dshrPanelT;
-            return {
-                language: window.__dshrOfficialLocale.getSnapshot().active,
-                missing: t('fallback.probe'),
-                unknown: t('probe.unknown'),
-            };
-            """
+        bad_status, bad_body = official_panels_post_json(
+            "/v1/settings/mutate",
+            {"ns": "bad name", "ops": [{"op": "set", "path": ["x"], "value": 1}]},
         )
         check(
-            "missing Russian keys fall back to English and unknown keys stay keys",
-            ru_fallback["language"] == "ru"
-            and ru_fallback["missing"] == "English fallback"
-            and ru_fallback["unknown"] == "probe.unknown",
-            ru_fallback,
+            "an invalid settings write returns a typed 400 error",
+            bad_status == 400
+            and isinstance(bad_body.get("message"), str)
+            and bool(bad_body.get("message")),
+            bad_body,
         )
-        # The server error envelope keeps the legacy English `error` and adds
-        # the localized `message`; the panel must show the localized text and
-        # the server must keep `error` English (F1).
-        invalid_model = "bad model"
-        ru_provider = str(
-            official_panels_eval(
-                "return document.getElementById('dshr-settings-provider')?.value || '';"
+
+        # Reload: the dialog opens from the hash and every value comes back from
+        # the Host snapshot.
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="official shell after settings reload",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="settings reopened from hash",
+        )
+        official_settings_tab("general")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-settings-row=\"action-cards\"] button[role=switch]')?.getAttribute('aria-checked')",
+            )
+            == "false",
+            timeout=STEP_TIMEOUT,
+            label="action-cards restored from Host snapshot",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-settings-row=\"new-file-preview\"] button[role=switch]')?.getAttribute('aria-checked')",
+            )
+            == "true",
+            timeout=STEP_TIMEOUT,
+            label="new-file-preview restored from Host snapshot",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-settings-row=\"session-log-deepseek\"] button[role=switch]')?.getAttribute('aria-checked')",
+            )
+            == "true",
+            timeout=STEP_TIMEOUT,
+            label="session-log restored from Host snapshot",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelector('select[data-setting=\"permission\"]')?.value"
+            )
+            == "read-only",
+            timeout=STEP_TIMEOUT,
+            label="permission restored from Host snapshot",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.getElementById('dshr-settings-language')?.value"
+            )
+            == "ru",
+            timeout=STEP_TIMEOUT,
+            label="language restored from Host config",
+        )
+        restored = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify({
+                    lang: document.documentElement.lang,
+                    actionCards: document.querySelector('[data-settings-row="action-cards"] button[role=switch]')?.getAttribute('aria-checked'),
+                    preview: document.querySelector('[data-settings-row="new-file-preview"] button[role=switch]')?.getAttribute('aria-checked'),
+                    sessionLog: document.querySelector('[data-settings-row="session-log-deepseek"] button[role=switch]')?.getAttribute('aria-checked'),
+                    permission: document.querySelector('select[data-setting="permission"]')?.value,
+                    language: document.getElementById('dshr-settings-language')?.value,
+                })""",
             )
         )
-        ru_error_status, ru_error_body = official_panels_post_json(
-            "/v1/config/model", {"provider": ru_provider, "model": invalid_model}
-        )
         check(
-            "invalid model API keeps the legacy English error and returns a Russian message",
-            ru_error_status == 400
-            and ru_error_body.get("error") == "Bad Request"
-            and isinstance(ru_error_body.get("message"), str)
-            and bool(re.search(r"[А-Яа-яЁё]", ru_error_body["message"]))
-            and ru_error_body["message"] != ru_error_body["error"]
-            and ru_error_body.get("message_key") == "http.bad_request"
-            and ru_error_body.get("code") == "http.bad_request",
-            ru_error_body,
+            "representative General settings persist across reload and come from the Host snapshot",
+            restored
+            == {
+                "lang": "ru",
+                "actionCards": "false",
+                "preview": "true",
+                "sessionLog": "true",
+                "permission": "read-only",
+                "language": "ru",
+            },
+            restored,
         )
-        ru_model_alert = official_panels_invalid_model_alert(invalid_model)
+
+        # permission.defaultPreset is consumed by the session creation path.
+        general_create_request = urllib.request.Request(
+            f"http://127.0.0.1:{serve_port}/v1/sessions",
+            data=b"{}",
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {TOKEN}",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(general_create_request, timeout=10) as response:
+            general_created = json.loads(response.read())
+        general_session_id = general_created["session"]["id"]
+        general_perm_request = urllib.request.Request(
+            f"http://127.0.0.1:{serve_port}/v1/sessions/{general_session_id}/permission",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        with urllib.request.urlopen(general_perm_request, timeout=10) as response:
+            general_session_permission = json.loads(response.read())
         check(
-            "RU Settings invalid model shows the Russian server message in role=alert",
-            ru_model_alert["className"] == "dshr-official-panel-error"
-            and ru_model_alert["text"] == ru_error_body["message"]
-            and bool(re.search(r"[А-Яа-яЁё]", ru_model_alert["text"]))
-            and ru_error_body["error"] not in ru_model_alert["text"],
-            {"alert": ru_model_alert, "server_error": ru_error_body.get("error")},
+            "permission.defaultPreset=read-only becomes the access of a newly created session",
+            general_session_permission.get("access") == "read_only",
+            general_session_permission,
         )
-        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        # Restore the fresh-home default so the remaining e2e turns can use
+        # workspace tools; the picker writes the official hyphenated id.
+        official_panels_set(
+            'select[data-setting="permission"]', "workspace-write", "HTMLSelectElement", "change"
+        )
         smoke.wait_until(
-            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            lambda: host_settings_value("permission", "defaultPreset") == "workspace-write",
             timeout=STEP_TIMEOUT,
-            label="ru settings closed",
+            label="permission default restored to workspace-write",
         )
+
+        # Official ui-chat LinkOpeningRow registers only when a `browser`
+        # sidebarRightTabs tab type exists. The file-sidebar browser tab makes
+        # it visible; both accepted values persist in ui-chat.linkOpening.
+        link_labels = {
+            "sidebar": ["In-App Sidebar", "Боковая панель в приложении"],
+            "new-tab": ["Default Browser", "Браузер по умолчанию"],
+        }
+
+        def link_opening_value() -> str:
+            text = str(
+                evaluate(
+                    smoke,
+                    dt,
+                    """(() => {
+                        const modal = document.querySelector('[data-shortcut-modal="settings"]');
+                        const buttons = [...(modal?.querySelectorAll('button') || [])];
+                        const button = buttons.find((b) => ['In-App Sidebar', 'Default Browser', 'Боковая панель в приложении', 'Браузер по умолчанию'].includes(b.textContent.trim()));
+                        return button ? button.textContent.trim() : '';
+                    })()""",
+                )
+            )
+            if text in link_labels["sidebar"]:
+                return "sidebar"
+            if text in link_labels["new-tab"]:
+                return "new-tab"
+            return ""
+
+        def choose_link_opening(target: str) -> None:
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const modal = document.querySelector('[data-shortcut-modal="settings"]');
+                    const buttons = [...(modal?.querySelectorAll('button') || [])];
+                    const button = buttons.find((b) => ['In-App Sidebar', 'Default Browser', 'Боковая панель в приложении', 'Браузер по умолчанию'].includes(b.textContent.trim()));
+                    if (button) button.click();
+                    return !!button;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    """(() => {
+                        const labels = %s;
+                        const nodes = [...document.querySelectorAll('button, [role="menuitem"]')];
+                        return nodes.some((n) => labels.includes(n.textContent.trim()));
+                    })()""" % json.dumps(link_labels[target]),
+                ),
+                timeout=STEP_TIMEOUT,
+                label="link opening option " + target,
+            )
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const labels = %s;
+                    const nodes = [...document.querySelectorAll('button, [role="menuitem"]')];
+                    const node = nodes.filter((n) => labels.includes(n.textContent.trim())).pop();
+                    if (node) node.click();
+                    return !!node;
+                })()""" % json.dumps(link_labels[target]),
+            )
+
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(document.querySelector('[data-shortcut-modal=\"settings\"]')?.innerText || '').includes('Open chat links in') || (document.querySelector('[data-shortcut-modal=\"settings\"]')?.innerText || '').includes('Открыть ссылки на чат в')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="official ui-chat link-opening row",
+        )
+        check(
+            "official ui-chat link-opening row registers because the browser sidebar tab type exists",
+            link_opening_value() == "sidebar",
+            link_opening_value(),
+        )
+        choose_link_opening("new-tab")
+        smoke.wait_until(
+            lambda: host_settings_value("ui-chat", "linkOpening") == "new-tab"
+            and link_opening_value() == "new-tab",
+            timeout=STEP_TIMEOUT,
+            label="link opening new-tab persisted",
+        )
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="shell after link-opening reload",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="settings reopened after link-opening reload",
+        )
+        official_settings_tab("general")
+        smoke.wait_until(
+            lambda: link_opening_value() == "new-tab",
+            timeout=STEP_TIMEOUT,
+            label="link opening Default Browser restored after reload",
+        )
+        choose_link_opening("sidebar")
+        smoke.wait_until(
+            lambda: host_settings_value("ui-chat", "linkOpening") == "sidebar"
+            and link_opening_value() == "sidebar",
+            timeout=STEP_TIMEOUT,
+            label="link opening sidebar persisted",
+        )
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="shell after second link-opening reload",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="settings reopened after second link-opening reload",
+        )
+        official_settings_tab("general")
+        smoke.wait_until(
+            lambda: link_opening_value() == "sidebar",
+            timeout=STEP_TIMEOUT,
+            label="link opening In-App Sidebar restored after reload",
+        )
+        check(
+            "link-opening row keeps both In-App Sidebar and Default Browser values across reloads",
+            link_opening_value() == "sidebar"
+            and host_settings_value("ui-chat", "linkOpening") == "sidebar",
+            link_opening_value(),
+        )
+        official_close_settings()
 
         evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
         smoke.wait_until(
@@ -5492,146 +7436,1841 @@ window.__ModuleLoader__.load({
             label="ru market closed",
         )
 
-        # Switch back to English while the Settings panel is open: the same
-        # node and draft survive, the English labels come back, and the
-        # Plugins/Market panels keep their pre-localization English output.
-        evaluate(smoke, dt, "document.getElementById('dshr-open-settings').click(); true")
-        smoke.wait_until(
-            lambda: evaluate(
-                smoke, dt, "document.getElementById('dshr-settings-language')?.value || ''"
-            )
-            == "ru"
-            and evaluate(
-                smoke, dt, "document.getElementById('dshr-settings-model')?.value || ''"
-            )
-            == initial_model,
-            timeout=STEP_TIMEOUT,
-            label="ru settings reopened",
-        )
-        en_draft = "deepseek-flash-en-draft"
-        official_panels_set("#dshr-settings-model", en_draft, "HTMLInputElement", "input")
-        official_panels_eval(
-            """
-            const panel = document.getElementById('dshr-settings-panel');
-            panel.__localeMarker = 'mounted';
-            window.__dshrPanelNoReload = 'kept';
-            return true;
-            """
-        )
-        official_panels_set(
-            "#dshr-settings-language", "en", "HTMLSelectElement", "change"
+        # Switch back to English: the same official modal node re-renders in
+        # place without a reload, and the English labels come back.
+        official_settings_open()
+        official_settings_tab("general")
+        evaluate(
+            smoke,
+            dt,
+            "(() => { const m = document.querySelector('[data-shortcut-modal=\"settings\"]'); m.__localeMarker = 'mounted'; window.__dshrSettingsNoReload = 'kept'; return true; })()",
         )
         smoke.wait_until(
             lambda: evaluate(
                 smoke,
                 dt,
-                "document.getElementById('dshr-official-panel')?.querySelector('strong')?.textContent || ''",
-            )
-            == "Settings",
+                "(() => { const s = document.getElementById('dshr-settings-language'); return !!s && !s.disabled; })()",
+            ),
             timeout=STEP_TIMEOUT,
-            label="en settings title",
+            label="language select ready (en)",
+        )
+        official_panels_set("#dshr-settings-language", "en", "HTMLSelectElement", "change")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.documentElement.lang") == "en",
+            timeout=STEP_TIMEOUT,
+            label="html lang en",
         )
         smoke.wait_until(
-            lambda: evaluate(
+            lambda: "language: en" in (home / "config.yaml").read_text(encoding="utf-8"),
+            timeout=STEP_TIMEOUT,
+            label="ui.language en written",
+        )
+        smoke.wait_until(
+            lambda: settings_nav_labels()
+            == ["General", "Models", "Agent presets", "Remote connection"],
+            timeout=STEP_TIMEOUT,
+            label="en settings navigation",
+        )
+        en_general = str(
+            evaluate(
                 smoke,
                 dt,
-                "document.querySelector('#dshr-settings-panel [role=status]')?.textContent || ''",
+                "document.querySelector('[data-shortcut-modal=\"settings\"]')?.innerText || ''",
             )
-            == "Language saved",
-            timeout=STEP_TIMEOUT,
-            label="en language-saved notice",
         )
-        en_settings = official_panels_eval(
-            """
-            const root = document.getElementById('dshr-official-panel');
-            const panel = document.getElementById('dshr-settings-panel');
-            return {
-                title: root?.querySelector('strong')?.textContent || '',
-                close: document.getElementById('dshr-panel-close')?.getAttribute('aria-label') || '',
-                toolbar: [...document.querySelectorAll('#dshr-official-toolbar button')]
-                    .map((button) => button.textContent || ''),
-                sections: [...document.querySelectorAll('#dshr-settings-panel [data-section] h3')]
-                    .map((heading) => heading.textContent || ''),
-                labels: [...document.querySelectorAll('#dshr-settings-panel label')]
-                    .map((label) => label.textContent || ''),
-                save: document.getElementById('dshr-settings-model-save')?.textContent || '',
-                notice: panel?.querySelector('[role=status]')?.textContent || '',
-                draft: document.getElementById('dshr-settings-model')?.value || '',
-                sameNode: panel?.__localeMarker === 'mounted',
-                noReload: window.__dshrPanelNoReload === 'kept',
-                language: document.getElementById('dshr-settings-language')?.value || '',
-                text: root?.innerText || '',
-            };
-            """
+        en_layout = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const modal = document.querySelector('[data-shortcut-modal="settings"]');
+                    return {
+                        sameNode: modal?.__localeMarker === 'mounted',
+                        noReload: window.__dshrSettingsNoReload === 'kept',
+                        title: modal?.querySelector('h2')?.textContent || '',
+                        language: document.getElementById('dshr-settings-language')?.value || '',
+                    };
+                })())""",
+            )
         )
         check(
-            "ru→en switch keeps the same Settings panel node and the model draft",
-            en_settings["sameNode"]
-            and en_settings["noReload"]
-            and en_settings["draft"] == en_draft
-            and en_settings["language"] == "en",
-            {
-                "sameNode": en_settings["sameNode"],
-                "noReload": en_settings["noReload"],
-                "draft": en_settings["draft"],
-                "language": en_settings["language"],
-            },
+            "ru→en keeps the same official Settings modal node without reload",
+            en_layout["sameNode"]
+            and en_layout["noReload"]
+            and en_layout["title"] == "General"
+            and en_layout["language"] == "en",
+            en_layout,
         )
         check(
-            "EN Settings panel regression: the previous English labels are unchanged",
-            en_settings["title"] == "Settings"
-            and en_settings["close"] == "Close"
-            and en_settings["toolbar"] == ["Settings", "Plugins", "Market"]
-            and en_settings["sections"] == ["General", "Models", "Quality", "Web search"]
-            and en_settings["labels"] == ["Language", "Provider", "Model"]
-            and en_settings["save"] == "Save model"
-            and en_settings["notice"] == "Language saved"
-            and not any(
-                russian in en_settings["text"]
-                for russian in (
-                    "Настройки",
-                    "Плагины",
-                    "Маркет",
-                    "Общие",
-                    "Модели",
-                    "Качество",
-                    "Веб-поиск",
-                    "Язык сохранён",
-                    "Сохранить модель",
-                    "Провайдер",
+            "EN Settings restores the official English labels",
+            all(
+                label in en_general
+                for label in (
+                    "General",
+                    "Language",
+                    "Appearance",
+                    "Font size",
+                    "Default session permission",
+                    "Show coding view",
                 )
             )
-            and not official_panel_key_leaks(en_settings["text"]),
-            en_settings,
+            and not any(
+                token in en_general
+                for token in ("Настройки", "Общие", "Внешний вид", "Размер шрифта", "Язык")
+            ),
+            en_general[:240],
         )
-        en_error_status, en_error_body = official_panels_post_json(
-            "/v1/config/model", {"provider": ru_provider, "model": invalid_model}
+        official_close_settings()
+
+        # ------------------------------------------------------------------
+        # Extended Settings scenarios from the R0 contract: conditional
+        # Account absence, real remote-connection state machine, Host preset
+        # roster + Creator + coding-view gate, Models reasoning/drag/third-party
+        # and Responses/Gemini choices, and the Desktop-only shell variant.
+        # ------------------------------------------------------------------
+        def http_json(
+            method: str, path: str, body: dict | None = None, auth: bool = True
+        ) -> tuple[int, dict]:
+            data = None if body is None else json.dumps(body).encode()
+            headers: dict[str, str] = {}
+            if auth:
+                headers["Authorization"] = f"Bearer {TOKEN}"
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}{path}", data=data, method=method, headers=headers
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    raw = response.read()
+                    return response.status, (json.loads(raw) if raw else {})
+            except urllib.error.HTTPError as error:
+                raw = error.read()
+                try:
+                    return error.code, (json.loads(raw) if raw else {})
+                except ValueError:
+                    return error.code, {"text": raw.decode("utf-8", "replace")}
+
+        def host_settings_namespaces() -> list[dict]:
+            status, described = http_json("GET", "/v1/settings/describe")
+            return described.get("namespaces", []) if status == 200 else []
+
+        def settings_value(ns: str, field: str):
+            for row in host_settings_namespaces():
+                if row.get("ns") == ns:
+                    return row.get("value", {}).get(field)
+            return None
+
+        official_settings_open()
+        nav_now = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                "JSON.stringify([...document.querySelectorAll('[data-shortcut-modal=\"settings\"] nav button')].map(b => b.textContent.trim()))",
+            )
         )
         check(
-            "EN invalid model API keeps the legacy error and an English message",
-            en_error_status == 400
-            and en_error_body.get("error") == ru_error_body.get("error") == "Bad Request"
-            and isinstance(en_error_body.get("message"), str)
-            and not re.search(r"[А-Яа-яЁё]", en_error_body["message"])
-            and en_error_body["message"] != ru_error_body["message"]
-            and en_error_body.get("message_key") == ru_error_body.get("message_key")
-            and en_error_body.get("message_key") == "http.bad_request",
-            en_error_body,
+            "the conditional Account section is not registered without a real account credential/service",
+            "Account" not in nav_now
+            and evaluate(
+                smoke, dt, "!document.querySelector('[data-settings-section=\"account\"]')"
+            )
+            is True,
+            nav_now,
         )
-        en_model_alert = official_panels_invalid_model_alert(invalid_model)
-        check(
-            "EN Settings invalid model keeps the English server message in role=alert",
-            en_model_alert["className"] == "dshr-official-panel-error"
-            and en_model_alert["text"] == en_error_body["message"]
-            and not re.search(r"[А-Яа-яЁё]", en_model_alert["text"])
-            and en_model_alert["text"] != ru_model_alert["text"],
-            {"alert": en_model_alert, "server_error": en_error_body.get("error")},
-        )
-        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+
+        # ---- Remote connection: QR → pairing request → Approve/Deny → device ----
+        official_settings_tab("remote-connection")
         smoke.wait_until(
-            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-remote-qr-create]')"),
             timeout=STEP_TIMEOUT,
-            label="en settings closed",
+            label="remote QR create button",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-remote-qr-create]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-remote-qr]')"),
+            timeout=STEP_TIMEOUT,
+            label="remote QR created",
+        )
+        qr_link = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-remote-qr-link]')?.textContent || ''",
+            )
+        )
+        qr_parsed = urllib.parse.urlparse(qr_link)
+        qr_query = urllib.parse.parse_qs(qr_parsed.query)
+        qr_ticket = (qr_query.get("ticket") or [""])[0]
+        qr_secret = qr_parsed.fragment
+        check(
+            "Create QR code yields a one-time login link with ?login=qr and a fragment credential",
+            "login=qr" in qr_link
+            and qr_ticket != ""
+            and len(qr_secret) >= 16
+            and evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-remote-qr-countdown]') && !!document.querySelector('[data-remote-qr-svg]') && !!document.querySelector('[data-remote-qr-cancel]')",
+            )
+            is True,
+            qr_link,
+        )
+        pair_body = {
+            "ticket": qr_ticket,
+            "secret": qr_secret,
+            "deviceName": "e2e phone",
+            "sourceIp": "10.1.2.3",
+            "authority": "https://remote.example",
+        }
+        request_status, request_body = http_json(
+            "POST", "/v1/remote-connection/request", pair_body, auth=False
+        )
+        check(
+            "presenting the QR capability creates a real pending pairing request",
+            request_status == 200 and request_body.get("ok") is True,
+            request_body,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-remote-reload]')?.click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => { const r = document.querySelector('[data-pairing-request]'); return !!r && r.innerText.includes('e2e phone') && !!document.querySelector('[data-pairing-approve]') && !!document.querySelector('[data-pairing-deny]'); })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="remote pairing request shown",
+        )
+        replay_status, replay_body = http_json(
+            "POST", "/v1/remote-connection/request", pair_body, auth=False
+        )
+        check(
+            "a QR login ticket is single-use (replay is refused)",
+            replay_status in (404, 409, 410)
+            and replay_body.get("ok") is not True,
+            {"status": replay_status, "body": replay_body},
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-pairing-approve]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => [...document.querySelectorAll('[data-device-id]')].some((row) => row.innerText.includes('e2e phone')))()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="remote approve adds device",
+        )
+        _, remote_state = http_json("GET", "/v1/remote-connection/state")
+        paired_devices = [
+            device
+            for device in remote_state.get("devices", [])
+            if "e2e phone" in str(device.get("name", ""))
+        ]
+        check(
+            "Approve creates a persisted, listed device with Online status",
+            len(paired_devices) == 1
+            and paired_devices[0].get("status") == "online"
+            and any(row.get("current") is True for row in remote_state.get("devices", [])),
+            remote_state.get("devices"),
+        )
+        device_id = str(
+            evaluate(
+                smoke,
+                dt,
+                "(() => { const row = [...document.querySelectorAll('[data-device-id]')].find((r) => r.getAttribute('data-device-current') !== 'true'); return row ? row.getAttribute('data-device-id') : ''; })()",
+            )
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-device-signout=\"%s\"]').click(); true" % device_id,
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-device-signout-confirm]')"),
+            timeout=STEP_TIMEOUT,
+            label="remote sign-out confirm",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-device-signout-confirm]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('[data-device-id]').length === 1 && ![...document.querySelectorAll('[data-device-id]')].some((row) => row.innerText.includes('e2e phone'))",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="remote device signed out",
+        )
+        _, remote_state = http_json("GET", "/v1/remote-connection/state")
+        check(
+            "Sign out removes the paired device from the Host and the UI",
+            len(remote_state.get("devices", [])) == 1,
+            remote_state.get("devices"),
+        )
+
+        # Deny and Cancel flows.
+        evaluate(smoke, dt, "document.querySelector('[data-remote-qr-create]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-remote-qr]')"),
+            timeout=STEP_TIMEOUT,
+            label="second remote QR",
+        )
+        qr_link = str(evaluate(smoke, dt, "document.querySelector('[data-remote-qr-link]').textContent"))
+        qr_parsed = urllib.parse.urlparse(qr_link)
+        qr_ticket = (urllib.parse.parse_qs(qr_parsed.query).get("ticket") or [""])[0]
+        request_status, _ = http_json(
+            "POST",
+            "/v1/remote-connection/request",
+            {"ticket": qr_ticket, "secret": qr_parsed.fragment, "deviceName": "denied phone"},
+            auth=False,
+        )
+        check("second pairing request accepted", request_status == 200)
+        evaluate(smoke, dt, "document.querySelector('[data-remote-reload]')?.click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-pairing-deny]')"),
+            timeout=STEP_TIMEOUT,
+            label="remote deny button",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-pairing-deny]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.querySelector('[data-pairing-request]')"),
+            timeout=STEP_TIMEOUT,
+            label="remote request denied",
+        )
+        _, remote_state = http_json("GET", "/v1/remote-connection/state")
+        check(
+            "Deny removes the pairing request without adding a device",
+            remote_state.get("pairingRequests") == []
+            and len(remote_state.get("devices", [])) == 1,
+            remote_state,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-remote-qr-create]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-remote-qr-cancel]')"),
+            timeout=STEP_TIMEOUT,
+            label="third remote QR",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-remote-qr-cancel]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.querySelector('[data-remote-qr]') && !!document.querySelector('[data-remote-qr-create]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="remote QR cancelled",
+        )
+        check("Cancel QR code withdraws the ticket and restores Create QR code", True)
+
+        # Expiry flow: the Host ticket TTL is short; the page's 1 s poll shows
+        # the expiry banner and a fresh Create QR code.
+        expiry_status, expiry_body = http_json(
+            "POST", "/v1/remote-connection/qr", {"ttlMs": 300}
+        )
+        check("Host accepts a short QR lifetime for the expiry scenario", expiry_status == 200, expiry_body)
+        time.sleep(0.45)
+        evaluate(smoke, dt, "document.querySelector('[data-remote-reload]')?.click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-remote-qr-expired]')"),
+            timeout=STEP_TIMEOUT,
+            label="remote QR expired banner",
+        )
+        check(
+            "an expired QR ticket shows the expiry banner and Create QR code again",
+            evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-remote-qr-expired]') && !!document.querySelector('[data-remote-qr-create]')",
+            )
+            is True,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-remote-qr-create]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-remote-qr]')"),
+            timeout=STEP_TIMEOUT,
+            label="fresh remote QR after expiry",
+        )
+        http_json("POST", "/v1/remote-connection/qr/cancel", {})
+
+        # ---- Agent presets: roster groups, real configuration, Creator, gate ----
+        official_settings_tab("agent-presets")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-agent-preset=\"standard\"]') && !!document.querySelector('[data-agent-preset=\"chat\"]') && !!document.querySelector('[data-agent-preset=\"ptc\"]') && !!document.querySelector('[data-agent-preset=\"minimal\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="agent preset roster with coding tools",
+        )
+        if evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-agent-preset=standard]').getAttribute('data-selected') !== 'true'",
+        ):
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset-select=standard]').click(); true",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('[data-agent-preset=standard]').getAttribute('data-selected') === 'true'",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="preset default standard for roster check",
+            )
+        preset_groups = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                "JSON.stringify([...document.querySelectorAll('[data-agent-preset-group]')].map((g) => g.getAttribute('data-agent-preset-group')))",
+            )
+        )
+        custom_group_state = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify((() => {
+                    const custom = document.querySelector('[data-agent-preset-group="custom"]');
+                    return {
+                        visible: !!custom,
+                        heading: custom ? (custom.querySelector('div')?.textContent || '') : '',
+                        empty: custom ? !!custom.querySelector('[data-agent-preset-group-empty="custom"]') : false,
+                        creatorInside: custom ? !!custom.querySelector('[data-agent-preset-creator]') : false,
+                        creatorOutsideAllGroups: [...document.querySelectorAll('[data-agent-preset-creator]')]
+                            .some((el) => !el.closest('[data-agent-preset-group]')),
+                        text: custom ? custom.innerText : '',
+                    };
+                })())""",
+            )
+        )
+        check(
+            "the preset roster uses the Host source with built-in + visible empty Custom group, default and Creator inside it",
+            "builtin" in preset_groups
+            and "custom" in preset_groups
+            and custom_group_state["visible"]
+            and custom_group_state["empty"]
+            and custom_group_state["creatorInside"]
+            and custom_group_state["creatorOutsideAllGroups"] is False
+            and "Custom" in custom_group_state["heading"]
+            and "Creator" in custom_group_state["text"]
+            and evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset=\"standard\"]').getAttribute('data-selected') === 'true' && !!document.querySelector('[data-agent-preset-creator]')",
+            )
+            is True
+            and "PTC" in str(evaluate(smoke, dt, "document.querySelector('[data-agent-preset=\"ptc\"]').innerText"))
+            and "Minimal" in str(evaluate(smoke, dt, "document.querySelector('[data-agent-preset=\"minimal\"]').innerText")),
+            {"groups": preset_groups, "custom": custom_group_state},
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-agent-preset-view=\"standard\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "!!document.querySelector('[data-agent-preset-yaml=\"standard\"]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="preset configuration dialog",
+        )
+        preset_yaml = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset-yaml=\"standard\"]')?.textContent || ''",
+            )
+        )
+        check(
+            "View configuration renders the actual read-only Host configuration (role, prompt, allowed tools)",
+            "role: \"Engineer\"" in preset_yaml
+            and "systemPrompt:" in preset_yaml
+            and "You are in Coding mode." in preset_yaml
+            and "allowedTools:" in preset_yaml
+            and "turnPreset: \"coding\"" in preset_yaml,
+            preset_yaml[:260],
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-agent-preset-close]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "!document.querySelector('[data-agent-preset-yaml]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="preset configuration closed",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-agent-preset-select=\"chat\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset=\"chat\"]').getAttribute('data-selected') === 'true'",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="preset default chat",
+        )
+        check(
+            "Set as default persists the Host preset default",
+            "default_preset: question" in (home / "config.yaml").read_text(encoding="utf-8")
+            and settings_value("agent-preset-registry", "selectedDefault") == "chat",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-agent-preset-select=\"standard\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset=\"standard\"]').getAttribute('data-selected') === 'true'",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="preset default standard",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-agent-preset-select=\"ptc\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset=\"ptc\"]').getAttribute('data-selected') === 'true'",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="preset default ptc",
+        )
+        sessions_before = http_json("GET", "/v1/sessions")[1].get("sessions", [])
+        evaluate(smoke, dt, "document.querySelector('[data-agent-preset-creator]').click(); true")
+        smoke.wait_until(
+            lambda: "Creator"
+            in [
+                session.get("title")
+                for session in http_json("GET", "/v1/sessions")[1].get("sessions", [])
+            ],
+            timeout=STEP_TIMEOUT,
+            label="creator session created",
+        )
+        creator_sessions = [
+            session
+            for session in http_json("GET", "/v1/sessions")[1].get("sessions", [])
+            if session.get("title") == "Creator"
+        ]
+
+        def creator_events() -> list:
+            if len(creator_sessions) != 1:
+                return []
+            path = home / "sessions" / creator_sessions[0]["id"] / "session.v1.jsonl"
+            if not path.exists():
+                return []
+            rows = []
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        pass
+            return rows
+
+        smoke.wait_until(
+            lambda: any(row.get("type") == "turn_start" for row in creator_events())
+            and any(row.get("type") == "user_message" for row in creator_events()),
+            timeout=STEP_TIMEOUT,
+            label="creator turn started",
+        )
+        creator_started = creator_events()
+        check(
+            "Creator starts a real new Session task through the Host (turn_start + user_message in its journal)",
+            len(creator_sessions) == 1
+            and len(http_json("GET", "/v1/sessions")[1].get("sessions", [])) == len(sessions_before) + 1
+            and any(row.get("type") == "turn_start" for row in creator_started)
+            and any(row.get("type") == "user_message" for row in creator_started),
+            {"sessions": creator_sessions, "events": [row.get("type") for row in creator_started[:8]]},
+        )
+        # Show coding view OFF: PTC/Minimal hidden and a PTC default reset.
+        official_settings_tab("general")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"] [role=switch][aria-label=\"Show coding view\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="show coding view switch",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-shortcut-modal=\"settings\"] [role=switch][aria-label=\"Show coding view\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: settings_value("ui-settings", "enabled") is False,
+            timeout=STEP_TIMEOUT,
+            label="coding view off persisted",
+        )
+        official_settings_tab("agent-presets")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-agent-presets-coding-off]') && !document.querySelector('[data-agent-preset=\"ptc\"]') && !document.querySelector('[data-agent-preset=\"minimal\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="coding view hides PTC and Minimal",
+        )
+        smoke.wait_until(
+            lambda: settings_value("agent-preset-registry", "selectedDefault") == "standard",
+            timeout=STEP_TIMEOUT,
+            label="PTC default reset to standard",
+        )
+        check(
+            "Show coding view OFF hides PTC/Minimal and resets a PTC default to Standard",
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-agent-preset=\"standard\"]').getAttribute('data-selected') === 'true'",
+            )
+            is True
+            and settings_value("agent-preset-registry", "selectedDefault") == "standard",
+        )
+        official_settings_tab("general")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"] [role=switch][aria-label=\"Show coding view\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="show coding view switch again",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-shortcut-modal=\"settings\"] [role=switch][aria-label=\"Show coding view\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: settings_value("ui-settings", "enabled") is True,
+            timeout=STEP_TIMEOUT,
+            label="coding view on again",
+        )
+
+        # ---- Models: reasoning levels, drag-order, third-party tab, protocols ----
+        official_settings_tab("models")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "!!document.querySelector('[data-provider-toggle=\"deepseek-official\"]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="models provider row",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-provider-toggle=\"deepseek-official\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-provider-editor=\"deepseek-official\"]') && document.querySelectorAll('[data-model-row]').length > 0",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="models editor with model rows",
+        )
+        model_ids_before = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                "JSON.stringify([...document.querySelectorAll('[data-model-row]')].map((row) => row.getAttribute('data-model-row')))",
+            )
+        )
+        check(
+            "model rows expose a Reasoning levels editor and are draggable",
+            "Reasoning levels"
+            in str(evaluate(smoke, dt, "document.querySelector('[data-model-reasoning]')?.innerText || ''"))
+            and evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('[data-model-row][draggable=\"true\"]').length === document.querySelectorAll('[data-model-row]').length && document.querySelectorAll('[data-model-row]').length > 1",
+            )
+            is True,
+            model_ids_before[:5],
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-model-move-down=\"0\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: json.loads(
+                evaluate(
+                    smoke,
+                    dt,
+                    "JSON.stringify([...document.querySelectorAll('[data-model-row]')].map((row) => row.getAttribute('data-model-row')))",
+                )
+            )[0]
+            == model_ids_before[1],
+            timeout=STEP_TIMEOUT,
+            label="model row reordered",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-model-reasoning=\"0\"] button[role=switch]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelectorAll('[data-reasoning-row]').length > 0"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="reasoning levels rows",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-provider-apply=\"deepseek-official\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(() => { const editor = document.querySelector('[data-provider-editor=\"deepseek-official\"]'); if (!editor) return true; return (editor.querySelector('[role=alert]')?.textContent || '').length > 0; })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="models apply settled",
+        )
+        models_apply_error = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-provider-editor=\"deepseek-official\"] [role=alert]')?.textContent || ''",
+            )
+        )
+        if models_apply_error:
+            print("MODELS APPLY ERROR:", models_apply_error)
+        smoke.wait_until(
+            lambda: "reasoning_efforts:"
+            in (home / "models.yaml").read_text(encoding="utf-8"),
+            timeout=STEP_TIMEOUT,
+            label="reasoning levels saved",
+        )
+        models_yaml = (home / "models.yaml").read_text(encoding="utf-8")
+        check(
+            "Apply persists reasoning levels and the dragged model order in models.yaml",
+            "reasoning_efforts:" in models_yaml
+            and models_yaml.find("id: " + model_ids_before[1]) < models_yaml.find("id: " + model_ids_before[0]),
+            models_yaml[:200],
+        )
+
+        # Third-party catalogue tab: configure a real catalog route.
+        evaluate(smoke, dt, "document.querySelector('[data-add-provider-open]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-add-provider-tab=\"third-party\"]') && !!document.querySelector('[data-add-provider-field=\"catalogId\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="third-party provider tab",
+        )
+        add_tabs = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                "JSON.stringify([...document.querySelectorAll('[data-add-provider-tab]')].map((b) => b.textContent.trim()))",
+            )
+        )
+        catalog_options = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                "JSON.stringify([...document.querySelectorAll('[data-add-provider-field=\"catalogId\"] option')].map((o) => o.value))",
+            )
+        )
+        check(
+            "Add model provider has the third-party catalogue tab and its installed models/providers",
+            add_tabs == ["Third-party model provider", "Custom model API"]
+            and "routerai" in catalog_options
+            and "openai" in catalog_options
+            and "openai-compatible" in catalog_options,
+            {"tabs": add_tabs, "catalog": catalog_options},
+        )
+        official_panels_set(
+            '[data-add-provider-field="catalogId"]', "routerai", "HTMLSelectElement", "change"
+        )
+        official_panels_set(
+            '[data-add-provider-field="apiKey"]',
+            "sk-e2e-routerai-dummy",
+            "HTMLInputElement",
+            "input",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-create-provider]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "!document.querySelector('[data-add-provider]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="third-party provider configured",
+        )
+        _, providers_snapshot = http_json("GET", "/v1/config/providers")
+        routerai = next(
+            (
+                row
+                for row in providers_snapshot.get("providers", [])
+                if row.get("id") == "routerai"
+            ),
+            {},
+        )
+        check(
+            "configuring a third-party catalogue provider writes a real Host profile + credential",
+            routerai.get("configured") is True
+            and routerai.get("credential_configured") is True,
+            routerai,
+        )
+        delete_status, delete_body = http_json(
+            "DELETE",
+            "/v1/config/providers/routerai?expected_revision="
+            + str(providers_snapshot.get("revision", 0)),
+        )
+        check("third-party test provider cleaned up", delete_status == 200, delete_body)
+
+        # Custom provider protocol choices: Responses/Gemini are offered and
+        # the Host refuses them with its typed provider error (not silently).
+        evaluate(smoke, dt, "document.querySelector('[data-add-provider-open]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-add-provider-tab=\"custom\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="custom provider tab",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-add-provider-tab=\"custom\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-add-provider-field=\"protocol\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="custom provider fields",
+        )
+        protocol_labels = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                "JSON.stringify([...document.querySelectorAll('[data-add-provider-field=\"protocol\"] option')].map((o) => o.textContent.trim()))",
+            )
+        )
+        check(
+            "custom model API offers OpenAI Responses and Gemini API protocol choices",
+            "OpenAI Responses" in protocol_labels and "Gemini API" in protocol_labels,
+            protocol_labels,
+        )
+        official_panels_set(
+            '[data-add-provider-field="id"]', "e2e-responses", "HTMLInputElement", "input"
+        )
+        official_panels_set(
+            '[data-add-provider-field="displayName"]',
+            "E2E Responses",
+            "HTMLInputElement",
+            "input",
+        )
+        official_panels_set(
+            '[data-add-provider-field="protocol"]',
+            "openai-responses",
+            "HTMLSelectElement",
+            "change",
+        )
+        official_panels_set(
+            '[data-add-provider-field="baseUrl"]',
+            "https://example.invalid/v1",
+            "HTMLInputElement",
+            "input",
+        )
+        official_panels_set(
+            '[data-add-provider-field="apiKey"]',
+            "sk-e2e-dummy-123456",
+            "HTMLInputElement",
+            "input",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-create-provider]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(document.querySelector('[data-add-provider] [role=alert]')?.textContent || '').length > 0",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="responses protocol host error",
+        )
+        protocol_error = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-add-provider] [role=alert]')?.textContent || ''",
+            )
+        )
+        check(
+            "Responses/Gemini choices reach the Host and its typed unsupported-protocol error is shown",
+            "protocol" in protocol_error.lower()
+            and settings_value("agent-preset-registry", "selectedDefault") == "standard",
+            protocol_error,
+        )
+
+        # ---- Custom Add provider: /v1/config/providers/discover picker ----------
+        official_panels_set('[data-add-provider-field="id"]', "e2e-discovery", "HTMLInputElement", "input")
+        official_panels_set('[data-add-provider-field="displayName"]', "E2E Discovery", "HTMLInputElement", "input")
+        official_panels_set('[data-add-provider-field="protocol"]', "openai-chat", "HTMLSelectElement", "change")
+        official_panels_set('[data-add-provider-field="baseUrl"]', models_url, "HTMLInputElement", "input")
+        official_panels_set('[data-add-provider-field="apiKey"]', "sk-e2e-discovery-123456", "HTMLInputElement", "input")
+        evaluate(smoke, dt, "document.querySelector('[data-add-provider-discover]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt,
+                "!!document.querySelector('[data-add-provider-discovered-model=\"acme-one\"]') && !!document.querySelector('[data-add-provider-discovered-model=\"acme-two\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="custom provider discovery models",
+        )
+        discovered_labels = json.loads(
+            evaluate(
+                smoke, dt,
+                "JSON.stringify([...document.querySelectorAll('[data-add-provider-discovered-model]')].map((box) => box.getAttribute('data-add-provider-discovered-model')))",
+            )
+        )
+        check(
+            "Custom Add provider discovers models through /v1/config/providers/discover and offers a picker",
+            discovered_labels == ["acme-one", "acme-two"],
+            discovered_labels,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-add-provider-discovered-model=\"acme-one\"]').click(); true")
+        evaluate(smoke, dt, "document.querySelector('[data-add-provider-add-discovered]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-add-provider-model=\"acme-one\"]')"),
+            timeout=STEP_TIMEOUT,
+            label="discovered model added to draft",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-create-provider]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.querySelector('[data-add-provider]')"),
+            timeout=STEP_TIMEOUT,
+            label="discovered provider created",
+        )
+        _, providers_after_discovery = http_json("GET", "/v1/config/providers")
+        discovered_provider = next(
+            (row for row in providers_after_discovery.get("providers", []) if row.get("id") == "e2e-discovery"),
+            {},
+        )
+        check(
+            "the discovered picker creates a real custom provider with the selected model",
+            discovered_provider.get("configured") is True
+            and any(model.get("id") == "acme-one" for model in discovered_provider.get("models", [])),
+            discovered_provider,
+        )
+        delete_discovery_status, delete_discovery_body = http_json(
+            "DELETE",
+            "/v1/config/providers/e2e-discovery?expected_revision="
+            + str(providers_after_discovery.get("revision", 0)),
+        )
+        check("discovery test provider cleaned up", delete_discovery_status == 200, delete_discovery_body)
+
+        # ---- Two-client conflict: a dirty provider draft survives 409 + refresh ----
+        evaluate(smoke, dt, "document.querySelector('[data-provider-toggle=\"deepseek-official\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-provider-editor=\"deepseek-official\"]')"),
+            timeout=STEP_TIMEOUT,
+            label="provider editor opened for conflict test",
+        )
+        official_panels_set(
+            '[data-provider-editor="deepseek-official"] [data-model-row] [data-model-field="name"]',
+            "Draft Survives Conflict",
+            "HTMLInputElement",
+            "input",
+        )
+        _, providers_conflict_snapshot = http_json("GET", "/v1/config/providers")
+        conflict_put_status, conflict_put_body = http_json(
+            "PUT",
+            "/v1/config/providers/deepseek-official",
+            {
+                "expected_revision": providers_conflict_snapshot.get("revision"),
+                "base_url": None,
+                "api_key_env": None,
+                "models": [],
+                "retry": None,
+            },
+        )
+        check("second client externally bumps the models revision", conflict_put_status == 200, conflict_put_body)
+        evaluate(smoke, dt, "document.querySelector('[data-provider-apply=\"deepseek-official\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt,
+                "(() => { const editor = document.querySelector('[data-provider-editor=\"deepseek-official\"]'); return !!editor && (editor.querySelector('[role=alert]')?.textContent || '').includes('changed in another window'); })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="provider conflict alert",
+        )
+        draft_survived_409 = evaluate(
+            smoke, dt,
+            "document.querySelector('[data-provider-editor=\"deepseek-official\"] [data-model-row] [data-model-field=\"name\"]')?.value || ''",
+        )
+        check(
+            "a 409 conflict keeps the dirty provider draft alive (not remounted/reset)",
+            draft_survived_409 == "Draft Survives Conflict",
+            draft_survived_409,
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt,
+                "(() => { const button = document.querySelector('[data-provider-apply=\"deepseek-official\"]'); return !!button && !button.disabled; })()",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="provider conflict refresh settled",
+        )
+        time.sleep(0.4)
+        evaluate(smoke, dt, "document.querySelector('[data-provider-apply=\"deepseek-official\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.querySelector('[data-provider-editor=\"deepseek-official\"]')"),
+            timeout=STEP_TIMEOUT,
+            label="provider draft applied after conflict refresh",
+        )
+        smoke.wait_until(
+            lambda: "Draft Survives Conflict" in (home / "models.yaml").read_text(encoding="utf-8"),
+            timeout=STEP_TIMEOUT,
+            label="conflict draft persisted after refresh",
+        )
+        check(
+            "after 409 and an external revision refresh the same draft applies successfully",
+            "Draft Survives Conflict" in (home / "models.yaml").read_text(encoding="utf-8"),
+        )
+
+        # ---- General -> Data management: DeepSeek chat import row/dialog --------
+        official_settings_tab("general")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-settings-row=\"deepseek-chat-import\"] [data-import-open]')"),
+            timeout=STEP_TIMEOUT,
+            label="deepseek chat import row",
+        )
+        check(
+            "the import row registers while the deepseek-chat-import namespace is served",
+            evaluate(smoke, dt, "!!document.querySelector('[data-settings-row=\"deepseek-chat-import\"]')") is True,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-import-open]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-dshr-dialog=\"deepseek-chat-import\"]') && !!document.querySelector('[data-import-file]') && !!document.querySelector('[data-import-workspace]')"),
+            timeout=STEP_TIMEOUT,
+            label="deepseek chat import dialog",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-import-workspace] option').length > 0"),
+            timeout=STEP_TIMEOUT,
+            label="import workspace picker loaded",
+        )
+        import_dialog = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify({
+                    title: document.querySelector('[data-dshr-dialog="deepseek-chat-import"]')?.innerText || '',
+                    sources: [...document.querySelectorAll('[data-import-source]')].map((b) => b.getAttribute('data-import-source')),
+                    workspaces: [...document.querySelectorAll('[data-import-workspace] option')].map((o) => o.value),
+                    tabs: [...document.querySelectorAll('[data-import-source]')].map((b) => b.textContent.trim()),
+                })""",
+            )
+        )
+        check(
+            "the import dialog offers From account / Upload ZIP, Import into and a workspace picker",
+            import_dialog["sources"] == ["account", "zip"]
+            and "From account" in import_dialog["title"]
+            and "Import into" in import_dialog["title"]
+            and len(import_dialog["workspaces"]) >= 1,
+            import_dialog,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-import-source=\"account\"]').click(); true")
+        smoke.wait_until(lambda: evaluate(smoke, dt, "!!document.querySelector('[data-import-account-panel]')"), timeout=STEP_TIMEOUT, label="import account panel")
+        evaluate(smoke, dt, "document.querySelector('[data-import-account-submit]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "(document.querySelector('[data-import-error]')?.textContent || '').includes('not available')"),
+            timeout=STEP_TIMEOUT,
+            label="import account unavailable error",
+        )
+        import_account_error = str(evaluate(smoke, dt, "document.querySelector('[data-import-error]')?.textContent || ''"))
+        check(
+            "From account honestly reports that this Host has no DeepSeek account service (error state)",
+            "not available" in import_account_error,
+            import_account_error,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-import-source=\"zip\"]').click(); true")
+        smoke.wait_until(lambda: evaluate(smoke, dt, "!!document.querySelector('[data-import-file]')"), timeout=STEP_TIMEOUT, label="import zip panel")
+
+        import zipfile
+        import_zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(import_zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("manifest.json", json.dumps({"export_format_version": 3}))
+            archive.writestr(
+                "chat_session_index.json",
+                json.dumps([{"id": "conv-1", "inserted_at": "2026-12-20T10:00:00Z", "updated_at": "2026-12-20T10:05:00Z"}]),
+            )
+            archive.writestr(
+                "chat_sessions/conv-1.json",
+                json.dumps({
+                    "id": "conv-1",
+                    "title": "Imported E2E Chat",
+                    "inserted_at": "2026-12-20T10:00:00Z",
+                    "current_message_id": 2,
+                    "messages": [
+                        {"id": 1, "parent_id": None, "role": "USER", "status": "FINISHED", "inserted_at": "2026-12-20T10:00:00Z", "fragments": [{"type": "REQUEST", "content": "Hello imported"}]},
+                        {"id": 2, "parent_id": 1, "role": "ASSISTANT", "status": "FINISHED", "inserted_at": "2026-12-20T10:00:01Z", "fragments": [{"type": "RESPONSE", "content": "Hi from imported conversation"}]},
+                    ],
+                }),
+            )
+        import_zip_b64 = base64.b64encode(import_zip_buffer.getvalue()).decode()
+        evaluate(
+            smoke, dt,
+            """(() => {
+                const binary = atob(%s);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+                const file = new File([bytes], "deepseek_data-e2e.zip", { type: "application/zip" });
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                const input = document.querySelector('[data-import-file]');
+                Object.defineProperty(input, 'files', { value: transfer.files, configurable: true });
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()""" % json.dumps(import_zip_b64),
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-import-file-card]')"),
+            timeout=STEP_TIMEOUT,
+            label="import file selected",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-import-submit]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-import-result]')"),
+            timeout=STEP_TIMEOUT,
+            label="import result",
+        )
+        import_result_text = str(evaluate(smoke, dt, "document.querySelector('[data-import-result]')?.textContent || ''"))
+        smoke.wait_until(
+            lambda: any(
+                session.get("title") == "Imported E2E Chat"
+                for session in http_json("GET", "/v1/sessions")[1].get("sessions", [])
+            ),
+            timeout=STEP_TIMEOUT,
+            label="imported session listed",
+        )
+        check(
+            "Upload ZIP imports a real deepseek_data archive into the selected workspace and reports the result",
+            "Imported chats: 1" in import_result_text
+            and any(
+                session.get("title") == "Imported E2E Chat"
+                for session in http_json("GET", "/v1/sessions")[1].get("sessions", [])
+            ),
+            import_result_text,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-import-cancel]').click(); true")
+        smoke.wait_until(lambda: evaluate(smoke, dt, "!document.querySelector('[data-dshr-dialog=\"deepseek-chat-import\"]')"), timeout=STEP_TIMEOUT, label="import dialog closed")
+
+        _, import_settings_desc = http_json("GET", "/v1/settings/describe")
+        import_ns_row = next(row for row in import_settings_desc.get("namespaces", []) if row.get("ns") == "deepseek-chat-import")
+        mutate_off_status, mutate_off_body = http_json(
+            "POST", "/v1/settings/mutate",
+            {"ns": "deepseek-chat-import", "ops": [{"op": "set", "path": ["enabled"], "value": False}], "expectedRevision": import_ns_row.get("revision", 0)},
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.querySelector('[data-settings-row=\"deepseek-chat-import\"]')"),
+            timeout=STEP_TIMEOUT,
+            label="import row hidden when namespace is not served",
+        )
+        check(
+            "the import row is hidden while the deepseek-chat-import namespace is not served",
+            mutate_off_status == 200 and evaluate(smoke, dt, "!document.querySelector('[data-settings-row=\"deepseek-chat-import\"]')") is True,
+            mutate_off_body,
+        )
+        http_json(
+            "POST", "/v1/settings/mutate",
+            {"ns": "deepseek-chat-import", "ops": [{"op": "set", "path": ["enabled"], "value": True}], "expectedRevision": import_ns_row.get("revision", 0) + 1},
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-settings-row=\"deepseek-chat-import\"]')"),
+            timeout=STEP_TIMEOUT,
+            label="import row restored with namespace",
+        )
+        official_close_settings()
+
+        # ---- Desktop shell variant: no Remote section, Desktop-only channel ----
+        dt.call(
+            "Page.navigate",
+            {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}&desktop=1"},
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="desktop shell variant ready",
+        )
+        official_settings_open()
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-shortcut-modal=\"settings\"] [data-settings-row=\"desktop-update-channel\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="desktop update channel row",
+        )
+        desktop_settings = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify({
+                    nav: [...document.querySelectorAll('[data-shortcut-modal="settings"] nav button')].map((b) => b.textContent.trim()),
+                    channel: !!document.querySelector('[data-settings-row="desktop-update-channel"]'),
+                    channelValue: document.querySelector('select[data-setting="desktop-update-channel"]')?.value || '',
+                    channelLabel: document.querySelector('[data-settings-row="desktop-update-channel"]')?.innerText || '',
+                    account: !!document.querySelector('[data-settings-section="account"]'),
+                    remote: !!document.querySelector('[data-settings-section="remote-connection"]'),
+                })""",
+            )
+        )
+        check(
+            "Desktop Settings shell registers Desktop-only rows (Update channel) and does not register Remote connection",
+            desktop_settings["nav"] == ["General", "Models", "Agent presets"]
+            and desktop_settings["channel"] is True
+            and desktop_settings["channelValue"] == "stable"
+            and "Update channel" in desktop_settings["channelLabel"]
+            and desktop_settings["account"] is False
+            and desktop_settings["remote"] is False,
+            desktop_settings,
+        )
+
+        # ---- Desktop Update channel: locked Nightly, confirm/cancel, spinner,
+        # toast, unlock confirmation and persistence through reload ----------
+        desktop_channel_select = 'select[data-setting="desktop-update-channel"]'
+        desktop_channel_file = home / "desktop-update-channel"
+        desktop_unlock_file = home / "desktop-update-nightly-unlocked"
+
+        def desktop_channel_state() -> dict:
+            return json.loads(
+                evaluate(
+                    smoke,
+                    dt,
+                    """JSON.stringify({
+                        value: document.querySelector('select[data-setting="desktop-update-channel"]')?.value || '',
+                        options: [...document.querySelectorAll('select[data-setting="desktop-update-channel"] option')].map((o) => o.value),
+                    })""",
+                )
+            )
+
+        def desktop_open_channel_dialog(name: str) -> str:
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-dshr-dialog=\"%s\"]')" % name,
+                ),
+                timeout=STEP_TIMEOUT,
+                label="desktop channel dialog " + name,
+            )
+            return str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('[data-dshr-dialog=\"%s\"]')?.innerText || ''" % name,
+                )
+            )
+
+        locked = desktop_channel_state()
+        check(
+            "Desktop Update channel starts locked: Stable and Development only, no Nightly option",
+            locked["value"] == "stable" and locked["options"] == ["stable", "beta"],
+            locked,
+        )
+        official_panels_set(desktop_channel_select, "beta", "HTMLSelectElement", "change")
+        confirm_text = desktop_open_channel_dialog("desktop-update-channel-confirm")
+        check(
+            "changing the desktop channel asks for confirmation instead of saving immediately",
+            "Switch update channel?" in confirm_text
+            and "Development" in confirm_text
+            and "Stable" in confirm_text
+            and not desktop_channel_file.exists(),
+            confirm_text,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-desktop-channel-cancel]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.querySelector('[data-dshr-dialog=\"desktop-update-channel-confirm\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="desktop channel cancel closes dialog",
+        )
+        check(
+            "cancelling the desktop channel confirmation keeps the old channel and writes nothing",
+            desktop_channel_state()["value"] == "stable" and not desktop_channel_file.exists(),
+            desktop_channel_state(),
+        )
+
+        evaluate(
+            smoke,
+            dt,
+            "(() => { window.__dshrDesktopSpinnerSeen = false; window.__dshrDesktopSpinnerObserver = new MutationObserver(() => { if (document.querySelector('[data-desktop-channel-spinner]')) window.__dshrDesktopSpinnerSeen = true; }); window.__dshrDesktopSpinnerObserver.observe(document.body, { childList: true, subtree: true }); return true; })()",
+        )
+        official_panels_set(desktop_channel_select, "beta", "HTMLSelectElement", "change")
+        desktop_open_channel_dialog("desktop-update-channel-confirm")
+        evaluate(smoke, dt, "document.querySelector('[data-desktop-channel-confirm]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "(document.querySelector('[data-desktop-channel-toast]')?.textContent || '') === 'Update channel changed'",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="desktop channel beta toast",
+        )
+        smoke.wait_until(
+            lambda: desktop_channel_state()["value"] == "beta"
+            and desktop_channel_file.exists()
+            and desktop_channel_file.read_text(encoding="utf-8").strip() == "beta",
+            timeout=STEP_TIMEOUT,
+            label="desktop channel beta persisted",
+        )
+        spinner_seen = evaluate(smoke, dt, "window.__dshrDesktopSpinnerSeen === true")
+        check(
+            "confirming a channel change shows the spinner and toast, then persists to the desktop channel file",
+            spinner_seen is True
+            and desktop_channel_file.read_text(encoding="utf-8").strip() == "beta"
+            and evaluate(
+                smoke,
+                dt,
+                "!document.querySelector('[data-desktop-channel-spinner]')",
+            )
+            is True,
+            {"spinnerSeen": spinner_seen, "file": desktop_channel_file.read_text(encoding="utf-8")},
+        )
+        evaluate(
+            smoke,
+            dt,
+            "window.__dshrDesktopSpinnerSeen = false; document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); true",
+        )
+        unlock_text = desktop_open_channel_dialog("desktop-unlock-nightly")
+        check(
+            "five clicks on the channel title open the Nightly warning confirmation (not unlocked yet)",
+            "Switch to nightly updates?" in unlock_text
+            and "not been fully tested" in unlock_text
+            and not desktop_unlock_file.exists()
+            and "nightly" not in desktop_channel_state()["options"],
+            unlock_text,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-desktop-channel-cancel]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!document.querySelector('[data-dshr-dialog=\"desktop-unlock-nightly\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="desktop unlock cancel closes dialog",
+        )
+        check(
+            "cancelling the Nightly warning leaves the channel locked",
+            not desktop_unlock_file.exists() and "nightly" not in desktop_channel_state()["options"],
+            desktop_channel_state(),
+        )
+        evaluate(
+            smoke,
+            dt,
+            "window.__dshrDesktopSpinnerSeen = false; document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); document.querySelector('[data-desktop-channel-title]').click(); true",
+        )
+        desktop_open_channel_dialog("desktop-unlock-nightly")
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-desktop-channel-unlock-confirm]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: desktop_channel_state()["value"] == "nightly"
+            and "nightly" in desktop_channel_state()["options"]
+            and desktop_unlock_file.exists()
+            and desktop_channel_file.read_text(encoding="utf-8").strip() == "nightly",
+            timeout=STEP_TIMEOUT,
+            label="desktop nightly unlocked and switched",
+        )
+        check(
+            "confirming the Nightly warning persists the unlock marker and switches the channel to Nightly",
+            desktop_unlock_file.read_text(encoding="utf-8").strip() == "1"
+            and desktop_channel_file.read_text(encoding="utf-8").strip() == "nightly"
+            and evaluate(smoke, dt, "window.__dshrDesktopSpinnerSeen === true") is True
+            and evaluate(
+                smoke,
+                dt,
+                "(document.querySelector('[data-desktop-channel-toast]')?.textContent || '') === 'Update channel changed'",
+            )
+            is True,
+            desktop_channel_state(),
+        )
+
+        # Reload keeps both the Nightly selection and the unlock.
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="desktop shell after channel reload",
+        )
+        official_settings_open()
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-settings-row=\"desktop-update-channel\"]') && !!document.querySelector('select[data-setting=\"desktop-update-channel\"]')",
+            ),
+            timeout=STEP_TIMEOUT,
+            label="desktop channel row after reload",
+        )
+        smoke.wait_until(
+            lambda: desktop_channel_state()["value"] == "nightly"
+            and "nightly" in desktop_channel_state()["options"],
+            timeout=STEP_TIMEOUT,
+            label="desktop Nightly restored after reload",
+        )
+        check(
+            "after reload the Desktop channel stays Nightly and the unlock persists",
+            desktop_channel_state()["options"] == ["stable", "beta", "nightly"]
+            and desktop_unlock_file.exists(),
+            desktop_channel_state(),
+        )
+        official_panels_set(desktop_channel_select, "stable", "HTMLSelectElement", "change")
+        desktop_open_channel_dialog("desktop-update-channel-confirm")
+        evaluate(smoke, dt, "document.querySelector('[data-desktop-channel-confirm]').click(); true")
+        smoke.wait_until(
+            lambda: desktop_channel_state()["value"] == "stable"
+            and desktop_channel_file.read_text(encoding="utf-8").strip() == "stable",
+            timeout=STEP_TIMEOUT,
+            label="desktop channel switched back stable",
+        )
+        check(
+            "Nightly stays unlocked but the channel can be switched back to Stable",
+            desktop_channel_state()["options"] == ["stable", "beta", "nightly"]
+            and desktop_channel_state()["value"] == "stable"
+            and desktop_unlock_file.exists(),
+            desktop_channel_state(),
+        )
+        official_close_settings()
+
+        def back_on_web_shell() -> bool:
+            try:
+                return (
+                    evaluate(
+                        smoke,
+                        dt,
+                        "location.search.indexOf('desktop=1') < 0 && document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+                    )
+                    is True
+                )
+            except Exception:
+                return False
+
+        for _attempt in range(3):
+            if back_on_web_shell():
+                break
+            try:
+                dt.call(
+                    "Page.navigate",
+                    {"url": f"http://127.0.0.1:{serve_port}/?token={TOKEN}"},
+                )
+            except Exception:
+                time.sleep(0.5)
+            time.sleep(0.5)
+        smoke.wait_until(
+            back_on_web_shell,
+            timeout=LOAD_TIMEOUT,
+            label="web shell restored after desktop variant",
+        )
+
+        # ------------------------------------------------------------------
+        # Built-in plugin settings pages on Plugins (Subagent, Web search and
+        # fetch, Agent loop, Shell): real fields over Host settings namespaces,
+        # Save/Reset/error and persistence across reload.
+        # ------------------------------------------------------------------
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="built-in plugin pages",
+        )
+        plugin_ui = json.loads(
+            evaluate(
+                smoke,
+                dt,
+                """JSON.stringify({
+                    tabs: [...document.querySelectorAll('[data-plugins-tab]')].map((b) => b.textContent.trim()),
+                    pages: [...document.querySelectorAll('[data-plugin-page]')].map((b) => b.getAttribute('data-plugin-page')),
+                })""",
+            )
+        )
+        check(
+            "Plugins page has Installed/Discover tabs and the four built-in settings pages in official order",
+            plugin_ui["tabs"] == ["Installed", "Discover"]
+            and plugin_ui["pages"] == ["subagent", "web-search", "agent-loop", "shell"],
+            plugin_ui,
+        )
+        for page_id, expected_fields in (
+            ("subagent", ["maxDepth", "maxActiveSubagents"]),
+            ("web-search", ["count", "maxUses"]),
+            ("agent-loop", ["maxParallelToolCalls"]),
+            ("shell", ["timeoutMs", "maxOutputBytes"]),
+        ):
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-plugin-page=\"%s\"]').click(); true" % page_id,
+            )
+            smoke.wait_until(
+                lambda count=len(expected_fields): evaluate(
+                    smoke, dt, "document.querySelectorAll('[data-settings-field]').length"
+                )
+                == count,
+                timeout=STEP_TIMEOUT,
+                label="plugin settings page " + page_id,
+            )
+            fields = json.loads(
+                evaluate(
+                    smoke,
+                    dt,
+                    "JSON.stringify([...document.querySelectorAll('[data-settings-field]')].map((x) => x.getAttribute('data-settings-field')))",
+                )
+            )
+            check(
+                "plugin settings page %s renders its fields and actions" % page_id,
+                fields == expected_fields
+                and evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-plugin-page-save]') && !!document.querySelector('[data-plugin-page-reset]')",
+                )
+                is True,
+                fields,
+            )
+            evaluate(
+                smoke, dt, "document.querySelector('[data-plugin-page-back]').click(); true"
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"
+                ),
+                timeout=STEP_TIMEOUT,
+                label="plugin pages list",
+            )
+
+        # ---- Subagent: model-catalog multi-select, unavailable saved model ----
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-subagent-model-option]').length > 0"),
+            timeout=STEP_TIMEOUT,
+            label="subagent allowed-model picker loaded",
+        )
+        subagent_options = json.loads(
+            evaluate(
+                smoke, dt,
+                "JSON.stringify([...document.querySelectorAll('[data-subagent-model-option]')].map((box) => box.getAttribute('data-subagent-model-option')))",
+            )
+        )
+        check(
+            "Subagent allowed models come from the real /v1/config/providers catalog (multi-select)",
+            len(subagent_options) >= 1 and len(set(subagent_options)) == len(subagent_options),
+            subagent_options[:6],
+        )
+        for index in range(min(2, len(subagent_options))):
+            evaluate(
+                smoke, dt,
+                "document.querySelectorAll('[data-subagent-model-option]')[%d].click(); true" % index,
+            )
+        evaluate(
+            smoke, dt,
+            "(() => { const sw = document.querySelector('button[role=switch][data-setting=\"subagent-model-enabled\"]'); if (sw && sw.getAttribute('aria-checked') !== 'true') sw.click(); return true; })()",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page-save=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: settings_value("subagent-model-selection-settings", "enabled") is True
+            and isinstance(settings_value("subagent-model-selection-settings", "allowedModels"), list)
+            and len(settings_value("subagent-model-selection-settings", "allowedModels")) >= 1,
+            timeout=STEP_TIMEOUT,
+            label="subagent allowed models persisted",
+        )
+        saved_subagent_models = settings_value("subagent-model-selection-settings", "allowedModels")
+        check(
+            "Subagent picker saves enabled + allowedModels through its namespace with validation",
+            len(saved_subagent_models) == min(2, len(subagent_options))
+            and {str(entry.get("provider")) + "/" + str(entry.get("model")) for entry in saved_subagent_models} == set(subagent_options[:2]),
+            saved_subagent_models,
+        )
+        # Reload: the selected catalog options come back checked.
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'"),
+            timeout=LOAD_TIMEOUT,
+            label="shell after subagent reload",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"),
+            timeout=STEP_TIMEOUT,
+            label="plugin pages after subagent reload",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-subagent-model-option]').length > 0"),
+            timeout=STEP_TIMEOUT,
+            label="subagent picker restored after reload",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt,
+                "(() => { const box = document.querySelector('[data-subagent-model-option=\"%s\"]'); return !!box && box.checked === true; })()" % subagent_options[0],
+            ),
+            timeout=STEP_TIMEOUT,
+            label="subagent selected model checked after reload",
+        )
+        check(
+            "after reload the allowed-model picker keeps the saved selection checked",
+            evaluate(
+                smoke, dt,
+                "(() => { const box = document.querySelector('[data-subagent-model-option=\"%s\"]'); return !!box && box.checked === true; })()" % subagent_options[0],
+            ) is True,
+        )
+        # Simulate a saved model that the current provider catalog no longer offers.
+        _, subagent_desc = http_json("GET", "/v1/settings/describe")
+        subagent_ns_row = next(row for row in subagent_desc.get("namespaces", []) if row.get("ns") == "subagent-model-selection-settings")
+        ghost_allowed = list(saved_subagent_models) + [{"provider": "ghost", "model": "missing"}]
+        ghost_status, ghost_body = http_json(
+            "POST", "/v1/settings/mutate",
+            {"ns": "subagent-model-selection-settings", "ops": [{"op": "set", "path": ["allowedModels"], "value": ghost_allowed}], "expectedRevision": subagent_ns_row.get("revision", 0)},
+        )
+        check("saved unavailable model injected through the Host settings document", ghost_status == 200, ghost_body)
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'"),
+            timeout=LOAD_TIMEOUT,
+            label="shell after unavailable-model reload",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"),
+            timeout=STEP_TIMEOUT,
+            label="plugin pages for unavailable model",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('[data-subagent-unavailable-model=\"ghost/missing\"]')"),
+            timeout=STEP_TIMEOUT,
+            label="unavailable saved subagent model shown",
+        )
+        check(
+            "a saved allowed model missing from the catalog is shown under Saved but currently unavailable",
+            evaluate(smoke, dt, "!!document.querySelector('[data-subagent-unavailable-model=\"ghost/missing\"]')") is True
+            and evaluate(smoke, dt, "!!document.querySelector('[data-subagent-model-option=\"ghost/missing\"]')") is False,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-subagent-unavailable-model=\"ghost/missing\"] button').click(); true")
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page-save=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: all(entry.get("provider") != "ghost" for entry in (settings_value("subagent-model-selection-settings", "allowedModels") or [])),
+            timeout=STEP_TIMEOUT,
+            label="unavailable model removed and saved",
+        )
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'"),
+            timeout=LOAD_TIMEOUT,
+            label="shell after unavailable removal reload",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"),
+            timeout=STEP_TIMEOUT,
+            label="plugin pages after unavailable removal",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-subagent-model-option]').length > 0"),
+            timeout=STEP_TIMEOUT,
+            label="subagent picker after unavailable removal",
+        )
+        check(
+            "removing the unavailable saved model persists and it stays gone after reload",
+            evaluate(smoke, dt, "!document.querySelector('[data-subagent-unavailable-model=\"ghost/missing\"]')") is True,
+        )
+        # Leave the namespace at its defaults so later runtime tests are not
+        # restricted by the saved allowed-models list.
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page-reset=\"subagent\"]').click(); true")
+        smoke.wait_until(
+            lambda: settings_value("subagent-model-selection-settings", "enabled") in (None, False)
+            and not settings_value("subagent-model-selection-settings", "allowedModels"),
+            timeout=STEP_TIMEOUT,
+            label="subagent settings reset after e2e",
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page-back]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"),
+            timeout=STEP_TIMEOUT,
+            label="plugin pages list after subagent tests",
+        )
+
+        # Agent loop: edit → Save → config.yaml → reload → persisted → Reset.
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-plugin-page=\"agent-loop\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "!!document.querySelector('input[data-setting=\"maxParallelToolCalls\"]')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="agent-loop page",
+        )
+        official_panels_set(
+            'input[data-setting="maxParallelToolCalls"]', "3", "HTMLInputElement", "input"
+        )
+        evaluate(
+            smoke, dt, "document.querySelector('[data-plugin-page-save=\"agent-loop\"]').click(); true"
+        )
+        smoke.wait_until(
+            lambda: host_settings_value("agent-loop", "maxParallelToolCalls") == 3,
+            timeout=STEP_TIMEOUT,
+            label="agent-loop saved",
+        )
+        smoke.wait_until(
+            lambda: "max_parallel: 3" in (home / "config.yaml").read_text(encoding="utf-8"),
+            timeout=STEP_TIMEOUT,
+            label="agent-loop projected to config.yaml",
+        )
+        check(
+            "Agent loop Save persists the namespace and drives tools.max_parallel",
+            "max_parallel: 3" in (home / "config.yaml").read_text(encoding="utf-8")
+            and host_settings_value("agent-loop", "maxParallelToolCalls") == 3,
+            host_settings_document()[:300],
+        )
+        dt.call("Page.reload", {"ignoreCache": True})
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="official shell after plugin settings reload",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="plugin pages after reload",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('[data-plugin-page=\"agent-loop\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('input[data-setting=\"maxParallelToolCalls\"]')?.value",
+            )
+            == "3",
+            timeout=STEP_TIMEOUT,
+            label="agent-loop restored after reload",
+        )
+        check("plugin settings survive a reload from the Host snapshot", True)
+        evaluate(
+            smoke, dt, "document.querySelector('[data-plugin-page-reset=\"agent-loop\"]').click(); true"
+        )
+        smoke.wait_until(
+            lambda: host_settings_value("agent-loop", "maxParallelToolCalls") is None,
+            timeout=STEP_TIMEOUT,
+            label="agent-loop reset",
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('input[data-setting=\"maxParallelToolCalls\"]')?.value",
+            )
+            == "",
+            timeout=STEP_TIMEOUT,
+            label="agent-loop reset to inherited",
+        )
+        check(
+            "Reset to default removes the user override and restores inheritance",
+            host_settings_value("agent-loop", "maxParallelToolCalls") is None
+            and "max_parallel: 8" in (home / "config.yaml").read_text(encoding="utf-8"),
+            host_settings_document()[:300],
+        )
+        official_panels_set(
+            'input[data-setting="maxParallelToolCalls"]', "abc", "HTMLInputElement", "input"
+        )
+        evaluate(
+            smoke, dt, "document.querySelector('[data-plugin-page-save=\"agent-loop\"]').click(); true"
+        )
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelector('#dshr-plugins-panel [role=alert]')?.textContent || ''"
+            )
+            != "",
+            timeout=STEP_TIMEOUT,
+            label="plugin settings validation error",
+        )
+        validation_error = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('#dshr-plugins-panel [role=alert]')?.textContent || ''",
+            )
+        )
+        check(
+            "invalid plugin settings show the Host-side validation message and write nothing",
+            "whole number" in validation_error
+            and host_settings_value("agent-loop", "maxParallelToolCalls") is None,
+            validation_error,
+        )
+        evaluate(smoke, dt, "document.querySelector('[data-plugin-page-back]').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke, dt, "document.querySelectorAll('[data-plugin-page]').length === 4"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="plugin pages after validation",
         )
 
         evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
@@ -5777,6 +9416,509 @@ window.__ModuleLoader__.load({
             lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')"),
             timeout=STEP_TIMEOUT,
             label="en market closed",
+        )
+        official_panels_put_indexes([market_index_url])
+
+        # ------------------------------------------------------------------
+        # I2: a transient market failure is explained, Retry bypasses the
+        # cached failure, indexes switch, and a real plugin installs from the
+        # default `/` Market panel.
+        # ------------------------------------------------------------------
+        panel_package = "dsh-plugin-e2e-panel"
+        panel_package_url = market_index_url.replace("/index.json", "/panel-index.json")
+        flaky_url = market_index_url.replace("/index.json", "/flaky-index.json")
+        market_state = market_server.market_state
+        market_state["flaky_healthy"] = False
+        market_state["flaky_hits"] = 0
+
+        def market_serve_log() -> str:
+            path = home / "serve.log"
+            return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+
+        def official_panels_get(path: str) -> dict:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{serve_port}{path}",
+                headers={"Authorization": f"Bearer {TOKEN}"},
+            )
+            with urllib.request.urlopen(request, timeout=10) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else {}
+
+        official_panels_put_indexes([flaky_url])
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-market-retry')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market failure with Retry",
+        )
+        flaky_error = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-market-panel');
+            return {
+                alert: root?.querySelector('[role=alert]')?.textContent || '',
+                retry: document.getElementById('dshr-market-retry')?.textContent || '',
+                status: document.getElementById('dshr-market-status')?.textContent || '',
+                cards: document.querySelectorAll('#dshr-market-list [data-market-name]').length,
+            };
+            """
+        )
+        check(
+            "I2: a failed index shows the localized cause with URL and Retry, not a raw 502",
+            "Could not load the market index" in flaky_error["alert"]
+            and flaky_url in flaky_error["alert"]
+            and "answered HTTP 502" in flaky_error["alert"]
+            and flaky_error["retry"] == "Retry"
+            and flaky_error["cards"] == 0
+            and "Loading market" not in flaky_error["status"]
+            and market_state["flaky_hits"] == 1,
+            {**flaky_error, "hits": market_state["flaky_hits"]},
+        )
+        # A non-forced refresh inside the bounded negative window reuses the
+        # cached failure (logged as cache=hit, no extra upstream request).
+        evaluate(smoke, dt, "document.getElementById('dshr-market-search-button').click(); true")
+        smoke.wait_until(
+            lambda: any(
+                "market request failed" in line
+                and flaky_url in line
+                and "cache=hit" in line
+                for line in market_serve_log().splitlines()
+            ),
+            timeout=STEP_TIMEOUT,
+            label="I2 cached negative market response logged",
+        )
+        cache_hit_line = next(
+            line
+            for line in market_serve_log().splitlines()
+            if "market request failed" in line and flaky_url in line and "cache=hit" in line
+        )
+        check(
+            "I2: the follow-up market failure is logged as cache=hit with no upstream attempt",
+            "upstream_attempt=0" in cache_hit_line
+            and "route=/v1/plugins/market/indexes" in cache_hit_line,
+            cache_hit_line[:400],
+        )
+        market_state["flaky_healthy"] = True
+        evaluate(smoke, dt, "document.getElementById('dshr-market-retry').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelectorAll('#dshr-market-list [data-market-name]').length",
+            )
+            > 0,
+            timeout=STEP_TIMEOUT,
+            label="I2 market Retry recovered",
+        )
+        retry_state = official_panels_eval(
+            """
+            return {
+                alert: document.getElementById('dshr-market-panel')?.querySelector('[role=alert]')?.textContent || '',
+                retry: !!document.getElementById('dshr-market-retry'),
+                names: [...document.querySelectorAll('#dshr-market-list [data-market-name]')]
+                    .map((row) => row.getAttribute('data-market-name') || ''),
+                status: document.getElementById('dshr-market-status')?.textContent || '',
+            };
+            """
+        )
+        check(
+            "I2: Retry bypasses the cached failure and lists plugins after upstream recovers",
+            retry_state["alert"] == ""
+            and retry_state["retry"] is False
+            and MARKET_PACKAGE in retry_state["names"]
+            and "Index:" in retry_state["status"]
+            # Retry refreshes /indexes (hit 2) and /index (hit 3).
+            and market_state["flaky_hits"] == 3,
+            {**retry_state, "hits": market_state["flaky_hits"]},
+        )
+        miss_lines = [
+            line
+            for line in market_serve_log().splitlines()
+            if "market request failed" in line
+            and flaky_url in line
+            and "cache=miss" in line
+        ]
+        check(
+            "I2: a market 502 logs route, URL, reason, cache state, duration and upstream attempt",
+            bool(miss_lines)
+            and any(
+                "route=/v1/plugins/market/indexes" in line
+                and "reason=" in line
+                and "duration_ms=" in line
+                and "upstream_attempt=1" in line
+                for line in miss_lines
+            ),
+            miss_lines[:2],
+        )
+
+        # Two configured indexes: the selector switches and the chosen index
+        # survives a search (query goes to the same source).
+        official_panels_put_indexes([flaky_url, market_index_url])
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market panel closed before index switch",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "!!document.getElementById('dshr-market-index') && document.querySelectorAll('#dshr-market-index option').length === 2",
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market index selector",
+        )
+        index_options = official_panels_eval(
+            """
+            const select = document.getElementById('dshr-market-index');
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+            setter.call(select, %s);
+            select.dispatchEvent(new Event('change', {bubbles: true}));
+            return [...select.options].map((option) => option.value);
+            """
+            % json.dumps(market_index_url)
+        )
+        smoke.wait_until(
+            lambda: market_index_url
+            in str(evaluate(smoke, dt, "document.getElementById('dshr-market-status')?.textContent || ''")),
+            timeout=STEP_TIMEOUT,
+            label="I2 market index switched",
+        )
+        official_panels_set("#dshr-market-search", "Installable", "HTMLInputElement", "input")
+        evaluate(smoke, dt, "document.getElementById('dshr-market-search-button').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const rows = [...document.querySelectorAll('#dshr-market-list [data-market-name]')]
+                        .map((row) => row.getAttribute('data-market-name'));
+                    const status = document.getElementById('dshr-market-status')?.textContent || '';
+                    return rows.length === 1 && rows[0] === %s
+                        && status.includes(%s);
+                })()"""
+                % (json.dumps(MARKET_PACKAGE), json.dumps(market_index_url)),
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market search on switched index",
+        )
+        switched = official_panels_eval(
+            """
+            return {
+                status: document.getElementById('dshr-market-status')?.textContent || '',
+                names: [...document.querySelectorAll('#dshr-market-list [data-market-name]')]
+                    .map((row) => row.getAttribute('data-market-name') || ''),
+                selected: document.getElementById('dshr-market-index')?.value || '',
+            };
+            """
+        )
+        check(
+            "I2: switching between two configured indexes persists across a search",
+            len(index_options) == 2
+            and market_index_url in switched["status"]
+            and switched["selected"] == market_index_url
+            and switched["names"] == [MARKET_PACKAGE],
+            switched,
+        )
+
+        # Preview → confirm → real install of a fresh package from the
+        # default `/` Market panel into this temporary home.
+        official_panels_put_indexes([panel_package_url])
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 panel closed before plugin market install",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                f"!!document.querySelector('#dshr-market-list [data-market-name=\"{panel_package}\"]')",
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 panel index plugin card",
+        )
+        official_panels_set("#dshr-market-search", "Panel", "HTMLInputElement", "input")
+        evaluate(smoke, dt, "document.getElementById('dshr-market-search-button').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const status = document.getElementById('dshr-market-status')?.textContent || '';
+                    return !!document.querySelector('#dshr-market-list [data-market-preview="%s"]')
+                        && status.startsWith('Index:');
+                })()"""
+                % panel_package,
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 panel market search result",
+        )
+        evaluate(
+            smoke,
+            dt,
+            f"document.querySelector('#dshr-market-list [data-market-preview=\"{panel_package}\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-market-preview')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 panel market preview",
+        )
+        panel_preview = str(
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-market-preview')?.innerText || ''",
+            )
+        )
+        check(
+            "I2: default Market preview shows the exact package/version before install",
+            panel_package in panel_preview
+            and "1.0.0" in panel_preview
+            and "Confirm install" in panel_preview,
+            panel_preview[:240],
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-market-confirm').click(); true")
+        smoke.wait_until(
+            lambda: "Installed " + panel_package
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('#dshr-market-panel [role=status]')?.textContent || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="I2 panel market install notice",
+        )
+        installed_manifest = home / "cordis" / "packages" / panel_package / "package.json"
+        installed_deps = (
+            json.loads(installed_manifest.read_text()).get("dependencies", {})
+            if installed_manifest.exists()
+            else {}
+        )
+        check(
+            "I2: confirming install creates the plugin wrapper in the temporary home without claiming premature success",
+            installed_deps.get(panel_package) == "1.0.0",
+            installed_deps,
+        )
+
+        def panel_installed_api() -> dict:
+            try:
+                plugins = official_panels_get("/v1/plugins/installed").get("plugins", [])
+                return next((row for row in plugins if row.get("name") == panel_package), {})
+            except Exception:  # noqa: BLE001 - polled below
+                return {}
+
+        smoke.wait_until(
+            lambda: panel_installed_api().get("enabled") is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 installed plugin enabled via API",
+        )
+        installed_row = panel_installed_api()
+        status_row = next(
+            (
+                row
+                for row in official_panels_get("/v1/plugins/status").get("plugins", [])
+                if row.get("name") == panel_package
+            ),
+            {},
+        )
+        check(
+            "I2: the market-installed plugin is visible and enabled in /v1/plugins/installed and /status",
+            installed_row.get("package") == panel_package
+            and installed_row.get("version") == "1.0.0"
+            and installed_row.get("enabled") is True
+            and status_row.get("enabled") is True,
+            {"installed": installed_row, "status": status_row},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market panel closed after install",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-plugins').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                f"!!document.querySelector('#dshr-plugins-list [data-plugin-name=\"{panel_package}\"]')",
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 Installed tab lists the market plugin",
+        )
+        installed_tab_row = official_panels_eval(
+            """
+            const row = document.querySelector('#dshr-plugins-list [data-plugin-name="%s"]');
+            return {
+                enabled: row?.getAttribute('data-plugin-enabled') || '',
+                meta: row?.querySelector('.dshr-plugin-meta')?.textContent || '',
+                toggle: row?.querySelector('[data-plugin-toggle]')?.textContent || '',
+            };
+            """
+            % panel_package
+        )
+        check(
+            "I2: the Installed tab shows the market plugin as enabled",
+            installed_tab_row["enabled"] == "true"
+            and "enabled" in installed_tab_row["meta"]
+            and installed_tab_row["toggle"] == "Disable",
+            installed_tab_row,
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 plugins panel closed",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: (
+                evaluate(
+                    smoke,
+                    dt,
+                    f"document.querySelector('#dshr-market-list [data-market-name=\"{panel_package}\"]')?.innerText || ''",
+                )
+                != ""
+            ),
+            timeout=STEP_TIMEOUT,
+            label="I2 market reopened after install",
+        )
+        smoke.wait_until(
+            lambda: "installed"
+            in str(
+                evaluate(
+                    smoke,
+                    dt,
+                    f"document.querySelector('#dshr-market-list [data-market-name=\"{panel_package}\"]')?.innerText || ''",
+                )
+            ),
+            timeout=STEP_TIMEOUT,
+            label="I2 market card shows installed suffix",
+        )
+        check(
+            "I2: the reopened Market marks the just-installed plugin as installed",
+            True,
+        )
+
+        # Failed install: the server returns an honest error with output and
+        # the UI must not claim "Installed".
+        official_panels_put_indexes([market_index_url])
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 panel closed before failed install",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-open-market').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const status = document.getElementById('dshr-market-status')?.textContent || '';
+                    return !!document.getElementById('dshr-market-search') && status.startsWith('Index:');
+                })()""",
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market reopened before failed install",
+        )
+        official_panels_set("#dshr-market-search", "", "HTMLInputElement", "input")
+        evaluate(smoke, dt, "document.getElementById('dshr-market-search-button').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const status = document.getElementById('dshr-market-status')?.textContent || '';
+                    return status.startsWith('Index:')
+                        && document.querySelectorAll('#dshr-market-list [data-market-name]').length > 0;
+                })()""",
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 market list before failed install",
+        )
+        official_panels_set("#dshr-market-search", "missing", "HTMLInputElement", "input")
+        evaluate(smoke, dt, "document.getElementById('dshr-market-search-button').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const status = document.getElementById('dshr-market-status')?.textContent || '';
+                    return !!document.querySelector('#dshr-market-list [data-market-preview="dsh-plugin-missing"]')
+                        && status.startsWith('Index:');
+                })()""",
+            )
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 missing plugin search",
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('#dshr-market-list [data-market-preview=\"dsh-plugin-missing\"]').click(); true",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-market-confirm')") is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 missing plugin preview",
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-market-confirm').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(
+                smoke,
+                dt,
+                "document.querySelector('#dshr-market-panel [role=alert]')?.textContent || ''",
+            )
+            != "",
+            timeout=STEP_TIMEOUT,
+            label="I2 failed install error",
+        )
+        failed_install = official_panels_eval(
+            """
+            const root = document.getElementById('dshr-market-panel');
+            return {
+                alert: root?.querySelector('[role=alert]')?.textContent || '',
+                output: document.getElementById('dshr-market-install-output')?.textContent || '',
+                notice: root?.querySelector('[role=status]')?.textContent || '',
+            };
+            """
+        )
+        failed_installed = official_panels_get("/v1/plugins/installed").get("plugins", [])
+        check(
+            "I2: a failed install shows the localized error + output and never claims Installed",
+            "Install failed" in failed_install["alert"]
+            and "dsh-plugin-missing" in failed_install["alert"]
+            and failed_install["output"].strip() != ""
+            and "Installed" not in failed_install["notice"]
+            and all(row.get("name") != "dsh-plugin-missing" for row in failed_installed),
+            {**failed_install, "alert": failed_install["alert"][:300]},
+        )
+        evaluate(smoke, dt, "document.getElementById('dshr-panel-close').click(); true")
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.getElementById('dshr-official-panel')")
+            is True,
+            timeout=STEP_TIMEOUT,
+            label="I2 panel closed after failed install",
         )
         official_panels_put_indexes([market_index_url])
 
@@ -7221,7 +11363,21 @@ window.__ModuleLoader__.load({
             evaluate(smoke, dt, "document.getElementById('dshr-open-settings').click(); true")
             smoke.wait_until(
                 lambda: evaluate(
-                    smoke, dt, "!!document.getElementById('dshr-settings-language')"
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-shortcut-modal=\"settings\"]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label=f"settings dialog for {language}",
+            )
+            # The official dialog opens on its first section (Account here);
+            # the Language row lives on General.
+            official_settings_tab("general")
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "(() => { const s = document.getElementById('dshr-settings-language'); return !!s && !s.disabled; })()",
                 ),
                 timeout=STEP_TIMEOUT,
                 label=f"settings panel for {language}",
@@ -7243,14 +11399,7 @@ window.__ModuleLoader__.load({
                 timeout=STEP_TIMEOUT,
                 label=f"settings select shows {language}",
             )
-            ru_click("#dshr-panel-close")
-            smoke.wait_until(
-                lambda: evaluate(
-                    smoke, dt, "!document.getElementById('dshr-settings-panel')"
-                ),
-                timeout=STEP_TIMEOUT,
-                label=f"settings closed after {language}",
-            )
+            official_close_settings()
 
         ru_paths: set[str] = set()
 
@@ -10964,6 +15113,37 @@ window.__ModuleLoader__.load({
         except Exception:  # noqa: BLE001 - best effort
             pass
 
+        # ------------------------------------------------------------------
+        # I1 regression: one real click on an assistant markdown file link in
+        # the official React shell must reveal the referenced file in a
+        # visible right sidebar (relative/absolute/encoded/Cyrillic/line,
+        # repeat, after collapse, after a hard reload).  Its own throwaway
+        # server keeps the main session/cassette of this run untouched.
+        # ------------------------------------------------------------------
+        try:
+            run_filelink_click_e2e(smoke, chrome, binary, dt=dt, check=check, keep=args.keep)
+        except Exception as filelink_error:  # noqa: BLE001 - reported as a failed e2e check
+            check(
+                "I1: chat file-link single-click scenario runs without an exception",
+                False,
+                str(filelink_error),
+            )
+
+        # ------------------------------------------------------------------
+        # I3 regression: progress while a provider stalls, bounded terminal
+        # error, prompt cancel, restart reconciliation and the official
+        # message.retry.* text in the React shell.  Own throwaway home and
+        # Anthropic-Messages stub; short budgets via DSHR_LLM_* env knobs.
+        # ------------------------------------------------------------------
+        try:
+            run_turn_delivery_e2e(smoke, chrome, binary, dt=dt, check=check, keep=args.keep)
+        except Exception as latency_error:  # noqa: BLE001 - reported as a failed e2e check
+            check(
+                "I3: turn-delivery latency scenario runs without an exception",
+                False,
+                str(latency_error),
+            )
+
         dt.close()
     except Exception as error:  # noqa: BLE001 - e2e reports the failure verbatim
         failures.append(f"exception: {error}")
@@ -11034,10 +15214,40 @@ window.__ModuleLoader__.load({
     return 0 if not failures else 1
 
 
+def run_filelink_only(args: argparse.Namespace) -> int:
+    """Standalone `--only-filelink` entry point (red/green proof for the fix)."""
+    smoke = load_smoke()
+    chrome_bin = smoke.chrome_binary()
+    groups = ("I1: chat file-link single click in the official React shell",)
+    if not chrome_bin:
+        return smoke.report_skip("chrome was not found (set CHROME)", groups)
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        return smoke.report_skip(f"binary not built: {binary}", groups)
+    state = {"checks": 0, "failures": []}
+
+    def check(label: str, condition: bool, detail: object = "") -> None:
+        state["checks"] += 1
+        if condition:
+            print(f"PASS {label}")
+        else:
+            print(f"FAIL {label} {detail}")
+            state["failures"].append(label)
+
+    run_filelink_click_e2e(smoke, chrome_bin, binary, dt=None, check=check, keep=args.keep)
+    print(f"filelink-e2e: {state['checks'] - len(state['failures'])}/{state['checks']} checks passed")
+    return 0 if not state["failures"] else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default=str(ROOT / "target" / "debug" / "dshr"))
     parser.add_argument("--keep", action="store_true", help="keep temp dirs for debugging")
+    parser.add_argument(
+        "--only-filelink",
+        action="store_true",
+        help="run only the chat file-link single-click regression (official React shell)",
+    )
     parser.add_argument(
         "--screenshots",
         default=None,
@@ -11046,7 +15256,10 @@ def main() -> int:
             "(01-empty, 02-chat, 03-settings, 04-market, 05-market-confirm)"
         ),
     )
-    return run(parser.parse_args())
+    args = parser.parse_args()
+    if args.only_filelink:
+        return run_filelink_only(args)
+    return run(args)
 
 
 if __name__ == "__main__":

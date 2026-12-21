@@ -1,0 +1,14 @@
+docs/plans/2026-12-22-gap-requirements.en.md: contains Cyrillic prose outside code
+docs/plans/2026-12-22-latency-fix.md: missing language switcher
+docs/plans/2026-12-22-latency-fix.en.md: missing language switcher
+docs/plans/2026-12-22-market-fix.md: missing language switcher
+docs/plans/2026-12-22-market-fix.en.md: missing language switcher
+docs/plans/2026-12-22-market-fix.en.md: code fences differ
+docs/plans/2026-12-22-market-fix.en.md: contains Cyrillic prose outside code
+docs/plans/2026-12-22-settings-parity.md: missing language switcher
+docs/plans/2026-12-22-settings-parity.en.md: missing language switcher
+missing English mirrors:
+  crates/server/assets/next/ui-settings-general/README.dshr.en.md
+  docs/plans/2026-12-22-settings-implementation.en.md
+doc pairs: 10 problem(s)
+EXIT=1

@@ -160,11 +160,22 @@ async fn rejects_bad_ui_settings() {
     let dir = tempfile::tempdir().expect("dir");
     let app = router(state(dir.path()));
 
+    // DSH 0.3.0-rc.4 ships eight locales: a regional tag maps to its language
+    // and an unknown language is still refused.
+    let (status, value) = call(
+        &app,
+        "POST",
+        "/v1/config/ui",
+        Some(json!({"language": "pt-PT"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["language"], "pt", "{value}");
     let (status, _) = call(
         &app,
         "POST",
         "/v1/config/ui",
-        Some(json!({"language": "fr"})),
+        Some(json!({"language": "xx"})),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);

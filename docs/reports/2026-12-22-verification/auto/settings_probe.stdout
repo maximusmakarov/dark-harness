@@ -1,0 +1,97 @@
+{
+  "nav": [
+    "Account",
+    "General",
+    "Models",
+    "Agent presets",
+    "Remote connection"
+  ],
+  "missing_text": {
+    "models": [
+      "Reasoning levels",
+      "Drag",
+      "third-party",
+      "Third-party",
+      "OpenAI Responses",
+      "Gemini API",
+      "Restore defaults",
+      "Use"
+    ],
+    "general": [
+      "Open chat links in",
+      "Import DeepSeek chats",
+      "Update channel"
+    ],
+    "agent-presets": [
+      "Custom",
+      "Creator",
+      "PTC",
+      "Minimal"
+    ],
+    "account": [
+      "Usage",
+      "Top up",
+      "More account information",
+      "Recharge",
+      "balance"
+    ],
+    "remote-connection": [
+      "Create QR code",
+      "Pairing requests",
+      "Device management",
+      "Sign out",
+      "Reload"
+    ]
+  },
+  "language_switches": [
+    {
+      "code": "en",
+      "html_lang": "en",
+      "settings_title": "General",
+      "changed": true
+    },
+    {
+      "code": "zh",
+      "html_lang": "zh",
+      "settings_title": "通用设置",
+      "changed": true
+    },
+    {
+      "code": "ja",
+      "html_lang": "ja",
+      "settings_title": "一般",
+      "changed": true
+    },
+    {
+      "code": "es",
+      "html_lang": "es",
+      "settings_title": "General",
+      "changed": true
+    },
+    {
+      "code": "fr",
+      "html_lang": "fr",
+      "settings_title": "Général",
+      "changed": true
+    },
+    {
+      "code": "de",
+      "html_lang": "de",
+      "settings_title": "Allgemein",
+      "changed": true
+    },
+    {
+      "code": "ru",
+      "html_lang": "ru",
+      "settings_title": "Общие",
+      "changed": true
+    },
+    {
+      "code": "pt",
+      "html_lang": "pt",
+      "settings_title": "Geral",
+      "changed": true
+    }
+  ]
+}
+settings_probe: evidence written to auto/settings_probe.json

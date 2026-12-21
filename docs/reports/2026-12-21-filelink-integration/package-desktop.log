@@ -1,0 +1,12 @@
+   Compiling dshr-agent v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/agent)
+   Compiling dshr-tui v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/tui)
+   Compiling dshr-workflow v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/workflow)
+   Compiling dshr-server v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/server)
+   Compiling dshr-acp v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/acp)
+   Compiling dshr-team v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/team)
+   Compiling dshr-cli v0.3.0 (/Users/maksim/DeepSeekHarnessRust/crates/cli)
+    Finished `release` profile [optimized] target(s) in 41.28s
+    Finished `release` profile [optimized] target(s) in 0.31s
+/Users/maksim/DeepSeekHarnessRust/dist/dshr.app: replacing existing signature
+/Users/maksim/DeepSeekHarnessRust/dist/dshr.app
+exit=0

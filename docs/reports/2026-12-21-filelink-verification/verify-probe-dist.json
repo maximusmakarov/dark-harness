@@ -1,0 +1,4624 @@
+{
+ "probe": "V1 independent verification probe (docs/reports/2026-12-21-filelink-verification)",
+ "binary": "/Users/maksim/DeepSeekHarnessRust/dist/dshr",
+ "binary_sha256": "3fa26733feeb61beca0b518908f54db512e55bf87107d06c85d6f5c8205ef8db",
+ "binary_mtime": "2026-12-21T01:30:45+0300",
+ "head": "514b7ebcce281399f4612d7ebfb45a76170b42b2",
+ "gitStatusShort": "M scripts/web-e2e.py\n?? docs/plans/2026-12-21-filelink-e2e.en.md\n?? docs/plans/2026-12-21-filelink-e2e.md\n?? docs/plans/2026-12-21-filelink-repro.en.md\n?? docs/plans/2026-12-21-filelink-repro.md\n?? docs/reports/2026-12-21-filelink-e2e/\n?? docs/reports/2026-12-21-filelink-repro/\n?? docs/reports/2026-12-21-filelink-verification/",
+ "scenarios": [
+  {
+   "id": "relative",
+   "marker": "REL",
+   "label": "vrel",
+   "linkInfo": {
+    "x": 599.703125,
+    "y": 222,
+    "w": 51.09375,
+    "h": 28,
+    "title": "verify/readme.md",
+    "text": "vrel",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": false,
+    "sidebarRect": null,
+    "previewPresent": false,
+    "previewRect": null,
+    "renderer": null,
+    "previewText": null,
+    "tabCount": 0,
+    "fileTabCount": 0,
+    "tabIds": [],
+    "activeId": null,
+    "activeKind": null,
+    "activeText": null,
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": true,
+    "debug": {
+     "expanded": false
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 1,
+    "fileTabCount": 1,
+    "tabIds": [
+     "file-1"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vrel",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 599,
+      "y": 222
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 1,
+    "fileTabCount": 1,
+    "tabIds": [
+     "file-1"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vrel",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 426,
+      "y": 222
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "absolute",
+   "marker": "ABS",
+   "label": "vabs",
+   "linkInfo": {
+    "x": 431.6484375,
+    "y": 439,
+    "w": 57.765625,
+    "h": 28,
+    "title": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md",
+    "text": "vabs",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 1,
+    "fileTabCount": 1,
+    "tabIds": [
+     "file-1"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nabs.md\nMarkdown\nCode\nPlain text\nAbs target\n\nV1-ABS-BODY",
+    "tabCount": 2,
+    "fileTabCount": 2,
+    "tabIds": [
+     "file-1",
+     "file-2"
+    ],
+    "activeId": "file-2",
+    "activeKind": "file",
+    "activeText": "abs.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md",
+      "options": null,
+      "result": "file-2"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vabs",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 439
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nabs.md\nMarkdown\nCode\nPlain text\nAbs target\n\nV1-ABS-BODY",
+    "tabCount": 2,
+    "fileTabCount": 2,
+    "tabIds": [
+     "file-1",
+     "file-2"
+    ],
+    "activeId": "file-2",
+    "activeKind": "file",
+    "activeText": "abs.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md",
+      "options": null,
+      "result": "file-2"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vabs",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 439
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "space-encoded",
+   "marker": "SPACE",
+   "label": "vspace",
+   "linkInfo": {
+    "x": 456.421875,
+    "y": 656,
+    "w": 73.5625,
+    "h": 28,
+    "title": "verify/nested/with space.md",
+    "text": "vspace",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nabs.md\nMarkdown\nCode\nPlain text\nAbs target\n\nV1-ABS-BODY",
+    "tabCount": 2,
+    "fileTabCount": 2,
+    "tabIds": [
+     "file-1",
+     "file-2"
+    ],
+    "activeId": "file-2",
+    "activeKind": "file",
+    "activeText": "abs.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nwith space.md\nMarkdown\nCode\nPlain text\nSpace target\n\nV1-SPACE-BODY",
+    "tabCount": 3,
+    "fileTabCount": 3,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3"
+    ],
+    "activeId": "file-3",
+    "activeKind": "file",
+    "activeText": "with space.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/with%20space.md",
+      "options": null,
+      "result": "file-3"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vspace",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 456,
+      "y": 656
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nwith space.md\nMarkdown\nCode\nPlain text\nSpace target\n\nV1-SPACE-BODY",
+    "tabCount": 3,
+    "fileTabCount": 3,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3"
+    ],
+    "activeId": "file-3",
+    "activeKind": "file",
+    "activeText": "with space.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/with%20space.md",
+      "options": null,
+      "result": "file-3"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vspace",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 456,
+      "y": 656
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "hash-question",
+   "marker": "HASH",
+   "label": "vhash",
+   "linkInfo": {
+    "x": 447.3984375,
+    "y": 696,
+    "w": 65.984375,
+    "h": 28,
+    "title": "verify/nested/hash#q?.md",
+    "text": "vhash",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nwith space.md\nMarkdown\nCode\nPlain text\nSpace target\n\nV1-SPACE-BODY",
+    "tabCount": 3,
+    "fileTabCount": 3,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3"
+    ],
+    "activeId": "file-3",
+    "activeKind": "file",
+    "activeText": "with space.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHash target\n\nV1-HASH-BODY",
+    "tabCount": 4,
+    "fileTabCount": 4,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4"
+    ],
+    "activeId": "file-4",
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/hash%23q%3F.md",
+      "options": null,
+      "result": "file-4"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vhash",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 447,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHash target\n\nV1-HASH-BODY",
+    "tabCount": 4,
+    "fileTabCount": 4,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4"
+    ],
+    "activeId": "file-4",
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/hash%23q%3F.md",
+      "options": null,
+      "result": "file-4"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vhash",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 447,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "cyrillic",
+   "marker": "CYR",
+   "label": "vcyr",
+   "linkInfo": {
+    "x": 431.03125,
+    "y": 696,
+    "w": 54.9375,
+    "h": 28,
+    "title": "verify/nested/кириллица.md",
+    "text": "vcyr",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHash target\n\nV1-HASH-BODY",
+    "tabCount": 4,
+    "fileTabCount": 4,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4"
+    ],
+    "activeId": "file-4",
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nкириллица.md\nMarkdown\nCode\nPlain text\nCyrillic target\n\nV1-CYR-BODY",
+    "tabCount": 5,
+    "fileTabCount": 5,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5"
+    ],
+    "activeId": "file-5",
+    "activeKind": "file",
+    "activeText": "кириллица.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/%D0%BA%D0%B8%D1%80%D0%B8%D0%BB%D0%BB%D0%B8%D1%86%D0%B0.md",
+      "options": null,
+      "result": "file-5"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcyr",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nкириллица.md\nMarkdown\nCode\nPlain text\nCyrillic target\n\nV1-CYR-BODY",
+    "tabCount": 5,
+    "fileTabCount": 5,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5"
+    ],
+    "activeId": "file-5",
+    "activeKind": "file",
+    "activeText": "кириллица.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/%D0%BA%D0%B8%D1%80%D0%B8%D0%BB%D0%BB%D0%B8%D1%86%D0%B0.md",
+      "options": null,
+      "result": "file-5"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcyr",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "line-colon",
+   "marker": "LINE",
+   "label": "vcolon4",
+   "linkInfo": {
+    "x": 445.2890625,
+    "y": 696,
+    "w": 79.203125,
+    "h": 28,
+    "title": "verify/nested/lines.txt",
+    "text": "vcolon4",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nкириллица.md\nMarkdown\nCode\nPlain text\nCyrillic target\n\nV1-CYR-BODY",
+    "tabCount": 5,
+    "fileTabCount": 5,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5"
+    ],
+    "activeId": "file-5",
+    "activeKind": "file",
+    "activeText": "кириллица.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30",
+    "tabCount": 6,
+    "fileTabCount": 6,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6"
+    ],
+    "activeId": "file-6",
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "4"
+    ],
+    "lineText": {
+     "1": "V1-line-1",
+     "2": "V1-line-2",
+     "3": "V1-line-3",
+     "4": "V1-line-4",
+     "5": "V1-line-5",
+     "6": "V1-line-6",
+     "7": "V1-line-7",
+     "8": "V1-line-8",
+     "9": "V1-line-9",
+     "10": "V1-line-10",
+     "11": "V1-line-11",
+     "12": "V1-line-12",
+     "13": "V1-line-13",
+     "14": "V1-line-14",
+     "15": "V1-line-15",
+     "16": "V1-line-16",
+     "17": "V1-line-17",
+     "18": "V1-line-18",
+     "19": "V1-line-19",
+     "20": "V1-line-20",
+     "21": "V1-line-21",
+     "22": "V1-line-22",
+     "23": "V1-line-23",
+     "24": "V1-line-24",
+     "25": "V1-line-25",
+     "26": "V1-line-26",
+     "27": "V1-line-27",
+     "28": "V1-line-28",
+     "29": "V1-line-29",
+     "30": "V1-line-30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 4
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcolon4",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 445,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30",
+    "tabCount": 6,
+    "fileTabCount": 6,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6"
+    ],
+    "activeId": "file-6",
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "4"
+    ],
+    "lineText": {
+     "1": "V1-line-1",
+     "2": "V1-line-2",
+     "3": "V1-line-3",
+     "4": "V1-line-4",
+     "5": "V1-line-5",
+     "6": "V1-line-6",
+     "7": "V1-line-7",
+     "8": "V1-line-8",
+     "9": "V1-line-9",
+     "10": "V1-line-10",
+     "11": "V1-line-11",
+     "12": "V1-line-12",
+     "13": "V1-line-13",
+     "14": "V1-line-14",
+     "15": "V1-line-15",
+     "16": "V1-line-16",
+     "17": "V1-line-17",
+     "18": "V1-line-18",
+     "19": "V1-line-19",
+     "20": "V1-line-20",
+     "21": "V1-line-21",
+     "22": "V1-line-22",
+     "23": "V1-line-23",
+     "24": "V1-line-24",
+     "25": "V1-line-25",
+     "26": "V1-line-26",
+     "27": "V1-line-27",
+     "28": "V1-line-28",
+     "29": "V1-line-29",
+     "30": "V1-line-30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 4
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcolon4",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 445,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "line-hash",
+   "marker": "LINE",
+   "label": "vhash9",
+   "linkInfo": {
+    "x": 520.171875,
+    "y": 479,
+    "w": 74.96875,
+    "h": 28,
+    "title": "verify/nested/lines.txt",
+    "text": "vhash9",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30",
+    "tabCount": 6,
+    "fileTabCount": 6,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6"
+    ],
+    "activeId": "file-6",
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "4"
+    ],
+    "lineText": {
+     "1": "V1-line-1",
+     "2": "V1-line-2",
+     "3": "V1-line-3",
+     "4": "V1-line-4",
+     "5": "V1-line-5",
+     "6": "V1-line-6",
+     "7": "V1-line-7",
+     "8": "V1-line-8",
+     "9": "V1-line-9",
+     "10": "V1-line-10",
+     "11": "V1-line-11",
+     "12": "V1-line-12",
+     "13": "V1-line-13",
+     "14": "V1-line-14",
+     "15": "V1-line-15",
+     "16": "V1-line-16",
+     "17": "V1-line-17",
+     "18": "V1-line-18",
+     "19": "V1-line-19",
+     "20": "V1-line-20",
+     "21": "V1-line-21",
+     "22": "V1-line-22",
+     "23": "V1-line-23",
+     "24": "V1-line-24",
+     "25": "V1-line-25",
+     "26": "V1-line-26",
+     "27": "V1-line-27",
+     "28": "V1-line-28",
+     "29": "V1-line-29",
+     "30": "V1-line-30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30",
+    "tabCount": 6,
+    "fileTabCount": 6,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6"
+    ],
+    "activeId": "file-6",
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "9"
+    ],
+    "lineText": {
+     "1": "V1-line-1",
+     "2": "V1-line-2",
+     "3": "V1-line-3",
+     "4": "V1-line-4",
+     "5": "V1-line-5",
+     "6": "V1-line-6",
+     "7": "V1-line-7",
+     "8": "V1-line-8",
+     "9": "V1-line-9",
+     "10": "V1-line-10",
+     "11": "V1-line-11",
+     "12": "V1-line-12",
+     "13": "V1-line-13",
+     "14": "V1-line-14",
+     "15": "V1-line-15",
+     "16": "V1-line-16",
+     "17": "V1-line-17",
+     "18": "V1-line-18",
+     "19": "V1-line-19",
+     "20": "V1-line-20",
+     "21": "V1-line-21",
+     "22": "V1-line-22",
+     "23": "V1-line-23",
+     "24": "V1-line-24",
+     "25": "V1-line-25",
+     "26": "V1-line-26",
+     "27": "V1-line-27",
+     "28": "V1-line-28",
+     "29": "V1-line-29",
+     "30": "V1-line-30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 9
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vhash9",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 520,
+      "y": 479
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30",
+    "tabCount": 6,
+    "fileTabCount": 6,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6"
+    ],
+    "activeId": "file-6",
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "9"
+    ],
+    "lineText": {
+     "1": "V1-line-1",
+     "2": "V1-line-2",
+     "3": "V1-line-3",
+     "4": "V1-line-4",
+     "5": "V1-line-5",
+     "6": "V1-line-6",
+     "7": "V1-line-7",
+     "8": "V1-line-8",
+     "9": "V1-line-9",
+     "10": "V1-line-10",
+     "11": "V1-line-11",
+     "12": "V1-line-12",
+     "13": "V1-line-13",
+     "14": "V1-line-14",
+     "15": "V1-line-15",
+     "16": "V1-line-16",
+     "17": "V1-line-17",
+     "18": "V1-line-18",
+     "19": "V1-line-19",
+     "20": "V1-line-20",
+     "21": "V1-line-21",
+     "22": "V1-line-22",
+     "23": "V1-line-23",
+     "24": "V1-line-24",
+     "25": "V1-line-25",
+     "26": "V1-line-26",
+     "27": "V1-line-27",
+     "28": "V1-line-28",
+     "29": "V1-line-29",
+     "30": "V1-line-30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 9
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vhash9",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 520,
+      "y": 479
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "line-code",
+   "marker": "CODE",
+   "label": "vcode7",
+   "linkInfo": {
+    "x": 451.796875,
+    "y": 479,
+    "w": 74.375,
+    "h": 28,
+    "title": "verify/nested/code.py",
+    "text": "vcode7",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30",
+    "tabCount": 6,
+    "fileTabCount": 6,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6"
+    ],
+    "activeId": "file-6",
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "9"
+    ],
+    "lineText": {
+     "1": "V1-line-1",
+     "2": "V1-line-2",
+     "3": "V1-line-3",
+     "4": "V1-line-4",
+     "5": "V1-line-5",
+     "6": "V1-line-6",
+     "7": "V1-line-7",
+     "8": "V1-line-8",
+     "9": "V1-line-9",
+     "10": "V1-line-10",
+     "11": "V1-line-11",
+     "12": "V1-line-12",
+     "13": "V1-line-13",
+     "14": "V1-line-14",
+     "15": "V1-line-15",
+     "16": "V1-line-16",
+     "17": "V1-line-17",
+     "18": "V1-line-18",
+     "19": "V1-line-19",
+     "20": "V1-line-20",
+     "21": "V1-line-21",
+     "22": "V1-line-22",
+     "23": "V1-line-23",
+     "24": "V1-line-24",
+     "25": "V1-line-25",
+     "26": "V1-line-26",
+     "27": "V1-line-27",
+     "28": "V1-line-28",
+     "29": "V1-line-29",
+     "30": "V1-line-30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "code",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\ncode.py\nCode\nPlain text\npython\nCopy\n1\ndef v1_line_1(): return 1\n2\ndef v1_line_2(): return 2\n3\ndef v1_line_3(): return 3\n4\ndef v1_line_4(): return 4\n5\ndef v1_line_5(): return 5\n6\ndef v1_line_6(): return 6\n7\ndef v1_line_7(): return 7\n8\ndef v1_line_8(): return 8\n9\ndef v1_line_9(): return 9\n10\ndef v1_line_10(): return 10\n11\ndef v1_line_11(): return 11\n12\ndef v1_line_12(): return 12\n13\ndef v1_line_13(): return 13\n14\ndef v1_line_14(): return 14\n15\ndef v1_line_15(): return 15\n16\ndef v1_line_16(): return 16\n17\ndef v1_line_17(): return 17\n18\ndef v1_line_18(): return 18\n19\ndef v1_line_19(): return 19\n20\ndef v1_line_20(): return 20\n21\ndef v1_line_21(): return 21\n22\ndef v1_line_22(): return ",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-7",
+    "activeKind": "file",
+    "activeText": "code.py",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "7"
+    ],
+    "lineText": {
+     "1": "def v1_line_1(): return 1",
+     "2": "def v1_line_2(): return 2",
+     "3": "def v1_line_3(): return 3",
+     "4": "def v1_line_4(): return 4",
+     "5": "def v1_line_5(): return 5",
+     "6": "def v1_line_6(): return 6",
+     "7": "def v1_line_7(): return 7",
+     "8": "def v1_line_8(): return 8",
+     "9": "def v1_line_9(): return 9",
+     "10": "def v1_line_10(): return 10",
+     "11": "def v1_line_11(): return 11",
+     "12": "def v1_line_12(): return 12",
+     "13": "def v1_line_13(): return 13",
+     "14": "def v1_line_14(): return 14",
+     "15": "def v1_line_15(): return 15",
+     "16": "def v1_line_16(): return 16",
+     "17": "def v1_line_17(): return 17",
+     "18": "def v1_line_18(): return 18",
+     "19": "def v1_line_19(): return 19",
+     "20": "def v1_line_20(): return 20",
+     "21": "def v1_line_21(): return 21",
+     "22": "def v1_line_22(): return 22",
+     "23": "def v1_line_23(): return 23",
+     "24": "def v1_line_24(): return 24",
+     "25": "def v1_line_25(): return 25",
+     "26": "def v1_line_26(): return 26",
+     "27": "def v1_line_27(): return 27",
+     "28": "def v1_line_28(): return 28",
+     "29": "def v1_line_29(): return 29",
+     "30": "def v1_line_30(): return 30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/code.py",
+      "options": {
+       "params": {
+        "line": 7
+       }
+      },
+      "result": "file-7"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcode7",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 451,
+      "y": 479
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "code",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\ncode.py\nCode\nPlain text\npython\nCopy\n1\ndef v1_line_1(): return 1\n2\ndef v1_line_2(): return 2\n3\ndef v1_line_3(): return 3\n4\ndef v1_line_4(): return 4\n5\ndef v1_line_5(): return 5\n6\ndef v1_line_6(): return 6\n7\ndef v1_line_7(): return 7\n8\ndef v1_line_8(): return 8\n9\ndef v1_line_9(): return 9\n10\ndef v1_line_10(): return 10\n11\ndef v1_line_11(): return 11\n12\ndef v1_line_12(): return 12\n13\ndef v1_line_13(): return 13\n14\ndef v1_line_14(): return 14\n15\ndef v1_line_15(): return 15\n16\ndef v1_line_16(): return 16\n17\ndef v1_line_17(): return 17\n18\ndef v1_line_18(): return 18\n19\ndef v1_line_19(): return 19\n20\ndef v1_line_20(): return 20\n21\ndef v1_line_21(): return 21\n22\ndef v1_line_22(): return ",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-7",
+    "activeKind": "file",
+    "activeText": "code.py",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [
+     "7"
+    ],
+    "lineText": {
+     "1": "def v1_line_1(): return 1",
+     "2": "def v1_line_2(): return 2",
+     "3": "def v1_line_3(): return 3",
+     "4": "def v1_line_4(): return 4",
+     "5": "def v1_line_5(): return 5",
+     "6": "def v1_line_6(): return 6",
+     "7": "def v1_line_7(): return 7",
+     "8": "def v1_line_8(): return 8",
+     "9": "def v1_line_9(): return 9",
+     "10": "def v1_line_10(): return 10",
+     "11": "def v1_line_11(): return 11",
+     "12": "def v1_line_12(): return 12",
+     "13": "def v1_line_13(): return 13",
+     "14": "def v1_line_14(): return 14",
+     "15": "def v1_line_15(): return 15",
+     "16": "def v1_line_16(): return 16",
+     "17": "def v1_line_17(): return 17",
+     "18": "def v1_line_18(): return 18",
+     "19": "def v1_line_19(): return 19",
+     "20": "def v1_line_20(): return 20",
+     "21": "def v1_line_21(): return 21",
+     "22": "def v1_line_22(): return 22",
+     "23": "def v1_line_23(): return 23",
+     "24": "def v1_line_24(): return 24",
+     "25": "def v1_line_25(): return 25",
+     "26": "def v1_line_26(): return 26",
+     "27": "def v1_line_27(): return 27",
+     "28": "def v1_line_28(): return 28",
+     "29": "def v1_line_29(): return 29",
+     "30": "def v1_line_30(): return 30"
+    },
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/code.py",
+      "options": {
+       "params": {
+        "line": 7
+       }
+      },
+      "result": "file-7"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcode7",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 451,
+      "y": 479
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "after-collapse-relative",
+   "marker": "CLOSE",
+   "label": "vclosenotes",
+   "linkInfo": {
+    "x": 647,
+    "y": 479,
+    "w": 105.9375,
+    "h": 28,
+    "title": "verify/readme.md",
+    "text": "vclosenotes",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": false,
+    "sidebarRect": null,
+    "previewPresent": false,
+    "previewRect": null,
+    "renderer": null,
+    "previewText": null,
+    "tabCount": 0,
+    "fileTabCount": 0,
+    "tabIds": [],
+    "activeId": null,
+    "activeKind": null,
+    "activeText": null,
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": true,
+    "debug": {
+     "expanded": false
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vclosenotes",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 647,
+      "y": 479
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vclosenotes",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 473,
+      "y": 479
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "after-hard-reload-relative",
+   "marker": "RELOAD",
+   "label": "vnotes2",
+   "linkInfo": {
+    "x": 469.765625,
+    "y": 696,
+    "w": 79.6875,
+    "h": 28,
+    "title": "verify/readme.md",
+    "text": "vnotes2",
+    "inViewport": true,
+    "hitIsLink": true,
+    "hitTag": "BUTTON",
+    "hitClass": "G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vnotes2",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 469,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   },
+   "repeated": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": true,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "previewPresent": true,
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+    "tabCount": 7,
+    "fileTabCount": 7,
+    "tabIds": [
+     "file-1",
+     "file-2",
+     "file-3",
+     "file-4",
+     "file-5",
+     "file-6",
+     "file-7"
+    ],
+    "activeId": "file-1",
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": false,
+    "debug": {
+     "expanded": true
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vnotes2",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 469,
+      "y": 696
+     }
+    ],
+    "fetches": []
+   }
+  }
+ ],
+ "workspace": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace",
+ "fixturePaths": {
+  "readme": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+  "abs": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md",
+  "space": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/with space.md",
+  "hash": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/hash#q?.md",
+  "cyr": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/кириллица.md",
+  "lines": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+  "code": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/code.py"
+ },
+ "port": 64915,
+ "session": "ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e",
+ "instrumented": true,
+ "toolbarAndTabStrip": {
+  "toolbarPresent": true,
+  "toolbarRect": [
+   1231,
+   10,
+   197,
+   24
+  ],
+  "toolbarButtons": [
+   {
+    "rect": [
+     1231,
+     10,
+     65,
+     24
+    ],
+    "text": "Settings",
+    "id": "dshr-open-settings"
+   },
+   {
+    "rect": [
+     1302,
+     10,
+     61,
+     24
+    ],
+    "text": "Plugins",
+    "id": "dshr-open-plugins"
+   },
+   {
+    "rect": [
+     1369,
+     10,
+     59,
+     24
+    ],
+    "text": "Market",
+    "id": "dshr-open-market"
+   }
+  ],
+  "panelsRoot": {
+   "zIndex": "2147483640",
+   "position": "fixed"
+  },
+  "collapseRect": [
+   1410,
+   10,
+   24,
+   24
+  ],
+  "fullscreenRect": [
+   1383,
+   10,
+   24,
+   24
+  ],
+  "topElementAtCollapseCenter": {
+   "tag": "BUTTON",
+   "id": "dshr-open-market",
+   "text": "Market"
+  },
+  "collapseIsTopAtCenter": false
+ },
+ "collapse": {
+  "before": {
+   "viewport": {
+    "w": 1440,
+    "h": 900
+   },
+   "sidebarPresent": true,
+   "sidebarRect": {
+    "x": 792,
+    "y": 0,
+    "w": 648,
+    "h": 900,
+    "right": 1440,
+    "bottom": 900,
+    "display": "flex",
+    "visibility": "visible",
+    "opacity": "1",
+    "intersectsViewport": true,
+    "shown": true
+   },
+   "previewPresent": true,
+   "previewRect": {
+    "x": 792,
+    "y": 45,
+    "w": 648,
+    "h": 855,
+    "right": 1440,
+    "bottom": 900,
+    "display": "flex",
+    "visibility": "visible",
+    "opacity": "1",
+    "intersectsViewport": true,
+    "shown": true
+   },
+   "renderer": "code",
+   "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\ncode.py\nCode\nPlain text\npython\nCopy\n1\ndef v1_line_1(): return 1\n2\ndef v1_line_2(): return 2\n3\ndef v1_line_3(): return 3\n4\ndef v1_line_4(): return 4\n5\ndef v1_line_5(): return 5\n6\ndef v1_line_6(): return 6\n7\ndef v1_line_7(): return 7\n8\ndef v1_line_8(): return 8\n9\ndef v1_line_9(): return 9\n10\ndef v1_line_10(): return 10\n11\ndef v1_line_11(): return 11\n12\ndef v1_line_12(): return 12\n13\ndef v1_line_13(): return 13\n14\ndef v1_line_14(): return 14\n15\ndef v1_line_15(): return 15\n16\ndef v1_line_16(): return 16\n17\ndef v1_line_17(): return 17\n18\ndef v1_line_18(): return 18\n19\ndef v1_line_19(): return 19\n20\ndef v1_line_20(): return 20\n21\ndef v1_line_21(): return 21\n22\ndef v1_line_22(): return ",
+   "tabCount": 7,
+   "fileTabCount": 7,
+   "tabIds": [
+    "file-1",
+    "file-2",
+    "file-3",
+    "file-4",
+    "file-5",
+    "file-6",
+    "file-7"
+   ],
+   "activeId": "file-7",
+   "activeKind": "file",
+   "activeText": "code.py",
+   "errorText": "",
+   "errorCode": null,
+   "animatedLines": [
+    "7"
+   ],
+   "lineText": {
+    "1": "def v1_line_1(): return 1",
+    "2": "def v1_line_2(): return 2",
+    "3": "def v1_line_3(): return 3",
+    "4": "def v1_line_4(): return 4",
+    "5": "def v1_line_5(): return 5",
+    "6": "def v1_line_6(): return 6",
+    "7": "def v1_line_7(): return 7",
+    "8": "def v1_line_8(): return 8",
+    "9": "def v1_line_9(): return 9",
+    "10": "def v1_line_10(): return 10",
+    "11": "def v1_line_11(): return 11",
+    "12": "def v1_line_12(): return 12",
+    "13": "def v1_line_13(): return 13",
+    "14": "def v1_line_14(): return 14",
+    "15": "def v1_line_15(): return 15",
+    "16": "def v1_line_16(): return 16",
+    "17": "def v1_line_17(): return 17",
+    "18": "def v1_line_18(): return 18",
+    "19": "def v1_line_19(): return 19",
+    "20": "def v1_line_20(): return 20",
+    "21": "def v1_line_21(): return 21",
+    "22": "def v1_line_22(): return 22",
+    "23": "def v1_line_23(): return 23",
+    "24": "def v1_line_24(): return 24",
+    "25": "def v1_line_25(): return 25",
+    "26": "def v1_line_26(): return 26",
+    "27": "def v1_line_27(): return 27",
+    "28": "def v1_line_28(): return 28",
+    "29": "def v1_line_29(): return 29",
+    "30": "def v1_line_30(): return 30"
+   },
+   "expandButton": false,
+   "debug": {
+    "expanded": true
+   }
+  },
+  "clicked": {
+   "x": 1422,
+   "y": 22,
+   "w": 24,
+   "h": 24,
+   "count": 1,
+   "rects": [
+    [
+     1410,
+     10,
+     24,
+     24
+    ]
+   ],
+   "outer": "<button type=\"button\" aria-label=\"Collapse right sidebar\" title=\"Collapse right sidebar\" data-collapse-sidebar=\"1\" style=\"display: inline-flex; align-items: cen",
+   "hit": {
+    "tag": "BUTTON",
+    "cls": "",
+    "text": "Market",
+    "chain": [
+     "BUTTON.",
+     "DIV.",
+     "DIV.",
+     "DIV.",
+     "BODY."
+    ],
+    "isSelf": false
+   },
+   "scroll": {
+    "stripScrollLeft": 0,
+    "stripScrollWidth": 648,
+    "winScrollX": 0,
+    "docScrollWidth": 1440,
+    "innerWidth": 1440
+   }
+  },
+  "after": {
+   "viewport": {
+    "w": 1440,
+    "h": 900
+   },
+   "sidebarPresent": true,
+   "sidebarRect": {
+    "x": 792,
+    "y": 0,
+    "w": 648,
+    "h": 900,
+    "right": 1440,
+    "bottom": 900,
+    "display": "flex",
+    "visibility": "visible",
+    "opacity": "1",
+    "intersectsViewport": true,
+    "shown": true
+   },
+   "previewPresent": true,
+   "previewRect": {
+    "x": 792,
+    "y": 45,
+    "w": 648,
+    "h": 855,
+    "right": 1440,
+    "bottom": 900,
+    "display": "flex",
+    "visibility": "visible",
+    "opacity": "1",
+    "intersectsViewport": true,
+    "shown": true
+   },
+   "renderer": "code",
+   "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\ncode.py\nCode\nPlain text\npython\nCopy\n1\ndef v1_line_1(): return 1\n2\ndef v1_line_2(): return 2\n3\ndef v1_line_3(): return 3\n4\ndef v1_line_4(): return 4\n5\ndef v1_line_5(): return 5\n6\ndef v1_line_6(): return 6\n7\ndef v1_line_7(): return 7\n8\ndef v1_line_8(): return 8\n9\ndef v1_line_9(): return 9\n10\ndef v1_line_10(): return 10\n11\ndef v1_line_11(): return 11\n12\ndef v1_line_12(): return 12\n13\ndef v1_line_13(): return 13\n14\ndef v1_line_14(): return 14\n15\ndef v1_line_15(): return 15\n16\ndef v1_line_16(): return 16\n17\ndef v1_line_17(): return 17\n18\ndef v1_line_18(): return 18\n19\ndef v1_line_19(): return 19\n20\ndef v1_line_20(): return 20\n21\ndef v1_line_21(): return 21\n22\ndef v1_line_22(): return ",
+   "tabCount": 7,
+   "fileTabCount": 7,
+   "tabIds": [
+    "file-1",
+    "file-2",
+    "file-3",
+    "file-4",
+    "file-5",
+    "file-6",
+    "file-7"
+   ],
+   "activeId": "file-7",
+   "activeKind": "file",
+   "activeText": "code.py",
+   "errorText": "",
+   "errorCode": null,
+   "animatedLines": [
+    "7"
+   ],
+   "lineText": {
+    "1": "def v1_line_1(): return 1",
+    "2": "def v1_line_2(): return 2",
+    "3": "def v1_line_3(): return 3",
+    "4": "def v1_line_4(): return 4",
+    "5": "def v1_line_5(): return 5",
+    "6": "def v1_line_6(): return 6",
+    "7": "def v1_line_7(): return 7",
+    "8": "def v1_line_8(): return 8",
+    "9": "def v1_line_9(): return 9",
+    "10": "def v1_line_10(): return 10",
+    "11": "def v1_line_11(): return 11",
+    "12": "def v1_line_12(): return 12",
+    "13": "def v1_line_13(): return 13",
+    "14": "def v1_line_14(): return 14",
+    "15": "def v1_line_15(): return 15",
+    "16": "def v1_line_16(): return 16",
+    "17": "def v1_line_17(): return 17",
+    "18": "def v1_line_18(): return 18",
+    "19": "def v1_line_19(): return 19",
+    "20": "def v1_line_20(): return 20",
+    "21": "def v1_line_21(): return 21",
+    "22": "def v1_line_22(): return 22",
+    "23": "def v1_line_23(): return 23",
+    "24": "def v1_line_24(): return 24",
+    "25": "def v1_line_25(): return 25",
+    "26": "def v1_line_26(): return 26",
+    "27": "def v1_line_27(): return 27",
+    "28": "def v1_line_28(): return 28",
+    "29": "def v1_line_29(): return 29",
+    "30": "def v1_line_30(): return 30"
+   },
+   "expandButton": false,
+   "debug": {
+    "expanded": true
+   }
+  },
+  "lastClick": {
+   "target": "BUTTON",
+   "targetClass": "",
+   "targetText": "Market",
+   "closestButton": "Market",
+   "detail": 1,
+   "isTrusted": true
+  },
+  "modalAfterClick": {
+   "panelClosePresent": true,
+   "label": "Close"
+  },
+  "fallbackJsClick": {
+   "clicked": true,
+   "after": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "sidebarPresent": false,
+    "sidebarRect": null,
+    "previewPresent": false,
+    "previewRect": null,
+    "renderer": null,
+    "previewText": null,
+    "tabCount": 0,
+    "fileTabCount": 0,
+    "tabIds": [],
+    "activeId": null,
+    "activeKind": null,
+    "activeText": null,
+    "errorText": "",
+    "errorCode": null,
+    "animatedLines": [],
+    "lineText": {},
+    "expandButton": true,
+    "debug": {
+     "expanded": false
+    }
+   }
+  }
+ },
+ "afterCollapse": {
+  "viewport": {
+   "w": 1440,
+   "h": 900
+  },
+  "sidebarPresent": true,
+  "sidebarRect": {
+   "x": 792,
+   "y": 0,
+   "w": 648,
+   "h": 900,
+   "right": 1440,
+   "bottom": 900,
+   "display": "flex",
+   "visibility": "visible",
+   "opacity": "1",
+   "intersectsViewport": true,
+   "shown": true
+  },
+  "previewPresent": true,
+  "previewRect": {
+   "x": 792,
+   "y": 45,
+   "w": 648,
+   "h": 855,
+   "right": 1440,
+   "bottom": 900,
+   "display": "flex",
+   "visibility": "visible",
+   "opacity": "1",
+   "intersectsViewport": true,
+   "shown": true
+  },
+  "renderer": "markdown",
+  "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+  "tabCount": 7,
+  "fileTabCount": 7,
+  "tabIds": [
+   "file-1",
+   "file-2",
+   "file-3",
+   "file-4",
+   "file-5",
+   "file-6",
+   "file-7"
+  ],
+  "activeId": "file-1",
+  "activeKind": "file",
+  "activeText": "readme.md",
+  "errorText": "",
+  "errorCode": null,
+  "animatedLines": [],
+  "lineText": {},
+  "expandButton": false,
+  "debug": {
+   "expanded": true
+  }
+ },
+ "afterReloadBeforeClick": {
+  "viewport": {
+   "w": 1440,
+   "h": 900
+  },
+  "sidebarPresent": true,
+  "sidebarRect": {
+   "x": 792,
+   "y": 0,
+   "w": 648,
+   "h": 900,
+   "right": 1440,
+   "bottom": 900,
+   "display": "flex",
+   "visibility": "visible",
+   "opacity": "1",
+   "intersectsViewport": true,
+   "shown": true
+  },
+  "previewPresent": true,
+  "previewRect": {
+   "x": 792,
+   "y": 45,
+   "w": 648,
+   "h": 855,
+   "right": 1440,
+   "bottom": 900,
+   "display": "flex",
+   "visibility": "visible",
+   "opacity": "1",
+   "intersectsViewport": true,
+   "shown": true
+  },
+  "renderer": "markdown",
+  "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+  "tabCount": 7,
+  "fileTabCount": 7,
+  "tabIds": [
+   "file-1",
+   "file-2",
+   "file-3",
+   "file-4",
+   "file-5",
+   "file-6",
+   "file-7"
+  ],
+  "activeId": "file-1",
+  "activeKind": "file",
+  "activeText": "readme.md",
+  "errorText": "",
+  "errorCode": null,
+  "animatedLines": [],
+  "lineText": {},
+  "expandButton": false,
+  "debug": {
+   "expanded": true
+  }
+ },
+ "afterReloadClick": {
+  "viewport": {
+   "w": 1440,
+   "h": 900
+  },
+  "sidebarPresent": true,
+  "sidebarRect": {
+   "x": 792,
+   "y": 0,
+   "w": 648,
+   "h": 900,
+   "right": 1440,
+   "bottom": 900,
+   "display": "flex",
+   "visibility": "visible",
+   "opacity": "1",
+   "intersectsViewport": true,
+   "shown": true
+  },
+  "previewPresent": true,
+  "previewRect": {
+   "x": 792,
+   "y": 45,
+   "w": 648,
+   "h": 855,
+   "right": 1440,
+   "bottom": 900,
+   "display": "flex",
+   "visibility": "visible",
+   "opacity": "1",
+   "intersectsViewport": true,
+   "shown": true
+  },
+  "renderer": "markdown",
+  "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY",
+  "tabCount": 7,
+  "fileTabCount": 7,
+  "tabIds": [
+   "file-1",
+   "file-2",
+   "file-3",
+   "file-4",
+   "file-5",
+   "file-6",
+   "file-7"
+  ],
+  "activeId": "file-1",
+  "activeKind": "file",
+  "activeText": "readme.md",
+  "errorText": "",
+  "errorCode": null,
+  "animatedLines": [],
+  "lineText": {},
+  "expandButton": false,
+  "debug": {
+   "expanded": true
+  }
+ },
+ "checks": [
+  {
+   "name": "[relative] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vrel",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 599,
+      "y": 222
+     }
+    ]
+   }
+  },
+  {
+   "name": "[relative] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[relative] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[relative] active file tab is readme.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[relative] preview shows the referenced file's contents (V1-README-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY"
+   }
+  },
+  {
+   "name": "[relative] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md"
+   }
+  },
+  {
+   "name": "[relative] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[relative] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-1",
+    "activeIdRepeat": "file-1",
+    "tabCountAfter": 1,
+    "tabCountRepeat": 1,
+    "fileTabCountAfter": 1,
+    "fileTabCountRepeat": 1,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vrel",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 426,
+      "y": 222
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[absolute] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vabs",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 439
+     }
+    ]
+   }
+  },
+  {
+   "name": "[absolute] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[absolute] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[absolute] active file tab is abs.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "abs.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[absolute] preview shows the referenced file's contents (V1-ABS-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nabs.md\nMarkdown\nCode\nPlain text\nAbs target\n\nV1-ABS-BODY"
+   }
+  },
+  {
+   "name": "[absolute] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md",
+      "options": null,
+      "result": "file-2"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md"
+   }
+  },
+  {
+   "name": "[absolute] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[absolute] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-2",
+    "activeIdRepeat": "file-2",
+    "tabCountAfter": 2,
+    "tabCountRepeat": 2,
+    "fileTabCountAfter": 2,
+    "fileTabCountRepeat": 2,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/abs.md",
+      "options": null,
+      "result": "file-2"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vabs",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 439
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[space-encoded] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vspace",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 456,
+      "y": 656
+     }
+    ]
+   }
+  },
+  {
+   "name": "[space-encoded] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[space-encoded] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[space-encoded] active file tab is with space.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "with space.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[space-encoded] preview shows the referenced file's contents (V1-SPACE-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nwith space.md\nMarkdown\nCode\nPlain text\nSpace target\n\nV1-SPACE-BODY"
+   }
+  },
+  {
+   "name": "[space-encoded] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/with%20space.md",
+      "options": null,
+      "result": "file-3"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/with%20space.md"
+   }
+  },
+  {
+   "name": "[space-encoded] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[space-encoded] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-3",
+    "activeIdRepeat": "file-3",
+    "tabCountAfter": 3,
+    "tabCountRepeat": 3,
+    "fileTabCountAfter": 3,
+    "fileTabCountRepeat": 3,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/with%20space.md",
+      "options": null,
+      "result": "file-3"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vspace",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 456,
+      "y": 656
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[hash-question] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vhash",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 447,
+      "y": 696
+     }
+    ]
+   }
+  },
+  {
+   "name": "[hash-question] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[hash-question] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[hash-question] active file tab is hash#q?.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[hash-question] preview shows the referenced file's contents (V1-HASH-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHash target\n\nV1-HASH-BODY"
+   }
+  },
+  {
+   "name": "[hash-question] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/hash%23q%3F.md",
+      "options": null,
+      "result": "file-4"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/hash%23q%3F.md"
+   }
+  },
+  {
+   "name": "[hash-question] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[hash-question] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-4",
+    "activeIdRepeat": "file-4",
+    "tabCountAfter": 4,
+    "tabCountRepeat": 4,
+    "fileTabCountAfter": 4,
+    "fileTabCountRepeat": 4,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/hash%23q%3F.md",
+      "options": null,
+      "result": "file-4"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vhash",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 447,
+      "y": 696
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[cyrillic] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vcyr",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 696
+     }
+    ]
+   }
+  },
+  {
+   "name": "[cyrillic] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[cyrillic] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[cyrillic] active file tab is кириллица.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "кириллица.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[cyrillic] preview shows the referenced file's contents (V1-CYR-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nкириллица.md\nMarkdown\nCode\nPlain text\nCyrillic target\n\nV1-CYR-BODY"
+   }
+  },
+  {
+   "name": "[cyrillic] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/%D0%BA%D0%B8%D1%80%D0%B8%D0%BB%D0%BB%D0%B8%D1%86%D0%B0.md",
+      "options": null,
+      "result": "file-5"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/%D0%BA%D0%B8%D1%80%D0%B8%D0%BB%D0%BB%D0%B8%D1%86%D0%B0.md"
+   }
+  },
+  {
+   "name": "[cyrillic] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[cyrillic] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-5",
+    "activeIdRepeat": "file-5",
+    "tabCountAfter": 5,
+    "tabCountRepeat": 5,
+    "fileTabCountAfter": 5,
+    "fileTabCountRepeat": 5,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/%D0%BA%D0%B8%D1%80%D0%B8%D0%BB%D0%BB%D0%B8%D1%86%D0%B0.md",
+      "options": null,
+      "result": "file-5"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcyr",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 431,
+      "y": 696
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[line-colon] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vcolon4",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 445,
+      "y": 696
+     }
+    ]
+   }
+  },
+  {
+   "name": "[line-colon] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[line-colon] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[line-colon] active file tab is lines.txt with renderer text",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[line-colon] preview shows the referenced file's contents (V1-line-4)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30"
+   }
+  },
+  {
+   "name": "[line-colon] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 4
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt"
+   }
+  },
+  {
+   "name": "[line-colon] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[line-colon] line link targets line 4 (params.line, [data-line=4], dshr-line-band, text)",
+   "ok": true,
+   "detail": {
+    "options": {
+     "params": {
+      "line": 4
+     }
+    },
+    "animatedLines": [
+     "4"
+    ],
+    "lineText": "V1-line-4"
+   }
+  },
+  {
+   "name": "[line-colon] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-6",
+    "activeIdRepeat": "file-6",
+    "tabCountAfter": 6,
+    "tabCountRepeat": 6,
+    "fileTabCountAfter": 6,
+    "fileTabCountRepeat": 6,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 4
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcolon4",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 445,
+      "y": 696
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[line-hash] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vhash9",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 520,
+      "y": 479
+     }
+    ]
+   }
+  },
+  {
+   "name": "[line-hash] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[line-hash] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[line-hash] active file tab is lines.txt with renderer text",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[line-hash] preview shows the referenced file's contents (V1-line-9)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\nlines.txt\n1\nV1-line-1\n2\nV1-line-2\n3\nV1-line-3\n4\nV1-line-4\n5\nV1-line-5\n6\nV1-line-6\n7\nV1-line-7\n8\nV1-line-8\n9\nV1-line-9\n10\nV1-line-10\n11\nV1-line-11\n12\nV1-line-12\n13\nV1-line-13\n14\nV1-line-14\n15\nV1-line-15\n16\nV1-line-16\n17\nV1-line-17\n18\nV1-line-18\n19\nV1-line-19\n20\nV1-line-20\n21\nV1-line-21\n22\nV1-line-22\n23\nV1-line-23\n24\nV1-line-24\n25\nV1-line-25\n26\nV1-line-26\n27\nV1-line-27\n28\nV1-line-28\n29\nV1-line-29\n30\nV1-line-30"
+   }
+  },
+  {
+   "name": "[line-hash] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 9
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt"
+   }
+  },
+  {
+   "name": "[line-hash] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[line-hash] line link targets line 9 (params.line, [data-line=9], dshr-line-band, text)",
+   "ok": true,
+   "detail": {
+    "options": {
+     "params": {
+      "line": 9
+     }
+    },
+    "animatedLines": [
+     "9"
+    ],
+    "lineText": "V1-line-9"
+   }
+  },
+  {
+   "name": "[line-hash] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-6",
+    "activeIdRepeat": "file-6",
+    "tabCountAfter": 6,
+    "tabCountRepeat": 6,
+    "fileTabCountAfter": 6,
+    "fileTabCountRepeat": 6,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/lines.txt",
+      "options": {
+       "params": {
+        "line": 9
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vhash9",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 520,
+      "y": 479
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[line-code] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vcode7",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 451,
+      "y": 479
+     }
+    ]
+   }
+  },
+  {
+   "name": "[line-code] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[line-code] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[line-code] active file tab is code.py with renderer code",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "code.py",
+    "renderer": "code",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[line-code] preview shows the referenced file's contents (v1_line_7)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/\ncode.py\nCode\nPlain text\npython\nCopy\n1\ndef v1_line_1(): return 1\n2\ndef v1_line_2(): return 2\n3\ndef v1_line_3(): return 3\n4\ndef v1_line_4(): return 4\n5\ndef v1_line_5(): return 5\n6\ndef v1_line_6(): return 6\n7\ndef v1_line_7(): return 7\n8\ndef v1_line_8(): return 8\n9\ndef v1_line_9(): return 9\n10\ndef v1_line_10(): return 10\n11\ndef v1_line_11(): return 11\n12\ndef v1_line_12(): return 12\n13\ndef v1_line_13(): return 13\n14\ndef v1_line_14(): return 14\n15\ndef v1_line_15(): return 15\n16\ndef v1_line_16(): return 16\n17\ndef v1_line_17(): return 17\n18\ndef v1_line_18(): return 18\n19\ndef v1_line_19(): return 19\n20\ndef v1_line_20(): return 20\n21\ndef v1_line_21(): return 21\n22\ndef v1_line_22(): return "
+   }
+  },
+  {
+   "name": "[line-code] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/code.py",
+      "options": {
+       "params": {
+        "line": 7
+       }
+      },
+      "result": "file-7"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/code.py"
+   }
+  },
+  {
+   "name": "[line-code] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[line-code] line link targets line 7 (params.line, [data-line=7], dshr-line-band, text)",
+   "ok": true,
+   "detail": {
+    "options": {
+     "params": {
+      "line": 7
+     }
+    },
+    "animatedLines": [
+     "7"
+    ],
+    "lineText": "def v1_line_7(): return 7"
+   }
+  },
+  {
+   "name": "[line-code] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-7",
+    "activeIdRepeat": "file-7",
+    "tabCountAfter": 7,
+    "tabCountRepeat": 7,
+    "fileTabCountAfter": 7,
+    "fileTabCountRepeat": 7,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/nested/code.py",
+      "options": {
+       "params": {
+        "line": 7
+       }
+      },
+      "result": "file-7"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vcode7",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 451,
+      "y": 479
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "a real mouse click on [data-collapse-sidebar] closes the visible right sidebar",
+   "ok": false,
+   "detail": {
+    "before": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "after": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "clicked": {
+     "x": 1422,
+     "y": 22,
+     "w": 24,
+     "h": 24,
+     "count": 1,
+     "rects": [
+      [
+       1410,
+       10,
+       24,
+       24
+      ]
+     ],
+     "outer": "<button type=\"button\" aria-label=\"Collapse right sidebar\" title=\"Collapse right sidebar\" data-collapse-sidebar=\"1\" style=\"display: inline-flex; align-items: cen",
+     "hit": {
+      "tag": "BUTTON",
+      "cls": "",
+      "text": "Market",
+      "chain": [
+       "BUTTON.",
+       "DIV.",
+       "DIV.",
+       "DIV.",
+       "BODY."
+      ],
+      "isSelf": false
+     },
+     "scroll": {
+      "stripScrollLeft": 0,
+      "stripScrollWidth": 648,
+      "winScrollX": 0,
+      "docScrollWidth": 1440,
+      "innerWidth": 1440
+     }
+    },
+    "lastClick": {
+     "target": "BUTTON",
+     "targetClass": "",
+     "targetText": "Market",
+     "closestButton": "Market",
+     "detail": 1,
+     "isTrusted": true
+    },
+    "toolbar": {
+     "toolbarPresent": true,
+     "toolbarRect": [
+      1231,
+      10,
+      197,
+      24
+     ],
+     "toolbarButtons": [
+      {
+       "rect": [
+        1231,
+        10,
+        65,
+        24
+       ],
+       "text": "Settings",
+       "id": "dshr-open-settings"
+      },
+      {
+       "rect": [
+        1302,
+        10,
+        61,
+        24
+       ],
+       "text": "Plugins",
+       "id": "dshr-open-plugins"
+      },
+      {
+       "rect": [
+        1369,
+        10,
+        59,
+        24
+       ],
+       "text": "Market",
+       "id": "dshr-open-market"
+      }
+     ],
+     "panelsRoot": {
+      "zIndex": "2147483640",
+      "position": "fixed"
+     },
+     "collapseRect": [
+      1410,
+      10,
+      24,
+      24
+     ],
+     "fullscreenRect": [
+      1383,
+      10,
+      24,
+      24
+     ],
+     "topElementAtCollapseCenter": {
+      "tag": "BUTTON",
+      "id": "dshr-open-market",
+      "text": "Market"
+     },
+     "collapseIsTopAtCenter": false
+    }
+   }
+  },
+  {
+   "name": "the [data-collapse-sidebar] handler itself collapses when invoked directly (control is covered by #dshr-official-toolbar)",
+   "ok": true,
+   "detail": {
+    "after": null
+   }
+  },
+  {
+   "name": "[after-collapse-relative] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vclosenotes",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 647,
+      "y": 479
+     }
+    ]
+   }
+  },
+  {
+   "name": "[after-collapse-relative] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[after-collapse-relative] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[after-collapse-relative] active file tab is readme.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[after-collapse-relative] preview shows the referenced file's contents (V1-README-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY"
+   }
+  },
+  {
+   "name": "[after-collapse-relative] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md"
+   }
+  },
+  {
+   "name": "[after-collapse-relative] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[after-collapse-relative] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-1",
+    "activeIdRepeat": "file-1",
+    "tabCountAfter": 7,
+    "tabCountRepeat": 7,
+    "fileTabCountAfter": 7,
+    "fileTabCountRepeat": 7,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vclosenotes",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 473,
+      "y": 479
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "a single click on a chat file link re-expands the collapsed sidebar and keeps the file tabs",
+   "ok": true,
+   "detail": {
+    "collapseFileTabs": 7,
+    "reopened": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "reopenedFileTabs": 7,
+    "activeText": "readme.md"
+   }
+  },
+  {
+   "name": "file-link tabs are restored from storage by a hard reload before any click",
+   "ok": true,
+   "detail": {
+    "beforeReloadFileTabs": 7,
+    "restoredFileTabs": 7,
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] exactly one trusted single click (detail=1) landed on the fileLink button",
+   "ok": true,
+   "detail": {
+    "clicks": [
+     {
+      "text": "vnotes2",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 469,
+      "y": 696
+     }
+    ]
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    },
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "debug": {
+     "expanded": true
+    }
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] document preview is visible inside the viewport",
+   "ok": true,
+   "detail": {
+    "previewRect": {
+     "x": 792,
+     "y": 45,
+     "w": 648,
+     "h": 855,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] active file tab is readme.md with renderer markdown",
+   "ok": true,
+   "detail": {
+    "activeKind": "file",
+    "activeText": "readme.md",
+    "renderer": "markdown",
+    "errorText": ""
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] preview shows the referenced file's contents (V1-README-BODY)",
+   "ok": true,
+   "detail": {
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/\nreadme.md\nMarkdown\nCode\nPlain text\nVerify README\n\nV1-README-BODY"
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] sidebarRight.openResource called once with the Python-computed address",
+   "ok": true,
+   "detail": {
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "expected": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md"
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] no page errors / unhandled rejections / console.error",
+   "ok": true,
+   "detail": {
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "[after-hard-reload-relative] second single click reuses the same tab without duplicate",
+   "ok": true,
+   "detail": {
+    "activeIdAfter": "file-1",
+    "activeIdRepeat": "file-1",
+    "tabCountAfter": 7,
+    "tabCountRepeat": 7,
+    "fileTabCountAfter": 7,
+    "fileTabCountRepeat": 7,
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a29809-c53e-71cd-8bed-ed9c9bb8f03e//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-verify-6ho1977w/workspace/verify/readme.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "text": "vnotes2",
+      "detail": 1,
+      "isTrusted": true,
+      "button": 0,
+      "x": 469,
+      "y": 696
+     }
+    ],
+    "errors": [],
+    "consoleErrors": []
+   }
+  },
+  {
+   "name": "after a hard reload one click on [vnotes2] still opens the visible right sidebar",
+   "ok": true,
+   "detail": {
+    "sidebarRect": {
+     "x": 792,
+     "y": 0,
+     "w": 648,
+     "h": 900,
+     "right": 1440,
+     "bottom": 900,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "intersectsViewport": true,
+     "shown": true
+    }
+   }
+  }
+ ],
+ "summary": {
+  "passed": 87,
+  "total": 88,
+  "failed": 1
+ },
+ "ok": false
+}

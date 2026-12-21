@@ -1,0 +1,30 @@
+date: 2026-12-21 18:50:22 MSK
+HEAD: 514b7ebcce281399f4612d7ebfb45a76170b42b2
+dirty paths: 116
+d990cbb74abe9fa46662997fb050755a1023feabc184544e33942c4bbff7ba4b  2026-12-21 18:24:07  262894552  target/debug/dshr
+a2980cb937e6457082462b5965996bc7650eeca2b3bea2ad14354461fd2c86f1  2026-12-21 18:47:39  70332560  target/release/dshr
+487d04baf7523f4b939e2b233e0f5a7a2e69041083a7e23102d163d525232e6d  2026-12-21 18:47:50  17883424  target/release/dshr-desktop
+a2980cb937e6457082462b5965996bc7650eeca2b3bea2ad14354461fd2c86f1  2026-12-21 18:47:57  70332560  dist/dshr
+02dcf9b151ffdd3abb85c76c7057d0fd0fd8b426fc34bd7e94fc8066b9ef2b46  2026-12-21 18:47:51  69923808  dist/dshr.app/Contents/MacOS/dshr
+2ba61b762f73c2a8e11de3150380aeb5216140afd379b02049273b3849d5c1a6  2026-12-21 18:47:51  17779600  dist/dshr.app/Contents/MacOS/dshr-desktop
+02dcf9b151ffdd3abb85c76c7057d0fd0fd8b426fc34bd7e94fc8066b9ef2b46  2026-12-21 18:47:51  69923808  /Applications/Dark Harness.app/Contents/MacOS/dshr
+2ba61b762f73c2a8e11de3150380aeb5216140afd379b02049273b3849d5c1a6  2026-12-21 18:47:51  17779600  /Applications/Dark Harness.app/Contents/MacOS/dshr-desktop
+
+== codesign verify installed ==
+OK
+== bundle diff dist vs installed ==
+bundle-identical
+== sources newer than target/debug/dshr ==
+== sources newer than target/release/dshr ==
+== sources newer than installed desktop binary ==
+== versions ==
+dshr 0.3.0
+dshr 0.3.0
+dshr 0.3.0
+dshr 0.3.0
+== markers (target/debug | dist/dshr | installed) ==
+dshr-official-toolbar-inset: 2 | 2 | 2
+ui-settings-general: 8 | 8 | 8
+settings-panels.js: 2 | 2 | 2
+deepseek-chat-import: 9 | 8 | 8
+config.revision.pending: 1 | 1 | 1

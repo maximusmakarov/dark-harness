@@ -1,0 +1,71 @@
+{
+ "binary": "/Users/maksim/DeepSeekHarnessRust/target/debug/dshr",
+ "head": null,
+ "session": null,
+ "at_mention": {
+  "listboxes": 0,
+  "options": [],
+  "popupText": "",
+  "composerText": "@",
+  "loadedHasReference": false,
+  "draftAfterClear": ""
+ },
+ "tool_result": {
+  "bodyHasToolLinkText": false,
+  "bodyHasBashText": false,
+  "fileLinkButtons": [
+   "toolanswer"
+  ],
+  "toolNodes": [
+   "user",
+   "turn-process",
+   "tool-call",
+   "assistant-step",
+   "turn-tail"
+  ],
+  "flowKinds": [
+   "user",
+   "turn-process",
+   "tool-call",
+   "assistant-step",
+   "turn-tail"
+  ],
+  "toolText": "",
+  "chatTextSample": "Dark Harness\n0.3.0-rc.4-63fc956\nNew Session\nWorkspaces\nworkspace\nUntitled\nnow\nrun the tool probe\n12:57\nCompleted\nCompleted in 1s\n\nMARKER-TOOLDONE tool call finished toolanswer\n\n12:57\nMessage or run a task, / commands, @ files or sessions\nPreset\nCoding\nAccess\nFull access\nSettings\nPlugins\nMarket\nServer is running in Full access mode: tools run outside the sandbox and shell approvals are auto-approved.\nFull access is active for this session: commands run without the sandbox and approvals are skipped."
+ },
+ "post_tool_link": {
+  "found": true,
+  "x": 783.21875,
+  "y": 218,
+  "w": 99.15625,
+  "h": 28,
+  "title": "notes.md",
+  "cls": "G5Nw3G_fileMention G5Nw3G_fileLink",
+  "after": {
+   "sidebarPresent": true,
+   "activeText": "notes.md",
+   "renderer": "markdown",
+   "errorCode": null
+  }
+ },
+ "tool_node_detail": {
+  "outer": "<div class=\"EvIC1a_flowItem\" data-chat-anchor-key=\"9:tool-callcall_surface\" data-chat-flow-key=\"9:tool-callcall_surface\" data-chat-paging-anchor=\"true\" data-chat-node-key=\"9:tool-callcall_surface\" data-chat-flow-kind=\"tool-call\" data-chat-turn=\"1\" data-turn-process-member=\"true\" data-turn-process-hidden=\"true\" hidden=\"until-found\"><div data-plugin=\"\" data-slot=\"conversation.chat.node\" style=\"display: contents;\"><div class=\"foRYiq_root\"><button type=\"button\" class=\"foRYiq_toggle\">▸ Unknown surface event: tool-call</button></div></div></div>",
+  "text": "",
+  "buttons": [
+   ""
+  ],
+  "hidden": false,
+  "display": "block",
+  "rect": {
+   "w": 436,
+   "h": 0,
+   "top": 216
+  }
+ },
+ "tool_result_after_click": {
+  "bodyHasToolLinkText": false,
+  "bodyHasBashText": false,
+  "toolText": "",
+  "toolNodeText": ""
+ }
+}

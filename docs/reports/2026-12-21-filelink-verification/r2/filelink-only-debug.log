@@ -1,0 +1,42 @@
+PASS I1: one real click on chat markdown file link [relative] reveals [data-sidebar-right] with notes.md in the markdown renderer
+PASS I1: chat file link [relative] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [relative] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [absolute] reveals [data-sidebar-right] with deep.md in the markdown renderer
+PASS I1: chat file link [absolute] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [absolute] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [space-encoded] reveals [data-sidebar-right] with dir with space.md in the markdown renderer
+PASS I1: chat file link [space-encoded] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [space-encoded] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [hash-question] reveals [data-sidebar-right] with hash#q?.md in the markdown renderer
+PASS I1: chat file link [hash-question] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [hash-question] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [cyrillic] reveals [data-sidebar-right] with файл.md in the markdown renderer
+PASS I1: chat file link [cyrillic] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [cyrillic] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [line-colon] reveals [data-sidebar-right] with lines.txt in the text renderer
+PASS I1: chat line link [line-colon] reaches text line 3 with the line band
+PASS I1: chat file link [line-colon] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [line-colon] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [line-hash] reveals [data-sidebar-right] with lines.txt in the text renderer
+PASS I1: chat line link [line-hash] reaches text line 5 with the line band
+PASS I1: chat file link [line-hash] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [line-hash] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [line-code] reveals [data-sidebar-right] with code.rs in the code renderer
+PASS I1: chat line link [line-code] reaches code line 7 with the line band
+PASS I1: chat file link [line-code] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [line-code] reuses the same tab (no duplicate)
+PASS I1: [data-collapse-sidebar] is the topmost element at its centre (not covered by #dshr-official-toolbar)
+PASS I1: [data-fullscreen-toggle] is the topmost element at its centre (not covered by #dshr-official-toolbar)
+PASS I1: a real single click on [data-fullscreen-toggle] enters fullscreen and a second real click returns to push
+PASS I1: a real single click on [data-collapse-sidebar] closes the visible right sidebar
+PASS I1: one real click on chat markdown file link [after-collapse-relative] reveals [data-sidebar-right] with notes.md in the markdown renderer
+PASS I1: chat file link [after-collapse-relative] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [after-collapse-relative] reuses the same tab (no duplicate)
+PASS I1: a chat file link click re-expands the collapsed sidebar and keeps its tabs
+PASS I1: chat file-link tabs survive a hard reload before any click
+PASS I1: one real click on chat markdown file link [after-hard-reload-relative] reveals [data-sidebar-right] with notes.md in the markdown renderer
+PASS I1: chat file link [after-hard-reload-relative] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [after-hard-reload-relative] reuses the same tab (no duplicate)
+PASS I1: after a hard reload one click on chat file link [notes2] still opens the visible right sidebar
+filelink-e2e: 40/40 checks passed
+EXIT:0

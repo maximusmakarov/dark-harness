@@ -15,7 +15,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use axum::response::sse::{Event, KeepAlive, Sse};
-use dshr_agent::TurnPreset;
+use dshr_agent::{PermissionMode, TurnPreset};
 use dshr_llm::{ContentBlock, Role, Usage};
 use dshr_session::SessionEvent;
 use serde::Deserialize;
@@ -70,9 +70,26 @@ pub(crate) async fn create_session(
         .as_str()
         .and_then(TurnPreset::from_key)
         .unwrap_or(TurnPreset::Coding);
+    // New sessions start with the Settings default access
+    // (`permission.defaultPreset`); the server-wide read-only mode still wins.
+    let default_access = if state.config.mode == PermissionMode::ReadOnly {
+        Some("read_only")
+    } else if state.config.mode == PermissionMode::DangerFull
+        && !crate::host_settings::permission_default_explicit(&state.config.home)
+    {
+        // Untouched fresh-home default on a --danger server: leave access unset
+        // so the session inherits the server mode (existing access contract).
+        None
+    } else {
+        Some(crate::host_settings::permission_default_access(&state.config.home))
+    };
     session = state
         .store
-        .set_permission(session.header.id.as_str(), Some(default_preset.key()), None)
+        .set_permission(
+            session.header.id.as_str(),
+            Some(default_preset.key()),
+            default_access,
+        )
         .map_err(not_found)?;
     if let Some(title) = &body.title {
         session = state
@@ -316,6 +333,10 @@ pub(crate) async fn get_session(
         "session": session.header,
         "system_prompt": system_prompt,
         "messages": session.derive_messages(),
+        // Terminal outcome per journal turn: the derived messages cannot tell
+        // a failed/cancelled/interrupted turn from a completed one (I3-04,
+        // I3-10). The shell maps these onto `turn/end` reasons.
+        "turn_results": turn_results(&session),
         "usage": {
             "input_tokens": usage.input_tokens,
             "output_tokens": usage.output_tokens,
@@ -326,6 +347,80 @@ pub(crate) async fn get_session(
             "llm_ms": llm_ms,
         },
     })))
+}
+
+/// One entry per journal turn that has a terminal `turn_end`:
+/// `{turn, reason: "completed"|"aborted"|"interrupted"|"error", error?}`.
+/// `reason` values follow the official transcript vocabulary consumed by
+/// `ui-chat`; an `assistant_attempt` error becomes the visible message.
+fn turn_results(session: &dshr_session::Session) -> Vec<Value> {
+    use dshr_session::SessionEvent as E;
+    use dshr_session::TurnEndReason;
+
+    let mut ordinals: HashMap<String, usize> = HashMap::new();
+    let mut next_ordinal = 0_usize;
+    let mut attempts: HashMap<String, String> = HashMap::new();
+    let mut results = Vec::new();
+    for event in &session.events {
+        match event {
+            E::TurnStart { turn, .. } => {
+                let key = turn.as_str().to_owned();
+                if !ordinals.contains_key(&key) {
+                    next_ordinal += 1;
+                    ordinals.insert(key, next_ordinal);
+                }
+            }
+            E::AssistantAttempt { turn, error, .. } => {
+                attempts.insert(turn.as_str().to_owned(), error.clone());
+            }
+            E::TurnEnd { turn, reason, .. } => {
+                let key = turn.as_str().to_owned();
+                let ordinal = ordinals.get(&key).copied().unwrap_or(0);
+                let attempt = attempts.get(&key).cloned().unwrap_or_default();
+                let value = match reason {
+                    TurnEndReason::Completed => {
+                        json!({"turn": ordinal, "reason": "completed"})
+                    }
+                    TurnEndReason::Cancelled => json!({"turn": ordinal, "reason": "aborted"}),
+                    TurnEndReason::MaxSteps => json!({
+                        "turn": ordinal,
+                        "reason": "error",
+                        "error": {
+                            "message": "maximum steps reached; the turn stopped early",
+                            "code": "MAX_STEPS",
+                        },
+                    }),
+                    TurnEndReason::Error => {
+                        if attempt.starts_with(crate::reconcile::INTERRUPTED_PREFIX) {
+                            json!({"turn": ordinal, "reason": "interrupted"})
+                        } else {
+                            let message = if attempt.trim().is_empty() {
+                                "the model request failed".to_owned()
+                            } else {
+                                attempt
+                            };
+                            let lowered = message.to_ascii_lowercase();
+                            let code = if lowered.contains("timeout") || lowered.contains("timed out") {
+                                "TIMEOUT"
+                            } else if lowered.contains("cancel") {
+                                "CANCELLED"
+                            } else {
+                                "TURN_ERROR"
+                            };
+                            json!({
+                                "turn": ordinal,
+                                "reason": "error",
+                                "error": {"message": message, "code": code},
+                            })
+                        }
+                    }
+                };
+                results.push(value);
+            }
+            _ => {}
+        }
+    }
+    results
 }
 
 pub(crate) async fn internal_agents(

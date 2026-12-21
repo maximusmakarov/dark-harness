@@ -565,6 +565,9 @@ fn runtime_body(shell: bool, _probe: bool) -> Vec<u8> {
             include_bytes!("../assets/vendor/ui-subagent/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-trajectory/client.js").as_slice(),
             include_bytes!("../assets/vendor/ui-workflow-run/client.js").as_slice(),
+            // The official Settings shell (ui-settings-general) — modal, navigation,
+            // General groups/rows and section factory (I1).
+            include_bytes!("../assets/vendor/ui-settings-general/client.js").as_slice(),
         ] {
             body.extend_from_slice(extra);
             body.push(b'\n');

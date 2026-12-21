@@ -1,0 +1,16 @@
+after link0: sidebar=648 tabs=1
+after link1: sidebar=648 tabs=2
+after link2: sidebar=648 tabs=3
+after link3: sidebar=648 tabs=4
+after link4: sidebar=648 tabs=5
+after link5: sidebar=648 tabs=6
+after link6: sidebar=648 tabs=7
+strip: {"strip": {"rect": [792, 0, 648, 45], "scrollWidth": 648, "clientWidth": 648, "overflow": "hidden", "scrollLeft": 0}, "controls": [{"attr": "add", "rect": [1240, 10, 24, 24], "text": "+"}, {"attr": "fullscreen", "rect": [1383, 10, 24, 24], "text": ""}, {"attr": "collapse", "rect": [1410, 10, 24, 24], "text": ""}], "tabs": [{"kind": "file", "id": null, "rect": [798, 10, 61, 24]}, {"kind": "file", "id": "file-1", "rect": [798, 10, 39, 24]}, {"kind": "file", "id": null, "rect": [862, 10, 61, 24]}, {"kind": "file", "id": "file-2", "rect": [862, 10, 39, 24]}, {"kind": "file", "id": null, "rect": [925, 10, 60, 24]}, {"kind": "file", "id": "file-3", "rect": [925, 10, 38, 24]}, {"kind": "file", "id": null, "rect": [988, 10, 61, 24]}, {"kind": "file", "id": "file-4", "rect": [988, 10, 39, 24]}, {"kind": "file", "id": null, "rect": [1052, 10, 61, 24]}, {"kind": "file", "id": "file-5", "rect": [1052, 10, 39, 24]}, {"kind": "file", "id": null, "rect": [1116, 10, 57, 24]}, {"kind": "file", "id": "file-6", "rect": [1116, 10, 35, 24]}, {"kind": "file", "id": null, "rect": [1176, 10, 61, 24]}, {"kind": "file", "id": "file-7", "rect": [1176, 10, 39, 24]}], "allCollapse": 1, "innerWidth": 1440}
+collapse click target: {"x": 1422, "y": 22, "w": 24, "h": 24, "outer": "<button type=\"button\" aria-label=\"Collapse right sidebar\" title=\"Collapse right sidebar\" data-collapse-sidebar=\"1\" style=\"display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0px; border-width: medium; border-style: none; border-color: currentcolor;", "hit": {"tag": "BUTTON", "cls": "", "text": "Market", "chain": ["BUTTON.", "DIV.", "DIV.", "DIV.", "BODY.", "HTML."]}, "collapseHitsTarget": false, "stripScrollLeft": 0}
+after real click: lastClick= {"target": "BUTTON", "targetClass": "", "targetText": "Market", "closestButton": "Market", "detail": 1, "isTrusted": true} sidebarShown= True
+Traceback (most recent call last):
+  File "/Users/maksim/DeepSeekHarnessRust/docs/reports/2026-12-21-filelink-verification/debug_collapse.py", line 164, in <module>
+    print("after JS .click(): shown=", out["collapseAfterJsClick"].get("sidebarRect", {}).get("shown"), flush=True)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'get'
+EXIT:1

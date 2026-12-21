@@ -1,10 +1,18 @@
 //! DSH format-1 plugin market indexes: source management, index listing,
 //! search and install validation against a local HTTP index server.
+//!
+//! TLA model: `formal/MarketInstall.tla` — `ErrorNotSticky` (bounded negative
+//! TTL / refresh bypass), `OriginTruthful`, `PreviewFromSelected`,
+//! `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`,
+//! `ScriptsOnlyWithOptIn`, `NoFalseInstalled`; liveness
+//! `RetryEventuallySucceeds`, `InstallEventuallyDecided`
+//! (`MarketInstall.cfg`, `MarketInstallLive.cfg`).
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -734,4 +742,281 @@ async fn serves_local_git_index_with_ref_and_path() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["version"], "1.0.0");
+}
+
+/// Serves a scripted sequence of HTTP responses on loopback and counts hits.
+/// After the script is exhausted the last response repeats.
+fn serve_scripted_index(responses: Vec<(u16, String)>) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let address = listener.local_addr().expect("addr");
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_thread = Arc::clone(&hits);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer);
+            let attempt = hits_thread.fetch_add(1, Ordering::SeqCst);
+            let (status, body) = responses
+                .get(attempt)
+                .or_else(|| responses.last())
+                .cloned()
+                .unwrap_or((502, String::new()));
+            let reason = match status {
+                200 => "OK",
+                502 => "Bad Gateway",
+                _ => "Error",
+            };
+            let response = format!(
+                "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    (format!("http://{address}/index.json"), hits)
+}
+
+#[tokio::test]
+async fn transient_index_failure_is_not_sticky_and_retry_forces_a_fetch() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let (index_url, hits) =
+        serve_scripted_index(vec![(502, "Bad Gateway".to_owned()), (200, sample_index())]);
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // The first search hits the upstream and fails.
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    // A duplicate inside the bounded negative window reuses the failure
+    // without another upstream request (the log reports cache=hit).
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    // The upstream is healthy again: Retry (refresh=true) bypasses the cached
+    // failure immediately and returns the plugin list.
+    let (status, body) = search(&app, &index_url, &[("refresh", "true")]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+    assert_eq!(plugin_names(&body), vec!["dsh-plugin-foo", "@team/dsh-bar"]);
+    assert_eq!(body["total"], 2);
+    // The refreshed success is cached for the normal TTL.
+    let (status, _) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+
+    // Preview never acts on a cached failure: a search stores the short-lived
+    // error, then preview fetches the now-healthy upstream again.
+    let (hot_url, hot_hits) =
+        serve_scripted_index(vec![(502, "Bad Gateway".to_owned()), (200, sample_index())]);
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [hot_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = search(&app, &hot_url, &[]).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(hot_hits.load(Ordering::SeqCst), 1);
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": hot_url, "name": "dsh-plugin-foo", "version": "1.1.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(hot_hits.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn index_listing_reports_the_error_and_refresh_recovers() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let (index_url, hits) =
+        serve_scripted_index(vec![(502, "Bad Gateway".to_owned()), (200, sample_index())]);
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["indexes"][0]["error"].is_string(), "{body}");
+    assert!(body["indexes"][0]["message"].is_string(), "{body}");
+    assert_eq!(body["indexes"][0]["plugin_count"], 0);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+    // The UI Retry calls /indexes?refresh=true and bypasses the negative cache.
+    let (status, body) = call(&app, "GET", "/v1/plugins/market/indexes?refresh=true", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["indexes"][0]["error"].is_null(), "{body}");
+    assert_eq!(body["indexes"][0]["title"], "Test market");
+    assert_eq!(body["indexes"][0]["plugin_count"], 2);
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn market_fetch_errors_are_localized() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("config.yaml"),
+        "ui:\n  language: ru\nplugins:\n  allow_insecure_market_indexes: true\n",
+    )
+    .expect("config");
+    let (index_url, _hits) = serve_scripted_index(vec![(502, "Bad Gateway".to_owned())]);
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(
+        body["error"],
+        json!(format!("{index_url} answered HTTP 502"))
+    );
+    let message = body["message"].as_str().expect("localized message");
+    assert!(message.contains("ответил HTTP 502"), "{message}");
+    assert!(body["message_key"].is_string(), "{body}");
+}
+
+#[tokio::test]
+async fn failed_install_returns_an_honest_error_with_output() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let (index_url, _hits) = serve_scripted_index(vec![(200, sample_index())]);
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": index_url, "name": "dsh-plugin-foo", "version": "1.1.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // In this integration test the server's `current_exe()` is the test
+    // harness, not the dshr CLI, so the spawned installer exits nonzero.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "dsh-plugin-foo",
+            "version": "1.1.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["ok"], false, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .expect("error")
+            .contains("plugin install command failed"),
+        "{body}"
+    );
+    assert!(
+        body["message"]
+            .as_str()
+            .expect("message")
+            .contains("dsh-plugin-foo 1.1.0"),
+        "{body}"
+    );
+    assert!(
+        body["message"].as_str().expect("message").contains("101"),
+        "{body}"
+    );
+    assert!(body["output"].is_string(), "{body}");
+}
+
+/// I4 MarketInstall: an install without explicit confirmation is refused
+/// before any installer runs (`InstallRequiresConfirm`), and a version whose
+/// engines.dsh range excludes this runtime is refused before the installer
+/// (`NoIncompatibleInstall`).  Neither request spawns the CLI.
+#[tokio::test]
+async fn install_requires_confirmation_and_rejects_incompatible_versions() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let (index_url, _hits) = serve_scripted_index(vec![(200, sorting_index())]);
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "alpha",
+            "version": "1.0.0"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("explicit confirmation")),
+        "{body}"
+    );
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "incompatible",
+            "version": "2.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("engines.dsh")),
+        "{body}"
+    );
 }

@@ -9,3 +9,5 @@ The exception is the explicitly listed vendored UI and design-system components 
 The names **DeepSeek Harness** and **DeepSeek** belong to their owners. Dark Harness is not affiliated with or endorsed by DeepSeek; the name is used only to indicate the origin of the idea and compatibility.
 
 The public product name is **Dark Harness** and the repository is `https://github.com/maximusmakarov/dark-harness`. The technical identifiers `dshr`, `dshr-*` crates, `DSHR_*` variables and the `~/.dshr` directory remain historical for backward compatibility.
+
+The official DSH 0.3.0-rc.4 Settings shell is copied unmodified from the npm package `@deepseek-ai/dsh-client-ui-settings-general@0.3.0-rc.4` (MIT; repository `deepseek-ai/deepseek-harness`, tag `dsh-v0.3.0-rc.4`, commit `22a53e17f6b4c38096bfa655da76c46f2f9887b3`, path `packages/client/ui-settings-general`) and lives in `crates/server/assets/vendor/ui-settings-general/` with its license. Dark Harness-specific Settings pages (`crates/server/assets/next/settings-panels.js`) are original code contributed through the same official slot ledger, not a copy of upstream packages.

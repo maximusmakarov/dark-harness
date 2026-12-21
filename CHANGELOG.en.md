@@ -26,6 +26,156 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### TLA+: TurnDelivery, MarketInstall, SettingsWrite coverage (2026-12-22)
+
+- **Three new models and five positive configurations** in `formal/`:
+  `TurnDelivery` (turn loop: BusyExclusive, AssistantOnlyAfterStart,
+  ToolUseMatched, TerminalClean, TerminalRecorded, QueueFIFO, CancelMonotonic,
+  NoLostTurnRecord; liveness AcceptedTurnTerminal/PendingQuestionResolved under
+  Fairness; 1,891 distinct states ×2), `MarketInstall` (PreviewFromSelected,
+  InstallTargetExact, InstallRequiresConfirm, NoIncompatibleInstall,
+  ScriptsOnlyWithOptIn, NoFalseInstalled, ErrorNotSticky, OriginTruthful;
+  RetryEventuallySucceeds/InstallEventuallyDecided; 7,800 ×2) and
+  `SettingsWrite` (NoLostUpdate, ConfigRevisionAtomic, RevisionMonotonic,
+  StaleRejected, ConflictReturnsCurrent, MirrorConsistent, LockSerializes;
+  temporal RevisionNeverDecreases; 4,127). `./formal/run_tlc.sh` — 10/10 pairs
+  `all models checked`; the old state counts are unchanged.
+- **Negative controls and reachability:** the new `formal/run_negative.sh`
+  runs 16 counterexample configurations that violate the named invariant or
+  property and 20 witnesses that reach their target states (`all negative and
+  witness controls reproduced`); `Bug=` switches historical behaviour
+  (mutation set).
+- **Found and fixed through the models:** F10 — compaction/policy errors
+  returned without `turn_end` (closed by `end_with_attempt`); F11 — 300 s
+  negative cache of 502 and a false "Installed" in the market (see the market
+  section); F12 — the `config.yaml`/`config.revision` crash window (durable
+  `config.revision.pending` + read-time recovery); F13 — Models/Search writers
+  outside the lock/fence (shared `settings_lock` + `save_user_config_fenced`);
+  F14 — explicitly drawn model boundaries (time, network, bytes, fsync are not
+  modelled).
+- Docs: `docs/formal/README{,.en}.md`, `docs/formal/AUDIT{,.en}.md`,
+  `docs/testing/test-cases{,.en}.md`; report —
+  `docs/plans/2026-12-22-tla-coverage{,.en}.md`.
+
+### Settings tab parity with DeepSeek Harness 0.3.0-rc.4 (2026-12-22)
+
+- **Official Settings shell:** the hand-written General/Models/Quality/Search
+  panel is replaced by the unmodified vendored
+  `@deepseek-ai/dsh-client-ui-settings-general@0.3.0-rc.4` package (MIT,
+  attribution in `docs/ATTRIBUTION{,.en}.md`); the modal, nav, slots and
+  connection chrome are official. General: official rows (Appearance, Font
+  size, Work details, Collapse, Performance & usage, Send behavior, Keyboard
+  shortcuts, Current version) plus Dark Harness rows (Language — 8 locales,
+  Default session permission, Personalized recommendations, Enable new file
+  preview, Upload session log).
+- **Models:** providers (Account, DeepSeek API, catalog adapters, third-party
+  profiles), API key mask/Show/Replace/Clear, model rows, Add model, Restore
+  defaults, Base URL, Retry policy (inherited/transient/all, max retries,
+  codes, delay, jitter), Fetch available models, Add custom provider with a
+  discovery picker, Delete with confirmation; a 409 conflict keeps the draft
+  and applies it after refresh; keys stay write-only.
+- **Agent presets, Account, Remote connection:** real Host TurnPresets
+  (coding/plan/question/orchestration, Set as default), a conditional Account
+  section (hidden without an account credential), Remote connection on Web
+  only (QR login, pairing Approve/Deny, devices, Sign out).
+- **Plugins page:** Installed/Discover + Built-in plugin settings — Subagent
+  (limits, catalog-backed multi-select of models; runtime enforces
+  maxDepth/maxActive/enabled/allowedModels), Web search and fetch, Agent loop
+  (maxParallel → `tools.max_parallel`), Shell; Save/Reset/validation/409.
+- **Permissions:** the default `workspace-write` is applied to new sessions;
+  `danger_full` does not bypass a read-only server and requires an ack.
+- Reports — `docs/plans/2026-12-22-settings-parity{,.en}.md` and
+  `docs/plans/2026-12-22-settings-implementation{,.en}.md`.
+
+### Plugin market: loading and installation (2026-12-22)
+
+- **Root cause:** `fetch_index` cached `Err` with a 300 s TTL
+  (`plugin_index.rs`): one 502 was served from the cache for five minutes
+  (2–3 ms), and after upstream recovery the index stayed 502. The UI ignored
+  the `/indexes` error, and `install` returned HTTP 200 on `{ok:false}` while
+  the UI said "Installed".
+- **Fix:** the negative TTL is bounded to 2 s, `refresh=true` bypasses the
+  cache (`/v1/plugins/market/indexes?refresh=true`); preview/install never
+  take an error from the cache; an install failure is HTTP 500
+  `{ok:false,code,message,output}`, a 180 s timeout is HTTP 504 with
+  `kill_on_drop`; `installed_names` reads the live CordisManager.
+- **UI:** index loading shows a localized error and Retry, an index selector,
+  honest install confirmation and install output; legacy `/legacy` — Retry and
+  honest installation.
+- **Logs:** `market_failure_line`/`log_market_failure` — route, redacted url,
+  reason, cache hit/miss, duration_ms, upstream_attempt.
+- Report — `docs/plans/2026-12-22-market-fix{,.en}.md` (I2-01…I2-07).
+
+### Response latency and missing replies (2026-12-22)
+
+- **Root cause:** reqwest total timeout 120 s × 6 attempts + backoff ≈ 735 s;
+  `cancel` did not race `send()`; SSE had no attempt/retry/heartbeat;
+  compaction/policy errors returned without `turn_end`; there was no restart
+  reconciliation.
+- **Timeouts and cancellation:** per-attempt header timeout 20 s, 30 s
+  per-chunk idle (total timeout removed), default worst-case budget 167.05 s
+  ≤ 180 s (`max_retries=0` → 50 s, always → ∞); configurable via
+  `DSHR_LLM_ATTEMPT_TIMEOUT_MS` / `DSHR_LLM_STREAM_IDLE_TIMEOUT_MS`; cancel
+  races `send`/backoff/stream; `cancel` is re-checked before both Completed
+  commits → `Cancelled` + `turn_end cancelled`.
+- **Observability and termination:** SSE `attempt`/`retry`/`retry_started`/
+  `heartbeat` (1 s), official `llm/retry`/`llm/retry-started` nodes and a
+  status pill; `end_with_attempt` on every path (compaction/policy/budget);
+  `turn_results` → `turn/end` reasons; startup reconciliation closes
+  interrupted turns (`interrupted:` + `turn_end(Error)`); the persisted queue
+  drains FIFO once after terminal; structured attempt/retry/terminal logs
+  carry no failure text.
+- Protocol `TurnDelivery` and timed tests — `crates/server/tests/
+  turn_delivery.rs`; report — `docs/plans/2026-12-22-latency-fix{,.en}.md`.
+
+### Final integration (2026-12-22)
+
+- RV1–RV4 are closed (RV1-F1…F8, RV3-F1…F3, TLA findings F10–F13, V1/V2
+  Settings); no open findings. Rebuilt `target/debug/dshr`,
+  `target/release/dshr`, `dist/dshr`, `dist/dshr.app`; `/Applications/Dark
+  Harness.app` replaced from `dist/dshr.app` (bundle byte-identical, codesign
+  verify OK).
+- Final gates: `./formal/run_tlc.sh` 10/10 pairs, `./formal/run_negative.sh`
+  16+20, `cargo test -p dshr-server -p dshr-agent -p dshr-kernels
+  -p dshr-llm-deepseek` 318 passed / 0 failed / 1 ignored, desktop check
+  exit 0, web-e2e 490/490, check-doc-pairs 158 pairs, vendor inventory clean.
+  Open residual limitations are in
+  `docs/plans/2026-12-22-final-integration{,.en}.md` §6.
+
+### Chat file links (2026-12-21)
+
+- **A single click opens the file in the right sidebar:** the complaint was
+  reproduced only on the stale installed `/Applications/Dark Harness.app`
+  (binary from 2026-12-20 21:07, pre-514b7eb): the old `next.js` did not call
+  `layout.openRightbar`, the `.pI_x6G_rightbarCol` column had width 0 and the
+  viewer was rendered beyond the window edge. Fresh 514b7eb builds open the
+  file; integrated by rebuilding `dist/dshr`, `dist/dshr.app` and installing
+  the app (probe on the installed binary — 9/9).
+- **Closing the right sidebar:** the fixed `#dshr-official-toolbar`
+  (Settings/Plugins/Market) covered `[data-collapse-sidebar]` and
+  `[data-fullscreen-toggle]`. `OfficialPanels` in
+  `crates/server/assets/next/next.js` now reserves the tab strip's
+  `padding-right` from its actual overlap with the toolbar
+  (`<style id="dshr-official-toolbar-inset">`, recomputed on resize, mutations
+  and `ResizeObserver`); a real single click on collapse closes the panel.
+- **Regression e2e:** `scripts/web-e2e.py` — `run_filelink_click_e2e` and the
+  `--only-filelink` flag: a real CDP click `clickCount:1` on an assistant
+  markdown link; checks a visible right sidebar and viewer inside the
+  viewport, the active file tab, renderer, line band, the independently
+  computed `openResource` address, a repeated click, real fullscreen/collapse
+  clicks and a hard reload; 40 checks (9 R0 scenarios + code-line).
+- **Checks:** web-e2e 392/392, `--only-filelink` 40/40 (target/debug,
+  dist/dshr, dist/dshr.app, installed), server 213 passed, desktop check
+  exit 0, V1 probe 87/87 on the installed binary, R0 probe 9/9, doc pairs 148.
+  Report — `docs/plans/2026-12-21-filelink-integration.md`.
+
+### Faster startup (2026-12-21)
+
+- `dshr` now connects enabled MCP servers in parallel (`join_all`) instead of
+  waiting for each one sequentially: on the user profile, time to `/v1/health`
+  dropped from ~4.5–6 s to ~1.3–1.5 s (10 servers, including the slow context7).
+  Tool registration order is preserved.
+
 ### DeepSeek Harness 0.3.0-rc.4 parity (2026-12-21)
 
 - **File right sidebar and previews:** the official React shell gained a right

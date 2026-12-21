@@ -2,7 +2,7 @@
 
 # Текущий статус
 
-**Снимок на 19.12.2026.** Это единственная страница актуального статуса.
+**Снимок на 22.12.2026.** Это единственная страница актуального статуса.
 Исторические планы, журнал раундов и старые ревью — в
 [history/README.md](history/README.md); они не являются текущим состоянием.
 
@@ -15,6 +15,15 @@
   с DSH 0.3.0-rc.4 по R1 (правая панель файлов и preview, «/»-меню, Full
   access/unknown/MCP) принят — [отчёт t10](plans/2026-12-20-parity-integration.md).
   Детали: [COMPATIBILITY-GAPS](COMPATIBILITY-GAPS.md), [PARITY](PARITY.md).
+- **21.12.2026:** одиночный клик по файловым ссылкам в чате открывает файл в
+  правой панели, закрытие панели не перехватывается fixed-toolbar'ом —
+  [отчёт t5](plans/2026-12-21-filelink-integration.md).
+- **22.12.2026:** TLA+ покрывает TurnDelivery, MarketInstall и SettingsWrite
+  (10 пар, 16 негативных контролей + 20 witnesses, фиксы F10–F13); вкладка
+  «Настройки» повторяет официальную оболочку DSH 0.3.0-rc.4; починены магазин
+  плагинов (negative cache/Retry/честная установка) и задержки/пропуски ответа
+  (бюджет 167.05 s ≤ 180 s, cancel, heartbeat, turn_end на всех путях) —
+  [отчёт t11](plans/2026-12-22-final-integration.md).
 - Открытых строк кода нет. Остались принятые границы и решения владельца —
   [LIMITATIONS](LIMITATIONS.md), [TECH-DEBT](TECH-DEBT.md).
 - Последний подтверждённый зелёный CI для кода — run `50533105292` на
@@ -24,6 +33,8 @@
 
 | Дата | Проверка | Результат |
 |---|---|---|
+| 22.12.2026 | Финальная интеграция (t11 INT): TLA+, Settings как DSH 0.3.0-rc.4, магазин, задержки ответа | **PASS**; TLC 10/10, negative 16+20, cargo 318 passed/0 failed, desktop check exit 0, e2e 490/490, doc pairs 158, vendor clean; `dist/dshr`, `dist/dshr.app`, `target/debug/dshr` пересобраны, `/Applications/Dark Harness.app` установлен — [отчёт](plans/2026-12-22-final-integration.md) |
+| 21.12.2026 | Одиночный клик по файловым ссылкам в чате (t5 INT): открытие файла в правой панели, закрытие панели | **PASS**; e2e 392/392, server 213, desktop check, probe installed 9/9, doc pairs 148 — [отчёт](plans/2026-12-21-filelink-integration.md) |
 | 21.12.2026 | Паритет с DSH 0.3.0-rc.4 (t10 INT): правая панель и форматы, «/»-меню, Full access | **PASS**; server 213 + kernels 46 + agent 8, e2e 352/352, desktop check — [отчёт](plans/2026-12-20-parity-integration.md) |
 | 19.12.2026 | Интерактивный macOS Desktop GUI через CUA | **15/15**; найден и исправлен краш смены языка — [отчёт](reports/macos-gui-2026-12-19.md) |
 | 19.12.2026 | B8: Windows Server 2019 x64, non-elevated | **passed**; 18/18 Windows sandbox — [отчёт](reports/b8-native-2026-12-19.md) |

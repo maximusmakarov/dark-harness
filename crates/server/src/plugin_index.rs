@@ -24,6 +24,7 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use base64::Engine as _;
+use dshr_i18n::Lang;
 use node_semver::{Range as NodeRange, Version as NodeVersion};
 use semver::Version;
 use serde::Deserialize;
@@ -32,7 +33,15 @@ use serde_json::{Map, Value, json};
 use crate::errors;
 use crate::{AppState, authorize, authorize_service};
 
+/// A successful index payload may be reused for five minutes.
 const CACHE_TTL: Duration = Duration::from_secs(300);
+/// A failed fetch is only remembered for a short bounded window. A transient
+/// upstream 502/504 must not stick for the full cache TTL (I2-01): an
+/// immediate duplicate request can reuse the failure (and is logged with
+/// `cache=hit`), while a Retry (`refresh=true`) or any request after this
+/// window hits the network again.
+const NEGATIVE_CACHE_TTL: Duration = Duration::from_secs(2);
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_INDEX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_INLINE_ICON_BYTES: usize = 32 * 1024;
 const PACKAGE_NAME_MAX_LENGTH: usize = 214;
@@ -598,28 +607,108 @@ async fn fetch_index_uncached(url: &str) -> Result<Value, String> {
     Ok(value)
 }
 
-async fn fetch_index(url: &str, refresh: bool) -> Result<Value, String> {
-    if !refresh {
-        let hit = {
-            let guard = cache().lock().unwrap_or_else(|error| error.into_inner());
-            guard
-                .get(url)
-                .and_then(|entry| (entry.at.elapsed() < CACHE_TTL).then(|| entry.result.clone()))
+struct IndexFetch {
+    result: Result<Value, String>,
+    cache_hit: bool,
+    elapsed: Duration,
+    upstream_attempt: u32,
+}
+
+fn cached_index(url: &str, accept_cached_error: bool) -> Option<Result<Value, String>> {
+    let guard = cache().lock().unwrap_or_else(|error| error.into_inner());
+    let entry = guard.get(url)?;
+    let ttl = if entry.result.is_ok() {
+        CACHE_TTL
+    } else if accept_cached_error {
+        NEGATIVE_CACHE_TTL
+    } else {
+        return None;
+    };
+    (entry.at.elapsed() < ttl).then(|| entry.result.clone())
+}
+
+/// Fetches an index, reusing a fresh cached payload. Successful payloads live
+/// for [`CACHE_TTL`]; failures only for [`NEGATIVE_CACHE_TTL`]. Callers that
+/// must act on the current index (preview/install) pass
+/// `accept_cached_error = false` so a short-lived failure never blocks them.
+async fn fetch_index_with(url: &str, refresh: bool, accept_cached_error: bool) -> IndexFetch {
+    let started = Instant::now();
+    if !refresh && let Some(result) = cached_index(url, accept_cached_error) {
+        return IndexFetch {
+            result,
+            cache_hit: true,
+            elapsed: started.elapsed(),
+            upstream_attempt: 0,
         };
-        if let Some(result) = hit {
-            return result;
-        }
     }
     let result = fetch_index_uncached(url).await;
-    let mut guard = cache().lock().unwrap_or_else(|error| error.into_inner());
-    guard.insert(
-        url.to_owned(),
-        CacheEntry {
-            at: Instant::now(),
-            result: result.clone(),
-        },
+    let elapsed = started.elapsed();
+    {
+        let mut guard = cache().lock().unwrap_or_else(|error| error.into_inner());
+        guard.insert(
+            url.to_owned(),
+            CacheEntry {
+                at: Instant::now(),
+                result: result.clone(),
+            },
+        );
+    }
+    IndexFetch {
+        result,
+        cache_hit: false,
+        elapsed,
+        upstream_attempt: 1,
+    }
+}
+
+#[cfg(test)]
+async fn fetch_index(url: &str, refresh: bool) -> Result<Value, String> {
+    fetch_index_with(url, refresh, true).await.result
+}
+
+/// One structured line describing a failed market request (I2-06): route,
+/// redacted index URL, reason, cache hit/miss, duration and whether an
+/// upstream attempt was made. Exposed for the format unit test.
+fn market_failure_line(
+    route: &str,
+    url: &str,
+    reason: &str,
+    cache_hit: bool,
+    elapsed: Duration,
+    upstream_attempt: u32,
+) -> String {
+    let reason: String = reason
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .take(400)
+        .collect();
+    format!(
+        "market request failed route={route} url={} reason={reason} cache={} duration_ms={} upstream_attempt={upstream_attempt}",
+        redact_index_source(url),
+        if cache_hit { "hit" } else { "miss" },
+        elapsed.as_millis()
+    )
+}
+
+fn log_market_failure(
+    route: &str,
+    url: &str,
+    reason: &str,
+    cache_hit: bool,
+    elapsed: Duration,
+    upstream_attempt: u32,
+) {
+    tracing::error!(
+        target: "dshr::plugin_market",
+        "{}",
+        market_failure_line(route, url, reason, cache_hit, elapsed, upstream_attempt)
     );
-    result
 }
 
 fn object<'a>(value: &'a Value, path: &str) -> Result<&'a Map<String, Value>, String> {
@@ -1620,6 +1709,15 @@ fn is_plain_http(url: &str) -> bool {
 }
 
 fn installed_names(state: &AppState) -> HashSet<String> {
+    // Prefer the live supervisor: a just-installed plugin is reconciled there
+    // before the startup config snapshot changes.
+    if let Some(manager) = state.config.plugins.as_ref() {
+        return manager
+            .statuses()
+            .into_iter()
+            .map(|plugin| plugin.name)
+            .collect();
+    }
     state
         .config
         .cordis_plugins
@@ -1661,13 +1759,21 @@ fn index_metadata(index: &Map<String, Value>) -> Value {
     })
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct IndexesQuery {
+    #[serde(default)]
+    refresh: Option<bool>,
+}
+
 pub(crate) async fn list_indexes(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<IndexesQuery>,
 ) -> Result<Json<Value>, ApiError> {
     authorize(&state, &headers, None).map_err(|status| api_error(status, "unauthorized"))?;
     let language = errors::request_language(&state);
     let settings = market_settings(&state);
+    let refresh = query.refresh.unwrap_or(false);
     let mut indexes = Vec::new();
     let mut seen = BTreeSet::new();
     for raw in &settings.raw_indexes {
@@ -1701,7 +1807,8 @@ pub(crate) async fn list_indexes(
             }));
             continue;
         }
-        let entry = match fetch_index(&url, false).await {
+        let fetched = fetch_index_with(&url, refresh, true).await;
+        let entry = match fetched.result {
             Ok(index) => {
                 let root = index.as_object().cloned().unwrap_or_default();
                 let count = root
@@ -1718,6 +1825,14 @@ pub(crate) async fn list_indexes(
                 })
             }
             Err(error) => {
+                log_market_failure(
+                    "/v1/plugins/market/indexes",
+                    &url,
+                    &error,
+                    fetched.cache_hit,
+                    fetched.elapsed,
+                    fetched.upstream_attempt,
+                );
                 let localized = errors::error_fields(language, StatusCode::BAD_GATEWAY, &error);
                 json!({
                     "url": url,
@@ -1841,9 +1956,18 @@ pub(crate) async fn search_index(
             "index URL is not a configured source",
         ));
     }
-    let index = fetch_index(&url, refresh.unwrap_or(false))
-        .await
-        .map_err(|error| api_error(StatusCode::BAD_GATEWAY, error))?;
+    let fetched = fetch_index_with(&url, refresh.unwrap_or(false), true).await;
+    let index = fetched.result.map_err(|error| {
+        log_market_failure(
+            "/v1/plugins/market/index",
+            &url,
+            &error,
+            fetched.cache_hit,
+            fetched.elapsed,
+            fetched.upstream_attempt,
+        );
+        api_error(StatusCode::BAD_GATEWAY, error)
+    })?;
     let root = index
         .as_object()
         .ok_or_else(|| api_error(StatusCode::BAD_GATEWAY, "index is not an object"))?;
@@ -2076,6 +2200,7 @@ fn resolve_market_version(
 
 async fn listed_market_target(
     state: &AppState,
+    route: &str,
     url: &str,
     name: &str,
     version: &str,
@@ -2095,9 +2220,20 @@ async fn listed_market_target(
             "index URL is not a configured source",
         ));
     }
-    let index = fetch_index(&url, false)
-        .await
-        .map_err(|error| api_error(StatusCode::BAD_GATEWAY, error))?;
+    // Preview and install act on the exact current target: never reuse a
+    // short-lived cached failure here.
+    let fetched = fetch_index_with(&url, false, false).await;
+    let index = fetched.result.map_err(|error| {
+        log_market_failure(
+            route,
+            &url,
+            &error,
+            fetched.cache_hit,
+            fetched.elapsed,
+            fetched.upstream_attempt,
+        );
+        api_error(StatusCode::BAD_GATEWAY, error)
+    })?;
     let target = resolve_market_version(&index, name, version)?;
     Ok((url, target))
 }
@@ -2136,7 +2272,14 @@ pub(crate) async fn preview_install(
 ) -> Result<Json<Value>, ApiError> {
     authorize_service(&state, &headers).map_err(|status| api_error(status, "unauthorized"))?;
     validate_market_request(&body.name, &body.version)?;
-    let (url, target) = listed_market_target(&state, &body.url, &body.name, &body.version).await?;
+    let (url, target) = listed_market_target(
+        &state,
+        "/v1/plugins/market/preview",
+        &body.url,
+        &body.name,
+        &body.version,
+    )
+    .await?;
     Ok(Json(preview_payload(&url, &body.name, &target)))
 }
 
@@ -2184,6 +2327,70 @@ fn market_install_command(
     command
 }
 
+fn install_failure_detail(output: &str) -> String {
+    let line = output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("the installer produced no output");
+    line.chars().take(200).collect()
+}
+
+/// English diagnostic (stable `error` field / log) and localized user-facing
+/// `message` for a failed installer run.
+fn install_failure_texts(
+    language: Lang,
+    name: &str,
+    version: &str,
+    exit_code: Option<i32>,
+    output: &str,
+) -> (String, String) {
+    let detail = install_failure_detail(output);
+    match exit_code {
+        Some(code) => (
+            format!("plugin install command failed with exit code {code}: {detail}"),
+            if language.is_ru() {
+                format!(
+                    "Не удалось установить плагин {name} {version}: команда установки завершилась с кодом {code}. {detail}"
+                )
+            } else {
+                format!(
+                    "Could not install plugin {name} {version}: the installer exited with code {code}. {detail}"
+                )
+            },
+        ),
+        None => (
+            format!("plugin install command failed: {detail}"),
+            if language.is_ru() {
+                format!("Не удалось установить плагин {name} {version}: {detail}")
+            } else {
+                format!("Could not install plugin {name} {version}: {detail}")
+            },
+        ),
+    }
+}
+
+enum InstallerOutcome {
+    Finished(std::process::Output),
+    SpawnFailed(String, Duration),
+    TimedOut(Duration),
+}
+
+async fn run_installer(
+    mut command: tokio::process::Command,
+    timeout: Duration,
+) -> InstallerOutcome {
+    // A timed-out install must not leave the installer process running.
+    command.kill_on_drop(true);
+    let started = Instant::now();
+    match tokio::time::timeout(timeout, command.output()).await {
+        Ok(Ok(output)) => InstallerOutcome::Finished(output),
+        Ok(Err(error)) => InstallerOutcome::SpawnFailed(error.to_string(), started.elapsed()),
+        Err(_) => InstallerOutcome::TimedOut(started.elapsed()),
+    }
+}
+
 pub(crate) async fn install_from_index(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -2191,7 +2398,14 @@ pub(crate) async fn install_from_index(
 ) -> Result<Json<Value>, ApiError> {
     authorize_service(&state, &headers).map_err(|status| api_error(status, "unauthorized"))?;
     validate_market_request(&body.name, &body.version)?;
-    let (url, target) = listed_market_target(&state, &body.url, &body.name, &body.version).await?;
+    let (url, target) = listed_market_target(
+        &state,
+        "/v1/plugins/market/install",
+        &body.url,
+        &body.name,
+        &body.version,
+    )
+    .await?;
     if target.compatibility["compatible"] != Value::Bool(true) {
         let requirement = target
             .engines
@@ -2216,7 +2430,7 @@ pub(crate) async fn install_from_index(
     }
     let executable = std::env::current_exe()
         .map_err(|error| api_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    let mut command = market_install_command(
+    let command = market_install_command(
         &executable,
         &state.config.home,
         &state.config.profile,
@@ -2226,18 +2440,94 @@ pub(crate) async fn install_from_index(
         body.allow_lifecycle_scripts,
         &body.approved_builds,
     );
-    let output = tokio::time::timeout(Duration::from_secs(180), command.output())
-        .await
-        .map_err(|_| api_error(StatusCode::GATEWAY_TIMEOUT, "plugin install timed out"))?
-        .map_err(|error| api_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    let started = Instant::now();
+    let output = match run_installer(command, INSTALL_TIMEOUT).await {
+        InstallerOutcome::Finished(output) => output,
+        InstallerOutcome::SpawnFailed(detail, elapsed) => {
+            let language = errors::request_language(&state);
+            let (english, message) =
+                install_failure_texts(language, &body.name, &target.version, None, &detail);
+            log_market_failure(
+                "/v1/plugins/market/install",
+                &url,
+                &english,
+                false,
+                elapsed,
+                1,
+            );
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({
+                    "ok": false,
+                    "error": english,
+                    "message": message,
+                    "code": "market.install_failed",
+                    "message_key": "market.install_failed",
+                    "output": "",
+                })),
+            ));
+        }
+        InstallerOutcome::TimedOut(elapsed) => {
+            log_market_failure(
+                "/v1/plugins/market/install",
+                &url,
+                "plugin install timed out",
+                false,
+                elapsed,
+                1,
+            );
+            return Err((
+                StatusCode::GATEWAY_TIMEOUT,
+                Json(json!({
+                    "ok": false,
+                    "error": "plugin install timed out",
+                    "output": "",
+                })),
+            ));
+        }
+    };
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
+    let text: String = text.chars().take(4000).collect();
+    if !output.status.success() {
+        let elapsed = started.elapsed();
+        let language = errors::request_language(&state);
+        let (english, message) = install_failure_texts(
+            language,
+            &body.name,
+            &target.version,
+            output.status.code(),
+            &text,
+        );
+        log_market_failure(
+            "/v1/plugins/market/install",
+            &url,
+            &english,
+            false,
+            elapsed,
+            1,
+        );
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "ok": false,
+                "error": english,
+                "message": message,
+                "code": "market.install_failed",
+                "message_key": "market.install_failed",
+                "output": text,
+                "url": url,
+                "name": body.name,
+                "version": target.version,
+            })),
+        ));
+    }
     let pending_builds = dshr_npm::build_policy::read(&state.config.home)
         .map(|policy| policy.pending())
         .unwrap_or_default();
     Ok(Json(json!({
-        "ok": output.status.success(),
-        "output": text.chars().take(4000).collect::<String>(),
+        "ok": true,
+        "output": text,
         "url": url,
         "name": body.name,
         "version": target.version,
@@ -2850,5 +3140,198 @@ mod tests {
                 .is_some_and(|plugins| !plugins.is_empty()),
             "public index lists plugins"
         );
+    }
+
+    fn serve_failing_then_valid(
+        body: String,
+    ) -> (
+        String,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, AtomicUsize};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("addr");
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let healthy = std::sync::Arc::new(AtomicBool::new(false));
+        let hits_thread = std::sync::Arc::clone(&hits);
+        let healthy_thread = std::sync::Arc::clone(&healthy);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                hits_thread.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let response = if healthy_thread.load(std::sync::atomic::Ordering::SeqCst) {
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    )
+                } else {
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 3\r\nConnection: close\r\n\r\nbad"
+                        .to_owned()
+                };
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        (format!("http://{address}/index.json"), hits, healthy)
+    }
+
+    #[tokio::test]
+    async fn failed_fetch_is_not_cached_for_the_full_ttl() {
+        use std::sync::atomic::Ordering;
+
+        let (url, hits, healthy) = serve_failing_then_valid(sample().to_string());
+        assert!(fetch_index(&url, false).await.is_err());
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        // Inside the short negative window a duplicate request reuses the
+        // failure without hitting the upstream again.
+        assert!(fetch_index(&url, false).await.is_err());
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        // Retry forces a fresh fetch even inside that window.
+        healthy.store(true, Ordering::SeqCst);
+        let recovered = fetch_index(&url, true).await.expect("forced refresh");
+        assert_eq!(recovered["format"], 1);
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        // A refreshed success is cached for the full positive TTL.
+        assert!(fetch_index(&url, false).await.is_ok());
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+
+        // Without an explicit refresh, recovery still happens once the
+        // bounded negative TTL (<= 2s) expires.
+        let (url2, hits2, healthy2) = serve_failing_then_valid(sample().to_string());
+        assert!(fetch_index(&url2, false).await.is_err());
+        healthy2.store(true, Ordering::SeqCst);
+        tokio::time::sleep(NEGATIVE_CACHE_TTL + Duration::from_millis(50)).await;
+        assert!(fetch_index(&url2, false).await.is_ok());
+        assert_eq!(hits2.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn negative_cache_window_is_bounded() {
+        let url = "https://unit.invalid/negative-cache.json";
+        cache()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(
+                url.to_owned(),
+                CacheEntry {
+                    at: Instant::now(),
+                    result: Err("upstream 502".to_owned()),
+                },
+            );
+        assert!(cached_index(url, true).is_some());
+        // Preview/install never act on a cached failure.
+        assert!(cached_index(url, false).is_none());
+        cache()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(
+                url.to_owned(),
+                CacheEntry {
+                    at: Instant::now() - NEGATIVE_CACHE_TTL - Duration::from_millis(5),
+                    result: Err("upstream 502".to_owned()),
+                },
+            );
+        assert!(cached_index(url, true).is_none());
+        assert!(NEGATIVE_CACHE_TTL <= Duration::from_secs(2));
+        assert_eq!(CACHE_TTL, Duration::from_secs(300));
+        cache()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(url);
+    }
+
+    #[test]
+    fn market_failure_log_names_route_url_reason_cache_duration_and_attempt() {
+        let line = market_failure_line(
+            "/v1/plugins/market/index",
+            "https://user:secret@market.example/index.json",
+            "https://market.example/index.json answered HTTP 502\nsecond line",
+            true,
+            Duration::from_millis(3),
+            0,
+        );
+        assert!(line.contains("route=/v1/plugins/market/index"), "{line}");
+        assert!(
+            line.contains("url=https://market.example/index.json"),
+            "{line}"
+        );
+        assert!(!line.contains("secret"), "{line}");
+        assert!(line.contains("answered HTTP 502 second line"), "{line}");
+        assert!(line.contains("cache=hit"), "{line}");
+        assert!(line.contains("duration_ms=3"), "{line}");
+        assert!(line.contains("upstream_attempt=0"), "{line}");
+        let miss = market_failure_line(
+            "/v1/plugins/market/index",
+            "https://market.example/index.json",
+            "boom",
+            false,
+            Duration::from_millis(12),
+            1,
+        );
+        assert!(miss.contains("cache=miss"), "{miss}");
+        assert!(miss.contains("upstream_attempt=1"), "{miss}");
+    }
+
+    #[test]
+    fn install_failure_message_is_localized_and_keeps_the_exit_code() {
+        let output = "npm ERR! 404 Not Found\nnpm ERR! code E404\n";
+        let (english_ru, russian) =
+            install_failure_texts(Lang::Ru, "dsh-plugin-foo", "1.0.0", Some(1), output);
+        assert!(english_ru.contains("exit code 1"), "{english_ru}");
+        assert!(english_ru.contains("npm ERR! code E404"), "{english_ru}");
+        assert!(
+            russian.contains("Не удалось установить плагин dsh-plugin-foo 1.0.0"),
+            "{russian}"
+        );
+        assert!(russian.contains("с кодом 1"), "{russian}");
+        let (_, english) =
+            install_failure_texts(Lang::En, "dsh-plugin-foo", "1.0.0", Some(1), output);
+        assert!(
+            english.starts_with("Could not install plugin dsh-plugin-foo 1.0.0"),
+            "{english}"
+        );
+        let (_, no_output) = install_failure_texts(Lang::En, "x", "1.0.0", None, "   \n");
+        assert!(
+            no_output.contains("the installer produced no output"),
+            "{no_output}"
+        );
+    }
+
+    #[tokio::test]
+    async fn installer_timeout_kills_the_child_process() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pid_file = dir.path().join("pid");
+        let mut command = tokio::process::Command::new("sh");
+        command
+            .arg("-c")
+            .arg(format!("echo $$ > {}; exec sleep 30", pid_file.display()))
+            .stdin(std::process::Stdio::null());
+        let outcome = run_installer(command, Duration::from_millis(200)).await;
+        assert!(matches!(outcome, InstallerOutcome::TimedOut(_)));
+        let pid = std::fs::read_to_string(&pid_file)
+            .expect("pid file")
+            .trim()
+            .to_owned();
+        assert!(!pid.is_empty(), "installer pid");
+        let mut alive = true;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            alive = std::process::Command::new("kill")
+                .arg("-0")
+                .arg(&pid)
+                .status()
+                .map(|status| status.success())
+                .unwrap_or(false);
+            if !alive {
+                break;
+            }
+        }
+        assert!(!alive, "timed-out installer process {pid} is still running");
     }
 }

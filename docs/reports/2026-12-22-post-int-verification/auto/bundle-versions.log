@@ -1,0 +1,11 @@
+== dist/dshr.app/Contents/MacOS/dshr
+02dcf9b151ffdd3abb85c76c7057d0fd0fd8b426fc34bd7e94fc8066b9ef2b46  dist/dshr.app/Contents/MacOS/dshr
+dshr 0.3.0
+EXIT=0
+== /Applications/Dark Harness.app/Contents/MacOS/dshr
+02dcf9b151ffdd3abb85c76c7057d0fd0fd8b426fc34bd7e94fc8066b9ef2b46  /Applications/Dark Harness.app/Contents/MacOS/dshr
+dshr 0.3.0
+EXIT=0
+== Info.plist
+0.1.0
+dev.dshr.desktop

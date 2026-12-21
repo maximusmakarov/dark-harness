@@ -575,6 +575,7 @@ impl AcpServer {
             max_steps: self.config.max_steps,
             max_tokens: self.config.max_tokens,
             output_limit: self.config.output_limit,
+            max_parallel_tools: 8,
             compaction: Some(self.config.compaction.clone()),
             budget: None,
         };

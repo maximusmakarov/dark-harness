@@ -1,0 +1,10 @@
+relative: sidebar=True active=notes.md renderer=markdown err=None calls=1
+absolute: sidebar=True active=deep.md renderer=markdown err=None calls=1
+space-encoded: sidebar=True active=dir with space.md renderer=markdown err=None calls=1
+hash-question: sidebar=True active=hash#q?.md renderer=markdown err=None calls=1
+cyrillic: sidebar=True active=файл.md renderer=markdown err=None calls=1
+line-colon: sidebar=True active=lines.txt renderer=text err=None calls=1
+line-hash: sidebar=True active=lines.txt renderer=text err=None calls=1
+after-collapse-relative: sidebar=True active=notes.md renderer=markdown err=None calls=1
+after-hard-reload-relative: sidebar=True active=notes.md renderer=markdown err=None calls=1
+exit=0

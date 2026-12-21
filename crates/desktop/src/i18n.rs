@@ -261,16 +261,6 @@ pub(crate) fn settings_strings() -> &'static [(&'static str, &'static str, &'sta
     ]
 }
 
-/// Translates the `{{LANG}}` and `{{T_*}}` placeholders of the Settings window.
-pub(crate) fn localize_settings_template(lang: &str, template: &str) -> String {
-    let mut out = template.replace("{{LANG}}", lang);
-    for (key, en, ru) in settings_strings() {
-        let text = if lang == "ru" { *ru } else { *en };
-        out = out.replace(&format!("{{{{{key}}}}}"), text);
-    }
-    out
-}
-
 /// Localized settings-form validation errors (rendered in the Settings window).
 pub(crate) fn error_attach_url_required(lang: &str) -> String {
     if lang == "ru" {
@@ -301,6 +291,14 @@ pub(crate) fn error_invalid_port(lang: &str, error: &str) -> String {
         format!("некорректный порт: {error}")
     } else {
         format!("invalid port: {error}")
+    }
+}
+
+pub(crate) fn error_nightly_locked(lang: &str) -> String {
+    if lang == "ru" {
+        "канал Nightly заблокирован: подтвердите разблокировку предупреждением".to_owned()
+    } else {
+        "the Nightly channel is locked: confirm the warning to unlock it".to_owned()
     }
 }
 
@@ -540,44 +538,6 @@ mod tests {
         }
         assert_eq!(settings_string("ru", "T_SETTINGS"), "Настройки");
         assert_eq!(settings_string("en", "T_SETTINGS"), "Settings");
-    }
-
-    #[test]
-    fn settings_template_uses_only_known_translation_keys() {
-        let template = include_str!("../ui/settings.html");
-        let mut keys = 0;
-        for chunk in template.split("{{").skip(1) {
-            let Some(key) = chunk.split("}}").next() else {
-                continue;
-            };
-            if !key.starts_with("T_") {
-                continue;
-            }
-            keys += 1;
-            assert!(
-                settings_strings().iter().any(|(name, _, _)| *name == key),
-                "template placeholder {{{{{key}}}}} has no translation"
-            );
-        }
-        assert!(
-            keys > 40,
-            "expected the template to localize its labels, saw {keys}"
-        );
-        assert!(
-            !template.contains(">Settings<"),
-            "hardcoded Settings label remains"
-        );
-        let ru = localize_settings_template("ru", template);
-        assert!(
-            ru.contains(">Настройки<"),
-            "Russian template keeps Settings"
-        );
-        assert!(ru.contains("lang=\"ru\""));
-        let en = localize_settings_template("en", template);
-        assert!(en.contains(">Settings<"));
-        assert!(en.contains("lang=\"en\""));
-        assert!(!ru.contains(">Edit<"));
-        assert!(!ru.contains(">Sign in with DeepSeek<"));
     }
 
     #[test]

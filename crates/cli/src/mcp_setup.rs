@@ -4,6 +4,7 @@ use dshr_config::Config;
 use dshr_llm::LlmProvider;
 use dshr_mcp::{McpSandbox, McpServerSpec, connect_server_with_sampling};
 use dshr_tools::ToolRegistry;
+use futures_util::future::join_all;
 
 /// Sandbox policy for one configured stdio server.
 ///
@@ -93,7 +94,11 @@ pub async fn register(
         .filter(|server| server.enabled)
         .collect::<Vec<_>>();
     let workspace = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    for server in enabled {
+    // Servers start independently. Connecting them one by one made startup the
+    // sum of every server's handshake (a single slow HTTP server delayed the
+    // whole window); join_all polls them together and keeps the configured
+    // registration order for the resulting tool list.
+    let specs = enabled.into_iter().map(|server| {
         let spec = McpServerSpec {
             name: server.name.clone(),
             command: server.command.clone(),
@@ -112,17 +117,27 @@ pub async fn register(
             sandbox: sandbox_for(server, &workspace, &config.sandbox),
             startup_timeout_secs: server.sandbox.startup_timeout_secs,
         };
-        match connect_server_with_sampling(spec, sampling.clone()).await {
+        (server.name.clone(), spec)
+    });
+    let connections = specs.map(|(name, spec)| {
+        let sampling = sampling.clone();
+        async move {
+            let result = connect_server_with_sampling(spec, sampling).await;
+            (name, result)
+        }
+    });
+    for (name, result) in join_all(connections).await {
+        match result {
             Ok((_client, tools)) => {
                 let count = tools.len();
                 for tool in tools {
                     registry.register_arc(tool);
                 }
-                tracing::info!(server = %server.name, count, "MCP server connected");
+                tracing::info!(server = %name, count, "MCP server connected");
             }
             Err(error) => {
                 tracing::warn!(
-                    server = %server.name,
+                    server = %name,
                     error = %error,
                     "MCP server unavailable"
                 );

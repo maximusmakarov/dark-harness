@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::sync::RwLock;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+mod agent_presets;
+mod chat_import;
 mod auth;
 mod config_forms;
 mod errors;
@@ -16,6 +18,7 @@ mod fs_api;
 mod host_info;
 mod host_jobs;
 mod host_llm;
+mod host_settings;
 mod models_api;
 mod next_shell;
 mod plugin_control;
@@ -25,6 +28,8 @@ mod plugin_proxy;
 mod plugin_registry;
 mod plugin_reviews;
 mod plugin_web;
+mod reconcile;
+mod remote_connection;
 pub mod security_audit;
 mod sessions_api;
 mod setup_api;
@@ -217,6 +222,16 @@ impl AppState {
         store: Arc<SessionStore>,
     ) -> Self {
         let rate_limit_per_min = config.rate_limit_per_min;
+        // Startup is the single-writer window: close turns whose process died
+        // before writing their terminal record (I3-10) before any request can
+        // start a new one.
+        let closed = reconcile::reconcile_interrupted_turns(&store);
+        if closed > 0 {
+            tracing::warn!(
+                turns = closed,
+                "closed turns interrupted by a previous process exit"
+            );
+        }
         let agents = Arc::new(dshr_core::AgentRegistry::new());
         // The stored Brave key applies to the running server without a restart.
         let (search_key, search_base) = search_settings(&config.home);
@@ -658,6 +673,10 @@ pub fn router(state: AppState) -> Router {
             "/next-file-sidebar.js",
             get(next_shell::script_file_sidebar),
         )
+        .route(
+            "/next-settings-panels.js",
+            get(next_shell::script_settings_panels),
+        )
         .route("/slot-catalog.json", get(next_shell::slot_catalog))
         .route("/next-runtime.js", get(plugin_web::next_runtime))
         .route("/probe-runtime.js", get(plugin_web::probe_runtime))
@@ -675,6 +694,25 @@ pub fn router(state: AppState) -> Router {
             "/v1/config-forms/{entry}",
             get(config_forms::read_config_form).post(config_forms::mutate_config_form),
         )
+        .route("/v1/agent-presets/list", get(agent_presets::list))
+        .route("/v1/agent-presets/read", get(agent_presets::read))
+        .route("/v1/agent-presets/composed", get(agent_presets::composed))
+        .route("/v1/agent-presets/select", post(agent_presets::select))
+        .route("/v1/agent-presets/creator", post(agent_presets::creator))
+        .route("/v1/remote-connection/state", get(remote_connection::get_state))
+        .route("/v1/remote-connection/qr", post(remote_connection::create_qr))
+        .route("/v1/remote-connection/qr/cancel", post(remote_connection::cancel_qr))
+        .route("/v1/remote-connection/request", post(remote_connection::request_pairing))
+        .route("/v1/remote-connection/pairing/decide", post(remote_connection::decide_pairing))
+        .route(
+            "/v1/remote-connection/devices/{id}",
+            axum::routing::delete(remote_connection::remove_device),
+        )
+        .route("/v1/settings/describe", get(host_settings::get_describe))
+        .route("/v1/settings/update", post(host_settings::post_update))
+        .route("/v1/settings/replace", post(host_settings::post_replace))
+        .route("/v1/settings/mutate", post(host_settings::post_mutate))
+        .route("/v1/settings/open-document", post(host_settings::open_document))
         .route(
             "/v1/internal/session-snapshot",
             get(sessions_api::internal_session_snapshot),
@@ -703,7 +741,24 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/plugins/remove", post(plugin_registry::remove_plugin))
         .route("/v1/plugins/update", post(plugin_registry::update_plugin))
         .route("/v1/plugins/updates", get(plugin_registry::plugin_updates))
+        .route(
+            "/v1/deepseek-chat-import/limits",
+            get(chat_import::limits),
+        )
+        .route(
+            "/v1/deepseek-chat-import/upload",
+            post(chat_import::upload),
+        )
+        .route(
+            "/v1/deepseek-chat-import/account",
+            post(chat_import::account),
+        )
         .route("/v1/desktop/update", get(settings_api::desktop_update))
+        .route("/v1/desktop/channel", post(settings_api::set_desktop_channel))
+        .route(
+            "/v1/desktop/unlock-nightly",
+            post(settings_api::unlock_desktop_nightly),
+        )
         .route("/v1/workspace/file", get(fs_api::workspace_file))
         .route("/v1/workspace-files/stat", get(fs_api::workspace_file_stat))
         .route("/v1/workspace-files/read", get(fs_api::workspace_file_read))
@@ -1122,11 +1177,8 @@ mod tests {
         let (tx, mut receiver) = broadcast::channel(8);
         let questions = Arc::new(Mutex::new(HashMap::new()));
         let counter = Arc::new(AtomicU64::new(1));
-        let observer = BroadcastObserver {
-            tx,
-            questions: Arc::clone(&questions),
-            counter,
-        };
+        let observer =
+            BroadcastObserver::new(tx, Arc::clone(&questions), counter, "ses-test");
         let pending = tokio::spawn(async move {
             observer
                 .on_question("Which file?", &["a.rs".to_owned(), "b.rs".to_owned()])

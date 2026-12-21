@@ -26,6 +26,156 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### TLA+: покрытие TurnDelivery, MarketInstall, SettingsWrite (2026-12-22)
+
+- **Три новые модели и пять положительных конфигураций** в `formal/`:
+  `TurnDelivery` (turn loop: BusyExclusive, AssistantOnlyAfterStart,
+  ToolUseMatched, TerminalClean, TerminalRecorded, QueueFIFO, CancelMonotonic,
+  NoLostTurnRecord; liveness AcceptedTurnTerminal/PendingQuestionResolved с
+  Fairness; 1 891 distinct states ×2), `MarketInstall` (PreviewFromSelected,
+  InstallTargetExact, InstallRequiresConfirm, NoIncompatibleInstall,
+  ScriptsOnlyWithOptIn, NoFalseInstalled, ErrorNotSticky, OriginTruthful;
+  RetryEventuallySucceeds/InstallEventuallyDecided; 7 800 ×2) и
+  `SettingsWrite` (NoLostUpdate, ConfigRevisionAtomic, RevisionMonotonic,
+  StaleRejected, ConflictReturnsCurrent, MirrorConsistent, LockSerializes;
+  temporal RevisionNeverDecreases; 4 127). `./formal/run_tlc.sh` — 10/10 пар
+  `all models checked`; старые счётчики не изменились.
+- **Негативные контроли и достижимость:** новый `formal/run_negative.sh` —
+  16 counterexample-конфигураций нарушают названный инвариант/свойство и
+  20 witness достигают целевых состояний (`all negative and witness controls
+  reproduced`); `Bug=` переключает историческое поведение (mutation-набор).
+- **Найдено и исправлено по моделям:** F10 — ошибки компакции/policy выходили
+  без `turn_end` (закрыто `end_with_attempt`); F11 — negative cache 502 на
+  300 s и ложный «Installed» в магазине (см. раздел про магазин); F12 —
+  crash-window `config.yaml`/`config.revision` (durable
+  `config.revision.pending` + recovery при чтении); F13 — writers Models/Search
+  вне lock/fence (общий `settings_lock` + `save_user_config_fenced`); F14 —
+  явно очерченные границы моделей (время, сеть, байты, fsync не
+  моделируются).
+- Документация: `docs/formal/README{,.en}.md`, `docs/formal/AUDIT{,.en}.md`,
+  `docs/testing/test-cases{,.en}.md`; отчёт —
+  `docs/plans/2026-12-22-tla-coverage{,.en}.md`.
+
+### Вкладка «Настройки» как в DeepSeek Harness 0.3.0-rc.4 (2026-12-22)
+
+- **Официальная оболочка Settings:** самодельная панель General/Models/
+  Quality/Search заменена вендоренным без изменений пакетом
+  `@deepseek-ai/dsh-client-ui-settings-general@0.3.0-rc.4` (MIT, атрибуция в
+  `docs/ATTRIBUTION{,.en}.md`); модалка, nav, слоты и connection chrome —
+  официальные. General: официальные строки (Appearance, Font size, Work
+  details, Collapse, Performance & usage, Send behavior, Keyboard shortcuts,
+  Current version) + строки Dark Harness (Language — 8 языков, Default session
+  permission, Personalized recommendations, Enable new file preview, Upload
+  session log).
+- **Models:** провайдеры (Account, DeepSeek API, адаптеры каталога, третьи
+  профили), API-ключ mask/Show/Replace/Clear, строки моделей, Add model,
+  Restore defaults, Base URL, Retry policy (inherited/transient/all,
+  max retries, коды, delay, jitter), Fetch available models, Add custom
+  provider с discovery picker, Delete с подтверждением; 409-конфликт сохраняет
+  черновик и применяется после refresh; ключи write-only.
+- **Agent presets, Account, Remote connection:** реальные Host TurnPreset'ы
+  (coding/plan/question/orchestration, Set as default), условная Account-
+  секция (скрыта без account credential), Remote connection только в Web
+  (QR login, pairing Approve/Deny, devices, Sign out).
+- **Plugins page:** Installed/Discover + Built-in plugin settings —
+  Subagent (лимиты, catalog-backed multi-select моделей; runtime учитывает
+  maxDepth/maxActive/enabled/allowedModels), Web search and fetch, Agent loop
+  (maxParallel → `tools.max_parallel`), Shell; Save/Reset/валидация/409.
+- **Permissions:** default `workspace-write` применяется к новым сессиям;
+  `danger_full` не обходит read-only server и требует ack.
+- Отчёт — `docs/plans/2026-12-22-settings-parity{,.en}.md` и
+  `docs/plans/2026-12-22-settings-implementation{,.en}.md`.
+
+### Магазин плагинов: загрузка и установка (2026-12-22)
+
+- **Root cause:** `fetch_index` кэшировал `Err` с TTL 300 s
+  (`plugin_index.rs`): один 502 отдавался из кэша 5 минут (2–3 ms), а после
+  восстановления upstream индекс оставался 502. UI игнорировал ошибку
+  `/indexes`, а `install` при `{ok:false}` возвращал HTTP 200 — UI писал
+  «Installed».
+- **Фикс:** negative TTL ограничен 2 s, `refresh=true` обходит кэш
+  (`/v1/plugins/market/indexes?refresh=true`); preview/install никогда не
+  берут ошибку из кэша; ошибка установки — HTTP 500
+  `{ok:false,code,message,output}`, таймаут 180 s — HTTP 504 с
+  `kill_on_drop`; `installed_names` читает живой CordisManager.
+- **UI:** загрузка индекса показывает локализованную ошибку и Retry, выбор
+  индекса, честное подтверждение установки и вывод install; legacy `/legacy`
+  — Retry и честная установка.
+- **Логи:** `market_failure_line`/`log_market_failure` — route, redacted url,
+  reason, cache hit/miss, duration_ms, upstream_attempt.
+- Отчёт — `docs/plans/2026-12-22-market-fix{,.en}.md` (I2-01…I2-07).
+
+### Задержки и пропуски ответа (2026-12-22)
+
+- **Root cause:** reqwest total timeout 120 s × 6 попыток + backoff ≈ 735 s;
+  `cancel` не гонялся с `send()`; в SSE не было attempt/retry/heartbeat;
+  ошибки компакции/policy выходили без `turn_end`; не было restart
+  reconciliation.
+- **Таймауты и отмена:** per-attempt header timeout 20 s, 30 s per-chunk idle
+  (total timeout убран), default worst-case бюджет 167.05 s ≤ 180 s
+  (`max_retries=0` → 50 s, always → ∞); настраивается
+  `DSHR_LLM_ATTEMPT_TIMEOUT_MS` / `DSHR_LLM_STREAM_IDLE_TIMEOUT_MS`; cancel
+  гоняется с `send`/backoff/потоком; перед обоими Completed-коммитами
+  перепроверяется `cancel` → `Cancelled` + `turn_end cancelled`.
+- **Наблюдаемость и терминация:** SSE `attempt`/`retry`/`retry_started`/
+  `heartbeat` (1 s), официальные `llm/retry`/`llm/retry-started` узлы и
+  статус-пилюля; `end_with_attempt` на всех путях (compaction/policy/budget);
+  `turn_results` → `turn/end` reasons; startup reconciliation закрывает
+  прерванные turn'ы (`interrupted:` + `turn_end(Error)`); persisted queue
+  дренится FIFO один раз после terminal; структурные логи attempt/retry/
+  terminal без failure-текста.
+- Протокол `TurnDelivery` и timed-тесты — `crates/server/tests/
+  turn_delivery.rs`; отчёт — `docs/plans/2026-12-22-latency-fix{,.en}.md`.
+
+### Финальная интеграция (2026-12-22)
+
+- RV1–RV4 закрыты (RV1-F1…F8, RV3-F1…F3, TLA-findings F10–F13, V1/V2
+  Settings); открытых findings нет. Пересобраны `target/debug/dshr`,
+  `target/release/dshr`, `dist/dshr`, `dist/dshr.app`; `/Applications/Dark
+  Harness.app` заменён из `dist/dshr.app` (bundle byte-identical, codesign
+  verify OK).
+- Финальные гейты: `./formal/run_tlc.sh` 10/10 пар, `./formal/run_negative.sh`
+  16+20, `cargo test -p dshr-server -p dshr-agent -p dshr-kernels
+  -p dshr-llm-deepseek` 318 passed / 0 failed / 1 ignored, desktop check
+  exit 0, web-e2e 490/490, check-doc-pairs 158 пар, vendor inventory clean.
+  Открытые остаточные ограничения — в
+  `docs/plans/2026-12-22-final-integration{,.en}.md` §6.
+
+### Файловые ссылки в чате (2026-12-21)
+
+- **Одиночный клик открывает файл в правой панели:** жалоба воспроизведена
+  только на устаревшем установленном `/Applications/Dark Harness.app`
+  (бинарь 20.12.2026 21:07, до 514b7eb): старый `next.js` не вызывал
+  `layout.openRightbar`, колонка `.pI_x6G_rightbarCol` имела ширину 0, а
+  viewer рисовался за краем окна. Свежие сборки из 514b7eb открывают файл;
+  интегрировано пересборкой `dist/dshr`, `dist/dshr.app` и установкой
+  приложения (probe на установленном бинаре — 9/9).
+- **Закрытие правой панели:** fixed-панель `#dshr-official-toolbar`
+  (Settings/Plugins/Market) перекрывала `[data-collapse-sidebar]` и
+  `[data-fullscreen-toggle]`. `OfficialPanels` в
+  `crates/server/assets/next/next.js` теперь резервирует `padding-right`
+  полосы вкладок по фактическому пересечению с toolbar
+  (`<style id="dshr-official-toolbar-inset">`, пересчёт на resize, мутации и
+  `ResizeObserver`); реальный одиночный клик по collapse закрывает панель.
+- **Регрессионный e2e:** `scripts/web-e2e.py` — `run_filelink_click_e2e` и
+  флаг `--only-filelink`: настоящий CDP-клик `clickCount:1` по
+  markdown-ссылке ассистента; проверяются видимая правая панель и viewer
+  внутри viewport, активная file-вкладка, renderer, line-band, независимо
+  вычисленный адрес `openResource`, повторный клик, реальные клики по
+  fullscreen/collapse и hard reload; 40 проверок (9 сценариев R0 +
+  code-line).
+- **Проверки:** web-e2e 392/392, `--only-filelink` 40/40 (target/debug,
+  dist/dshr, dist/dshr.app, installed), server 213 passed, desktop check
+  exit 0, V1 probe 87/87 на установленном бинаре, R0 probe 9/9, doc pairs 148.
+  Отчёт — `docs/plans/2026-12-21-filelink-integration.md`.
+
+### Ускорение запуска (2026-12-21)
+
+- `dshr` подключает включённые MCP-серверы параллельно (`join_all`) вместо
+  последовательного ожидания каждого: на профиле пользователя время до
+  `/v1/health` сократилось с ~4.5–6 с до ~1.3–1.5 с (10 серверов, включая
+  медленный context7). Порядок регистрации инструментов сохранён.
+
 ### Паритет с DeepSeek Harness 0.3.0-rc.4 (2026-12-21)
 
 - **Правая панель файлов и preview:** официальный React-shell получил правую

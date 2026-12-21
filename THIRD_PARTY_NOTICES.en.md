@@ -24,6 +24,7 @@ license next to the files; the full texts are under
 | `@deepseek-ai/dsh-client-ui-context-menu` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-context-menu` |
 | `@deepseek-ai/dsh-client-ui-shortcuts` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-shortcuts` |
 | `@deepseek-ai/dsh-client-ui-responsive` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-responsive` |
+| `@deepseek-ai/dsh-client-ui-settings-general` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-settings-general` |
 | `@deepseek-ai/dsh-client-ui-account-notifications` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-account-notifications` |
 | `@deepseek-ai/dsh-client-ui-action-cards` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-action-cards` |
 | `@deepseek-ai/dsh-client-ui-agent-preset` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-agent-preset` |
@@ -61,11 +62,11 @@ ui-primitives FishLogo and ui-sidebar fallback-title branding overrides, and,
 for Cordis, producing a browser bundle.
 
 All 74 reference packages (`npm @deepseek-ai/dsh-client-ui-*@0.3.0-rc.4`, the
-set installed in the 0.3.0-rc.4 desktop app) are accounted for: 38 ui packages
+set installed in the 0.3.0-rc.4 desktop app) are accounted for: 39 ui packages
 plus Cordis and zod are vendored (version, tarball sha256/integrity and
 per-file checksums under `crates/server/assets/vendor/`; provenance in
-`decisions.json`), and the remaining 36 packages carry a recorded owner decision
-(23 `equivalent-in-shell`, 5 `implemented-in-shell` with concrete implementation
+`decisions.json`), and the remaining 35 packages carry a recorded owner decision
+(22 `equivalent-in-shell`, 5 `implemented-in-shell` with concrete implementation
 paths for the R1 surfaces, 7 `accepted-gap` for the packages new in 0.3.0-rc.4,
 1 external boundary AB-2). The pinned upstream list is
 `crates/server/assets/vendor/reference-ui-packages.txt` and the decisions are
@@ -73,3 +74,19 @@ paths for the R1 surfaces, 7 `accepted-gap` for the packages new in 0.3.0-rc.4,
 `scripts/check-vendor-inventory.py` (run by `scripts/check-runtime-assets.sh`);
 `scripts/vendor-ui-smoke.mjs` materializes every vendored package entry under
 the host React runtime.
+
+### Official Settings shell (I1)
+
+`@deepseek-ai/dsh-client-ui-settings-general@0.3.0-rc.4` is copied unmodified
+from the published npm package (`lib/client.js`, tarball sha256
+`a680533f10b05db40ba019c5fd486b92ed0619a18f298962eb2c227fe72dc21d`) into
+`crates/server/assets/vendor/ui-settings-general/` with its MIT `LICENSE`.
+Upstream repository: `https://github.com/deepseek-ai/deepseek-harness`,
+tag `dsh-v0.3.0-rc.4`, commit `22a53e17f6b4c38096bfa655da76c46f2f9887b3`,
+package path `packages/client/ui-settings-general`. No component code was
+changed; Dark Harness supplies the `configForms`, `remote.settings` and
+locale services the package injects. Provenance is recorded in
+`crates/server/assets/vendor/decisions.json`; `check-vendor-inventory.py`
+verifies the package, checksums, notices and provenance record. The Dark
+Harness-specific Settings pages (`crates/server/assets/next/settings-panels.js`)
+are original code contributed through the same official slot ledger.

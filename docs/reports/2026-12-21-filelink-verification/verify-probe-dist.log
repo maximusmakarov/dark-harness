@@ -1,0 +1,90 @@
+PASS [relative] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [relative] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [relative] document preview is visible inside the viewport
+PASS [relative] active file tab is readme.md with renderer markdown
+PASS [relative] preview shows the referenced file's contents (V1-README-BODY)
+PASS [relative] sidebarRight.openResource called once with the Python-computed address
+PASS [relative] no page errors / unhandled rejections / console.error
+PASS [relative] second single click reuses the same tab without duplicate
+PASS [absolute] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [absolute] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [absolute] document preview is visible inside the viewport
+PASS [absolute] active file tab is abs.md with renderer markdown
+PASS [absolute] preview shows the referenced file's contents (V1-ABS-BODY)
+PASS [absolute] sidebarRight.openResource called once with the Python-computed address
+PASS [absolute] no page errors / unhandled rejections / console.error
+PASS [absolute] second single click reuses the same tab without duplicate
+PASS [space-encoded] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [space-encoded] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [space-encoded] document preview is visible inside the viewport
+PASS [space-encoded] active file tab is with space.md with renderer markdown
+PASS [space-encoded] preview shows the referenced file's contents (V1-SPACE-BODY)
+PASS [space-encoded] sidebarRight.openResource called once with the Python-computed address
+PASS [space-encoded] no page errors / unhandled rejections / console.error
+PASS [space-encoded] second single click reuses the same tab without duplicate
+PASS [hash-question] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [hash-question] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [hash-question] document preview is visible inside the viewport
+PASS [hash-question] active file tab is hash#q?.md with renderer markdown
+PASS [hash-question] preview shows the referenced file's contents (V1-HASH-BODY)
+PASS [hash-question] sidebarRight.openResource called once with the Python-computed address
+PASS [hash-question] no page errors / unhandled rejections / console.error
+PASS [hash-question] second single click reuses the same tab without duplicate
+PASS [cyrillic] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [cyrillic] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [cyrillic] document preview is visible inside the viewport
+PASS [cyrillic] active file tab is кириллица.md with renderer markdown
+PASS [cyrillic] preview shows the referenced file's contents (V1-CYR-BODY)
+PASS [cyrillic] sidebarRight.openResource called once with the Python-computed address
+PASS [cyrillic] no page errors / unhandled rejections / console.error
+PASS [cyrillic] second single click reuses the same tab without duplicate
+PASS [line-colon] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [line-colon] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [line-colon] document preview is visible inside the viewport
+PASS [line-colon] active file tab is lines.txt with renderer text
+PASS [line-colon] preview shows the referenced file's contents (V1-line-4)
+PASS [line-colon] sidebarRight.openResource called once with the Python-computed address
+PASS [line-colon] no page errors / unhandled rejections / console.error
+PASS [line-colon] line link targets line 4 (params.line, [data-line=4], dshr-line-band, text)
+PASS [line-colon] second single click reuses the same tab without duplicate
+PASS [line-hash] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [line-hash] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [line-hash] document preview is visible inside the viewport
+PASS [line-hash] active file tab is lines.txt with renderer text
+PASS [line-hash] preview shows the referenced file's contents (V1-line-9)
+PASS [line-hash] sidebarRight.openResource called once with the Python-computed address
+PASS [line-hash] no page errors / unhandled rejections / console.error
+PASS [line-hash] line link targets line 9 (params.line, [data-line=9], dshr-line-band, text)
+PASS [line-hash] second single click reuses the same tab without duplicate
+PASS [line-code] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [line-code] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [line-code] document preview is visible inside the viewport
+PASS [line-code] active file tab is code.py with renderer code
+PASS [line-code] preview shows the referenced file's contents (v1_line_7)
+PASS [line-code] sidebarRight.openResource called once with the Python-computed address
+PASS [line-code] no page errors / unhandled rejections / console.error
+PASS [line-code] line link targets line 7 (params.line, [data-line=7], dshr-line-band, text)
+PASS [line-code] second single click reuses the same tab without duplicate
+FAIL a real mouse click on [data-collapse-sidebar] closes the visible right sidebar :: {"before": {"x": 792, "y": 0, "w": 648, "h": 900, "right": 1440, "bottom": 900, "display": "flex", "visibility": "visible", "opacity": "1", "intersectsViewport": true, "shown": true}, "after": {"x": 792, "y": 0, "w": 648, "h": 900, "right": 1440, "bottom": 900, "display": "flex", "visibility": "visible", "opacity": "1", "intersectsViewport": true, "shown": true}, "clicked": {"x": 1422, "y": 22, "w": 24, "h": 24, "count": 1, "rects": [[1410, 10, 24, 24]], "outer": "<button type=\"button\" aria-label=\"Collapse right sidebar\" title=\"Collapse right sidebar\" data-collapse-sidebar=\"1\" style=\"display: inline-flex; align-items: cen", "hit": {"tag": "BUTTON", "cls": "", "text": "Market", "chain": ["BUTTON.", "DIV.", "DIV.", "DIV.", "BODY."], "isSelf": false}, "scroll": {"stripScrollLeft": 0, "stripScrollWidth": 648, "winScrollX": 0, "docScrollWidth": 1440, "innerWidth": 1440}}, "lastClick": {"target": "BUTTON", "targetClass": "", "targetText": "Market", "closestButton": "Market", "detail": 1, "isTrusted": true}, "toolbar": {"toolbarPresent": true, "toolbarRect": [1231, 10, 197, 24], "toolbarButtons": [{"rect": [1231, 10, 65, 24], "text": "Settings", "id": "dshr-open-settings"}, {"rect": [1302, 10, 61, 24], "text": "Plugins", "id": "dshr-open-plugins"}, {"rect": [1369, 10, 59, 24], "text": "Market", "id": "dshr-open-market"}], "panelsRoot": {"zIndex": "2147483640", "position": "fixed"}, "collapseRect": [1410, 10, 24, 24], "fullscreenRect": [1383, 10, 24, 24], "topElementAtCollap
+PASS the [data-collapse-sidebar] handler itself collapses when invoked directly (control is covered by #dshr-official-toolbar)
+PASS [after-collapse-relative] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [after-collapse-relative] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [after-collapse-relative] document preview is visible inside the viewport
+PASS [after-collapse-relative] active file tab is readme.md with renderer markdown
+PASS [after-collapse-relative] preview shows the referenced file's contents (V1-README-BODY)
+PASS [after-collapse-relative] sidebarRight.openResource called once with the Python-computed address
+PASS [after-collapse-relative] no page errors / unhandled rejections / console.error
+PASS [after-collapse-relative] second single click reuses the same tab without duplicate
+PASS a single click on a chat file link re-expands the collapsed sidebar and keeps the file tabs
+PASS file-link tabs are restored from storage by a hard reload before any click
+PASS [after-hard-reload-relative] exactly one trusted single click (detail=1) landed on the fileLink button
+PASS [after-hard-reload-relative] one click reveals visible [data-sidebar-right] inside the 1440x900 viewport
+PASS [after-hard-reload-relative] document preview is visible inside the viewport
+PASS [after-hard-reload-relative] active file tab is readme.md with renderer markdown
+PASS [after-hard-reload-relative] preview shows the referenced file's contents (V1-README-BODY)
+PASS [after-hard-reload-relative] sidebarRight.openResource called once with the Python-computed address
+PASS [after-hard-reload-relative] no page errors / unhandled rejections / console.error
+PASS [after-hard-reload-relative] second single click reuses the same tab without duplicate
+PASS after a hard reload one click on [vnotes2] still opens the visible right sidebar
+verify-probe: 87/88 checks passed -> docs/reports/2026-12-21-filelink-verification/verify-probe-dist.json
+EXIT:1

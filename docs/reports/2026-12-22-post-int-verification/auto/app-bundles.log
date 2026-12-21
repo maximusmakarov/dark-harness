@@ -1,0 +1,29 @@
+== bundles ==
+-- dist/dshr.app
+       5
+5a058b2be1bbe2aeab5726b1b87cf91f6202480a483a56fa86149295e44bfc45  Contents/Info.plist
+02dcf9b151ffdd3abb85c76c7057d0fd0fd8b426fc34bd7e94fc8066b9ef2b46  Contents/MacOS/dshr
+2ba61b762f73c2a8e11de3150380aeb5216140afd379b02049273b3849d5c1a6  Contents/MacOS/dshr-desktop
+4b67078e2eb86ed52b4cacd1ccd8139a515c39c2447928abcc3af3e0f2459668  Contents/Resources/dshr.icns
+ae30f657c12509a10b37a2bc3f36c141bea6990b61695676c51351ce362004b9  Contents/_CodeSignature/CodeResources
+-- /Applications/Dark Harness.app
+       5
+5a058b2be1bbe2aeab5726b1b87cf91f6202480a483a56fa86149295e44bfc45  Contents/Info.plist
+02dcf9b151ffdd3abb85c76c7057d0fd0fd8b426fc34bd7e94fc8066b9ef2b46  Contents/MacOS/dshr
+2ba61b762f73c2a8e11de3150380aeb5216140afd379b02049273b3849d5c1a6  Contents/MacOS/dshr-desktop
+4b67078e2eb86ed52b4cacd1ccd8139a515c39c2447928abcc3af3e0f2459668  Contents/Resources/dshr.icns
+ae30f657c12509a10b37a2bc3f36c141bea6990b61695676c51351ce362004b9  Contents/_CodeSignature/CodeResources
+== diff -qr dist vs installed ==
+DIFF_EXIT=0
+== codesign dist ==
+--prepared:/Users/maksim/DeepSeekHarnessRust/dist/dshr.app/Contents/MacOS/dshr
+--validated:/Users/maksim/DeepSeekHarnessRust/dist/dshr.app/Contents/MacOS/dshr
+dist/dshr.app: valid on disk
+dist/dshr.app: satisfies its Designated Requirement
+CODESIGN_DIST_EXIT=0
+== codesign installed ==
+--prepared:/Applications/Dark Harness.app/Contents/MacOS/dshr
+--validated:/Applications/Dark Harness.app/Contents/MacOS/dshr
+/Applications/Dark Harness.app: valid on disk
+/Applications/Dark Harness.app: satisfies its Designated Requirement
+CODESIGN_INSTALLED_EXIT=0

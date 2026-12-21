@@ -358,6 +358,7 @@ fn spawn_agent(
                     max_steps: options.max_steps,
                     max_tokens: options.max_tokens,
                     output_limit: options.output_limit,
+                    max_parallel_tools: 8,
                     compaction: Some(options.compaction),
                     budget: None,
                 },

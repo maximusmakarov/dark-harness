@@ -2256,8 +2256,8 @@ async fn session_permission_round_trips_and_validates() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    // New sessions inherit the server-side default role; access stays unset
-    // until the client picks a level (server mode applies meanwhile).
+    // On a fresh danger-full server an untouched permission.defaultPreset
+    // leaves access unset, so the session inherits the server mode.
     assert_eq!(empty["preset"], "coding");
     assert_eq!(empty["access"], Value::Null);
 
@@ -2446,7 +2446,7 @@ async fn danger_full_does_not_bypass_read_only_server() {
         Body::empty(),
     )
     .await;
-    assert_eq!(unchanged["access"], Value::Null, "{unchanged}");
+    assert_eq!(unchanged["access"], "read_only", "{unchanged}");
 
     let (status, _) = call(
         &app,
@@ -2851,4 +2851,716 @@ async fn workspace_file_rejects_a_path_outside_the_workspace() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+// ---------------------------------------------------------------------------
+// I1: unified Host settings document for the official Settings surface.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn host_settings_describe_mutate_and_revision_conflict() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+
+    let (status, described) = call(
+        &app,
+        "GET",
+        "/v1/settings/describe",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{described}");
+    assert_eq!(described["writable"], json!(true));
+    assert_eq!(described["hasDocument"], json!(true));
+    let namespaces = described["namespaces"].as_array().expect("namespaces");
+    for expected in [
+        "ui-settings",
+        "ui-theme",
+        "ui-chat",
+        "ui-conversation",
+        "permission",
+        "agent-loop",
+        "subagent",
+        "web",
+        "bash-sandbox",
+        "agent-preset-registry",
+    ] {
+        let row = namespaces
+            .iter()
+            .find(|row| row["ns"] == expected)
+            .unwrap_or_else(|| panic!("missing namespace {expected} in {described}"));
+        assert!(row["schema"].is_object(), "{row}");
+        assert!(row["value"].is_object(), "{row}");
+        assert_eq!(row["applies"], json!("live"));
+        assert_eq!(row["revision"], json!(0));
+    }
+    let theme = namespaces
+        .iter()
+        .find(|row| row["ns"] == "ui-theme")
+        .expect("ui-theme");
+    assert_eq!(theme["value"]["preference"], json!("system"));
+    assert_eq!(theme["value"]["fontSize"], json!(14));
+
+    // A mutation commits with the revision fence and folds into the next read.
+    let (status, view) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(
+            r#"{"ns":"ui-theme","ops":[{"op":"set","path":["preference"],"value":"dark"},{"op":"set","path":["fontSize"],"value":16}]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["revision"], json!(1));
+    assert_eq!(view["value"]["preference"], json!("dark"));
+    assert_eq!(view["value"]["fontSize"], json!(16));
+    assert_eq!(view["user"]["preference"], json!("dark"));
+    assert_eq!(view["base"]["preference"], json!("system"));
+
+    let stored = std::fs::read_to_string(dir.path().join("settings.json")).expect("document");
+    assert!(stored.contains("\"preference\": \"dark\""), "{stored}");
+
+    // A stale editor is refused with the typed conflict and the stored revision.
+    let (status, conflict) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(
+            r#"{"ns":"ui-theme","ops":[{"op":"set","path":["preference"],"value":"light"}],"expectedRevision":0}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], json!("settings/conflict"));
+    assert_eq!(conflict["revision"], json!(1));
+
+    // The refused write did not change the stored value.
+    let (status, reloaded) = call(
+        &app,
+        "GET",
+        "/v1/settings/describe",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let theme = reloaded["namespaces"]
+        .as_array()
+        .expect("namespaces")
+        .iter()
+        .find(|row| row["ns"] == "ui-theme")
+        .expect("ui-theme");
+    assert_eq!(theme["value"]["preference"], json!("dark"));
+    assert_eq!(theme["revision"], json!(1));
+
+    // `update` replaces the user layer; `unset` restores inheritance.
+    let (status, view) = call(
+        &app,
+        "POST",
+        "/v1/settings/update",
+        Some("test-token"),
+        Body::from(r#"{"ns":"action-cards","value":{"enabled":false},"expectedRevision":0}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["value"]["enabled"], json!(false));
+    assert_eq!(view["revision"], json!(1));
+    let (status, view) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(
+            r#"{"ns":"action-cards","ops":[{"op":"unset","path":["enabled"]}],"expectedRevision":1}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["value"]["enabled"], json!(true));
+    assert!(view.get("user").is_none() || view["user"].get("enabled").is_none());
+
+    // Authentication is required, just like every other /v1 route.
+    let (status, _) = call(&app, "GET", "/v1/settings/describe", None, Body::empty()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Invalid namespaces and paths are rejected without touching the file.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(r#"{"ns":"bad name","ops":[{"op":"set","path":["x"],"value":1}]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(r#"{"ns":"ui-chat","ops":[{"op":"set","path":[],"value":1}]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn host_settings_project_runtime_knobs_into_config_yaml() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+
+    let (status, view) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(
+            r#"{"ns":"agent-loop","ops":[{"op":"set","path":["maxParallelToolCalls"],"value":3}]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["value"]["maxParallelToolCalls"], json!(3));
+    let config = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config.yaml");
+    assert!(config.contains("max_parallel: 3"), "{config}");
+
+    let (status, view) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(
+            r#"{"ns":"agent-preset-registry","ops":[{"op":"set","path":["selectedDefault"],"value":"plan"}]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let config = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config.yaml");
+    assert!(config.contains("default_preset: plan"), "{config}");
+
+    let (status, described) = call(
+        &app,
+        "GET",
+        "/v1/settings/describe",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let namespaces = described["namespaces"].as_array().expect("namespaces");
+    let loop_row = namespaces
+        .iter()
+        .find(|row| row["ns"] == "agent-loop")
+        .expect("agent-loop");
+    assert_eq!(loop_row["base"]["maxParallelToolCalls"], json!(3));
+    let preset_row = namespaces
+        .iter()
+        .find(|row| row["ns"] == "agent-preset-registry")
+        .expect("agent-preset-registry");
+    assert_eq!(preset_row["base"]["selectedDefault"], json!("plan"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn host_settings_read_only_home_refuses_writes() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555))
+        .expect("chmod read-only");
+    let result = async {
+        let (status, described) = call(
+            &app,
+            "GET",
+            "/v1/settings/describe",
+            Some("test-token"),
+            Body::empty(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(described["writable"], json!(false), "{described}");
+        let (status, refused) = call(
+            &app,
+            "POST",
+            "/v1/settings/mutate",
+            Some("test-token"),
+            Body::from(r#"{"ns":"ui-chat","ops":[{"op":"set","path":["busyEnter"],"value":"steer"}]}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+        assert_eq!(refused["error"], json!("settings/read-only"));
+        assert!(!dir.path().join("settings.json").exists());
+    }
+    .await;
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("restore permissions");
+    result
+}
+
+// ---------------------------------------------------------------------------
+// t12 repair: remote connection state machine and Host preset roster.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn remote_connection_qr_pairing_and_devices_are_real_state() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+
+    let (status, snapshot) = call(
+        &app,
+        "GET",
+        "/v1/remote-connection/state",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{snapshot}");
+    assert_eq!(snapshot["pollIntervalMs"], json!(1000));
+    assert_eq!(snapshot["ticketLifetimeMs"], json!(120000));
+    assert_eq!(snapshot["cookieMaxAgeDays"], json!(30));
+    assert_eq!(snapshot["pairingRequests"], json!([]));
+    assert_eq!(snapshot["qr"], Value::Null);
+    assert_eq!(snapshot["devices"][0]["current"], json!(true));
+
+    // Public request endpoint without a ticket is refused.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/request",
+        None,
+        Body::from(r#"{"ticket":"nope","secret":"x"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, created) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/qr",
+        Some("test-token"),
+        Body::from(r#"{"ttlMs":250}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let url = created["qr"]["url"].as_str().expect("qr url");
+    assert!(url.contains("?login=qr&ticket="), "{url}");
+    let (ticket, secret) = url.split_once('#').expect("fragment credential");
+    let ticket = ticket.rsplit("ticket=").next().expect("ticket");
+    assert!(secret.len() >= 16);
+
+    // Wait for the short ticket to expire: it is still visible as expired and
+    // cannot create a pairing request.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let (_, expired) = call(
+        &app,
+        "GET",
+        "/v1/remote-connection/state",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(expired["qr"]["expired"], json!(true), "{expired}");
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/request",
+        None,
+        Body::from(json!({"ticket": ticket, "secret": secret}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::GONE);
+
+    // Fresh ticket: the capability creates one pending request, single-use.
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/qr",
+        Some("test-token"),
+        Body::from(r#"{"ttlMs":60000}"#),
+    )
+    .await;
+    let url = created["qr"]["url"].as_str().expect("qr url");
+    let (ticket, secret) = url.split_once('#').expect("fragment credential");
+    let ticket = ticket.rsplit("ticket=").next().expect("ticket");
+    let pair = json!({
+        "ticket": ticket,
+        "secret": secret,
+        "deviceName": "unit phone",
+        "sourceIp": "10.0.0.7",
+        "authority": "https://remote.example",
+    })
+    .to_string();
+    let (status, requested) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/request",
+        None,
+        Body::from(pair.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{requested}");
+    let request_id = requested["requestId"].as_str().expect("request id").to_owned();
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/request",
+        None,
+        Body::from(pair),
+    )
+    .await;
+    assert_eq!(status, StatusCode::GONE, "QR ticket must be single-use");
+
+    let (_, pending) = call(
+        &app,
+        "GET",
+        "/v1/remote-connection/state",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(pending["pairingRequests"].as_array().map(Vec::len), Some(1));
+    assert_eq!(pending["pairingRequests"][0]["deviceName"], json!("unit phone"));
+    assert_eq!(pending["pairingRequests"][0]["sourceIp"], json!("10.0.0.7"));
+
+    let (status, approved) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/pairing/decide",
+        Some("test-token"),
+        Body::from(json!({"id": request_id, "approve": true}).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["pairingRequests"], json!([]));
+    let devices = approved["devices"].as_array().expect("devices");
+    assert_eq!(devices.len(), 2);
+    assert_eq!(devices[1]["name"], json!("unit phone"));
+    assert_eq!(devices[1]["status"], json!("online"));
+    let stored = std::fs::read_to_string(dir.path().join("remote-connection.json")).expect("store");
+    assert!(stored.contains("unit phone"), "{stored}");
+    let device_id = devices[1]["id"].as_str().expect("device id").to_owned();
+
+    let (status, after) = call(
+        &app,
+        "DELETE",
+        &format!("/v1/remote-connection/devices/{device_id}"),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    assert_eq!(after["devices"].as_array().map(Vec::len), Some(1));
+    let (status, _) = call(
+        &app,
+        "DELETE",
+        "/v1/remote-connection/devices/current",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Deny removes a request without adding a device.
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/qr",
+        Some("test-token"),
+        Body::from(r#"{"ttlMs":60000}"#),
+    )
+    .await;
+    let url = created["qr"]["url"].as_str().expect("qr url");
+    let (ticket, secret) = url.split_once('#').expect("fragment credential");
+    let ticket = ticket.rsplit("ticket=").next().expect("ticket");
+    let (_, requested) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/request",
+        None,
+        Body::from(json!({"ticket": ticket, "secret": secret, "deviceName": "denied phone"}).to_string()),
+    )
+    .await;
+    let request_id = requested["requestId"].as_str().expect("request id").to_owned();
+    let (_, denied) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/pairing/decide",
+        Some("test-token"),
+        Body::from(json!({"id": request_id, "approve": false}).to_string()),
+    )
+    .await;
+    assert_eq!(denied["pairingRequests"], json!([]));
+    assert_eq!(denied["devices"].as_array().map(Vec::len), Some(1));
+
+    // Cancel withdraws the ticket.
+    let (_, cancelled) = call(
+        &app,
+        "POST",
+        "/v1/remote-connection/qr/cancel",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    assert_eq!(cancelled["qr"], Value::Null);
+}
+
+#[tokio::test]
+async fn agent_presets_roster_read_select_creator_and_coding_gate() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+
+    let (status, roster) = call(
+        &app,
+        "GET",
+        "/v1/agent-presets/list",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roster}");
+    assert_eq!(roster["default"], json!("standard"));
+    let ids: Vec<&str> = roster["presets"]
+        .as_array()
+        .expect("presets")
+        .iter()
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    for expected in ["standard", "chat", "ptc", "minimal"] {
+        assert!(ids.contains(&expected), "missing {expected} in {ids:?}");
+    }
+    assert_eq!(roster["groups"][0]["id"], json!("builtin"));
+    assert_eq!(roster["groups"][1]["id"], json!("custom"));
+    assert_eq!(roster["groups"][1]["presets"], json!([]));
+    assert_eq!(roster["actions"][0]["id"], json!("creator"));
+    assert!(!ids.contains(&"coding") && !ids.contains(&"plan"), "{ids:?}");
+
+    let (status, config) = call(
+        &app,
+        "GET",
+        "/v1/agent-presets/read?id=standard",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{config}");
+    let yaml = config["yaml"].as_str().expect("yaml");
+    assert!(yaml.contains("role: \"Engineer\""), "{yaml}");
+    assert!(yaml.contains("systemPrompt:"), "{yaml}");
+    assert!(yaml.contains("You are in Coding mode."), "{yaml}");
+    assert!(yaml.contains("allowedTools:"), "{yaml}");
+    assert!(yaml.contains("turnPreset: \"coding\""), "{yaml}");
+    assert!(yaml.contains("default: true"), "{yaml}");
+
+    let (status, selected) = call(
+        &app,
+        "POST",
+        "/v1/agent-presets/select",
+        Some("test-token"),
+        Body::from(r#"{"id":"ptc"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{selected}");
+    assert_eq!(selected["default"], json!("ptc"));
+    let config = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config");
+    assert!(config.contains("default_preset: coding"), "ptc maps to Coding: {config}");
+    let settings = std::fs::read_to_string(dir.path().join("settings.json")).expect("settings");
+    assert!(settings.contains("selectedDefault") && settings.contains("ptc"), "{settings}");
+
+    // Show coding view OFF hides PTC/Minimal and resets a PTC default.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(r#"{"ns":"ui-settings","ops":[{"op":"set","path":["enabled"],"value":false}]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, gated) = call(
+        &app,
+        "GET",
+        "/v1/agent-presets/list",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gated}");
+    let ids: Vec<&str> = gated["presets"]
+        .as_array()
+        .expect("presets")
+        .iter()
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    assert!(!ids.contains(&"ptc") && !ids.contains(&"minimal"), "{ids:?}");
+    assert_eq!(gated["default"], json!("standard"));
+    let settings = std::fs::read_to_string(dir.path().join("settings.json")).expect("settings");
+    assert!(settings.contains("\"selectedDefault\": \"standard\""), "{settings}");
+
+    let (status, created) = call(
+        &app,
+        "POST",
+        "/v1/agent-presets/creator",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    assert_eq!(created["title"], json!("Creator"));
+    assert!(created["sessionId"].as_str().is_some_and(|id| !id.is_empty()));
+    assert_eq!(created["preset"], json!("orchestration"));
+    assert_eq!(created["turnStarted"], json!(true), "{created}");
+}
+
+#[tokio::test]
+async fn desktop_update_channel_nightly_requires_unlock_and_persists() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state(dir.path()));
+    let (status, initial) = call(
+        &app,
+        "GET",
+        "/v1/desktop/update",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{initial}");
+    assert_eq!(initial["channel"], json!("stable"));
+    assert_eq!(initial["unlocked"], json!(false));
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/desktop/channel",
+        Some("test-token"),
+        Body::from(r#"{"channel":"nightly"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, unlocked) = call(
+        &app,
+        "POST",
+        "/v1/desktop/unlock-nightly",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unlocked}");
+    assert_eq!(unlocked["unlocked"], json!(true));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("desktop-update-nightly-unlocked")).expect("marker"),
+        "1\n"
+    );
+
+    let (status, changed) = call(
+        &app,
+        "POST",
+        "/v1/desktop/channel",
+        Some("test-token"),
+        Body::from(r#"{"channel":"nightly"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["channel"], json!("nightly"));
+    assert_eq!(changed["unlocked"], json!(true));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("desktop-update-channel")).expect("channel"),
+        "nightly\n"
+    );
+
+    let (status, beta) = call(
+        &app,
+        "POST",
+        "/v1/desktop/channel",
+        Some("test-token"),
+        Body::from(r#"{"channel":"beta"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{beta}");
+    assert_eq!(beta["channel"], json!("beta"));
+    assert_eq!(beta["unlocked"], json!(true));
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/desktop/channel",
+        Some("test-token"),
+        Body::from(r#"{"channel":"canary"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn permission_default_preset_is_official_and_applies_to_new_sessions() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = router(state_with_bind_mode(dir.path(), None, 0, PermissionMode::WorkspaceWrite));
+    let (status, described) = call(
+        &app,
+        "GET",
+        "/v1/settings/describe",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let permission = described["namespaces"]
+        .as_array()
+        .expect("namespaces")
+        .iter()
+        .find(|row| row["ns"] == "permission")
+        .expect("permission namespace");
+    assert_eq!(permission["value"]["defaultPreset"], "workspace-write");
+
+    let (status, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+    let (_, initial) = call(
+        &app,
+        "GET",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(initial["access"], "workspace_write", "{initial}");
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/settings/mutate",
+        Some("test-token"),
+        Body::from(r#"{"ns":"permission","ops":[{"op":"set","path":["defaultPreset"],"value":"read-only"}]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, created) = call(
+        &app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
+    let id = created["session"]["id"].as_str().expect("id").to_owned();
+    let (_, read_only) = call(
+        &app,
+        "GET",
+        &format!("/v1/sessions/{id}/permission"),
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(read_only["access"], "read_only", "{read_only}");
 }

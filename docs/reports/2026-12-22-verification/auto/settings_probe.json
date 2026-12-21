@@ -1,0 +1,707 @@
+{
+  "home": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-verification-settings-puowvls8/home",
+  "port": 59983,
+  "sections": {
+    "general": {
+      "text": "Settings\nAccount\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nGeneral\nPreferences\nLanguage\nEnglish\n中文\n日本語\nEspañol\nFrançais\nDeutsch\nРусский\nPortuguês\nAppearance\nLight\nDark\nSystem\nFont size\nOnly affects conversation content\n14\npx\nChat experience\nDefault session permission\nThe permission new sessions start with\nRead Only\nWorkspace Write\nFull access\nWork details\nChoose how much detail to show for tool calls\nDetailed\nWhen to Collapse Work Details\nChoose when to automatically collapse work details\nOn completion\nReplies After Collapse\nChoose which assistant replies stay visible when work details collapse\nAll replies\nPersonalized recommendations\nShows recommendation cards below the answer. Turn off to hide them.\nShow coding view\nShows trajectory, code diffs, and all Agent presets\nPerformance & usage\nChoose how much performance and usage information to show\nDetailed\nEnable new file preview\nOpens source files in a read-only editor with Find in file.\nInteraction and shortcuts\nSend behavior while busy\nWhat Enter and the Send button do while the agent is running; Cmd/Ctrl+Enter uses the other behavior\nQueue\nKeyboard shortcuts\n\nView and edit available shortcuts and input actions\n\nEdit shortcuts\nData management\nUpload session log when using the official model API\nSends a diagnostic copy of this session when the official DeepSeek model API is used. Stored on this Host; applied by the runtime where supported.\nVersion and updates\nCurrent version: 0.3.0-rc.4",
+      "buttons": [
+        "Account",
+        "General",
+        "Models",
+        "Agent presets",
+        "Remote connection",
+        "Open configuration file",
+        "Close",
+        "Light",
+        "Dark",
+        "System",
+        "Detailed",
+        "On completion",
+        "All replies",
+        "Detailed",
+        "Queue",
+        "Edit shortcuts"
+      ],
+      "inputs": [
+        {
+          "tag": "SELECT",
+          "type": "",
+          "name": "",
+          "aria": "Language",
+          "placeholder": "",
+          "value": "en"
+        },
+        {
+          "tag": "SELECT",
+          "type": "",
+          "name": "",
+          "aria": "Default session permission",
+          "placeholder": "",
+          "value": "read-only"
+        }
+      ],
+      "draggable": 0
+    },
+    "models": {
+      "text": "Settings\nAccount\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nModels\nDeepSeek Account\nActive model\nAccount\nAPI key missing · deepseek-account\n▸\nDeepSeek API\nAPI key missing · deepseek-official\n▸\nOpenAI\nAPI key missing · openai\n▸\nOpenAI-compatible gateway\nAPI key missing · openai-compatible\n▸\nRouterAI\nAPI key missing · routerai\n▸\nAdd model provider",
+      "buttons": [
+        "Account",
+        "General",
+        "Models",
+        "Agent presets",
+        "Remote connection",
+        "Open configuration file",
+        "Close",
+        "Add model provider"
+      ],
+      "inputs": [],
+      "draggable": 0
+    },
+    "models_add_provider_dialog": {
+      "text": "Settings\nAccount\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nModels\nDeepSeek Account\nActive model\nAccount\nAPI key missing · deepseek-account\n▸\nDeepSeek API\nAPI key missing · deepseek-official\n▸\nOpenAI\nAPI key missing · openai\n▸\nOpenAI-compatible gateway\nAPI key missing · openai-compatible\n▸\nRouterAI\nAPI key missing · routerai\n▸\nCustom model API\nOpenAI Chat Completions\nAnthropic Messages\nCreate provider\nCancel\nOnly the protocols the Host adapter implements are listed (OpenAI Chat Completions, Anthropic Messages).",
+      "options": [
+        "OpenAI Chat Completions",
+        "Anthropic Messages"
+      ]
+    },
+    "agent-presets": {
+      "text": "Settings\nAccount\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nAgent presets\nChoose the preset new sessions use. Built-in presets ship with the Host.\nBuilt-in\nCoding\nDefault\nImplement changes with the coding preset.\nView configuration\nDefault\nPlan\nPlan work before changing files.\nView configuration\nSet as default\nQuestion\nAnswer questions about the workspace.\nView configuration\nSet as default\nOrchestration\nDelegate work to subagents and coordinate them.\nView configuration\nSet as default",
+      "buttons": [
+        "Account",
+        "General",
+        "Models",
+        "Agent presets",
+        "Remote connection",
+        "Open configuration file",
+        "Close",
+        "View configuration",
+        "Default",
+        "View configuration",
+        "Set as default",
+        "View configuration",
+        "Set as default",
+        "View configuration",
+        "Set as default"
+      ],
+      "inputs": [],
+      "draggable": 0
+    },
+    "account": {
+      "text": "Settings\nAccount\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nAccount\nThe model credential this Host uses for the official DeepSeek provider.\nNot signed in\nSign in with an API key\nBalance, usage and top-up are not exposed by this Host. Only the local credential is shown.\nOpen Models",
+      "buttons": [
+        "Account",
+        "General",
+        "Models",
+        "Agent presets",
+        "Remote connection",
+        "Open configuration file",
+        "Close",
+        "Sign in with an API key",
+        "Open Models"
+      ],
+      "inputs": [],
+      "draggable": 0
+    },
+    "remote-connection": {
+      "text": "Settings\nAccount\nGeneral\nModels\nAgent presets\nRemote connection\nOpen configuration file\nClose\nRemote connection\nThis Host was started as a local server and does not expose the remote connection pairing service (QR login, pairing requests, device management).\nAccess address\nhttp://127.0.0.1:59983\nCopy\nRemote pairing is unavailable on this Host. The address below is the one this page is connected to.",
+      "buttons": [
+        "Account",
+        "General",
+        "Models",
+        "Agent presets",
+        "Remote connection",
+        "Open configuration file",
+        "Close",
+        "Copy"
+      ],
+      "inputs": [],
+      "draggable": 0
+    }
+  },
+  "credentials_describe": [
+    0,
+    {
+      "error": "HTTP Error 405: Method Not Allowed"
+    }
+  ],
+  "settings_describe": [
+    200,
+    {
+      "hasDocument": true,
+      "namespaces": [
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "enabled": true
+          },
+          "ns": "ui-settings",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "enabled": true
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "codeFontFamily": "",
+            "codeFontSize": 11,
+            "fontSize": 14,
+            "preference": "system",
+            "terminalFontFamily": "",
+            "terminalFontSize": 13,
+            "textFontFamily": ""
+          },
+          "ns": "ui-theme",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "codeFontFamily": "",
+            "codeFontSize": 11,
+            "fontSize": 14,
+            "preference": "system",
+            "terminalFontFamily": "",
+            "terminalFontSize": 13,
+            "textFontFamily": ""
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "collapseTiming": "completion",
+            "foldedReplies": "all",
+            "linkOpening": "sidebar",
+            "performanceUsage": "detailed",
+            "transcriptView": "detailed"
+          },
+          "ns": "ui-chat",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "collapseTiming": "completion",
+            "foldedReplies": "all",
+            "linkOpening": "sidebar",
+            "performanceUsage": "detailed",
+            "transcriptView": "detailed"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "busyEnter": "queue"
+          },
+          "ns": "ui-conversation",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "busyEnter": "queue"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "enabled": true
+          },
+          "ns": "action-cards",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "enabled": true
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "newFilePreview": false
+          },
+          "ns": "ui-sidebar-documentpreview",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "newFilePreview": false
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "welcomeNoticeVersion": 1
+          },
+          "ns": "ui-settings-general",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "welcomeNoticeVersion": 1
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {},
+          "ns": "ui-settings-account",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {}
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "defaultPreset": "workspace_write"
+          },
+          "ns": "permission",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "defaultPreset": "workspace_write"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {},
+          "ns": "locale",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {}
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          },
+          "ns": "bash-sandbox",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          },
+          "ns": "pwsh-sandbox",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxOutputBytes": 1000000,
+            "timeoutMs": 120000
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxParallelToolCalls": 8
+          },
+          "ns": "agent-loop",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxParallelToolCalls": 8
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "maxActiveSubagents": 4,
+            "maxDepth": 3
+          },
+          "ns": "subagent",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "maxActiveSubagents": 4,
+            "maxDepth": 3
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "allowedModels": [],
+            "enabled": false
+          },
+          "ns": "subagent-model-selection-settings",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "allowedModels": [],
+            "enabled": false
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "fetchProvider": null,
+            "searchProvider": null
+          },
+          "ns": "web",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "fetchProvider": null,
+            "searchProvider": null
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "count": 10,
+            "fetchBilling": "auto",
+            "maxUses": 5,
+            "searchBilling": "auto"
+          },
+          "ns": "web-deepseek-api",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "count": 10,
+            "fetchBilling": "auto",
+            "maxUses": 5,
+            "searchBilling": "auto"
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "apiKeyEnv": "DEEPSEEK_API_KEY",
+            "baseURL": "",
+            "maxUses": 5
+          },
+          "ns": "web-search-deepseek",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "apiKeyEnv": "DEEPSEEK_API_KEY",
+            "baseURL": "",
+            "maxUses": 5
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "enabled": false
+          },
+          "ns": "session-log-deepseek",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "enabled": false
+          }
+        },
+        {
+          "applies": "live",
+          "autoGenerate": false,
+          "base": {
+            "selectedDefault": "coding"
+          },
+          "ns": "agent-preset-registry",
+          "revision": 0,
+          "schema": {
+            "refs": {
+              "0": {
+                "meta": {},
+                "type": "any"
+              }
+            },
+            "uid": 0
+          },
+          "secrets": [],
+          "value": {
+            "selectedDefault": "coding"
+          }
+        }
+      ],
+      "revision": 0,
+      "writable": true
+    }
+  ],
+  "nav": [
+    "Account",
+    "General",
+    "Models",
+    "Agent presets",
+    "Remote connection"
+  ],
+  "modal_rect": {
+    "width": 824,
+    "height": 800
+  },
+  "missing_text": {
+    "models": [
+      "Reasoning levels",
+      "Drag",
+      "third-party",
+      "Third-party",
+      "OpenAI Responses",
+      "Gemini API",
+      "Restore defaults",
+      "Use"
+    ],
+    "general": [
+      "Open chat links in",
+      "Import DeepSeek chats",
+      "Update channel"
+    ],
+    "agent-presets": [
+      "Custom",
+      "Creator",
+      "PTC",
+      "Minimal"
+    ],
+    "account": [
+      "Usage",
+      "Top up",
+      "More account information",
+      "Recharge",
+      "balance"
+    ],
+    "remote-connection": [
+      "Create QR code",
+      "Pairing requests",
+      "Device management",
+      "Sign out",
+      "Reload"
+    ]
+  },
+  "language_switches": [
+    {
+      "code": "en",
+      "html_lang": "en",
+      "settings_title": "General",
+      "changed": true
+    },
+    {
+      "code": "zh",
+      "html_lang": "zh",
+      "settings_title": "通用设置",
+      "changed": true
+    },
+    {
+      "code": "ja",
+      "html_lang": "ja",
+      "settings_title": "一般",
+      "changed": true
+    },
+    {
+      "code": "es",
+      "html_lang": "es",
+      "settings_title": "General",
+      "changed": true
+    },
+    {
+      "code": "fr",
+      "html_lang": "fr",
+      "settings_title": "Général",
+      "changed": true
+    },
+    {
+      "code": "de",
+      "html_lang": "de",
+      "settings_title": "Allgemein",
+      "changed": true
+    },
+    {
+      "code": "ru",
+      "html_lang": "ru",
+      "settings_title": "Общие",
+      "changed": true
+    },
+    {
+      "code": "pt",
+      "html_lang": "pt",
+      "settings_title": "Geral",
+      "changed": true
+    }
+  ]
+}

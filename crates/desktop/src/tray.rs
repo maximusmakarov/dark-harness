@@ -281,8 +281,10 @@ pub(crate) fn build_tray(
                 }
             }
             "settings" => {
-                if let Err(error) = show_settings(app) {
-                    show_error(tr("dshr settings"), &error.to_string());
+                // The tray entry opens the official Settings modal in the
+                // main official-shell webview (never a legacy template).
+                if let Err(error) = open_app_settings(app.clone()) {
+                    show_error(tr("dshr settings"), &error);
                 }
             }
             "install-cli" => {

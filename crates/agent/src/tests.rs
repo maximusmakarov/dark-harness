@@ -87,6 +87,7 @@ fn agent_with_tools(
         session,
         policy,
         AgentConfig {
+            max_parallel_tools: 8,
             system_prompt: "test".into(),
             max_steps,
             max_tokens: 64,
@@ -1342,6 +1343,7 @@ async fn budget_exhaustion_stops_turn() {
         session,
         policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover)),
         AgentConfig {
+            max_parallel_tools: 8,
             system_prompt: "test".into(),
             max_steps: 2,
             max_tokens: 64,
@@ -1614,4 +1616,667 @@ async fn read_only_calls_of_one_step_run_concurrently() {
     assert!(!results[1].1, "{}", results[1].0);
     assert!(results[0].0.contains("read a.txt"), "{}", results[0].0);
     assert!(results[1].0.contains("read b.txt"), "{}", results[1].0);
+}
+
+// ---- I3 regression tests: every error path closes the journal ---------------
+
+struct AlwaysFailingProvider;
+
+#[async_trait]
+impl LlmProvider for AlwaysFailingProvider {
+    fn name(&self) -> &str {
+        "failing"
+    }
+
+    fn model(&self) -> &str {
+        "failing-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        Err(LlmError::Protocol("summarizer unavailable".into()))
+    }
+}
+
+#[tokio::test]
+async fn compaction_failure_closes_the_turn_with_attempt_and_turn_end() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let tools = Arc::new(ToolRegistry::with_builtin());
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let mut first = Agent::new(
+        Arc::new(ScriptedProvider::new(
+            "test-model",
+            vec![text_response("hello")],
+        )),
+        Arc::clone(&tools),
+        Arc::clone(&store),
+        session,
+        policy.clone(),
+        AgentConfig {
+            max_parallel_tools: 8,
+            system_prompt: "test".into(),
+            max_steps: 3,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    first
+        .run_turn("first", CancellationToken::new(), &NullObserver)
+        .await
+        .expect("the seed turn succeeds");
+    let session_id = first.session().header.id.clone();
+    let session = first.session().clone();
+
+    let mut second = Agent::new(
+        Arc::new(AlwaysFailingProvider),
+        tools,
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            max_parallel_tools: 8,
+            system_prompt: "test".into(),
+            max_steps: 3,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: Some(dshr_compaction::CompactionConfig {
+                threshold_tokens: 0,
+                keep_last_turns: 1,
+                max_summary_tokens: 64,
+            }),
+            budget: None,
+        },
+    );
+    let error = second
+        .run_turn("second", CancellationToken::new(), &NullObserver)
+        .await
+        .expect_err("the summarizer failure fails the turn");
+    assert!(matches!(error, AgentError::Llm(_)), "{error:?}");
+
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    let kinds: Vec<&str> = reopened.events.iter().map(SessionEvent::kind).collect();
+    assert_eq!(
+        kinds[kinds.len() - 2],
+        "assistant_attempt",
+        "a failed turn without an assistant message records the attempt: {kinds:?}"
+    );
+    assert_eq!(kinds.last(), Some(&"turn_end"), "{kinds:?}");
+    assert!(reopened.summary().failed);
+    assert!(reopened.is_complete());
+}
+
+struct ProgressObserver {
+    events: Arc<std::sync::Mutex<Vec<dshr_llm::AttemptEvent>>>,
+}
+
+#[async_trait]
+impl AgentObserver for ProgressObserver {
+    async fn on_attempt(&self, event: &dshr_llm::AttemptEvent) {
+        self.events
+            .lock()
+            .expect("lock")
+            .push(event.clone());
+    }
+}
+
+struct ProgressThenFailProvider;
+
+#[async_trait]
+impl LlmProvider for ProgressThenFailProvider {
+    fn name(&self) -> &str {
+        "failing"
+    }
+
+    fn model(&self) -> &str {
+        "failing-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        if let Some(progress) = &request.progress {
+            progress.emit(&dshr_llm::AttemptEvent::Attempt {
+                attempt: 1,
+                max_attempts: 2,
+                deadline_ms: 1,
+            });
+            progress.emit(&dshr_llm::AttemptEvent::Retry {
+                retry: 1,
+                max_retries: 1,
+                mode: dshr_llm::RetryMode::Normal,
+                delay: std::time::Duration::from_millis(5),
+                retry_after: None,
+                code: dshr_llm::RetryCode::Timeout,
+                message: "no response headers".into(),
+            });
+            progress.emit(&dshr_llm::AttemptEvent::Failed {
+                retry: 1,
+                max_retries: 1,
+                mode: dshr_llm::RetryMode::Normal,
+                code: dshr_llm::RetryCode::Timeout,
+                message: "no response headers".into(),
+            });
+        }
+        Err(LlmError::Transport("timeout: no response headers".into()))
+    }
+}
+
+#[tokio::test]
+async fn request_progress_reaches_the_observer_and_a_provider_error_is_terminal() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let mut agent = Agent::new(
+        Arc::new(ProgressThenFailProvider),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            max_parallel_tools: 8,
+            system_prompt: "test".into(),
+            max_steps: 2,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let observer = ProgressObserver {
+        events: Arc::clone(&events),
+    };
+    let error = agent
+        .run_turn("ping", CancellationToken::new(), &observer)
+        .await
+        .expect_err("the provider timeout fails the turn");
+    assert!(
+        matches!(error, AgentError::Llm(ref message) if message.contains("timeout")),
+        "{error:?}"
+    );
+    let seen = events.lock().expect("lock").clone();
+    assert!(seen.iter().any(|event| matches!(
+        event,
+        dshr_llm::AttemptEvent::Retry { retry: 1, .. }
+    )));
+    assert!(seen.iter().any(|event| matches!(
+        event,
+        dshr_llm::AttemptEvent::Failed { code: dshr_llm::RetryCode::Timeout, .. }
+    )));
+
+    let kinds: Vec<&str> = agent
+        .session()
+        .events
+        .iter()
+        .map(SessionEvent::kind)
+        .collect();
+    assert_eq!(
+        kinds[kinds.len() - 2],
+        "assistant_attempt",
+        "{kinds:?}"
+    );
+    assert_eq!(kinds.last(), Some(&"turn_end"), "{kinds:?}");
+    assert!(agent.session().summary().failed);
+}
+
+/// First call asks for one `todo` tool; the second call reports an attempt,
+/// then fails like a stalled provider. Models the observed session shape:
+/// `tool_result` -> (previously silent) provider wait -> terminal error.
+struct ToolThenStalledProvider {
+    calls: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl LlmProvider for ToolThenStalledProvider {
+    fn name(&self) -> &str {
+        "stalling"
+    }
+
+    fn model(&self) -> &str {
+        "stalling-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        let call = self
+            .calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if call == 0 {
+            return Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "stalling-model".into(),
+                }),
+                Ok(StreamChunk::ToolUseStart {
+                    index: 0,
+                    id: "call_1".into(),
+                    name: "todo".into(),
+                }),
+                Ok(StreamChunk::ToolInputDelta {
+                    index: 0,
+                    json: json!({"items": [{"content": "x", "status": "pending"}]}).to_string(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::ToolUse,
+                }),
+            ])));
+        }
+        if let Some(progress) = &request.progress {
+            progress.emit(&dshr_llm::AttemptEvent::Attempt {
+                attempt: 1,
+                max_attempts: 2,
+                deadline_ms: 1,
+            });
+            progress.emit(&dshr_llm::AttemptEvent::Retry {
+                retry: 1,
+                max_retries: 1,
+                mode: dshr_llm::RetryMode::Normal,
+                delay: std::time::Duration::from_millis(5),
+                retry_after: None,
+                code: dshr_llm::RetryCode::Timeout,
+                message: "no response headers".into(),
+            });
+            progress.emit(&dshr_llm::AttemptEvent::Failed {
+                retry: 1,
+                max_retries: 1,
+                mode: dshr_llm::RetryMode::Normal,
+                code: dshr_llm::RetryCode::Timeout,
+                message: "no response headers".into(),
+            });
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        Err(LlmError::Transport(
+            "timeout: no response headers within 25000 ms".into(),
+        ))
+    }
+}
+
+struct TimingObserver {
+    events: Arc<std::sync::Mutex<Vec<(std::time::Instant, dshr_llm::AttemptEvent)>>>,
+    tool_end: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+}
+
+#[async_trait]
+impl AgentObserver for TimingObserver {
+    async fn on_attempt(&self, event: &dshr_llm::AttemptEvent) {
+        self.events
+            .lock()
+            .expect("lock")
+            .push((std::time::Instant::now(), event.clone()));
+    }
+
+    async fn on_tool_end(&self, _call: &ToolCallInfo, _outcome: &dshr_tools::ToolOutcome) {
+        *self.tool_end.lock().expect("lock") = Some(std::time::Instant::now());
+    }
+}
+
+#[tokio::test]
+async fn a_tool_result_is_followed_by_visible_attempt_progress_before_a_stalled_error() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let mut agent = Agent::new(
+        Arc::new(ToolThenStalledProvider {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        }),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            max_parallel_tools: 8,
+            system_prompt: "test".into(),
+            max_steps: 3,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let tool_end = Arc::new(std::sync::Mutex::new(None));
+    let observer = TimingObserver {
+        events: Arc::clone(&events),
+        tool_end: Arc::clone(&tool_end),
+    };
+    let error = agent
+        .run_turn("do the work", CancellationToken::new(), &observer)
+        .await
+        .expect_err("the stalled provider fails the turn");
+    assert!(error.to_string().contains("timeout"), "{error:?}");
+
+    let finished = tool_end
+        .lock()
+        .expect("lock")
+        .expect("a tool_result was recorded");
+    let seen = events.lock().expect("lock").clone();
+    let first_attempt = seen
+        .iter()
+        .find(|(_, event)| matches!(event, dshr_llm::AttemptEvent::Attempt { attempt: 1, .. }))
+        .map(|(at, _)| *at)
+        .expect("an attempt event after the tool_result");
+    assert!(
+        first_attempt.saturating_duration_since(finished) < std::time::Duration::from_secs(2),
+        "the provider wait after tool_result must show progress within 2 s"
+    );
+
+    let kinds: Vec<&str> = agent
+        .session()
+        .events
+        .iter()
+        .map(SessionEvent::kind)
+        .collect();
+    let tool_result_at = kinds
+        .iter()
+        .rposition(|kind| *kind == "tool_result")
+        .expect("tool_result");
+    assert!(
+        kinds[tool_result_at + 1..].contains(&"assistant_attempt"),
+        "{kinds:?}"
+    );
+    assert_eq!(kinds.last(), Some(&"turn_end"), "{kinds:?}");
+    assert!(agent.session().summary().failed);
+}
+
+// ---- RV3-F1: cancel in the final-prose request and at the Completed fence ----
+
+/// `todo` tool-only step -> empty answer (no calls) -> the "final prose"
+/// request stalls in backoff until the token is cancelled.
+struct ToolThenFinalProseStallProvider {
+    calls: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl LlmProvider for ToolThenFinalProseStallProvider {
+    fn name(&self) -> &str {
+        "stalling"
+    }
+
+    fn model(&self) -> &str {
+        "stalling-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        request: Request,
+        cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        let call = self
+            .calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match call {
+            0 => Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "stalling-model".into(),
+                }),
+                Ok(StreamChunk::ToolUseStart {
+                    index: 0,
+                    id: "call_1".into(),
+                    name: "todo".into(),
+                }),
+                Ok(StreamChunk::ToolInputDelta {
+                    index: 0,
+                    json: json!({"items": [{"content": "x", "status": "pending"}]}).to_string(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::ToolUse,
+                }),
+            ]))),
+            1 => Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "stalling-model".into(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::EndTurn,
+                }),
+            ]))),
+            _ => {
+                if let Some(progress) = &request.progress {
+                    progress.emit(&dshr_llm::AttemptEvent::Attempt {
+                        attempt: 1,
+                        max_attempts: 2,
+                        deadline_ms: 1,
+                    });
+                    progress.emit(&dshr_llm::AttemptEvent::Retry {
+                        retry: 1,
+                        max_retries: 1,
+                        mode: dshr_llm::RetryMode::Normal,
+                        delay: std::time::Duration::from_millis(5),
+                        retry_after: None,
+                        code: dshr_llm::RetryCode::Timeout,
+                        message: "no response headers".into(),
+                    });
+                }
+                cancel.cancelled().await;
+                Err(LlmError::Cancelled)
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn cancel_during_the_final_prose_request_commits_cancelled() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let provider = Arc::new(ToolThenFinalProseStallProvider {
+        calls: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let provider_dyn: Arc<dyn LlmProvider> = provider.clone();
+    let mut agent = Agent::new(
+        provider_dyn,
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            system_prompt: "test".into(),
+            max_parallel_tools: 8,
+            max_steps: 4,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let session_id = agent.session().header.id.clone();
+    let cancel = CancellationToken::new();
+    let cancel_task = cancel.clone();
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let event_sink = Arc::clone(&events);
+    let task = tokio::spawn(async move {
+        let observer = ProgressObserver {
+            events: event_sink,
+        };
+        agent
+            .run_turn("do the work", cancel_task, &observer)
+            .await
+    });
+    // Wait for the retry event of the final-prose request, then cancel in its
+    // backoff (the provider is awaiting the token).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        if events
+            .lock()
+            .expect("lock")
+            .iter()
+            .any(|event| matches!(event, dshr_llm::AttemptEvent::Retry { .. }))
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the final-prose request never reported a retry"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    cancel.cancel();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+        .await
+        .expect("cancel must not wait for the stalled final-prose request")
+        .expect("task");
+    assert!(
+        matches!(result, Err(AgentError::Cancelled)),
+        "{result:?}"
+    );
+    assert_eq!(
+        provider.calls.load(std::sync::atomic::Ordering::SeqCst),
+        3,
+        "the final-prose request was actually issued"
+    );
+
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    let kinds: Vec<&str> = reopened.events.iter().map(SessionEvent::kind).collect();
+    assert!(
+        kinds.contains(&"tool_result"),
+        "the tool-only step ran before the final-prose request: {kinds:?}"
+    );
+    assert_eq!(kinds.last(), Some(&"turn_end"), "{kinds:?}");
+    let last = reopened.events.last().expect("last event");
+    assert!(
+        matches!(
+            last,
+            SessionEvent::TurnEnd {
+                reason: TurnEndReason::Cancelled,
+                ..
+            }
+        ),
+        "cancel in the final-prose request must record turn_end(cancelled), got {last:?}"
+    );
+    assert!(
+        !reopened.events.iter().any(|event| matches!(
+            event,
+            SessionEvent::TurnEnd {
+                reason: TurnEndReason::Completed,
+                ..
+            }
+        )),
+        "no Completed terminal may be committed for a cancelled turn"
+    );
+    assert!(!reopened.summary().failed);
+}
+
+/// Returns a complete answer but fires the cancellation token first: the
+/// cancel lands after the last chunk and before the Completed commit.
+struct CancelBeforeCommitProvider {
+    cancel: CancellationToken,
+}
+
+#[async_trait]
+impl LlmProvider for CancelBeforeCommitProvider {
+    fn name(&self) -> &str {
+        "cancelling"
+    }
+
+    fn model(&self) -> &str {
+        "cancelling-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        self.cancel.cancel();
+        Ok(Box::pin(futures_util::stream::iter(vec![
+            Ok(StreamChunk::Start {
+                model: "cancelling-model".into(),
+            }),
+            Ok(StreamChunk::TextDelta {
+                text: "complete answer".into(),
+            }),
+            Ok(StreamChunk::Done {
+                stop_reason: StopReason::EndTurn,
+            }),
+        ])))
+    }
+}
+
+#[tokio::test]
+async fn a_cancel_before_the_completed_commit_records_cancelled_not_completed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let cancel = CancellationToken::new();
+    let mut agent = Agent::new(
+        Arc::new(CancelBeforeCommitProvider {
+            cancel: cancel.clone(),
+        }),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            system_prompt: "test".into(),
+            max_parallel_tools: 8,
+            max_steps: 2,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let session_id = agent.session().header.id.clone();
+    let result = agent
+        .run_turn("answer me", cancel, &NullObserver)
+        .await;
+    assert!(
+        matches!(result, Err(AgentError::Cancelled)),
+        "{result:?}"
+    );
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    let last = reopened.events.last().expect("last event");
+    assert!(
+        matches!(
+            last,
+            SessionEvent::TurnEnd {
+                reason: TurnEndReason::Cancelled,
+                ..
+            }
+        ),
+        "a requested cancel must never commit Completed: {last:?}"
+    );
+    assert!(!reopened.events.iter().any(|event| matches!(
+        event,
+        SessionEvent::TurnEnd {
+            reason: TurnEndReason::Completed,
+            ..
+        }
+    )));
+    assert!(reopened.is_complete());
 }

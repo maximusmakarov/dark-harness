@@ -1,0 +1,484 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running unittests src/lib.rs (target/debug/build/dshr-agent/4bb1ce77342ab0c4/out/dshr_agent-4bb1ce77342ab0c4)
+
+running 51 tests
+test tests::ask_user_is_always_allowed ... ok
+test tests::bash_is_allowed_in_danger_mode ... ok
+test tests::apply_patch_asks_in_read_only_mode ... ok
+test tests::bash_requires_approval_outside_danger_mode ... ok
+test tests::budget_saturates_and_refuses ... ok
+test tests::auto_review_tests::an_allowing_reviewer_replaces_the_human_approver ... ok
+test tests::approval_summary_names_the_tool ... ok
+test tests::auto_review_tests::a_denying_reviewer_denies_and_records_the_reason ... ok
+test tests::auto_review_tests::a_read_tool_never_reaches_the_reviewer ... ok
+test tests::a_non_normalized_workspace_resolves_to_the_real_workspace ... ok
+test tests::full_access_access_level_overrides_mode_and_preset_for_unknown_tools ... ok
+test tests::full_access_skips_approval_for_unknown_and_mcp_tools ... ok
+test tests::a_cancel_before_the_completed_commit_records_cancelled_not_completed ... ok
+test tests::budget_exhaustion_stops_turn ... ok
+test tests::live_access_switches_the_policy_without_a_new_turn ... ok
+test tests::missing_path_is_rejected ... ok
+test tests::preset_prompts_require_grounding_and_verification ... ok
+test tests::cancellation_clears_a_pending_question ... ok
+test tests::plan_preset_denies_writes_even_with_an_auto_approver ... ok
+test tests::preset_roles_have_distinct_tool_allowlists ... ok
+test tests::a_tool_result_is_followed_by_visible_attempt_progress_before_a_stalled_error ... ok
+test tests::cancellation_clears_a_pending_approval ... ok
+test tests::read_only_access_denies_unknown_and_mcp_tools ... ok
+test tests::cancel_during_the_final_prose_request_commits_cancelled ... ok
+test tests::read_is_allowed_in_every_mode ... ok
+test tests::read_only_access_denies_mutations_with_an_auto_approver ... ok
+test tests::cancellation_wins_a_race_with_a_ready_approval ... ok
+test tests::cancellation_ends_turn ... ok
+test tests::ask_user_fails_closed_without_an_interface ... ok
+test tests::read_only_mode_escalates_writes ... ok
+test tests::search_tools_are_allowed ... ok
+test tests::read_outside_workspace_requires_approval ... ok
+test tests::subagent_tool_returns_child_text ... ok
+test tests::an_empty_completion_after_tools_asks_for_a_final_answer ... ok
+test tests::denied_bash_becomes_error_result ... ok
+test tests::compaction_failure_closes_the_turn_with_attempt_and_turn_end ... ok
+test tests::ask_user_is_answered_by_the_observer ... ok
+test tests::executes_tool_and_finishes ... ok
+test title::tests::empty_answer_is_none ... ok
+test tests::unknown_and_mcp_tools_still_ask_outside_full_access ... ok
+test title::tests::generates_and_sanitizes_a_title ... ok
+test tests::traversal_outside_workspace_escalates ... ok
+test tests::write_outside_workspace_can_be_approved ... ok
+test tests::write_inside_workspace_is_allowed ... ok
+test tests::write_outside_workspace_requires_approval ... ok
+test tests::symlink_outside_workspace_requires_approval ... ok
+test tests::kernel_matches_the_original_policy_matrix ... ok
+test tests::request_progress_reaches_the_observer_and_a_provider_error_is_terminal ... ok
+test tests::read_only_calls_of_one_step_run_concurrently ... ok
+test tests::unregistered_mcp_tool_is_a_registry_error_in_full_access ... ok
+test tests::stops_at_max_steps ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running unittests src/lib.rs (target/debug/build/dshr-kernels/30c719365873f860/out/dshr_kernels-30c719365873f860)
+
+running 8 tests
+test tests::the_read_codes_are_contiguous ... ok
+test tests::full_access_preserves_hard_guards_for_unknown_tools ... ok
+test tests::orchestration_tools_are_allowed_in_full_access_without_approval ... ok
+test tests::preset_denial_precedes_the_tool_match ... ok
+test tests::mode_matrix_for_unknown_and_mcp_tools ... ok
+test tests::the_scalar_allowlist_matches_the_enum_helper ... ok
+test tests::unknown_and_mcp_names_share_the_unknown_class ... ok
+test tests::read_only_denies_exactly_the_non_allowlisted_tools ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/dshr-llm-deepseek/f8e2b4d234edc271/out/dshr_llm_deepseek-f8e2b4d234edc271)
+
+running 23 tests
+test tests::live_smoke ... ignored, requires DEEPSEEK_API_KEY or DSH_DEEPSEEK_TOKEN
+test tests::models_url_strips_anthropic_suffix ... ok
+test tests::maps_stop_reason_and_usage ... ok
+test tests::off_disables_thinking_without_an_effort ... ok
+test tests::caps_max_tokens_at_configured_default ... ok
+test tests::builds_anthropic_request_body ... ok
+test tests::omits_reasoning_parameters_when_no_effort_is_selected ... ok
+test tests::rejects_audio_content ... ok
+test tests::maps_tool_use_deltas ... ok
+test tests::assembles_end_to_end_from_events ... ok
+test tests::maps_text_stream_events ... ok
+test tests::sends_thinking_enabled_and_effort_for_a_level ... ok
+test tests::rejects_efforts_the_endpoint_does_not_accept ... ok
+test tests::new_rejects_an_unsupported_effort_before_any_request ... ok
+test tests::debug_redacts_credentials ... ok
+test tests::streams_over_http_mock ... ok
+test tests::retry_after_is_honored_and_reported ... ok
+test tests::cancel_during_backoff_returns_promptly ... ok
+test tests::cancel_interrupts_an_inflight_send_immediately ... ok
+test tests::a_stalled_stream_fails_with_an_explicit_timeout ... ok
+test tests::a_header_stall_followed_by_an_idle_tail_fits_the_terminal_budget ... ok
+test tests::a_long_stream_is_not_cut_while_chunks_keep_arriving ... ok
+test tests::a_hung_provider_is_bounded_and_reports_every_attempt ... ok
+
+test result: ok. 22 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running unittests src/lib.rs (target/debug/build/dshr-server/d9c7a209e1a29d26/out/dshr_server-d9c7a209e1a29d26)
+
+running 52 tests
+test auth::tests::constant_time_comparison_matches_equality ... ok
+test fs_api::tests::display_path_handles_windows_verbatim_drive_and_unc_spellings ... ok
+test fs_api::tests::path_within_compares_components_case_sensitively_or_not ... ok
+test plugin_index::tests::install_failure_message_is_localized_and_keeps_the_exit_code ... ok
+test plugin_control::tests::official_install_command_pins_the_spec_and_blocks_scripts ... ok
+test plugin_index::tests::install_command_blocks_lifecycle_scripts_by_default ... ok
+test plugin_control::tests::package_names_of_non_registry_specs_fall_back_to_the_spec ... ok
+test plugin_index::tests::negative_cache_window_is_bounded ... ok
+test plugin_index::tests::evaluates_engines_dsh_compatibility_and_default_version ... ok
+test plugin_index::tests::preview_describes_the_target_and_warns_about_lifecycle_scripts ... ok
+test fs_api::tests::windows_list_path_round_trips_through_the_address_spelling ... ok
+test plugin_index::tests::searches_and_filters_entries ... ok
+test plugin_index::tests::market_failure_log_names_route_url_reason_cache_duration_and_attempt ... ok
+test plugin_registry::tests::plugin_update_respects_the_wrapper_range ... ok
+test plugin_index::tests::rejects_bad_index_documents ... ok
+test plugin_control::tests::incompatible_official_packages_are_refused_by_name ... ok
+test plugin_reviews::tests::summarizes_reviews_and_rejects_bad_feeds ... ok
+test plugin_control::tests::official_catalog_has_verified_entries_and_keeps_install_targets ... ok
+test plugin_index::tests::validates_a_format_one_index_and_builds_install_targets ... ok
+test plugin_index::tests::normalizes_index_urls ... ok
+test plugin_index::tests::parses_git_index_sources_with_ref_and_path ... ok
+test queue_export_tests::export_clips_long_tool_output ... ok
+test queue_export_tests::the_self_request_uses_the_bound_interface ... ok
+test plugin_index::tests::accepts_dsh_nulls_and_normalizes_metadata ... ok
+test setup_api::tests::listing_urls_follow_the_protocol ... ok
+test plugin_market::tests::saves_and_loads_plugin_ratings ... ok
+test setup_api::tests::the_check_timeout_sits_between_five_and_ten_seconds ... ok
+test setup_api::tests::the_placeholder_is_typed_and_names_the_configured_route ... ok
+test skills_bridge::tests::no_sidecars_means_no_candidates ... ok
+test plugin_index::tests::validates_dsh_format_1_negative_cases_with_paths ... ok
+test skills_bridge::tests::unattached_source_loads_nothing ... ok
+test skills_bridge::tests::refresh_clears_candidates_when_plugins_are_gone ... ok
+test tests::cancel_clears_every_pending_question ... ok
+test tests::cancel_denies_every_pending_approval ... ok
+test plugin_web::tests::host_bridge_is_written_private ... ok
+test tests::dropping_a_pending_http_approval_removes_its_slot ... ok
+test tests::host_header_cannot_inject_into_the_asset_csp ... ok
+test tests::full_access_releases_pending_approvals ... ok
+test tests::capability_is_scoped_to_one_plugin_and_expires ... ok
+test tests::tool_end_event_carries_content ... ok
+test tests::a_session_runs_in_its_recorded_folder ... ok
+test turn_runtime::answer_tests::an_answer_is_honoured ... ok
+test tests::question_observer_waits_for_the_answer ... ok
+test turn_runtime::review_tests::destructive_shell_commands_are_denied_without_the_llm ... ok
+test security_audit::tests::same_level_is_not_a_change_and_writes_nothing ... ok
+test turn_runtime::log_tests::attempt_progress_logs_carry_session_attempt_code_and_no_failure_text ... ok
+test auth::tests::rate_limit_evicts_stale_buckets ... ok
+test turn_runtime::answer_tests::an_unanswered_approval_times_out_to_denial ... ok
+test reconcile::tests::closes_an_open_turn_once_and_leaves_finished_turns_alone ... ok
+kill: 20964: No such process
+test plugin_index::tests::installer_timeout_kills_the_child_process ... ok
+test plugin_index::tests::validates_public_format_one_index_when_online ... ok
+test plugin_index::tests::failed_fetch_is_not_cached_for_the_full_ttl ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+
+     Running tests/ask_user.rs (target/debug/build/dshr-server/bee1e9f915e53681/out/ask_user-bee1e9f915e53681)
+
+running 1 test
+test answers_an_ask_user_question_over_http ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/auto_review.rs (target/debug/build/dshr-server/a12ca5ebcf4b178a/out/auto_review-a12ca5ebcf4b178a)
+
+running 3 tests
+test a_read_only_server_refuses_auto_review ... ok
+test a_stored_auto_review_level_is_refused_on_a_read_only_restart ... ok
+test the_reviewer_decides_and_the_decision_is_audited ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/http.rs (target/debug/build/dshr-server/e0b7861caea7c738/out/http-e0b7861caea7c738)
+
+running 64 tests
+test cors_allows_opaque_and_loopback_origins_only ... ok
+test config_forms_reject_bad_entries_and_accept_the_internal_token ... ok
+test browse_workspace_lists_only_directories ... ok
+test default_root_serves_the_official_shell_and_legacy_keeps_leptos ... ok
+test desktop_update_reads_the_shell_state_file ... ok
+test config_forms_address_scoped_entries ... ok
+test desktop_update_channel_nightly_requires_unlock_and_persists ... ok
+test fs_dirs_lists_only_directories ... ok
+test config_forms_persist_with_a_revision_fence ... ok
+test health_reports_the_configured_language ... ok
+test danger_full_does_not_bypass_read_only_server ... ok
+test creating_a_session_pushes_it_to_the_internal_feed ... ok
+test host_settings_read_only_home_refuses_writes ... ok
+test internal_agents_require_the_bridge_token ... ok
+test internal_session_events_require_the_bridge_token ... ok
+test internal_agents_publish_live_agents ... ok
+test lists_registered_tools ... ok
+test lists_the_featured_plugin_catalog ... ok
+test audit_records_full_access ... ok
+test host_settings_project_runtime_knobs_into_config_yaml ... ok
+test loopback_index_authenticates_the_shell_with_a_session_cookie ... ok
+test host_settings_describe_mutate_and_revision_conflict ... ok
+test a_finished_turn_pushes_usage_to_the_internal_feed ... ok
+test plugin_commands_are_listed_and_run_over_http ... ok
+test plugin_endpoints_accept_the_internal_bridge_token ... ok
+test plugin_update_rejects_unknown_and_unsafe_names ... ok
+test lists_installed_cordis_plugins ... ok
+test json_rpc_session_methods ... ok
+test rate_limits_api_requests ... ok
+test rejects_invalid_plugin_info_names ... ok
+test plugin_manifest_ignores_escaping_dependency_keys ... ok
+test agent_presets_roster_read_select_creator_and_coding_gate ... ok
+test new_sessions_inherit_the_configured_default_preset ... ok
+test rejects_invalid_plugin_names ... ok
+test rejects_invalid_plugin_ratings ... ok
+test rejects_invalid_plugin_toggle_names ... ok
+test rejects_missing_token ... ok
+test serves_embedded_ui ... ok
+test serves_openapi ... ok
+test serves_pwa_assets ... ok
+test serves_leptos_assets ... ok
+test permission_requires_ack_for_danger_full ... ok
+test a_drain_starts_the_queued_turn_through_the_self_endpoint ... ok
+test config_forms_wait_for_the_writer_lock ... ok
+test session_delete_removes_the_journal ... ok
+test shell_page_has_a_content_security_policy ... ok
+test a_large_text_attachment_passes_the_body_limit ... ok
+test permission_default_preset_is_official_and_applies_to_new_sessions ... ok
+test stores_reviews_and_aggregates ... ok
+test workspace_file_rejects_a_path_outside_the_workspace ... ok
+test workspaces_round_trip_and_validate ... ok
+test session_queue_persists_and_validates ... ok
+test session_permission_round_trips_and_validates ... ok
+test session_rename_persists_and_validates ... ok
+test the_public_session_feed_requires_the_token_and_pushes_sessions ... ok
+test turn_presets_are_validated_and_forwarded ... ok
+test the_session_list_cache_updates_after_create_and_turn ... ok
+test creates_session_runs_turn_and_lists_it ... ok
+test image_attachments_reach_the_session_and_are_validated ... ok
+test remote_connection_qr_pairing_and_devices_are_real_state ... ok
+test session_exports_markdown ... ok
+test orchestration_mode_can_delegate_to_a_coding_subagent ... ok
+test text_and_pdf_attachments_reach_the_session ... ok
+test audit_skips_noop_and_preset_only_access_changes ... ok
+
+test result: ok. 64 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+     Running tests/live_reload.rs (target/debug/build/dshr-server/1cdcccda44f4a847/out/live_reload-1cdcccda44f4a847)
+
+running 5 tests
+test the_feed_reports_a_failed_reload ... ok
+test a_failed_reload_keeps_the_old_provider_and_reports_the_error ... ok
+test the_feed_pushes_a_snapshot_after_an_applied_write ... ok
+test a_model_write_swaps_the_provider_and_reports_applied ... ok
+test an_external_config_edit_reloads_and_pushes_a_snapshot ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/localization.rs (target/debug/build/dshr-server/56ea874aa5fdc540/out/localization-56ea874aa5fdc540)
+
+running 6 tests
+test error_bodies_do_not_leak_credentials ... ok
+test rate_limit_error_carries_localized_message ... ok
+test http_plugin_and_market_errors_are_localized_with_stable_codes ... ok
+test setup_and_provider_check_error_messages_are_localized ... ok
+test embedded_settings_and_market_errors_are_localized_with_stable_codes ... ok
+test sse_turn_failure_is_localized_with_stable_code ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/model_config.rs (target/debug/build/dshr-server/32c110d50c492651/out/model_config-32c110d50c492651)
+
+running 4 tests
+test reports_the_active_provider_and_routes ... ok
+test rejects_unknown_routes_models_and_urls ... ok
+test base_url_can_be_cleared ... ok
+test writes_the_user_layer_and_preserves_other_keys ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/official_bundles.rs (target/debug/build/dshr-server/5b4c3a6cfc8d70af/out/official_bundles-5b4c3a6cfc8d70af)
+
+running 3 tests
+test marks_installed_official_runtime_and_refuses_incompatible_installs ... ok
+test lists_official_bundles_with_compatibility_and_recommendations ... ok
+test install_endpoint_accepts_a_compatible_official_bundle ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/plugin_index.rs (target/debug/build/dshr-server/f8ad2677251e2ea4/out/plugin_index-f8ad2677251e2ea4)
+
+running 9 tests
+test market_fetch_errors_are_localized ... ok
+test http_market_indexes_require_explicit_config_opt_in ... ok
+test index_listing_reports_the_error_and_refresh_recovers ... ok
+test install_requires_confirmation_and_rejects_incompatible_versions ... ok
+test failed_install_returns_an_honest_error_with_output ... ok
+test manages_sources_and_searches_a_format_one_index ... ok
+test transient_index_failure_is_not_sticky_and_retry_forces_a_fetch ... ok
+test sorts_filters_pages_and_reports_engines_compatibility ... ok
+test serves_local_git_index_with_ref_and_path ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests/plugins_live.rs (target/debug/build/dshr-server/ca5765f065ef2305/out/plugins_live-ca5765f065ef2305)
+
+running 29 tests
+test internal_llm_stream_returns_ndjson_chunks ... ok
+test internal_session_snapshot_exposes_turn_outline_and_thread_lineage ... ok
+test internal_jobs_endpoint_lists_and_rejects_unknown_ids ... ok
+test internal_host_info_lists_presets_defaults_and_workspaces ... ok
+test multi_file_client_bundle_uses_capability_assets ... ok
+test host_page_opts_into_the_shared_runtime ... ok
+test plugin_routes_are_loopback_only_unless_opted_in ... ok
+test hostile_host_header_cannot_inject_the_asset_csp ... ok
+test hostile_host_cannot_inject_the_shared_runtime_csp ... ok
+test plugin_routes_require_auth_and_accept_the_frame_capability ... ok
+test host_navigation_gets_a_token_free_capability ... ok
+test plain_frames_stay_network_free ... ok
+test plugin_frame_unsafe_eval_is_opt_in ... ok
+test proxies_plugin_host_routes ... ok
+test plugin_status_reports_discovered_wasm_plugins ... ok
+test proxies_the_plugin_fallback_seat ... ok
+test proxies_plugin_websocket_upgrade ... ok
+test rejects_a_runtime_that_closes_the_script_tag ... ok
+test lists_and_serves_client_halves ... ok
+test rejects_invalid_host_frame_queries ... ok
+test serves_plugin_settings_namespaces ... ok
+test rejects_an_oversized_plugin_runtime ... ok
+test serves_one_immutable_host_runtime ... ok
+test serves_the_plugin_runtime_before_the_bundle ... ok
+test session_rpc_exposes_redacted_event_log_thread_and_origins ... ok
+test reports_plugin_status_and_hot_reloads ... ok
+test slot_host_page_embeds_the_frame_config ... ok
+test streams_server_sent_events_from_plugin_routes ... ok
+test internal_session_snapshot_feeds_the_host_bridge ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.96s
+
+     Running tests/plugins_market.rs (target/debug/build/dshr-server/35a9d4ad87dfc6bc/out/plugins_market-35a9d4ad87dfc6bc)
+
+running 4 tests
+test catalog_lists_entries_with_categories ... ok
+test catalog_entry_rejects_unknown_and_invalid_names ... ok
+test catalog_searches_and_filters ... ok
+test catalog_entry_reports_reviews_rating_and_install_state ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/provider_settings.rs (target/debug/build/dshr-server/0baa09fa9c8ae594/out/provider_settings-0baa09fa9c8ae594)
+
+running 14 tests
+test refuses_catalog_renames_and_account_deletion ... ok
+test requires_the_bearer_token ... ok
+test discovers_models_from_an_openai_compatible_endpoint ... ok
+test lists_the_catalog_and_the_active_route ... ok
+test typed_keys_refuse_environment_lines ... ok
+test acknowledges_the_welcome_notice_durably ... ok
+test a_broken_profile_is_a_row_diagnostic_not_a_page_failure ... ok
+test writes_a_profile_and_fences_the_revision ... ok
+test orders_rows_and_persists_a_declared_display_name ... ok
+test deletes_a_profile_back_to_the_catalog ... ok
+test stores_credentials_write_only_and_joins_them_into_rows ... ok
+test rejects_invalid_profiles ... ok
+test deleting_a_provider_cleans_only_its_derived_key ... ok
+test stores_and_checks_the_active_reasoning_level ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/quality_settings.rs (target/debug/build/dshr-server/dbda05aae0cfc590/out/quality_settings-dbda05aae0cfc590)
+
+running 6 tests
+test reports_effective_limits_and_the_recommended_reasoning_default ... ok
+test a_pending_revision_marker_closes_the_config_revision_crash_window ... ok
+test effective_quality_reads_the_merged_profile_and_bundle_config ... ok
+test model_and_search_writes_share_the_revision_fence ... ok
+test saves_limits_live_and_resets_to_server_defaults ... ok
+test quality_and_ui_writes_share_a_revision_fence ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/reviews_federation.rs (target/debug/build/dshr-server/e43a40ba87f8ef34/out/reviews_federation-e43a40ba87f8ef34)
+
+running 2 tests
+test a_failing_peer_does_not_break_local_reviews ... ok
+test aggregates_peer_feeds_and_exports_local_reviews ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/search_config.rs (target/debug/build/dshr-server/c87c15a8ec55fee4/out/search_config-c87c15a8ec55fee4)
+
+running 2 tests
+test rejects_bad_search_settings ... ok
+test reads_and_writes_the_brave_key ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/setup.rs (target/debug/build/dshr-server/6f0506fa3295f856/out/setup-6f0506fa3295f856)
+
+running 5 tests
+test failed_reload_keeps_the_old_provider_and_reports_last_error ... ok
+test unconfigured_setup_keeps_credential_missing_despite_other_route_errors ... ok
+test setup_reports_only_the_active_providers_error ... ok
+test setup_reports_provider_state_and_switches_live ... ok
+test providers_extra_fields_and_check_auth ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/slash_commands.rs (target/debug/build/dshr-server/725f10bc75f7846d/out/slash_commands-725f10bc75f7846d)
+
+running 10 tests
+test unknown_command_is_not_matched ... ok
+test permission_preset_applies_to_the_session ... ok
+test attachments_are_refused_for_commands_without_input_attachments ... ok
+test goal_is_reported_as_unsupported_not_false_success ... ok
+test catalog_matches_dsh_0_3_0_rc_4_descriptors ... ok
+test command_routes_require_auth_and_an_existing_session ... ok
+test feedback_is_recorded_to_the_feedback_store ... ok
+test export_and_compact_execute_without_a_user_message ... ok
+test plan_switches_to_plan_preset_and_restores_previous_preset ... ok
+test plan_message_starts_a_turn_under_the_plan_preset ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/turn_delivery.rs (target/debug/build/dshr-server/d103fc704f70e70d/out/turn_delivery-d103fc704f70e70d)
+
+running 3 tests
+test final_prose_cancel_emits_cancelled_and_turn_end_cancelled ... ok
+test a_stalled_turn_streams_progress_cancels_fast_and_closes_the_journal ... ok
+test a_provider_failure_is_terminal_visible_and_the_next_turn_is_accepted ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/ui_config.rs (target/debug/build/dshr-server/53bfb2c2d936e6b2/out/ui_config-53bfb2c2d936e6b2)
+
+running 4 tests
+test ui_settings_require_auth ... ok
+test rejects_bad_ui_settings ... ok
+test ui_writes_are_revision_fenced ... ok
+test reads_defaults_and_writes_ui_settings ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/workspace_files.rs (target/debug/build/dshr-server/da185d99113064df/out/workspace_files-da185d99113064df)
+
+running 11 tests
+test office_preview_detects_docx_headings ... ok
+test symlink_inside_pointing_outside_is_outside_workspace ... ok
+test directory_symlink_is_followed_by_list_and_read_through_it ... ok
+test symlink_to_inside_file_is_refused_for_reading_but_still_listed ... ok
+test read_refuses_binary_and_bytes_refuses_oversized_files ... ok
+test files_resolve_against_the_session_cwd_not_the_server_workspace ... ok
+test list_returns_directories_first_and_unicode_paths_round_trip ... ok
+test read_pages_lines_with_eof_and_version ... ok
+test office_preview_returns_spreadsheet_and_document_models ... ok
+test pdf_text_endpoint_extracts_text_from_a_pdf ... ok
+test office_preview_refuses_a_zip_bomb_with_too_large ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+   Doc-tests dshr_agent
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dshr_kernels
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dshr_llm_deepseek
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests dshr_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT=0

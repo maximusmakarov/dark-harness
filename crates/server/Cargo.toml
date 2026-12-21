@@ -53,3 +53,4 @@ dshr-llm-mock.workspace = true
 bytes = "1"
 reqwest.workspace = true
 tower = "0.5"
+tracing-subscriber.workspace = true

@@ -50,6 +50,7 @@ fn page_with_runtime(runtime: &str) -> Response {
 <div id="root"></div>
 <script src="{runtime}"></script>
 <script src="/next-file-sidebar.js"></script>
+<script src="/next-settings-panels.js"></script>
 <script src="/next.js"></script>
 </body>
 </html>"#
@@ -103,6 +104,24 @@ pub(crate) async fn script() -> Response {
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         include_bytes!("../assets/next/next.js").as_slice(),
+    )
+        .into_response()
+}
+
+/// Serves the Dark Harness Settings pages contributed into the official
+/// settings shell's slot ledger (Models, Agent presets, Account, Remote
+/// connection and the remaining General rows).
+pub(crate) async fn script_settings_panels() -> Response {
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/javascript; charset=utf-8",
+            ),
+            (header::CACHE_CONTROL, "no-cache"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        include_bytes!("../assets/next/settings-panels.js").as_slice(),
     )
         .into_response()
 }

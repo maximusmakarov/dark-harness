@@ -48,15 +48,34 @@ pub(crate) struct UpdateAsset {
 pub(crate) enum UpdateChannel {
     Stable,
     Beta,
+    Nightly,
 }
 
 pub(crate) fn channel_path(home: &Path) -> PathBuf {
     home.join("desktop-update-channel")
 }
 
+/// Durable unlock for the prerelease Nightly channel. Unlocking is a separate
+/// operator decision (five clicks on Current version -> warning confirmation)
+/// and survives restarts; a nightly file without the marker stays locked.
+pub(crate) fn nightly_unlock_path(home: &Path) -> PathBuf {
+    home.join("desktop-update-nightly-unlocked")
+}
+
+pub(crate) fn nightly_unlocked(home: &Path) -> bool {
+    std::fs::read_to_string(nightly_unlock_path(home))
+        .ok()
+        .is_some_and(|value| value.trim() == "1")
+}
+
+pub(crate) fn unlock_nightly(home: &Path) -> Result<(), String> {
+    std::fs::write(nightly_unlock_path(home), "1\n").map_err(|error| error.to_string())
+}
+
 pub(crate) fn load_update_channel(home: &Path) -> UpdateChannel {
     match std::fs::read_to_string(channel_path(home)) {
         Ok(value) if value.trim() == "beta" => UpdateChannel::Beta,
+        Ok(value) if value.trim() == "nightly" && nightly_unlocked(home) => UpdateChannel::Nightly,
         _ => UpdateChannel::Stable,
     }
 }
@@ -65,6 +84,12 @@ pub(crate) fn save_update_channel(home: &Path, channel: UpdateChannel) -> Result
     let value = match channel {
         UpdateChannel::Stable => "stable",
         UpdateChannel::Beta => "beta",
+        UpdateChannel::Nightly => {
+            if !nightly_unlocked(home) {
+                return Err(crate::error_nightly_locked(crate::ui_lang()));
+            }
+            "nightly"
+        }
     };
     std::fs::write(channel_path(home), format!("{value}\n")).map_err(|error| error.to_string())
 }
@@ -85,6 +110,9 @@ pub(crate) struct UpdateStatus {
     pub(crate) error_kind: Option<String>,
     #[serde(default)]
     pub(crate) updated_at: String,
+    /// Nightly channel unlock (Desktop only; persisted next to the channel).
+    #[serde(default)]
+    pub(crate) unlocked: bool,
 }
 
 impl Default for UpdateStatus {
@@ -96,6 +124,7 @@ impl Default for UpdateStatus {
             detail: crate::update_not_checked(crate::ui_lang()).to_owned(),
             error_kind: None,
             updated_at: String::new(),
+            unlocked: false,
         }
     }
 }
@@ -110,9 +139,11 @@ pub(crate) fn load_update_status(home: &Path) -> UpdateStatus {
         .and_then(|text| serde_json::from_str::<UpdateStatus>(&text).ok())
         .unwrap_or_default();
     // The channel file is the source of truth (the tray writes it too).
+    status.unlocked = nightly_unlocked(home);
     status.channel = match load_update_channel(home) {
         UpdateChannel::Stable => "stable".to_owned(),
         UpdateChannel::Beta => "beta".to_owned(),
+        UpdateChannel::Nightly => "nightly".to_owned(),
     };
     status
 }
@@ -318,7 +349,7 @@ pub(crate) fn fetch_latest_release(channel: UpdateChannel) -> Result<Release, St
         UpdateChannel::Stable => {
             "https://api.github.com/repos/maximusmakarov/dark-harness/releases/latest"
         }
-        UpdateChannel::Beta => {
+        UpdateChannel::Beta | UpdateChannel::Nightly => {
             "https://api.github.com/repos/maximusmakarov/dark-harness/releases?per_page=20"
         }
     };
@@ -340,7 +371,25 @@ pub(crate) fn fetch_latest_release(channel: UpdateChannel) -> Result<Release, St
         UpdateChannel::Beta => {
             parse_beta_releases(&text).ok_or_else(|| "no release with assets found".to_owned())
         }
+        UpdateChannel::Nightly => {
+            parse_nightly_releases(&text).ok_or_else(|| "no nightly release with assets found".to_owned())
+        }
     }
+}
+
+/// First prerelease with downloadable assets (the Nightly channel).
+pub(crate) fn parse_nightly_releases(text: &str) -> Option<Release> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    value.as_array()?.iter().find_map(|release| {
+        if release["prerelease"].as_bool() != Some(true) {
+            return None;
+        }
+        let assets = release["assets"].as_array()?;
+        if assets.is_empty() {
+            return None;
+        }
+        parse_release(&release.to_string())
+    })
 }
 
 pub(crate) fn parse_beta_releases(text: &str) -> Option<Release> {

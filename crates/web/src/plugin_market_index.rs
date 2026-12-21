@@ -80,6 +80,15 @@ fn market_index_path(
     path
 }
 
+/// Appends the explicit `refresh=true` flag used by the Retry action so a
+/// short-lived cached failure is bypassed and the upstream is hit again.
+fn with_refresh(mut path: String, refresh: bool) -> String {
+    if refresh {
+        path.push_str("&refresh=true");
+    }
+    path
+}
+
 /// Picks the localized string out of a format-1 localized field (a plain
 /// string or an object keyed by language id).
 fn localized_value(value: &Value, lang: Lang) -> String {
@@ -215,7 +224,7 @@ struct MarketState {
     allow_scripts: RwSignal<bool>,
 }
 
-fn fetch_entries(state: MarketState) {
+fn fetch_entries(state: MarketState, refresh: bool) {
     let url = state.selected.get_untracked();
     if url.is_empty() {
         state.entries.set(Vec::new());
@@ -228,15 +237,18 @@ fn fetch_entries(state: MarketState) {
     }
     let ticket = state.seq.get_untracked().saturating_add(1);
     state.seq.set(ticket);
-    let path = market_index_path(
-        &url,
-        &state.query.get_untracked(),
-        &state.category.get_untracked(),
-        &state.labels.get_untracked(),
-        &state.sort.get_untracked(),
-        &state.direction.get_untracked(),
-        state.limit.get_untracked(),
-        state.offset.get_untracked(),
+    let path = with_refresh(
+        market_index_path(
+            &url,
+            &state.query.get_untracked(),
+            &state.category.get_untracked(),
+            &state.labels.get_untracked(),
+            &state.sort.get_untracked(),
+            &state.direction.get_untracked(),
+            state.limit.get_untracked(),
+            state.offset.get_untracked(),
+        ),
+        refresh,
     );
     let token = state.token.get_untracked();
     state.loading.set(true);
@@ -287,21 +299,36 @@ fn fetch_entries(state: MarketState) {
 /// Resets the page offset and fetches the current filters.
 fn reload_page(state: MarketState, offset: usize) {
     state.offset.set(offset);
-    fetch_entries(state);
+    fetch_entries(state, false);
 }
 
-fn load_sources(state: MarketState) {
+fn load_sources(state: MarketState, refresh: bool) {
     let token = state.token.get_untracked();
     spawn_local(async move {
-        match get_json::<Value>("/v1/plugins/market/indexes", &token).await {
+        let path = if refresh {
+            "/v1/plugins/market/indexes?refresh=true"
+        } else {
+            "/v1/plugins/market/indexes"
+        };
+        match get_json::<Value>(path, &token).await {
             Ok(payload) => {
                 let list = payload["indexes"].as_array().cloned().unwrap_or_default();
                 let urls = source_urls(&list);
                 let current = state.selected.get_untracked();
-                let next = if urls.contains(&current) {
+                let healthy = |url: &str| {
+                    list.iter().any(|source| {
+                        source["url"].as_str() == Some(url)
+                            && (source["error"].is_null()
+                                || source["error"].as_str().is_some_and(str::is_empty))
+                    })
+                };
+                let first_healthy = urls.iter().find(|url| healthy(url)).cloned();
+                let next = if urls.contains(&current) && healthy(&current) {
                     current
                 } else {
-                    urls.first().cloned().unwrap_or_default()
+                    first_healthy
+                        .or_else(|| urls.first().cloned())
+                        .unwrap_or_default()
                 };
                 state.insecure_allowed.set(
                     payload["allow_insecure_market_indexes"]
@@ -316,7 +343,7 @@ fn load_sources(state: MarketState) {
                 state.offset.set(0);
                 state.selected.set(next);
                 state.error.set(String::new());
-                fetch_entries(state);
+                fetch_entries(state, refresh);
             }
             Err(message) => {
                 state.error.set(message);
@@ -345,7 +372,7 @@ fn save_indexes(state: MarketState, urls: Vec<String>, clear_input: bool) {
                 state.sources.set(Vec::new());
                 state.selected.set(String::new());
                 state.busy.set(false);
-                load_sources(state);
+                load_sources(state, false);
             }
             Err(message) => {
                 state.error.set(message);
@@ -426,6 +453,9 @@ fn install_entry(state: MarketState, url: String, name: String, version: String)
             }
             Err(message) => {
                 let lang = state.lang.get_untracked();
+                state
+                    .plugin_status
+                    .set(lang.market_install_failed(&message));
                 state.error.set(lang.market_install_error(&message));
             }
         }
@@ -649,7 +679,7 @@ pub(crate) fn PluginMarketIndex(
         pending: RwSignal::new(None::<Value>),
         allow_scripts: RwSignal::new(false),
     };
-    Effect::new(move |_| load_sources(state));
+    Effect::new(move |_| load_sources(state, false));
 
     view! {
         <div class="plugins-group">
@@ -970,6 +1000,37 @@ pub(crate) fn PluginMarketIndex(
                 </label>
             </div>
             <p class="plugin-market-error" role="alert">{move || state.error.get()}</p>
+            {move || {
+                let has_error = !state.error.get().is_empty()
+                    || state.sources.get().iter().any(|source| {
+                        source["error"]
+                            .as_str()
+                            .is_some_and(|error| !error.is_empty())
+                    });
+                if !has_error {
+                    return view! { <span></span> }.into_any();
+                }
+                let label = if state.lang.get().is_ru() {
+                    "Повторить"
+                } else {
+                    "Retry"
+                };
+                view! {
+                    <button
+                        type="button"
+                        class="plugin-market-retry"
+                        disabled=move || state.loading.get() || state.busy.get()
+                        on:click=move |_| {
+                            state.pending.set(None);
+                            state.allow_scripts.set(false);
+                            load_sources(state, true);
+                        }
+                    >
+                        {label}
+                    </button>
+                }
+                .into_any()
+            }}
             <p class="plugin-market-total">
                 {move || {
                     let lang = state.lang.get();
@@ -1214,6 +1275,20 @@ mod tests {
             path,
             "/v1/plugins/market/index?url=https%3A%2F%2Fx%2Findex.json&q=&sort=index&limit=20&offset=0"
         );
+    }
+
+    #[test]
+    fn retry_path_requests_a_fresh_upstream_fetch() {
+        let path = with_refresh(
+            market_index_path("https://x/index.json", "", "", &[], "index", "", 20, 0),
+            true,
+        );
+        assert!(path.ends_with("&refresh=true"), "{path}");
+        let plain = with_refresh(
+            market_index_path("https://x/index.json", "", "", &[], "index", "", 20, 0),
+            false,
+        );
+        assert!(!plain.contains("refresh"), "{plain}");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 # Audit of the implementation against formal specifications
 
-**Date:** 09.12.2026 · **Scope:** the entire `dshr` workspace (36 crates) + desktop
+**Date:** 09.12.2026, updated 22.12.2026 (I4/t5) · **Scope:** the entire `dshr` workspace (36 crates) + desktop
 **Tools:** TLC 2.19 (TLA+), Anneal 0.2.0-alpha.16 (Lean 4), Rust 1.100
 **Status:** audit complete, found defects fixed, checks re-run.
 
@@ -15,9 +15,12 @@ the receipt, while this is a coverage map and a log of findings.
 
 The verification ran in three independent layers:
 
-1. **TLA+ (TLC).** Five `.tla`/`.cfg` pairs in [`formal/`](../../formal/) verify
-   safety and liveness of three protocols: approval-gate, capability tickets for
-   client assets, and the Cordis sidecar lifecycle.
+1. **TLA+ (TLC).** Ten positive `.tla`/`.cfg` pairs in [`formal/`](../../formal/)
+   verify safety and liveness of six protocols: approval-gate, capability tickets
+   for client assets, the Cordis sidecar lifecycle, turn delivery/queue/`ask_user`,
+   the plugin market and Settings writes with a revision fence. 16 negative
+   controls and 20 witness states live in `formal/counterexamples`,
+   `formal/witnesses`, `./formal/run_negative.sh`.
 2. **Anneal (Lean 4).** The dedicated pure core of the approvals policy
    (`dshr-kernels::read_only_allowed_code`) is verified for absence of faults and
    termination for all inputs of the MIR Profile v1 profile. This is the only
@@ -43,6 +46,12 @@ The verification ran in three independent layers:
 | **F8** | `formal/anneal` | Anneal alpha verifies only `dshr-kernels::read_only_allowed_code` (Profile v1): safety/termination **and** its functional postcondition `read_only_guard`; the full `decide_code` policy remains out of scope. The functional part of the policy is covered by TLA and the matrix equivalence test. | Boundary | `Spec.lean`/README record the boundary; receipt (round 249) without `trivial_property`. |
 | **F9** | `formal/anneal` | An attempt to close the functional contract (round 240) exposed the tool's boundary: `decide_code` does not pass `AutoProve` even after inlining the scalar guard (`autoVerifyAcyclic` is not equal to `true`), and the `read_only_allowed_code` postcondition requires a manual `Executes` derivation. | Closed (round 249) | `Specs.property = read_only_guard` proven (`evalStep_of_single_frame` + `Anneal.LoopInv.evalStatement_assign_binaryOp`); receipt without `trivial_property`. `decide_code` remains out of scope. |
 
+| **F10** | `crates/agent/src/lib.rs:494-520` | A `maybe_compact` error returned from `run_turn_impl` without `assistant_attempt`/`turn_end`: the turn stayed "accepted" forever. Counterexample `formal/counterexamples/TurnDeliveryCompactionDropEnd.cfg` → `TerminalRecorded`. | **High** | Fixed in I3/t4 (`end_with_attempt`, `lib.rs:518`); tests `compaction_failure_closes_the_turn_with_attempt_and_turn_end`, `turn_delivery.rs`; `TurnDelivery.cfg` passes. |
+| **F11** | `crates/server/src/plugin_index.rs:41-43,617-625,634-665,2225` | A failed fetch was cached for 300 s, the UI ignored the `/indexes` error, and install returned HTTP 200 `{ok:false}` while the UI said "Installed". Counterexamples `MarketInstallStickyCache.cfg` → `ErrorNotSticky`, `MarketInstallFalseOk.cfg` → `NoFalseInstalled`. | **High** | Fixed in I2/t3 (`NEGATIVE_CACHE_TTL=2 s`, refresh bypass, honest 500/504); tests `plugin_index.rs:775,838,899`; `MarketInstall.cfg` passes. |
+| **F12** | `crates/server/src/settings_api.rs:47,85-100,166-193` | `config.yaml` and `config.revision` are two independent renames: a crash between them leaves the new config under the old revision and a stale writer passes the fence. Counterexample `SettingsWriteCrashWindow.cfg` → `ConfigRevisionAtomic`. | **High** | Fixed in I4/t5: durable intent `config.revision.pending` + recovery in `read_config_revision` before serving; regression `quality_settings.rs:366`. |
+| **F13** | `crates/server/src/settings_api.rs:288-345,429-460,527-545,773-785` | `set_model_config`/`set_search_config` wrote `config.yaml` without `settings_lock` or a revision bump → lost update with a concurrent Quality/UI save; GET `ui`/`quality` read config+revision outside the lock (torn snapshot). Found by comparing `SettingsWrite` with the code. | **High** | Fixed in I4/t5: lock + `save_user_config_fenced(None)`, GET under the same lock, `revision` in responses; regression `quality_settings.rs:430`. |
+| **F14** | `formal/*` | Abstraction boundaries: cross-process `config.yaml` writers are outside the in-process lock; market liveness requires a stably healthy upstream; real seconds are not expressible in TLA. | Boundary | Documented in README/AUDIT and model comments; timed/process tests cover the corresponding properties. |
+
 ## 3. What was formally verified
 
 ### TLA+ (TLC)
@@ -54,6 +63,11 @@ The verification ran in three independent layers:
 | `ClientAssets.cfg` | `ServedIssued`, `ServedConfined`, `ServedWithinTTL`, `OutsideNeverAllowed`, `UnissuedNeverAllowed`, `LateNeverAllowed`, `OneTicketPerCapability`, `IssuedExactness` | ✅ |
 | `CordisSupervisor.cfg` | `RegisteredImpliesStarted`, `StoppedHasNoTools`, `RunningGenerationMatches`, `GenerationSound`, `InflightSound`, `ReloadPreservesService` | ✅ 84,100 states |
 | `CordisSupervisorLiveness.cfg` | `<>[] enabled ~> <>[] running`, `<>[] disabled ~> <>[] stopped` | ✅ |
+| `TurnDelivery.cfg` | `BusyExclusive`, `AssistantOnlyAfterStart`, `ToolUseMatched`, `TerminalClean`, `TerminalRecorded`, `QueueFIFO`, `CancelMonotonic`, `NoLostTurnRecord` | ✅ 1,891 states |
+| `TurnDeliveryLive.cfg` | `AcceptedTurnTerminal`, `PendingQuestionResolved` (fairness) | ✅ |
+| `MarketInstall.cfg` | `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful` | ✅ 7,800 states |
+| `MarketInstallLive.cfg` | `RetryEventuallySucceeds`, `InstallEventuallyDecided` | ✅ |
+| `SettingsWrite.cfg` | `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`, `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`; `PROPERTY RevisionNeverDecreases` | ✅ 4,127 states |
 
 ### Anneal (Lean 4)
 
@@ -115,8 +129,10 @@ A dash in the formal column means "outside the profile of the current models", n
 | Cordis/plugins | `cordis`, `npm` | TLA `CordisSupervisor` (reload, crash, generations) | SUP/REG + runtime/npm |
 | Server/assets | `server` | TLA `ClientAssets` (scope/TTL/capability) | CLI/SRV + HTTP/SSE |
 | Tools | `tools`, `search`, `jobs`, `schedule`, `team`, `workflow`, `skills`, `prompt`, `compaction` | — (I/O, async, external processes) | unit/integration |
-| LLM | `llm`, `llm-deepseek`, `llm-openai`, `llm-mock` | — (network, SSE) | wire/replay/mock |
-| Sessions | `session`, `session-jsonl` | — (persistence) | append/resume/fork |
+| LLM | `llm`, `llm-deepseek`, `llm-openai`, `llm-mock` | attempt/retry/cancel protocol — TLA `TurnDelivery`; network/SSE — — | wire/replay/mock, `crates/server/tests/turn_delivery.rs`, e2e I3-* |
+| Sessions | `session`, `session-jsonl` | terminal record — TLA `TurnDelivery`; files/fsync — — | append/resume/fork, `reconcile`, e2e I3-10 |
+| Settings | `server` (`settings_api`, `host_settings`), `config` | TLA `SettingsWrite` (fence, crash recovery, mirror); host `settings.json` is one atomic rename (special case) | `quality_settings.rs`, `ui_config.rs`, `provider_settings.rs`, `http.rs::host_settings_*` |
+| Plugin market | `server` (`plugin_index`) | TLA `MarketInstall` (cache/preview/confirm/install) | `plugin_index.rs`, `plugins_market.rs`, unit, e2e |
 | Sandbox/OS | `sandbox` | — (`unsafe`/syscalls; outside Profile v1) | platform tests |
 | MCP/ACP/SDK | `mcp`, `acp`, `sdk` | — (protocols/network) | integration |
 | Editor/browser/Office | `lsp`, `browser`, `office` | — (external processes/formats) | integration/e2e |
@@ -146,6 +162,20 @@ A dash in the formal column means "outside the profile of the current models", n
   the protocol, not bytes.
 - **TLC liveness** was checked for the stable config (`AllowReload=FALSE` in
   the liveness config); reload storms and process crashes are not part of liveness.
+- **TurnDelivery** does not model real seconds (20 s attempt, 30 s idle, 1 s
+  heartbeat/cancel, 300 s `ask_user`, 600 s approval): these are timed tests
+  `crates/server/tests/turn_delivery.rs` and e2e I3-*. Liveness means "eventually
+  under weak fairness", not "within N seconds".
+- **MarketInstall** liveness assumes a stably healthy upstream
+  (`[] upstream[selected] = "ok"`); npm/git network, the 180 s timeout and HTTP
+  codes are not modelled; TTLs are ticks, not seconds.
+- **SettingsWrite** models the in-process `settings_lock` and the `settings_api`
+  fence; a `config.yaml` write by another process is an external assumption. The
+  host `settings.json` is one atomic rename (covered as a special case).
+- **Not TLA:** MCP startup/timeout (spawn/IO), workspace files (path confinement
+  + I/O), slash commands (dispatch), agents/team/workflow/jobs, tools,
+  LSP/browser/Office, desktop, i18n, web UI — listed with tests in the matrix of
+  [`README.en.md`](README.en.md).
 - **Anneal platform.** Locally on macOS the lane does not run; the result was
   obtained on an x86-64 Linux VM. The CI job `formal.yml` is scheduled/manual and runs on push to `main` when formal/kernels change,
   so as not to download 900 MB on every PR.
@@ -155,6 +185,7 @@ A dash in the formal column means "outside the profile of the current models", n
 ```sh
 # TLA+ (JDK 17+ и tla2tools.jar; путь можно задать TLA2TOOLS_JAR)
 ./formal/run_tlc.sh
+./formal/run_negative.sh   # 16 negative controls + 20 witness states
 
 # Anneal: x86-64 Linux, cargo-anneal 0.2.0-alpha.16
 cargo install cargo-anneal --version 0.2.0-alpha.16 --locked
@@ -180,3 +211,10 @@ The previous version of `CordisSupervisor.tla` had already found formalization d
 clearing `pending`) — they were fixed in the model, not in the code. This audit added
 F1–F5: one code defect (F1), three specification defects (F2–F4), and one test catalog
 defect (F5).
+
+I4/t5 (22.12.2026) added the `TurnDelivery`, `MarketInstall`, `SettingsWrite`
+models, negative controls and witness states. F10–F11 (historical I3/I2 bugs,
+reproduced by counterexamples and already fixed) are closed; F12 (the
+`config.yaml`/`config.revision` crash window) and F13 (model/search writers
+outside the lock/fence) were found and fixed. Report:
+[`docs/plans/2026-12-22-tla-coverage.en.md`](../plans/2026-12-22-tla-coverage.en.md).

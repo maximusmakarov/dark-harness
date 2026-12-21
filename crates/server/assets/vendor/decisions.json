@@ -251,6 +251,12 @@
       "tarball": "https://registry.npmjs.org/zod/-/zod-4.6.6.tgz",
       "tarball_sha256": "312553620ac82cbb25d505100fbb41c1e219b3cd6979cf93c3a1b4dd5b79e039",
       "integrity": "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="
+    },
+    "@deepseek-ai/dsh-client-ui-settings-general": {
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-settings-general/-/dsh-client-ui-settings-general-0.3.0-rc.4.tgz",
+      "tarball_sha256": "a680533f10b05db40ba019c5fd486b92ed0619a18f298962eb2c227fe72dc21d",
+      "integrity": "sha512-g5ZNV49HCHqSUmR0MQkdn1XK1e6AOsIwXnBqi8ykDBdTe8ftChTlt/LSIhdmpxn75q9Xk2trdV46kLQ6e3XPnw=="
     }
   },
   "missing": {
@@ -428,14 +434,6 @@
       "reason": "The settings surface is implemented by the dshr Leptos settings dialog and the official shell's configForms wiring; the upstream feature package is not vendored."
     },
     "@deepseek-ai/dsh-client-ui-settings-agent-loop": {
-      "status": "equivalent-in-shell",
-      "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/web/src/settings_dialog.rs, crates/web/src/shell_settings.rs, crates/server/assets/next/next.js",
-      "reason": "The settings surface is implemented by the dshr Leptos settings dialog and the official shell's configForms wiring; the upstream feature package is not vendored."
-    },
-    "@deepseek-ai/dsh-client-ui-settings-general": {
       "status": "equivalent-in-shell",
       "owner": "project owner",
       "date": "2026-12-13",

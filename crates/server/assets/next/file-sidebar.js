@@ -608,7 +608,7 @@
           kind: pageKind,
           address: "dsh-resource://page/" + pageKind,
           contentId: "page:" + pageKind,
-          title: pageKind === "files" ? t("files") : t("guideTitle"),
+          title: pageKind === "files" ? t("files") : pageKind === "browser" ? "Browser" : t("guideTitle"),
           path: "",
           params: Object.assign({}, opts.params || {}),
           revision: 1,
@@ -2054,6 +2054,18 @@
       );
     }
 
+    function BrowserPage(props) {
+      var url = String((props.tab && props.tab.params && props.tab.params.url) || "");
+      var safe = /^https?:\/\//i.test(url) ? url : "about:blank";
+      return h("div", { "data-browser-tab": "true", style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 } },
+        h("div", { style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 10px", borderBottom: "0.5px solid " + (COLORS.border || "transparent"), fontSize: "12px" } },
+          h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: safe }, safe),
+          h("button", { type: "button", "data-browser-open-external": "true", onClick: function () { if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer"); } }, "Open externally")
+        ),
+        h("iframe", { src: safe, title: "Browser", "data-browser-frame": "true", referrerPolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups", style: { flex: 1, width: "100%", border: 0, background: "#fff" } })
+      );
+    }
+
     function DocumentPreview(props) {
       var tab = props.tab;
       var sessionId = props.sessionId;
@@ -2474,6 +2486,7 @@
       var body;
       if (activeTab.kind === "guide") body = h(FilesGuide, { key: activeTab.id, sessionId: sessionId, surface: surface });
       else if (activeTab.kind === "files") body = h(FilesPage, { key: activeTab.id, sessionId: sessionId, tab: activeTab, surface: surface, onOpenFile: openFromFilesPage });
+      else if (activeTab.kind === "browser") body = h(BrowserPage, { key: activeTab.id, tab: activeTab });
       else body = h(DocumentPreview, { key: activeTab.id, sessionId: sessionId, tab: activeTab, surface: surface });
 
       return h("div", {
@@ -2562,6 +2575,15 @@
     tabsRegistry.register({
       id: "@deepseek-ai/dsh-client-ui-sidebar-right/guide", kind: "guide",
       title: function () { return t("guideTitle"); }, priority: "builtin", canOpen: function () { return false; }
+    });
+    // Official ui-chat LinkOpening row checks that the `browser` tab type
+    // exists; its In-App Sidebar option opens an http(s) link here.
+    tabsRegistry.register({
+      id: "@deepseek-ai/dsh-client-ui-sidebar-browser/browser", kind: "browser",
+      title: function () { return "Browser"; }, priority: "builtin",
+      patterns: ["https?://[\\s\\S]+"],
+      canOpen: function (address) { return /^https?:\/\//.test(String(address || "")); },
+      guide: [{ id: "browser", label: function () { return "Open in browser tab"; }, open: function (params) { return controller.openTab("browser", { params: params || {} }); } }]
     });
     tabsRegistry.register({
       id: "@deepseek-ai/dsh-client-ui-sidebar-files/files", kind: "files",

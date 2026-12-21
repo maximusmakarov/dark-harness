@@ -1,0 +1,13 @@
+== pre-state 2026-12-21 13:38:25 MSK ==
+7f9f745993c454331a4ac123dfa58823dfdfdcef0daee7c136470e32bcc880c3  target/debug/dshr
+3fa26733feeb61beca0b518908f54db512e55bf87107d06c85d6f5c8205ef8db  dist/dshr
+0edeb55c0e691d8e4a36ab834a2ad93bf459eec22c48c80d03401e014d1b69b4  dist/dshr.app/Contents/MacOS/dshr
+86080f1dbc3d60200f24ae1afd646991bc386d1ddf5798142c15af745ebc71e7  dist/dshr.app/Contents/MacOS/dshr-desktop
+3fa26733feeb61beca0b518908f54db512e55bf87107d06c85d6f5c8205ef8db  target/release/dshr
+8321753f2c851103e5f6e85c5646cbaf44b6f777ac02b49c012f9732681055c9  target/release/dshr-desktop
+e2256f533fb9bc855520f267540da69e64eb58bbcc77de88b1a0682fea328e9f  /Applications/Dark Harness.app/Contents/MacOS/dshr
+9f4ac3a019e8a398a654f4beb4a08bde1e80c124a21a1a8f3c64427a3b205da1  /Applications/Dark Harness.app/Contents/MacOS/dshr-desktop
+-rwxr-xr-x@ 1 maksim  staff   67796768 Dec 20 21:07 /Applications/Dark Harness.app/Contents/MacOS/dshr
+-rwxr-xr-x@ 1 maksim  staff   69154640 Dec 21 01:30 dist/dshr
+-rwxr-xr-x@ 1 maksim  staff   68752736 Dec 21 01:30 dist/dshr.app/Contents/MacOS/dshr
+-rwxr-xr-x@ 1 maksim  staff  259889400 Dec 21 13:25 target/debug/dshr

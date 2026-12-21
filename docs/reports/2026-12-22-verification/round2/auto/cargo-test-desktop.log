@@ -1,0 +1,113 @@
+warning: function `settings_strings` is never used
+   --> src/i18n.rs:176:15
+    |
+176 | pub(crate) fn settings_strings() -> &'static [(&'static str, &'static str, &'static str)] {
+    |               ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `masked_secret` is never used
+   --> src/settings.rs:152:15
+    |
+152 | pub(crate) fn masked_secret(value: Option<&String>, lang: &str) -> String {
+    |               ^^^^^^^^^^^^^
+
+warning: `dshr-desktop` (bin "dshr-desktop") generated 2 warnings
+warning: function `masked_secret` is never used
+   --> src/settings.rs:152:15
+    |
+152 | pub(crate) fn masked_secret(value: Option<&String>, lang: &str) -> String {
+    |               ^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `dshr-desktop` (bin "dshr-desktop" test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/main.rs (crates/desktop/target/debug/build/dshr-desktop/7d9f1ab8ae55196b/out/dshr_desktop-7d9f1ab8ae55196b)
+
+running 72 tests
+test lifecycle::tests::an_explicit_env_port_overrides_the_saved_port_without_probing ... ok
+test i18n::tests::russian_shell_strings_differ_from_english ... ok
+test lifecycle::tests::an_invalid_env_port_is_still_an_error ... ok
+test i18n::tests::native_language_follows_ui_language_with_explicit_override ... ok
+test i18n::tests::updater_messages_are_localized ... ok
+test lifecycle::tests::env_port_zero_chooses_a_concrete_free_port_over_the_saved_one ... ok
+test lifecycle::tests::env_port_zero_uses_the_real_free_port_helper ... ok
+test lifecycle::tests::saved_zero_and_absent_env_choose_a_free_port ... ok
+test i18n::tests::settings_strings_are_complete_and_unique ... ok
+test lifecycle::tests::the_saved_port_is_used_without_the_env_override ... ok
+test instance::tests::ignores_a_forwarded_path_that_is_gone ... ok
+test instance::tests::second_instance_cannot_own_the_same_home ... ok
+test login_env::tests::clamps_the_probe_timeout ... ok
+test login_env::tests::finds_an_absolute_login_shell ... ok
+test login_env::tests::ignores_startup_noise_before_the_payload ... ok
+test login_env::tests::keeps_values_that_contain_separators ... ok
+test login_env::tests::parses_the_delimited_payload ... ok
+test instance::tests::separate_homes_do_not_block_each_other ... ok
+test instance::tests::forwards_a_folder_to_the_running_instance ... ok
+test login_env::tests::drops_probe_and_shell_owned_variables ... ok
+test cli::tests::writes_a_launcher_bound_to_the_home_and_profile ... ok
+test server_settings_tests::local_mode_ignores_url_and_token ... ok
+test server_settings_tests::desktop_settings_entry_routes_to_the_official_shell ... ok
+test server_settings_tests::window_url_carries_the_token_only_when_present ... ok
+test server_settings_tests::provider_form_keeps_the_chosen_key_and_route ... ok
+test server_settings_tests::the_embedded_server_is_the_default ... ok
+test signin::tests::parses_the_oauth_callback ... ok
+test signin::tests::unwraps_the_platform_envelope ... ok
+test settings::setup_state_tests::setup_state_parses_the_server_contract ... ok
+test tests::classifies_update_failures_into_typed_kinds ... ok
+test signin::tests::pkce_challenge_is_s256_of_the_verifier ... ok
+test tests::compares_versions ... ok
+test server_settings_tests::server_settings_round_trip ... ok
+test tests::desktop_windows_follow_the_selected_language ... ok
+test tests::finds_the_running_app_bundle ... ok
+test tests::free_port_is_usable ... ok
+test tests::finds_a_binary_from_the_environment ... ok
+test tests::install_helpers_wait_for_exit_and_are_user_initiated ... ok
+test settings::setup_state_tests::first_run_uses_server_state_not_desktop_env ... ok
+test server_settings_tests::attach_requires_an_http_url ... ok
+test tests::finds_the_newest_downloaded_app ... ok
+test tests::initializes_a_empty_home ... ok
+test cli::tests::links_the_launcher_and_leaves_foreign_files_alone ... ok
+test tests::parses_a_release_payload ... ok
+test tests::parses_df_available_blocks ... ok
+test tests::recovery_window_lists_cordis_plugins ... ok
+test tests::parses_a_folder_argument ... ok
+test i18n::tests::config_ui_language_is_read_from_home ... ok
+test tests::lists_default_and_custom_profiles ... ok
+test tests::plugin_markers_disable_plugins ... ok
+test tests::remembers_the_last_known_good_profile ... ok
+test tests::saves_and_loads_network_settings ... ok
+test tests::selects_platform_specific_assets ... ok
+test tests::saves_and_loads_the_desktop_folder ... ok
+test tests::saves_and_loads_the_update_channel ... ok
+test tests::finds_platform_update_artifacts ... ok
+test tests::selects_update_assets_and_checksums ... ok
+test tests::saves_and_loads_window_settings ... ok
+test tests::saves_and_loads_provider_settings ... ok
+test tests::validates_and_creates_profiles ... ok
+test tests::writes_terminal_shims ... ok
+test tests::update_status_round_trips_and_follows_the_channel_file ... ok
+test tests::verifies_checksums_and_signatures ... ok
+test signin::tests::cancellation_ends_the_flow ... ok
+test settings::setup_state_tests::fetch_setup_reads_the_authenticated_server_endpoint ... ok
+test tests::recovery_window_lists_profiles_and_escapes_errors ... ok
+test tests::fetches_and_verifies_the_release_signature ... ok
+test login_env::tests::capture_reads_the_real_login_shell ... ok
+test signin::tests::full_sign_in_round_trip_against_a_stub_platform ... ok
+test tests::linux_install_helper_replaces_binaries_and_restarts ... ok
+test lifecycle::tests::a_failed_health_wait_terminates_and_reaps_the_child ... ok
+test instance::tests::waits_for_a_restart_to_hand_over_the_lock ... ok
+
+test result: ok. 72 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/single_instance.rs (crates/desktop/target/debug/build/dshr-desktop/6e99aabdf74cbae0/out/single_instance-6e99aabdf74cbae0)
+
+running 3 tests
+test the_lock_check_accepts_a_free_home_without_a_window ... ok
+test a_second_launch_forwards_its_folder ... ok
+test a_second_launch_exits_without_starting_a_server ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.62s
+
+EXIT=0

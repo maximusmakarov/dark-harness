@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use async_stream::stream;
 use dshr_llm::{
-    Capabilities, ChunkStream, ContentBlock, LlmError, LlmProvider, Request, RetryCode, RetryPlan,
-    Role, SseDecoder, SseEvent, StopReason, StreamChunk, Usage,
+    AttemptCallback, AttemptEvent, Capabilities, ChunkStream, ContentBlock, LlmError, LlmProvider,
+    Request, RetryCode, RetryMode, RetryPlan, Role, SseDecoder, SseEvent, StopReason, StreamChunk,
+    Usage, DEFAULT_ATTEMPT_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT, duration_ms, unix_ms_now,
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -48,6 +49,10 @@ impl fmt::Debug for OpenAiConfig {
 pub struct OpenAiProvider {
     client: reqwest::Client,
     config: OpenAiConfig,
+    /// Bound for waiting on response headers of one attempt (I3-02).
+    attempt_timeout: Duration,
+    /// Bound for the pause between two streamed chunks (I3-06).
+    stream_idle_timeout: Duration,
 }
 
 impl fmt::Debug for OpenAiProvider {
@@ -93,10 +98,35 @@ impl OpenAiProvider {
             ));
         }
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(120))
+            .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(|err| LlmError::Transport(err.to_string()))?;
-        Ok(Self { client, config })
+        Ok(Self {
+            client,
+            config,
+            attempt_timeout: env_duration(
+                "DSHR_LLM_ATTEMPT_TIMEOUT_MS",
+                DEFAULT_ATTEMPT_TIMEOUT,
+            ),
+            stream_idle_timeout: env_duration(
+                "DSHR_LLM_STREAM_IDLE_TIMEOUT_MS",
+                DEFAULT_STREAM_IDLE_TIMEOUT,
+            ),
+        })
+    }
+
+    /// Overrides the two bounded waits (tests, embeddings, e2e stands).
+    #[must_use]
+    pub fn with_timeouts(mut self, attempt_timeout: Duration, stream_idle_timeout: Duration) -> Self {
+        self.attempt_timeout = attempt_timeout.max(Duration::from_millis(1));
+        self.stream_idle_timeout = stream_idle_timeout.max(Duration::from_millis(1));
+        self
+    }
+
+    /// The bounded waits this provider was built with.
+    #[must_use]
+    pub fn timeouts(&self) -> (Duration, Duration) {
+        (self.attempt_timeout, self.stream_idle_timeout)
     }
 
     #[must_use]
@@ -109,45 +139,131 @@ impl OpenAiProvider {
         url: &str,
         body: &Value,
         cancel: &CancellationToken,
+        progress: Option<&AttemptCallback>,
     ) -> Result<reqwest::Response, LlmError> {
         let plan = &self.config.retry;
-        let mut attempt = 1u32;
+        let mode = plan.mode;
+        let max_retries = plan.max_retries;
+        let max_attempts = match mode {
+            RetryMode::Normal => max_retries.saturating_add(1),
+            RetryMode::Always => 0,
+        };
+        let mut retry = 0u32;
         loop {
-            let result = self
-                .client
-                .post(url)
-                .bearer_auth(&self.config.api_key)
-                .json(body)
-                .send()
-                .await;
-
-            match result {
-                Ok(response) if response.status().is_success() => return Ok(response),
-                Ok(response) => {
+            if cancel.is_cancelled() {
+                return Err(LlmError::Cancelled);
+            }
+            let attempt = retry.saturating_add(1);
+            let deadline_ms = unix_ms_now().saturating_add(duration_ms(self.attempt_timeout));
+            emit(
+                progress,
+                AttemptEvent::Attempt {
+                    attempt,
+                    max_attempts,
+                    deadline_ms,
+                },
+            );
+            // Cancel and the header deadline race the send itself (I3-03).
+            let result = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+                result = tokio::time::timeout(
+                    self.attempt_timeout,
+                    self.client
+                        .post(url)
+                        .bearer_auth(&self.config.api_key)
+                        .json(body)
+                        .send(),
+                ) => result,
+            };
+            let failed = match result {
+                Ok(Ok(response)) if response.status().is_success() => {
+                    emit(
+                        progress,
+                        AttemptEvent::Streaming {
+                            attempt,
+                            max_attempts,
+                            idle_timeout: self.stream_idle_timeout,
+                        },
+                    );
+                    return Ok(response);
+                }
+                Ok(Ok(response)) => {
                     let status = response.status();
-                    let code = RetryCode::from_status(status.as_u16());
-                    if !plan.should_retry(code) || !plan.has_attempts_left(attempt) {
-                        let body = response.text().await.unwrap_or_default();
-                        return Err(LlmError::Http {
+                    let retry_after = retry_after(response.headers());
+                    let body = tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+                        text = tokio::time::timeout(self.attempt_timeout, response.text()) => {
+                            text.ok().and_then(Result::ok).unwrap_or_default()
+                        }
+                    };
+                    AttemptError {
+                        code: RetryCode::from_status(status.as_u16()),
+                        message: format!("provider returned HTTP {}", status.as_u16()),
+                        error: LlmError::Http {
                             status: status.as_u16(),
                             body: truncate(&body, 2000),
-                        });
+                        },
+                        retry_after,
                     }
-                    let delay = plan.delay(attempt, retry_after(response.headers()));
-                    drop(response);
-                    sleep_or_cancel(cancel, delay).await?;
-                    attempt = attempt.saturating_add(1);
                 }
-                Err(err) => {
-                    let code = failure_code(&err);
-                    if !plan.should_retry(code) || !plan.has_attempts_left(attempt) {
-                        return Err(LlmError::Transport(err.to_string()));
+                Ok(Err(err)) => AttemptError {
+                    code: failure_code(&err),
+                    message: truncate(&err.to_string(), 300),
+                    error: LlmError::Transport(err.to_string()),
+                    retry_after: None,
+                },
+                Err(_elapsed) => {
+                    let message = format!(
+                        "no response headers within {} ms (attempt {} of {})",
+                        duration_ms(self.attempt_timeout),
+                        attempt,
+                        if max_attempts == 0 {
+                            "unlimited".to_owned()
+                        } else {
+                            max_attempts.to_string()
+                        }
+                    );
+                    AttemptError {
+                        code: RetryCode::Timeout,
+                        message: message.clone(),
+                        error: LlmError::Transport(format!("timeout: {message}")),
+                        retry_after: None,
                     }
-                    let delay = plan.delay(attempt, None);
-                    sleep_or_cancel(cancel, delay).await?;
-                    attempt = attempt.saturating_add(1);
                 }
+            };
+
+            let next_retry = retry.saturating_add(1);
+            if !plan.should_retry(failed.code) || !plan.has_attempts_left(next_retry) {
+                emit(
+                    progress,
+                    AttemptEvent::Failed {
+                        retry,
+                        max_retries,
+                        mode,
+                        code: failed.code,
+                        message: failed.message,
+                    },
+                );
+                return Err(failed.error);
             }
+            let delay = plan.delay(next_retry, failed.retry_after);
+            emit(
+                progress,
+                AttemptEvent::Retry {
+                    retry: next_retry,
+                    max_retries,
+                    mode,
+                    delay,
+                    retry_after: failed.retry_after,
+                    code: failed.code,
+                    message: failed.message,
+                },
+            );
+            sleep_or_cancel(cancel, delay).await?;
+            emit(progress, AttemptEvent::RetryStarted { retry: next_retry });
+            retry = next_retry;
         }
     }
 }
@@ -176,6 +292,7 @@ impl LlmProvider for OpenAiProvider {
         request: Request,
         cancel: CancellationToken,
     ) -> Result<ChunkStream, LlmError> {
+        let progress = request.progress.clone();
         let body = request_body(
             &request,
             self.config.max_tokens,
@@ -185,20 +302,31 @@ impl LlmProvider for OpenAiProvider {
             "{}/chat/completions",
             self.config.base_url.trim_end_matches('/')
         );
-        let response = self.send_with_retry(&url, &body, &cancel).await?;
+        let response = self
+            .send_with_retry(&url, &body, &cancel, progress.as_ref())
+            .await?;
         let mut bytes = response.bytes_stream();
         let mut decoder = SseDecoder::new();
+        let idle_timeout = self.stream_idle_timeout;
 
         let stream = stream! {
             'outer: loop {
                 tokio::select! {
+                    biased;
                     _ = cancel.cancelled() => {
                         yield Err(LlmError::Cancelled);
                         break 'outer;
                     }
-                    item = bytes.next() => {
+                    item = tokio::time::timeout(idle_timeout, bytes.next()) => {
                         match item {
-                            None => {
+                            Err(_) => {
+                                yield Err(LlmError::Transport(format!(
+                                    "timeout: model stream was idle for more than {} ms",
+                                    duration_ms(idle_timeout)
+                                )));
+                                break 'outer;
+                            }
+                            Ok(None) => {
                                 for event in decoder.finish() {
                                     match map_event(event) {
                                         Ok(chunks) => for chunk in chunks { yield Ok(chunk); },
@@ -207,11 +335,11 @@ impl LlmProvider for OpenAiProvider {
                                 }
                                 break 'outer;
                             }
-                            Some(Err(err)) => {
+                            Ok(Some(Err(err))) => {
                                 yield Err(LlmError::Transport(err.to_string()));
                                 break 'outer;
                             }
-                            Some(Ok(chunk)) => {
+                            Ok(Some(Ok(chunk))) => {
                                 for event in decoder.push(&chunk) {
                                     match map_event(event) {
                                         Ok(chunks) => for chunk in chunks { yield Ok(chunk); },
@@ -479,6 +607,30 @@ fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
         .map(Duration::from_secs)
 }
 
+/// One failed HTTP attempt: classified code + the error returned when no
+/// retry is left.
+struct AttemptError {
+    code: RetryCode,
+    message: String,
+    error: LlmError,
+    retry_after: Option<Duration>,
+}
+
+fn emit(progress: Option<&AttemptCallback>, event: AttemptEvent) {
+    if let Some(callback) = progress {
+        callback.emit(&event);
+    }
+}
+
+fn env_duration(name: &str, default: Duration) -> Duration {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|millis| *millis > 0)
+        .map(Duration::from_millis)
+        .unwrap_or(default)
+}
+
 fn failure_code(error: &reqwest::Error) -> RetryCode {
     if error.is_timeout() {
         RetryCode::Timeout
@@ -532,6 +684,7 @@ mod tests {
                 input_schema: json!({"type": "object"}),
             }],
             stop_sequences: vec!["STOP".into()],
+            ..Request::default()
         }
     }
 

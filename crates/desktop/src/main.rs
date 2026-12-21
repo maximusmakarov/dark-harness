@@ -92,19 +92,22 @@ fn update_state() -> UpdateStatus {
     load_update_status(&home_dir())
 }
 
-/// Settings window: save the Stable/Beta channel without restarting.
+/// Settings window: save the Stable/Development/Nightly channel without
+/// restarting. Nightly requires the persisted unlock confirmation.
 #[tauri::command]
 fn save_update_channel_form(channel: String) -> Result<UpdateStatus, String> {
     let home = home_dir();
     let channel = match channel.as_str() {
         "stable" => UpdateChannel::Stable,
         "beta" => UpdateChannel::Beta,
+        "nightly" => UpdateChannel::Nightly,
         other => return Err(error_unknown_update_channel(ui_lang(), other)),
     };
     save_update_channel(&home, channel)?;
     let channel_name = match channel {
         UpdateChannel::Stable => "stable",
         UpdateChannel::Beta => "beta",
+        UpdateChannel::Nightly => "nightly",
     };
     Ok(stamp_update_status(
         &home,
@@ -112,6 +115,16 @@ fn save_update_channel_form(channel: String) -> Result<UpdateStatus, String> {
         None,
         update_channel_status(ui_lang(), channel_name),
     ))
+}
+
+/// Settings window: persist the Nightly unlock confirmation and return the
+/// status (with `unlocked: true`). No channel switch happens here: selecting
+/// Nightly afterwards goes through `save_update_channel_form`.
+#[tauri::command]
+fn unlock_nightly_channel() -> Result<UpdateStatus, String> {
+    let home = home_dir();
+    unlock_nightly(&home)?;
+    Ok(load_update_status(&home))
 }
 
 /// Settings window: check GitHub Releases in the background, then hand the
@@ -229,35 +242,25 @@ mod server_settings_tests {
     }
 
     #[test]
-    fn settings_ui_assets_are_the_official_design_system() {
-        let template = include_str!("../ui/settings.html");
-        for placeholder in [
-            "{{BASE_CSS}}",
-            "{{TOKENS}}",
-            "{{MODELS_CSS}}",
-            "{{DEEPSEEK_DOT}}",
-            "{{OPENAI_DOT}}",
-            "{{SERVER_DOT}}",
-            "{{UPDATE_DOT}}",
-            "{{UPDATE_CHANNEL}}",
-            "{{UPDATE_STATUS}}",
-        ] {
-            assert!(template.contains(placeholder), "missing {placeholder}");
-        }
-        assert!(template.contains("rowCard") && template.contains("keyInput"));
-        for marker in [
-            "editor-updates",
-            "update-channel",
-            "update_check",
-            "update_download",
-            "update_install",
-            "describeUpdate",
-        ] {
-            assert!(template.contains(marker), "missing updates marker {marker}");
-        }
-        assert!(include_str!("../ui/base.css").contains("--dsw-radius-xl: 20px"));
-        assert!(include_str!("../ui/tokens.css").contains("--dsw-alias-label-primary"));
-        assert!(include_str!("../ui/models.css").contains(".credentialDotConfigured"));
+    fn desktop_settings_entry_routes_to_the_official_shell() {
+        assert_eq!(
+            settings_shell_url("http://127.0.0.1:4317/", "tok"),
+            "http://127.0.0.1:4317/?token=tok&desktop=1#settings"
+        );
+        assert_eq!(
+            settings_shell_url("http://127.0.0.1:4317", ""),
+            "http://127.0.0.1:4317/?desktop=1#settings"
+        );
+        let tray = include_str!("tray.rs");
+        assert!(tray.contains("open_app_settings(app.clone())"));
+        assert!(!tray.contains("show_settings(app)"));
+        let settings = include_str!("settings.rs");
+        assert!(settings.contains("settings_shell_url"));
+        assert!(!settings.contains("settings.html"));
+        assert!(
+            !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/settings.html")).exists(),
+            "the legacy desktop Settings template must be removed"
+        );
     }
 
     #[test]
@@ -718,27 +721,6 @@ mod tests {
         assert!(en.contains("dshr could not start"), "{en}");
         assert!(en.contains("Open config folder"), "{en}");
         assert!(en.contains("Disable plugins"), "{en}");
-        // The Settings window template carries translation placeholders for
-        // every label; both languages resolve to their own key strings.
-        let template = include_str!("../ui/settings.html");
-        let ru_settings = localize_settings_template("ru", template);
-        let en_settings = localize_settings_template("en", template);
-        assert!(ru_settings.contains(">Настройки<"), "{ru_settings}");
-        assert!(ru_settings.contains(">Войти через DeepSeek<"));
-        assert!(!ru_settings.contains(">Sign in with DeepSeek<"));
-        assert!(en_settings.contains(">Settings<"));
-        assert!(en_settings.contains(">Sign in with DeepSeek<"));
-        for (key, en_text, ru_text) in settings_strings() {
-            assert_ne!(en_text, ru_text, "{key}");
-            assert!(
-                ru_settings.contains(ru_text),
-                "{key} missing from Russian template"
-            );
-            assert!(
-                en_settings.contains(en_text),
-                "{key} missing from English template"
-            );
-        }
         assert!(settings_string("ru", "T_SETTINGS") == "Настройки");
         let _ = std::fs::remove_dir_all(&home);
     }
@@ -754,6 +736,45 @@ mod tests {
             {"tag_name":"v9.1.0","html_url":"u","assets":[{"name":"x-macos.zip","browser_download_url":"x"}]}]"#;
         let release = parse_beta_releases(releases).expect("release");
         assert_eq!(release.version, "9.1.0");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn nightly_channel_requires_unlock_and_persists() {
+        let home = std::env::temp_dir().join(format!("dshr-nightly-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).expect("home");
+        assert_eq!(load_update_channel(&home), UpdateChannel::Stable);
+        assert!(!nightly_unlocked(&home));
+        assert!(
+            save_update_channel(&home, UpdateChannel::Nightly).is_err(),
+            "nightly must stay locked before the confirmation"
+        );
+        assert_eq!(load_update_channel(&home), UpdateChannel::Stable);
+
+        unlock_nightly(&home).expect("unlock");
+        assert!(nightly_unlocked(&home));
+        let status = load_update_status(&home);
+        assert!(status.unlocked, "status exposes the persisted unlock");
+
+        save_update_channel(&home, UpdateChannel::Nightly).expect("nightly channel");
+        assert_eq!(load_update_channel(&home), UpdateChannel::Nightly);
+        let status = load_update_status(&home);
+        assert_eq!(status.channel, "nightly");
+        assert!(status.unlocked);
+
+        // A nightly channel file without the unlock marker falls back to stable.
+        std::fs::remove_file(nightly_unlock_path(&home)).expect("remove unlock");
+        assert_eq!(load_update_channel(&home), UpdateChannel::Stable);
+        assert!(!load_update_status(&home).unlocked);
+
+        unlock_nightly(&home).expect("unlock again");
+        save_update_channel(&home, UpdateChannel::Beta).expect("beta");
+        assert_eq!(load_update_channel(&home), UpdateChannel::Beta);
+        let nightly_releases = r#"[{"tag_name":"v9.2.0-rc.1","prerelease":true,"html_url":"u","assets":[{"name":"x-macos.zip","browser_download_url":"x"}]},
+            {"tag_name":"v9.2.0","prerelease":false,"html_url":"u","assets":[{"name":"x-macos.zip","browser_download_url":"x"}]}]"#;
+        let release = parse_nightly_releases(nightly_releases).expect("nightly release");
+        assert_eq!(release.version, "9.2.0-rc.1");
+        assert!(parse_nightly_releases(&nightly_releases.replace("\"prerelease\":true", "\"prerelease\":false")).is_none());
         let _ = std::fs::remove_dir_all(&home);
     }
 

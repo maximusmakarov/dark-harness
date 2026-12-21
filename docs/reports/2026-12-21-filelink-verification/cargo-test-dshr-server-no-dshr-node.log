@@ -1,0 +1,244 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.79s
+     Running unittests src/lib.rs (target/debug/build/dshr-server/c03ad3b565afa360/out/dshr_server-c03ad3b565afa360)
+
+running 45 tests
+test auth::tests::constant_time_comparison_matches_equality ... ok
+test fs_api::tests::path_within_compares_components_case_sensitively_or_not ... ok
+test plugin_index::tests::install_command_blocks_lifecycle_scripts_by_default ... ok
+test fs_api::tests::display_path_handles_windows_verbatim_drive_and_unc_spellings ... ok
+test plugin_control::tests::official_install_command_pins_the_spec_and_blocks_scripts ... ok
+test fs_api::tests::windows_list_path_round_trips_through_the_address_spelling ... ok
+test plugin_index::tests::rejects_bad_index_documents ... ok
+test plugin_control::tests::package_names_of_non_registry_specs_fall_back_to_the_spec ... ok
+test plugin_index::tests::preview_describes_the_target_and_warns_about_lifecycle_scripts ... ok
+test plugin_index::tests::evaluates_engines_dsh_compatibility_and_default_version ... ok
+test plugin_reviews::tests::summarizes_reviews_and_rejects_bad_feeds ... ok
+test plugin_index::tests::validates_a_format_one_index_and_builds_install_targets ... ok
+test plugin_control::tests::official_catalog_has_verified_entries_and_keeps_install_targets ... ok
+test queue_export_tests::export_clips_long_tool_output ... ok
+test plugin_index::tests::normalizes_index_urls ... ok
+test plugin_registry::tests::plugin_update_respects_the_wrapper_range ... ok
+test queue_export_tests::the_self_request_uses_the_bound_interface ... ok
+test plugin_market::tests::saves_and_loads_plugin_ratings ... ok
+test plugin_index::tests::searches_and_filters_entries ... ok
+test setup_api::tests::listing_urls_follow_the_protocol ... ok
+test plugin_index::tests::parses_git_index_sources_with_ref_and_path ... ok
+test setup_api::tests::the_check_timeout_sits_between_five_and_ten_seconds ... ok
+test plugin_index::tests::accepts_dsh_nulls_and_normalizes_metadata ... ok
+test setup_api::tests::the_placeholder_is_typed_and_names_the_configured_route ... ok
+test skills_bridge::tests::refresh_clears_candidates_when_plugins_are_gone ... ok
+test tests::cancel_clears_every_pending_question ... ok
+test tests::full_access_releases_pending_approvals ... ok
+test skills_bridge::tests::no_sidecars_means_no_candidates ... ok
+test plugin_control::tests::incompatible_official_packages_are_refused_by_name ... ok
+test tests::cancel_denies_every_pending_approval ... ok
+test tests::a_session_runs_in_its_recorded_folder ... ok
+test plugin_index::tests::validates_dsh_format_1_negative_cases_with_paths ... ok
+test tests::tool_end_event_carries_content ... ok
+test skills_bridge::tests::unattached_source_loads_nothing ... ok
+test turn_runtime::review_tests::destructive_shell_commands_are_denied_without_the_llm ... ok
+test tests::capability_is_scoped_to_one_plugin_and_expires ... ok
+test turn_runtime::answer_tests::an_answer_is_honoured ... ok
+test tests::dropping_a_pending_http_approval_removes_its_slot ... ok
+test tests::host_header_cannot_inject_into_the_asset_csp ... ok
+test security_audit::tests::same_level_is_not_a_change_and_writes_nothing ... ok
+test plugin_web::tests::host_bridge_is_written_private ... ok
+test tests::question_observer_waits_for_the_answer ... ok
+test auth::tests::rate_limit_evicts_stale_buckets ... ok
+test turn_runtime::answer_tests::an_unanswered_approval_times_out_to_denial ... ok
+test plugin_index::tests::validates_public_format_one_index_when_online ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.62s
+
+     Running tests/ask_user.rs (target/debug/build/dshr-server/87eddae41c5c60e1/out/ask_user-87eddae41c5c60e1)
+
+running 1 test
+test answers_an_ask_user_question_over_http ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/auto_review.rs (target/debug/build/dshr-server/890b25806842a462/out/auto_review-890b25806842a462)
+
+running 3 tests
+test a_read_only_server_refuses_auto_review ... ok
+test a_stored_auto_review_level_is_refused_on_a_read_only_restart ... ok
+test the_reviewer_decides_and_the_decision_is_audited ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/http.rs (target/debug/build/dshr-server/ceb89b94f3e48189/out/http-ceb89b94f3e48189)
+
+running 57 tests
+test default_root_serves_the_official_shell_and_legacy_keeps_leptos ... ok
+test config_forms_reject_bad_entries_and_accept_the_internal_token ... ok
+test cors_allows_opaque_and_loopback_origins_only ... ok
+test fs_dirs_lists_only_directories ... ok
+test config_forms_address_scoped_entries ... ok
+test browse_workspace_lists_only_directories ... ok
+test desktop_update_reads_the_shell_state_file ... ok
+test config_forms_persist_with_a_revision_fence ... ok
+test creating_a_session_pushes_it_to_the_internal_feed ... ok
+test internal_agents_require_the_bridge_token ... ok
+test internal_agents_publish_live_agents ... ok
+test internal_session_events_require_the_bridge_token ... ok
+test health_reports_the_configured_language ... ok
+test danger_full_does_not_bypass_read_only_server ... ok
+test loopback_index_authenticates_the_shell_with_a_session_cookie ... ok
+test lists_the_featured_plugin_catalog ... ok
+test lists_registered_tools ... ok
+test lists_installed_cordis_plugins ... ok
+test plugin_commands_are_listed_and_run_over_http ... ok
+test plugin_endpoints_accept_the_internal_bridge_token ... ok
+test rate_limits_api_requests ... ok
+test plugin_update_rejects_unknown_and_unsafe_names ... ok
+test rejects_invalid_plugin_info_names ... ok
+test json_rpc_session_methods ... ok
+test audit_records_full_access ... ok
+test rejects_invalid_plugin_names ... ok
+test rejects_invalid_plugin_ratings ... ok
+test rejects_invalid_plugin_toggle_names ... ok
+test rejects_missing_token ... ok
+test serves_embedded_ui ... ok
+test plugin_manifest_ignores_escaping_dependency_keys ... ok
+test serves_openapi ... ok
+test serves_leptos_assets ... ok
+test a_finished_turn_pushes_usage_to_the_internal_feed ... ok
+test new_sessions_inherit_the_configured_default_preset ... ok
+test serves_pwa_assets ... ok
+test shell_page_has_a_content_security_policy ... ok
+test permission_requires_ack_for_danger_full ... ok
+test stores_reviews_and_aggregates ... ok
+test session_rename_persists_and_validates ... ok
+test session_delete_removes_the_journal ... ok
+test workspace_file_rejects_a_path_outside_the_workspace ... ok
+test session_permission_round_trips_and_validates ... ok
+test the_public_session_feed_requires_the_token_and_pushes_sessions ... ok
+test a_large_text_attachment_passes_the_body_limit ... ok
+test session_queue_persists_and_validates ... ok
+test a_drain_starts_the_queued_turn_through_the_self_endpoint ... ok
+test workspaces_round_trip_and_validate ... ok
+test config_forms_wait_for_the_writer_lock ... ok
+test turn_presets_are_validated_and_forwarded ... ok
+test the_session_list_cache_updates_after_create_and_turn ... ok
+test creates_session_runs_turn_and_lists_it ... ok
+test image_attachments_reach_the_session_and_are_validated ... ok
+test session_exports_markdown ... ok
+test orchestration_mode_can_delegate_to_a_coding_subagent ... ok
+test text_and_pdf_attachments_reach_the_session ... ok
+test audit_skips_noop_and_preset_only_access_changes ... ok
+
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+
+     Running tests/live_reload.rs (target/debug/build/dshr-server/6bd5db3a38f528c2/out/live_reload-6bd5db3a38f528c2)
+
+running 5 tests
+test a_failed_reload_keeps_the_old_provider_and_reports_the_error ... ok
+test the_feed_reports_a_failed_reload ... ok
+test the_feed_pushes_a_snapshot_after_an_applied_write ... ok
+test a_model_write_swaps_the_provider_and_reports_applied ... ok
+test an_external_config_edit_reloads_and_pushes_a_snapshot ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/localization.rs (target/debug/build/dshr-server/cb96802eb5b781da/out/localization-cb96802eb5b781da)
+
+running 6 tests
+test error_bodies_do_not_leak_credentials ... ok
+test rate_limit_error_carries_localized_message ... ok
+test http_plugin_and_market_errors_are_localized_with_stable_codes ... ok
+test setup_and_provider_check_error_messages_are_localized ... ok
+test embedded_settings_and_market_errors_are_localized_with_stable_codes ... ok
+test sse_turn_failure_is_localized_with_stable_code ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/model_config.rs (target/debug/build/dshr-server/5975cee396d655b6/out/model_config-5975cee396d655b6)
+
+running 4 tests
+test rejects_unknown_routes_models_and_urls ... ok
+test reports_the_active_provider_and_routes ... ok
+test base_url_can_be_cleared ... ok
+test writes_the_user_layer_and_preserves_other_keys ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/official_bundles.rs (target/debug/build/dshr-server/bb08e86df8cb879b/out/official_bundles-bb08e86df8cb879b)
+
+running 3 tests
+test marks_installed_official_runtime_and_refuses_incompatible_installs ... ok
+test install_endpoint_accepts_a_compatible_official_bundle ... ok
+test lists_official_bundles_with_compatibility_and_recommendations ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/plugin_index.rs (target/debug/build/dshr-server/b4f42530623cfb36/out/plugin_index-b4f42530623cfb36)
+
+running 4 tests
+test http_market_indexes_require_explicit_config_opt_in ... ok
+test manages_sources_and_searches_a_format_one_index ... ok
+test sorts_filters_pages_and_reports_engines_compatibility ... ok
+test serves_local_git_index_with_ref_and_path ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/plugins_live.rs (target/debug/build/dshr-server/0e04549c86b0c02a/out/plugins_live-0e04549c86b0c02a)
+
+running 29 tests
+test host_navigation_gets_a_token_free_capability has been running for over 60 seconds
+test host_page_opts_into_the_shared_runtime has been running for over 60 seconds
+test hostile_host_cannot_inject_the_shared_runtime_csp has been running for over 60 seconds
+test hostile_host_header_cannot_inject_the_asset_csp has been running for over 60 seconds
+test internal_host_info_lists_presets_defaults_and_workspaces has been running for over 60 seconds
+test internal_jobs_endpoint_lists_and_rejects_unknown_ids has been running for over 60 seconds
+test internal_llm_stream_returns_ndjson_chunks has been running for over 60 seconds
+test internal_session_snapshot_exposes_turn_outline_and_thread_lineage has been running for over 60 seconds
+test internal_session_snapshot_feeds_the_host_bridge has been running for over 60 seconds
+test lists_and_serves_client_halves has been running for over 60 seconds
+test multi_file_client_bundle_uses_capability_assets has been running for over 60 seconds
+test plain_frames_stay_network_free has been running for over 60 seconds
+test plugin_frame_unsafe_eval_is_opt_in has been running for over 60 seconds
+test plugin_routes_are_loopback_only_unless_opted_in has been running for over 60 seconds
+test plugin_routes_require_auth_and_accept_the_frame_capability has been running for over 60 seconds
+test internal_host_info_lists_presets_defaults_and_workspaces ... ok
+test internal_jobs_endpoint_lists_and_rejects_unknown_ids ... ok
+test internal_llm_stream_returns_ndjson_chunks ... ok
+test hostile_host_header_cannot_inject_the_asset_csp ... ok
+test hostile_host_cannot_inject_the_shared_runtime_csp ... ok
+test lists_and_serves_client_halves ... ok
+test host_navigation_gets_a_token_free_capability ... ok
+test plain_frames_stay_network_free ... ok
+test host_page_opts_into_the_shared_runtime ... ok
+test multi_file_client_bundle_uses_capability_assets ... ok
+test plugin_routes_require_auth_and_accept_the_frame_capability ... ok
+test internal_session_snapshot_exposes_turn_outline_and_thread_lineage ... ok
+test plugin_status_reports_discovered_wasm_plugins has been running for over 60 seconds
+test proxies_plugin_host_routes has been running for over 60 seconds
+test proxies_plugin_websocket_upgrade has been running for over 60 seconds
+test proxies_the_plugin_fallback_seat has been running for over 60 seconds
+test rejects_a_runtime_that_closes_the_script_tag has been running for over 60 seconds
+test rejects_an_oversized_plugin_runtime has been running for over 60 seconds
+test rejects_invalid_host_frame_queries has been running for over 60 seconds
+test reports_plugin_status_and_hot_reloads has been running for over 60 seconds
+test serves_one_immutable_host_runtime has been running for over 60 seconds
+test serves_plugin_settings_namespaces has been running for over 60 seconds
+test serves_the_plugin_runtime_before_the_bundle has been running for over 60 seconds
+test session_rpc_exposes_redacted_event_log_thread_and_origins has been running for over 60 seconds
+test serves_one_immutable_host_runtime ... ok
+test internal_session_snapshot_feeds_the_host_bridge ... ok
+test plugin_frame_unsafe_eval_is_opt_in ... ok
+test plugin_routes_are_loopback_only_unless_opted_in ... ok
+test proxies_plugin_host_routes ... ok
+test rejects_an_oversized_plugin_runtime ... ok
+test rejects_invalid_host_frame_queries ... ok
+test rejects_a_runtime_that_closes_the_script_tag ... ok
+test serves_plugin_settings_namespaces ... ok
+test serves_the_plugin_runtime_before_the_bundle ... ok
+test proxies_the_plugin_fallback_seat ... ok
+test session_rpc_exposes_redacted_event_log_thread_and_origins ... ok
+test proxies_plugin_websocket_upgrade ... ok
+test plugin_status_reports_discovered_wasm_plugins ... ok
+test slot_host_page_embeds_the_frame_config has been running for over 60 seconds
+test streams_server_sent_events_from_plugin_routes has been running for over 60 seconds

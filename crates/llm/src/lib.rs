@@ -6,6 +6,7 @@
 //! session log, and the UI independent of any single provider.
 
 pub mod assemble;
+pub mod attempt;
 pub mod error;
 pub mod provider;
 pub mod retry;
@@ -13,6 +14,10 @@ pub mod sse;
 pub mod types;
 
 pub use assemble::{AssistantOutput, BlockAssembler};
+pub use attempt::{
+    AttemptCallback, AttemptEvent, AttemptFailure, DEFAULT_ATTEMPT_TIMEOUT,
+    DEFAULT_STREAM_IDLE_TIMEOUT, duration_ms, unix_ms_now,
+};
 pub use error::LlmError;
 pub use provider::{Capabilities, ChunkStream, LlmProvider};
 pub use retry::{RetryCode, RetryMode, RetryPlan};

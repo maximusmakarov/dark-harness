@@ -1,0 +1,41 @@
+PASS I1: one real click on chat markdown file link [relative] reveals [data-sidebar-right] with notes.md in the markdown renderer
+PASS I1: chat file link [relative] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [relative] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [absolute] reveals [data-sidebar-right] with deep.md in the markdown renderer
+PASS I1: chat file link [absolute] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [absolute] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [space-encoded] reveals [data-sidebar-right] with dir with space.md in the markdown renderer
+PASS I1: chat file link [space-encoded] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [space-encoded] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [hash-question] reveals [data-sidebar-right] with hash#q?.md in the markdown renderer
+PASS I1: chat file link [hash-question] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [hash-question] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [cyrillic] reveals [data-sidebar-right] with файл.md in the markdown renderer
+PASS I1: chat file link [cyrillic] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [cyrillic] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [line-colon] reveals [data-sidebar-right] with lines.txt in the text renderer
+PASS I1: chat line link [line-colon] reaches text line 3 with the line band
+PASS I1: chat file link [line-colon] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [line-colon] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [line-hash] reveals [data-sidebar-right] with lines.txt in the text renderer
+PASS I1: chat line link [line-hash] reaches text line 5 with the line band
+PASS I1: chat file link [line-hash] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [line-hash] reuses the same tab (no duplicate)
+PASS I1: one real click on chat markdown file link [line-code] reveals [data-sidebar-right] with code.rs in the code renderer
+PASS I1: chat line link [line-code] reaches code line 7 with the line band
+PASS I1: chat file link [line-code] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [line-code] reuses the same tab (no duplicate)
+FAIL I1: [data-collapse-sidebar] is the topmost element at its centre (not covered by #dshr-official-toolbar) {'before': {'sidebarPresent': True, 'sidebarWidth': 648, 'sidebarHeight': 900, 'sidebarVisible': True, 'tabCount': 7, 'fileTabCount': 7, 'activeId': 'file-7', 'activeKind': 'file', 'activeText': 'code.rs', 'renderer': 'code', 'previewRect': {'x': 792, 'y': 45, 'w': 648, 'h': 855}, 'previewVisible': True, 'previewText': '/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-web-filelink-k13n3rd5/workspace/filelink/sub/\ncode.rs\nCode\nPlain text\nrust\nCopy\n1\nfn line_1() -> i32 { 1 }\n2\nfn line_2() -> i32 { 2 }\n3\nfn', 'errorText': '', 'animatedLines': ['7'], 'expandButton': False, 'debug': {'expanded': True}}, 'hit': {'present': True, 'x': 1422, 'y': 22, 'rect': {'x': 1410, 'y': 10, 'w': 24, 'h': 24, 'right': 1434, 'bottom': 34}, 'strip': {'x': 792, 'y': 0, 'w': 648, 'h': 45, 'right': 1440, 'bottom': 45}, 'toolbar': {'x': 1231, 'y': 10, 'w': 197, 'h': 24, 'right': 1428, 'bottom': 34}, 'hitId': 'dshr-open-market', 'hitTag': 'BUTTON', 'hitText': 'Market', 'hitIsButton': False}}
+FAIL I1: [data-fullscreen-toggle] is the topmost element at its centre (not covered by #dshr-official-toolbar) {'present': True, 'x': 1395, 'y': 22, 'rect': {'x': 1383, 'y': 10, 'w': 24, 'h': 24, 'right': 1407, 'bottom': 34}, 'strip': {'x': 792, 'y': 0, 'w': 648, 'h': 45, 'right': 1440, 'bottom': 45}, 'toolbar': {'x': 1231, 'y': 10, 'w': 197, 'h': 24, 'right': 1428, 'bottom': 34}, 'hitId': 'dshr-open-market', 'hitTag': 'BUTTON', 'hitText': 'Market', 'hitIsButton': False}
+FAIL I1: a real single click on [data-fullscreen-toggle] enters fullscreen and a second real click returns to push {'hit': {'present': True, 'x': 1395, 'y': 22, 'rect': {'x': 1383, 'y': 10, 'w': 24, 'h': 24, 'right': 1407, 'bottom': 34}, 'strip': {'x': 792, 'y': 0, 'w': 648, 'h': 45, 'right': 1440, 'bottom': 45}, 'toolbar': {'x': 1231, 'y': 10, 'w': 197, 'h': 24, 'right': 1428, 'bottom': 34}, 'hitId': 'dshr-open-market', 'hitTag': 'BUTTON', 'hitText': 'Market', 'hitIsButton': False}, 'presentationAfter': 'push'}
+FAIL I1: a real single click on [data-collapse-sidebar] closes the visible right sidebar {'before': {'sidebarPresent': True, 'sidebarWidth': 648, 'sidebarHeight': 900, 'sidebarVisible': True, 'tabCount': 7, 'fileTabCount': 7, 'activeId': 'file-7', 'activeKind': 'file', 'activeText': 'code.rs', 'renderer': 'code', 'previewRect': {'x': 792, 'y': 45, 'w': 648, 'h': 855}, 'previewVisible': True, 'previewText': '/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-web-filelink-k13n3rd5/workspace/filelink/sub/\ncode.rs\nCode\nPlain text\nrust\nCopy\n1\nfn line_1() -> i32 { 1 }\n2\nfn line_2() -> i32 { 2 }\n3\nfn', 'errorText': '', 'animatedLines': ['7'], 'expandButton': False, 'debug': {'expanded': True}}, 'hit': {'present': True, 'x': 1422, 'y': 22, 'rect': {'x': 1410, 'y': 10, 'w': 24, 'h': 24, 'right': 1434, 'bottom': 34}, 'strip': {'x': 792, 'y': 0, 'w': 648, 'h': 45, 'right': 1440, 'bottom': 45}, 'toolbar': {'x': 1231, 'y': 10, 'w': 197, 'h': 24, 'right': 1428, 'bottom': 34}, 'hitId': 'dshr-open-market', 'hitTag': 'BUTTON', 'hitText': 'Market', 'hitIsButton': False}, 'after': {'sidebarPresent': True, 'sidebarWidth': 648, 'sidebarHeight': 900, 'sidebarVisible': True, 'tabCount': 7, 'fileTabCount': 7, 'activeId': 'file-7', 'activeKind': 'file', 'activeText': 'code.rs', 'renderer': 'code', 'previewRect': {'x': 792, 'y': 45, 'w': 648, 'h': 855}, 'previewVisible': True, 'previewText': '/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-web-filelink-k13n3rd5/workspace/filelink/sub/\ncode.rs\nCode\nPlain text\nrust\nCopy\n1\nfn line_1() -> i32 { 1 }\n2\nfn line_2() -> i32 { 2 }\n3\nfn', 'errorText': '', 'animatedLines': ['7'], 'expandButton': False, 'debug': {'expanded': True}}}
+PASS I1: one real click on chat markdown file link [after-collapse-relative] reveals [data-sidebar-right] with notes.md in the markdown renderer
+PASS I1: chat file link [after-collapse-relative] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [after-collapse-relative] reuses the same tab (no duplicate)
+PASS I1: a chat file link click re-expands the collapsed sidebar and keeps its tabs
+PASS I1: chat file-link tabs survive a hard reload before any click
+PASS I1: one real click on chat markdown file link [after-hard-reload-relative] reveals [data-sidebar-right] with notes.md in the markdown renderer
+PASS I1: chat file link [after-hard-reload-relative] goes through sidebarRight.openResource with the session file address
+PASS I1: a second single click on chat file link [after-hard-reload-relative] reuses the same tab (no duplicate)
+PASS I1: after a hard reload one click on chat file link [notes2] still opens the visible right sidebar
+filelink-e2e: 36/40 checks passed

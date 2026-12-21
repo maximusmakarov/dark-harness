@@ -38,22 +38,26 @@ fn write_user_config(home: &std::path::Path, value: &Value) -> std::io::Result<(
 /// `deny_unknown_fields`, so the counter lives next to it.
 const CONFIG_REVISION_FILE: &str = "config.revision";
 
+/// Durable intent recorded before `config.yaml` is renamed into place. A
+/// crash between the two renames leaves `config.yaml` new and
+/// `config.revision` old; the marker lets `read_config_revision` finish the
+/// pending bump before any reader or writer is served (TLA
+/// `SettingsWrite!ConfigRevisionAtomic`, counterexample
+/// `formal/counterexamples/SettingsWriteCrashWindow.cfg`).
+const CONFIG_REVISION_PENDING_FILE: &str = "config.revision.pending";
+
 fn config_revision_path(home: &std::path::Path) -> std::path::PathBuf {
     home.join(CONFIG_REVISION_FILE)
 }
 
-/// Current revision of the user config layer (0 before the first fenced write).
-#[must_use]
-pub(crate) fn read_config_revision(home: &std::path::Path) -> u64 {
-    std::fs::read_to_string(config_revision_path(home))
-        .ok()
-        .and_then(|text| text.trim().parse::<u64>().ok())
-        .unwrap_or(0)
+fn config_revision_pending_path(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(CONFIG_REVISION_PENDING_FILE)
 }
 
-fn write_config_revision(home: &std::path::Path, revision: u64) -> std::io::Result<()> {
-    std::fs::create_dir_all(home)?;
-    let path = config_revision_path(home);
+fn write_revision_file(path: &std::path::Path, revision: u64) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let temporary = path.with_extension("tmp");
     std::fs::write(&temporary, format!("{revision}\n"))?;
     #[cfg(unix)]
@@ -61,8 +65,46 @@ fn write_config_revision(home: &std::path::Path, revision: u64) -> std::io::Resu
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))?;
     }
-    std::fs::rename(&temporary, &path)?;
+    std::fs::rename(&temporary, path)?;
     Ok(())
+}
+
+fn read_stored_revision(home: &std::path::Path) -> u64 {
+    std::fs::read_to_string(config_revision_path(home))
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+/// Current revision of the user config layer (0 before the first fenced write).
+///
+/// If a previous fenced write died after renaming `config.yaml` but before
+/// bumping `config.revision`, the pending marker is completed here first, so
+/// the new config is never observable under the old revision.
+#[must_use]
+pub(crate) fn read_config_revision(home: &std::path::Path) -> u64 {
+    let stored = read_stored_revision(home);
+    let pending_path = config_revision_pending_path(home);
+    let Some(pending) = std::fs::read_to_string(&pending_path)
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+    else {
+        return stored;
+    };
+    if pending > stored && write_config_revision(home, pending).is_err() {
+        // Keep the marker: the next reader retries the recovery.
+        return stored;
+    }
+    let _ = std::fs::remove_file(&pending_path);
+    pending.max(stored)
+}
+
+fn write_config_revision(home: &std::path::Path, revision: u64) -> std::io::Result<()> {
+    write_revision_file(&config_revision_path(home), revision)
+}
+
+fn write_pending_revision(home: &std::path::Path, revision: u64) -> std::io::Result<()> {
+    write_revision_file(&config_revision_pending_path(home), revision)
 }
 
 /// Error reply for the fenced Quality/UI config writes: a stale revision is
@@ -132,9 +174,20 @@ fn save_user_config_fenced(
     {
         return Err(SettingsError::conflict(expected, current));
     }
-    write_user_config(home, config).map_err(SettingsError::internal)?;
     let next = current.saturating_add(1);
-    write_config_revision(home, next).map_err(SettingsError::internal)?;
+    // Write-ahead intent: recovery (`read_config_revision`) completes the bump
+    // if the process dies after config.yaml is renamed and before the revision
+    // file is.
+    write_pending_revision(home, next).map_err(SettingsError::internal)?;
+    if let Err(error) = write_user_config(home, config) {
+        let _ = std::fs::remove_file(config_revision_pending_path(home));
+        return Err(SettingsError::internal(error));
+    }
+    if let Err(error) = write_config_revision(home, next) {
+        // Keep the pending marker: the next reader finishes the bump.
+        return Err(SettingsError::internal(error));
+    }
+    let _ = std::fs::remove_file(config_revision_pending_path(home));
     Ok(next)
 }
 
@@ -271,30 +324,40 @@ pub(crate) async fn set_model_config(
     if let Some(level) = reasoning_effort.as_deref() {
         validate_reasoning_level(&document, &body.provider, &body.model, level)?;
     }
-    let mut config = read_user_config(&state.config.home);
-    let root = config
-        .as_object_mut()
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    let model = root
-        .entry("model")
-        .or_insert_with(|| json!({}))
-        .as_object_mut()
-        .ok_or(StatusCode::BAD_REQUEST)?;
-    model.insert("provider".into(), json!(body.provider));
-    model.insert("name".into(), json!(body.model));
-    match body.base_url.filter(|url| !url.is_empty()) {
-        Some(url) => model.insert("base_url".into(), json!(url)),
-        None => model.remove("base_url"),
+    // Model/UI/Quality edits all live in config.yaml: they must share the
+    // process settings lock and the revision fence, otherwise a concurrent
+    // model save and quality save lose one field (TLA `SettingsWrite!
+    // NoLostUpdate`). The guard is dropped before `apply_settings`, which
+    // takes the same lock itself.
+    let (revision, config) = {
+        let _guard = state.settings_lock().await;
+        let mut config = read_user_config(&state.config.home);
+        let root = config
+            .as_object_mut()
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        let model = root
+            .entry("model")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        model.insert("provider".into(), json!(body.provider));
+        model.insert("name".into(), json!(body.model));
+        match body.base_url.filter(|url| !url.is_empty()) {
+            Some(url) => model.insert("base_url".into(), json!(url)),
+            None => model.remove("base_url"),
+        };
+        match reasoning_effort {
+            Some(level) => model.insert("reasoning_effort".into(), json!(level)),
+            None => model.remove("reasoning_effort"),
+        };
+        let revision = save_user_config_fenced(&state.config.home, &config, None)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        (revision, config)
     };
-    match reasoning_effort {
-        Some(level) => model.insert("reasoning_effort".into(), json!(level)),
-        None => model.remove("reasoning_effort"),
-    };
-    write_user_config(&state.config.home, &config)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let apply = models_api::apply_settings(&state).await;
     Ok(Json(json!({
         "ok": true,
+        "revision": revision,
         // Kept for older clients; live reload means a restart is never needed.
         "restart_required": false,
         "applied": apply.applied,
@@ -377,34 +440,39 @@ pub(crate) async fn set_search_config(
     if !base.is_empty() && !valid_base_url(&base) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let mut config = read_user_config(&state.config.home);
-    if !config.is_object() {
-        config = json!({});
-    }
-    let search = config
-        .as_object_mut()
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
-        .entry("search")
-        .or_insert_with(|| json!({}));
-    let search = search.as_object_mut().ok_or(StatusCode::BAD_REQUEST)?;
-    if key.is_empty() {
-        search.remove("api_key");
-    } else {
-        search.insert("api_key".into(), json!(key));
-    }
-    if base.is_empty() {
-        search.remove("base_url");
-    } else {
-        search.insert("base_url".into(), json!(base));
-    }
-    write_user_config(&state.config.home, &config)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Same settings lock/fence as UI/Quality/Model writes: the search block is
+    // modified as a read-modify-write of the shared config.yaml.
+    let revision = {
+        let _guard = state.settings_lock().await;
+        let mut config = read_user_config(&state.config.home);
+        if !config.is_object() {
+            config = json!({});
+        }
+        let search = config
+            .as_object_mut()
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
+            .entry("search")
+            .or_insert_with(|| json!({}));
+        let search = search.as_object_mut().ok_or(StatusCode::BAD_REQUEST)?;
+        if key.is_empty() {
+            search.remove("api_key");
+        } else {
+            search.insert("api_key".into(), json!(key));
+        }
+        if base.is_empty() {
+            search.remove("base_url");
+        } else {
+            search.insert("base_url".into(), json!(base));
+        }
+        save_user_config_fenced(&state.config.home, &config, None)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    };
     let (key, base) = search_settings(&state.config.home);
     state.tools().register(dshr_tools::WebSearchTool::new(
         key,
         base.unwrap_or_else(|| "https://api.search.brave.com/res/v1/web/search".to_owned()),
     ));
-    Ok(Json(json!({"ok": true})))
+    Ok(Json(json!({"ok": true, "revision": revision})))
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -461,6 +529,9 @@ pub(crate) async fn get_ui_config(
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
     authorize(&state, &headers, None)?;
+    // Read config and revision under the same lock as the writers: without it
+    // a GET could pair the new config with the old revision (torn snapshot).
+    let _guard = state.settings_lock().await;
     let ui = effective_ui(&state);
     Ok(Json(json!({
         "revision": read_config_revision(&state.config.home),
@@ -503,11 +574,14 @@ pub(crate) async fn set_ui_config(
         .or_insert_with(|| json!({}));
     let ui = ui.as_object_mut().ok_or(StatusCode::BAD_REQUEST)?;
     if let Some(value) = body.language {
-        let value = value.trim().to_ascii_lowercase();
-        if value != "en" && value != "ru" {
+        // DSH 0.3.0-rc.4 ships eight locales; a regional tag maps to its
+        // language (pt-PT -> pt, zh-CN -> zh) and unknown values are refused.
+        let raw = value.trim().to_ascii_lowercase().replace('_', "-");
+        let base = raw.split('-').next().unwrap_or_default();
+        if !matches!(base, "en" | "zh" | "ja" | "es" | "fr" | "de" | "ru" | "pt") {
             return Err(StatusCode::BAD_REQUEST.into());
         }
-        ui.insert("language".into(), json!(value));
+        ui.insert("language".into(), json!(base));
     }
     if let Some(flag) = body.credential_onboarding {
         ui.insert("credential_onboarding".into(), json!(flag));
@@ -532,25 +606,84 @@ pub(crate) async fn set_ui_config(
 /// Read-only view of the desktop shell's updater state. The desktop process
 /// owns check/download/install; the web General only reports what it wrote to
 /// `<home>/desktop-update-state.json`, so the two surfaces cannot disagree.
+fn desktop_unlock_path(home: &std::path::Path) -> std::path::PathBuf {
+    home.join("desktop-update-nightly-unlocked")
+}
+
+fn desktop_nightly_unlocked(home: &std::path::Path) -> bool {
+    std::fs::read_to_string(desktop_unlock_path(home))
+        .ok()
+        .is_some_and(|value| value.trim() == "1")
+}
+
+fn desktop_update_state(home: &std::path::Path) -> Value {
+    let status_path = home.join("desktop-update-state.json");
+    let status = std::fs::read_to_string(&status_path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let unlocked = desktop_nightly_unlocked(home);
+    let channel = std::fs::read_to_string(home.join("desktop-update-channel"))
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| {
+            value == "stable" || value == "beta" || (value == "nightly" && unlocked)
+        })
+        .unwrap_or_else(|| "stable".to_owned());
+    json!({
+        "available": status.is_some(),
+        "channel": channel,
+        "unlocked": unlocked,
+        "status": status,
+    })
+}
+
 pub(crate) async fn desktop_update(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
     authorize(&state, &headers, None)?;
-    let status_path = state.config.home.join("desktop-update-state.json");
-    let status = std::fs::read_to_string(&status_path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    let channel = std::fs::read_to_string(state.config.home.join("desktop-update-channel"))
-        .ok()
-        .map(|value| value.trim().to_owned())
-        .filter(|value| value == "stable" || value == "beta")
-        .unwrap_or_else(|| "stable".to_owned());
-    Ok(Json(json!({
-        "available": status.is_some(),
-        "channel": channel,
-        "status": status,
-    })))
+    Ok(Json(desktop_update_state(&state.config.home)))
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct DesktopChannelRequest {
+    channel: String,
+}
+
+/// `POST /v1/desktop/channel`: the Web-hosted Desktop shell stores the same
+/// `desktop-update-channel` document as the Tauri command. Nightly requires
+/// the persisted unlock marker.
+pub(crate) async fn set_desktop_channel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<DesktopChannelRequest>,
+) -> Result<Json<Value>, StatusCode> {
+    authorize(&state, &headers, None)?;
+    let channel = body.channel.trim();
+    if !matches!(channel, "stable" | "beta" | "nightly") {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if channel == "nightly" && !desktop_nightly_unlocked(&state.config.home) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    std::fs::write(
+        state.config.home.join("desktop-update-channel"),
+        format!("{channel}\n"),
+    )
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(desktop_update_state(&state.config.home)))
+}
+
+/// `POST /v1/desktop/unlock-nightly`: persist the operator unlock confirmation.
+pub(crate) async fn unlock_desktop_nightly(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, StatusCode> {
+    authorize(&state, &headers, None)?;
+    std::fs::create_dir_all(&state.config.home).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    std::fs::write(desktop_unlock_path(&state.config.home), "1\n")
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(desktop_update_state(&state.config.home)))
 }
 
 /// Runtime limits the server applies to the next turn.
@@ -701,6 +834,9 @@ pub(crate) async fn get_quality_config(
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
     authorize(&state, &headers, None)?;
+    // Same snapshot guarantee as get_ui_config: revision + effective values
+    // come from one committed write.
+    let _guard = state.settings_lock().await;
     Ok(Json(quality_payload(&state)))
 }
 

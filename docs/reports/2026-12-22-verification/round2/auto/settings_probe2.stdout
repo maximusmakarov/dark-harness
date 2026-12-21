@@ -1,0 +1,150 @@
+{
+  "web": {
+    "nav": [
+      "General",
+      "Models",
+      "Agent presets",
+      "Remote connection"
+    ],
+    "general_rows": [
+      "language",
+      "permission",
+      "action-cards",
+      "new-file-preview",
+      "session-log-deepseek"
+    ],
+    "update_options": [],
+    "models": {
+      "modelRows": 2,
+      "draggableRows": 2,
+      "reasoning": "Reasoning levels",
+      "reasoningRows": 0,
+      "moveButtons": 2,
+      "modelFields": [
+        "id",
+        "name",
+        "context_window",
+        "max_tokens"
+      ],
+      "reasoningLabels": [
+        "Text",
+        "Image",
+        "Text",
+        "Image"
+      ]
+    },
+    "add_provider": {
+      "tabs": [
+        "Third-party model provider",
+        "Custom model API"
+      ],
+      "protocolsAfterCustom": [
+        "OpenAI Chat Completions",
+        "Anthropic Messages",
+        "OpenAI Responses",
+        "Gemini API"
+      ],
+      "catalog": [
+        "deepseek-official",
+        "openai",
+        "openai-compatible",
+        "routerai"
+      ]
+    },
+    "preset_groups": [
+      "builtin"
+    ],
+    "preset_ids": [
+      "coding",
+      "plan",
+      "question",
+      "orchestration",
+      "ptc",
+      "minimal"
+    ],
+    "creator": true,
+    "remote": {
+      "qrCreate": true,
+      "pairing": true,
+      "devices": true
+    }
+  },
+  "desktop": {
+    "nav": [
+      "General",
+      "Models",
+      "Agent presets"
+    ],
+    "general_rows": [
+      "language",
+      "permission",
+      "action-cards",
+      "new-file-preview",
+      "session-log-deepseek",
+      "desktop-update-channel"
+    ],
+    "update_options": [
+      {
+        "value": "stable",
+        "text": "Stable"
+      },
+      {
+        "value": "beta",
+        "text": "Development"
+      }
+    ],
+    "models": {
+      "modelRows": 2,
+      "draggableRows": 2,
+      "reasoning": "Reasoning levels",
+      "reasoningRows": 0,
+      "moveButtons": 2,
+      "modelFields": [
+        "id",
+        "name",
+        "context_window",
+        "max_tokens"
+      ],
+      "reasoningLabels": [
+        "Text",
+        "Image",
+        "Text",
+        "Image"
+      ]
+    },
+    "add_provider": {
+      "tabs": [
+        "Third-party model provider",
+        "Custom model API"
+      ],
+      "protocolsAfterCustom": [
+        "OpenAI Chat Completions",
+        "Anthropic Messages",
+        "OpenAI Responses",
+        "Gemini API"
+      ],
+      "catalog": [
+        "deepseek-official",
+        "openai",
+        "openai-compatible",
+        "routerai"
+      ]
+    },
+    "preset_groups": [
+      "builtin"
+    ],
+    "preset_ids": [
+      "coding",
+      "plan",
+      "question",
+      "orchestration",
+      "ptc",
+      "minimal"
+    ],
+    "creator": true,
+    "remote": {
+      "absent": true
+    }
+  }
+}
+settings_probe2: evidence written to auto/settings_probe2.json

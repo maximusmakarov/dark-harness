@@ -121,11 +121,46 @@ struct ServerSubagentRunner {
     config: AgentConfig,
     /// Parent session for the thread history of this delegated child.
     parent_session: Option<dshr_core::SessionId>,
+    max_depth: u32,
+    max_active: usize,
+    model_selection_enabled: bool,
+    allowed_models: Vec<(String, String)>,
+}
+
+static ACTIVE_SUBAGENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct ActiveSubagentGuard;
+impl Drop for ActiveSubagentGuard {
+    fn drop(&mut self) { ACTIVE_SUBAGENTS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); }
 }
 
 #[async_trait::async_trait]
 impl SubagentRunner for ServerSubagentRunner {
     async fn run(&self, prompt: String, cancel: CancellationToken) -> Result<String, String> {
+        // Settings -> Subagent -> maxDepth / maxActiveSubagents / allowedModels
+        // are enforced here, in the actual delegation path.
+        if self.model_selection_enabled && !self.allowed_models.is_empty() {
+            let current = (self.provider.name().to_owned(), self.provider.model().to_owned());
+            if !self.allowed_models.iter().any(|entry| entry == &current) {
+                return Err(format!(
+                    "model {} is not in the allowed subagent models from Settings",
+                    format!("{}/{}", current.0, current.1)
+                ));
+            }
+        }
+        if let Some(parent) = self.parent_session.as_ref() {
+            let depth = self.store.open(parent.as_str()).ok()
+                .and_then(|session| session.header.delegation_depth).unwrap_or(0);
+            if depth >= self.max_depth {
+                return Err(format!("subagent maxDepth {} reached", self.max_depth));
+            }
+        }
+        let active = ACTIVE_SUBAGENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if active >= self.max_active {
+            ACTIVE_SUBAGENTS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            return Err(format!("subagent maxActiveSubagents {} reached", self.max_active));
+        }
+        let _guard = ActiveSubagentGuard;
         let cwd = self.policy.workspace.display().to_string();
         let session = match self.parent_session.as_ref() {
             Some(parent) => self
@@ -797,6 +832,7 @@ pub(crate) async fn start_turn(
         max_steps: quality.max_steps,
         max_tokens: quality.max_tokens,
         output_limit: quality.output_limit_chars,
+        max_parallel_tools: crate::host_settings::max_parallel_tool_calls(&state.config.home),
         compaction: Some(dshr_compaction::CompactionConfig {
             threshold_tokens: quality.compaction.threshold_tokens,
             keep_last_turns: quality.compaction.keep_last_turns,
@@ -821,6 +857,8 @@ pub(crate) async fn start_turn(
             ),
             ..agent_config.clone()
         };
+        let (subagent_max_depth, subagent_max_active, subagent_model_enabled, subagent_allowed_models) =
+            crate::host_settings::subagent_runtime_settings(&state.config.home);
         let runner = Arc::new(ServerSubagentRunner {
             provider: Arc::clone(&provider),
             tools: Arc::clone(&base_tools),
@@ -828,6 +866,10 @@ pub(crate) async fn start_turn(
             policy: child_policy,
             config: child_config,
             parent_session: Some(session.header.id.clone()),
+            max_depth: subagent_max_depth,
+            max_active: subagent_max_active,
+            model_selection_enabled: subagent_model_enabled,
+            allowed_models: subagent_allowed_models,
         });
         let parent_tools = base_tools.filtered(&[], &["subagent".to_string()]);
         parent_tools.register(SubagentTool::new(runner));
@@ -872,16 +914,50 @@ pub(crate) async fn start_turn(
             .and_then(|session| session.header.title.clone());
         live.model = Some(live_model);
         let _agent_guard = agents.register(live);
-        let observer = BroadcastObserver {
-            tx: tx.clone(),
-            questions: Arc::clone(&runtime.questions),
-            counter: Arc::clone(&runtime.question_counter),
+        let observer = BroadcastObserver::new(
+            tx.clone(),
+            Arc::clone(&runtime.questions),
+            Arc::clone(&runtime.question_counter),
+            session_id.clone(),
+        );
+        let attempt_status = Arc::clone(&observer.attempt);
+        // Every accepted turn gets a semantic heartbeat about once a second
+        // (I3-01): between `tool_result` and the next assistant message the
+        // only thing the user used to see was an empty "deep diving" spinner.
+        let result = {
+            let turn_future = agent.run_turn_with_content(content, cancel, &observer);
+            tokio::pin!(turn_future);
+            let mut ticker = tokio::time::interval(Duration::from_secs(1));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let started = std::time::Instant::now();
+            loop {
+                tokio::select! {
+                    result = &mut turn_future => break result,
+                    _ = ticker.tick() => {
+                        let snapshot = attempt_status.snapshot();
+                        let _ = tx.send(ServerEvent::Heartbeat {
+                            attempt: snapshot.attempt,
+                            max_attempts: snapshot.max_attempts,
+                            deadline_ms: snapshot.deadline_ms,
+                            phase: snapshot.phase.to_owned(),
+                            elapsed_ms: u64::try_from(started.elapsed().as_millis())
+                                .unwrap_or(u64::MAX),
+                        });
+                    }
+                }
+            }
         };
-        let result = agent
-            .run_turn_with_content(content, cancel, &observer)
-            .await;
         match result {
             Ok(report) => {
+                tracing::info!(
+                    target: "dshr::turn",
+                    session_id = %session_id,
+                    event = "terminal",
+                    outcome = "done",
+                    steps = report.steps,
+                    tool_calls = report.tool_calls,
+                    "turn terminal"
+                );
                 let _ = tx.send(ServerEvent::Done {
                     session_id: session_id.clone(),
                     text: report.text,
@@ -891,12 +967,30 @@ pub(crate) async fn start_turn(
                 });
             }
             Err(dshr_agent::AgentError::Cancelled) => {
+                tracing::info!(
+                    target: "dshr::turn",
+                    session_id = %session_id,
+                    event = "terminal",
+                    outcome = "cancelled",
+                    "turn terminal"
+                );
                 let _ = tx.send(ServerEvent::Cancelled {
                     session_id: session_id.clone(),
                 });
             }
             Err(error) => {
                 let text = errors::agent_turn_error(language, &error);
+                // Stable code/key only: the localized message can carry the
+                // provider detail, which must not end up in the log.
+                tracing::warn!(
+                    target: "dshr::turn",
+                    session_id = %session_id,
+                    event = "terminal",
+                    outcome = "error",
+                    code = text.code,
+                    message_key = text.key,
+                    "turn terminal"
+                );
                 let _ = tx.send(ServerEvent::Error {
                     code: text.code.to_owned(),
                     message_key: text.key.to_owned(),

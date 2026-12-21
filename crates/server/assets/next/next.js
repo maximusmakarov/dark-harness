@@ -374,7 +374,10 @@
         }
         if (!response.ok) {
           var message = responseErrorMessage(data, response.status);
-          throw new Error(message);
+          var failure = new Error(message);
+          failure.status = response.status;
+          failure.data = data;
+          throw failure;
         }
         return data;
       });
@@ -383,24 +386,65 @@
 
   function OfficialPanels(props) {
     React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
+    // The fixed Settings/Plugins/Market toolbar sits over the top-right end of
+    // the right sidebar's tab strip. Without a reserved inset it covers
+    // [data-fullscreen-toggle] and [data-collapse-sidebar] (the real click
+    // lands on the toolbar button and the panel never closes). Measure the
+    // toolbar against the strip and inject a padding-right rule reserving the
+    // overlap plus an 8px gap; the rule is empty when no strip is expanded.
+    React.useEffect(function () {
+      if (typeof document === "undefined") return undefined;
+      var styleEl = document.getElementById("dshr-official-toolbar-inset");
+      if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.id = "dshr-official-toolbar-inset";
+        document.head.appendChild(styleEl);
+      }
+      function measure() {
+        var strip = document.querySelector("[data-sidebar-right-tabstrip]");
+        var toolbar = document.getElementById("dshr-official-toolbar");
+        var inset = 0;
+        if (strip && toolbar) {
+          var stripRect = strip.getBoundingClientRect();
+          var toolbarRect = toolbar.getBoundingClientRect();
+          if (stripRect.width > 0 && toolbarRect.width > 0 && toolbarRect.height > 0
+              && toolbarRect.top < stripRect.bottom && toolbarRect.bottom > stripRect.top) {
+            var overlap = stripRect.right - toolbarRect.left;
+            if (overlap > 0) inset = Math.ceil(overlap) + 8;
+          }
+        }
+        var next = inset > 0
+          ? "[data-sidebar-right-tabstrip]{padding-right:" + inset + "px !important;}"
+          : "";
+        if (styleEl.textContent !== next) styleEl.textContent = next;
+      }
+      measure();
+      window.addEventListener("resize", measure);
+      var observer = null;
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(measure);
+        var toolbar = document.getElementById("dshr-official-toolbar");
+        if (toolbar) observer.observe(toolbar);
+      }
+      var mutations = null;
+      if (typeof MutationObserver !== "undefined") {
+        mutations = new MutationObserver(measure);
+        // The strip is mounted/unmounted by the right sidebar and the toolbar
+        // width changes with the locale; a light observer keeps the inset in
+        // sync without a store subscription into the sidebar module.
+        mutations.observe(document.body, { childList: true, subtree: true });
+      }
+      var timer = setInterval(measure, 400);
+      return function () {
+        window.removeEventListener("resize", measure);
+        if (observer) observer.disconnect();
+        if (mutations) mutations.disconnect();
+        clearInterval(timer);
+      };
+    }, []);
     var panelState = React.useState(null);
     var panel = panelState[0];
     var setPanel = panelState[1];
-    var settingsState = React.useState({
-      phase: "idle",
-      error: null,
-      notice: "",
-      saving: false,
-      ui: null,
-      model: null,
-      quality: null,
-      search: null,
-    });
-    var settings = settingsState[0];
-    var setSettings = settingsState[1];
-    var modelDraftState = React.useState(null);
-    var modelDraft = modelDraftState[0];
-    var setModelDraft = modelDraftState[1];
     var pluginsState = React.useState({
       phase: "idle",
       error: null,
@@ -420,120 +464,22 @@
       total: 0,
       query: "",
       preview: null,
+      installOutput: "",
     });
     var market = marketState[0];
     var setMarket = marketState[1];
-
-    function loadSettings(notice) {
-      setSettings(function (prev) {
-        return Object.assign({}, prev, { phase: "loading", error: null, notice: notice || "" });
-      });
-      Promise.all([
-        dshrPanelApi("GET", "/v1/config/ui"),
-        dshrPanelApi("GET", "/v1/config/model"),
-        dshrPanelApi("GET", "/v1/config/quality"),
-        dshrPanelApi("GET", "/v1/config/search"),
-      ])
-        .then(function (results) {
-          var model = results[1] || {};
-          setSettings({
-            phase: "ready",
-            error: null,
-            notice: notice || "",
-            saving: false,
-            ui: results[0] || {},
-            model: model,
-            quality: results[2] || {},
-            search: results[3] || {},
-          });
-          setModelDraft({
-            provider: model.provider || model.active_provider || "",
-            model: model.model || "",
-          });
-        })
-        .catch(function (error) {
-          setSettings(function (prev) {
-            return Object.assign({}, prev, {
-              phase: "error",
-              error: String((error && error.message) || error),
-            });
-          });
-        });
-    }
-
-    function saveLanguage(language) {
-      var revision = settings.ui && settings.ui.revision;
-      var body = { language: language };
-      if (typeof revision === "number") body.expected_revision = revision;
-      setSettings(function (prev) {
-        return Object.assign({}, prev, { saving: true, error: null, notice: "" });
-      });
-      dshrPanelApi("POST", "/v1/config/ui", body)
-        .then(function (result) {
-          window.__dshrOfficialSettingsSaved = { kind: "language", result: result };
-          // Apply the new language synchronously: the mounted panels read
-          // `panelT` through the language store, so the open Settings panel
-          // (and its draft state) re-renders without a reload or a reset.
-          setUiLanguage(language);
-          try {
-            window.dispatchEvent(new CustomEvent("dshr-language", { detail: { language: language } }));
-          } catch (ignored) {}
-          setSettings(function (prev) {
-            var ui = Object.assign({}, prev.ui || {}, { language: language });
-            if (result && typeof result.revision === "number") ui.revision = result.revision;
-            if (result && typeof result.default_preset === "string") {
-              ui.default_preset = result.default_preset;
-            }
-            return Object.assign({}, prev, {
-              saving: false,
-              notice: panelT("notice.languageSaved"),
-              ui: ui,
-            });
-          });
-        })
-        .catch(function (error) {
-          setSettings(function (prev) {
-            return Object.assign({}, prev, {
-              saving: false,
-              error: String((error && error.message) || error),
-              notice: "",
-            });
-          });
-        });
-    }
-
-    function saveModel() {
-      var current = settings.model || {};
-      var provider =
-        (modelDraft && modelDraft.provider) ||
-        current.provider ||
-        current.active_provider ||
-        "";
-      var model = (modelDraft && modelDraft.model) || current.model || "";
-      setSettings(function (prev) {
-        return Object.assign({}, prev, { saving: true, error: null, notice: "" });
-      });
-      dshrPanelApi("POST", "/v1/config/model", { provider: provider, model: model })
-        .then(function (result) {
-          window.__dshrOfficialSettingsSaved = { kind: "model", result: result };
-          setSettings(function (prev) {
-            return Object.assign({}, prev, {
-              saving: false,
-              notice: panelT("notice.modelSaved"),
-            });
-          });
-          loadSettings(panelT("notice.modelSaved"));
-        })
-        .catch(function (error) {
-          setSettings(function (prev) {
-            return Object.assign({}, prev, {
-              saving: false,
-              error: String((error && error.message) || error),
-              notice: "",
-            });
-          });
-        });
-    }
+    var pluginsViewState = React.useState({ tab: "installed", page: null });
+    var pluginsView = pluginsViewState[0];
+    var setPluginsView = pluginsViewState[1];
+    // Shared Host settings mirror for the Plugins page: Built-in plugin
+    // settings only appear for namespaces the Host actually serves.
+    var hostSettingsSnapshot = React.useSyncExternalStore(
+      function (listener) {
+        return window.__dshrHostSettings ? window.__dshrHostSettings.subscribe(listener) : function () {};
+      },
+      function () { return window.__dshrHostSettings ? window.__dshrHostSettings.state() : null; },
+      function () { return null; }
+    );
 
     function loadPlugins() {
       setPlugins(function (prev) {
@@ -598,19 +544,50 @@
         });
     }
 
-    function loadMarket(query, url) {
+    function marketErrorText(record, fallback) {
+      if (record && typeof record === "object") {
+        if (typeof record.message === "string" && record.message.trim() !== "") {
+          return record.message;
+        }
+        if (typeof record.error === "string" && record.error.trim() !== "") {
+          return record.error;
+        }
+      }
+      return fallback;
+    }
+
+    function loadMarket(query, url, refresh, notice) {
       setMarket(function (prev) {
-        return Object.assign({}, prev, { phase: "loading", error: null, notice: "" });
+        return Object.assign({}, prev, {
+          phase: "loading",
+          error: null,
+          notice: notice || "",
+          installOutput: "",
+        });
       });
-      dshrPanelApi("GET", "/v1/plugins/market/indexes")
+      var indexesPath = "/v1/plugins/market/indexes" + (refresh ? "?refresh=true" : "");
+      dshrPanelApi("GET", indexesPath)
         .then(function (indexResponse) {
           var indexes = (indexResponse && indexResponse.indexes) || [];
           var chosen = url || market.url || "";
+          var chosenEntry = null;
+          indexes.forEach(function (index) {
+            if (index && index.url === chosen) chosenEntry = index;
+          });
+          if (!chosenEntry) {
+            chosen = "";
+          }
           if (!chosen) {
-            var usable = indexes.find(function (index) {
-              return index && index.url && !index.error;
+            indexes.forEach(function (index) {
+              if (!chosen && index && index.url && !index.error) {
+                chosen = index.url;
+                chosenEntry = index;
+              }
             });
-            chosen = usable ? usable.url : (indexes[0] && indexes[0].url) || "";
+          }
+          if (!chosen && indexes.length) {
+            chosenEntry = indexes[0];
+            chosen = (indexes[0] && indexes[0].url) || "";
           }
           if (!chosen) {
             setMarket({
@@ -623,24 +600,50 @@
               total: 0,
               query: query || "",
               preview: null,
+              installOutput: "",
+            });
+            return null;
+          }
+          if (chosenEntry && chosenEntry.error) {
+            setMarket(function (prev) {
+              return Object.assign({}, prev, {
+                phase: "error",
+                error: panelT("market.indexError", {
+                  url: chosen,
+                  message: marketErrorText(chosenEntry, String(chosenEntry.error)),
+                }),
+                notice: "",
+                indexes: indexes,
+                url: chosen,
+                plugins: [],
+                total: 0,
+                query: query || "",
+                preview: null,
+                installOutput: "",
+              });
             });
             return null;
           }
           var path =
             "/v1/plugins/market/index?url=" +
             encodeURIComponent(chosen) +
-            (query ? "&q=" + encodeURIComponent(query) : "");
+            (query ? "&q=" + encodeURIComponent(query) : "") +
+            (refresh ? "&refresh=true" : "");
           return dshrPanelApi("GET", path).then(function (result) {
+            if (result && result.error) {
+              throw new Error(marketErrorText(result, String(result.error)));
+            }
             setMarket({
               phase: "ready",
               error: null,
-              notice: "",
+              notice: notice || "",
               indexes: indexes,
               url: chosen,
               plugins: (result && result.plugins) || [],
               total: (result && result.total) || 0,
               query: query || "",
               preview: null,
+              installOutput: "",
             });
           });
         })
@@ -649,6 +652,11 @@
             return Object.assign({}, prev, {
               phase: "error",
               error: String((error && error.message) || error),
+              notice: "",
+              plugins: [],
+              total: 0,
+              preview: null,
+              installOutput: "",
             });
           });
         });
@@ -691,6 +699,7 @@
         return Object.assign({}, prev, {
           notice: panelT("market.installing", { name: preview.item.name }),
           error: null,
+          installOutput: "",
         });
       });
       dshrPanelApi("POST", "/v1/plugins/market/install", {
@@ -699,29 +708,59 @@
         version: preview.version,
         confirm: true,
       })
-        .then(function () {
+        .then(function (result) {
+          if (!result || result.ok !== true) {
+            var detail = marketErrorText(result, panelT("market.installFailedUnknown"));
+            setMarket(function (prev) {
+              return Object.assign({}, prev, {
+                error: panelT("market.installFailed", { message: detail }),
+                notice: "",
+                installOutput: (result && result.output) || "",
+              });
+            });
+            return;
+          }
+          var installedNotice = panelT("market.installed", { name: preview.item.name });
           setMarket(function (prev) {
             return Object.assign({}, prev, {
               preview: null,
-              notice: panelT("market.installed", { name: preview.item.name }),
+              error: null,
+              notice: installedNotice,
+              installOutput: "",
             });
           });
-          loadMarket(market.query, market.url);
+          loadMarket(market.query, market.url, false, installedNotice);
         })
         .catch(function (error) {
+          var data = (error && error.data) || {};
+          var detail = String((error && error.message) || error);
           setMarket(function (prev) {
             return Object.assign({}, prev, {
-              error: String((error && error.message) || error),
+              error: panelT("market.installFailed", { message: detail }),
               notice: "",
+              installOutput: (data && typeof data.output === "string" && data.output) || "",
             });
           });
         });
     }
 
     function openPanel(name) {
+      if (name === "settings") {
+        // Settings is the official ui-settings-general modal (824x800, 212px
+        // navigation, official General rows). The toolbar button opens the
+        // same dialog as the sidebar trigger; no second Dark Harness panel.
+        setPanel(null);
+        var attempts = 0;
+        function tryOpen() {
+          attempts += 1;
+          if (window.__dshrOpenSettings && window.__dshrOpenSettings()) return;
+          if (attempts < 120) setTimeout(tryOpen, 100);
+        }
+        tryOpen();
+        return;
+      }
       setPanel(name);
-      if (name === "settings") loadSettings();
-      else if (name === "plugins") loadPlugins();
+      if (name === "plugins") loadPlugins();
       else if (name === "market") loadMarket(market.query || "", market.url || "");
     }
 
@@ -740,15 +779,6 @@
         window.removeEventListener("hashchange", onHash);
       };
     }, []);
-
-    function section(key, title, children) {
-      return h(
-        "section",
-        { key: key, "data-section": key, style: { marginBottom: "14px" } },
-        h("h3", { style: { fontSize: "13px", margin: "0 0 6px" } }, title),
-        children,
-      );
-    }
 
     function errorBanner(error) {
       if (!error) return null;
@@ -806,140 +836,59 @@
     });
 
     var content = null;
-    if (panel === "settings") {
-      var ui = settings.ui || {};
-      var model = settings.model || {};
-      content = h(
-        "div",
-        { id: "dshr-settings-panel" },
-        errorBanner(settings.error),
-        noticeBanner(settings.notice),
-        settings.phase === "loading" && !settings.ui
-          ? h("div", { id: "dshr-settings-loading" }, panelT("loading.settings"))
-          : null,
-        section(
-          "general",
-          panelT("section.general"),
-          h(
-            "div",
-            null,
-            h(
-              "label",
-              { htmlFor: "dshr-settings-language", style: { display: "block", marginBottom: "4px" } },
-              panelT("label.language"),
-            ),
-            h(
-              "select",
-              {
-                id: "dshr-settings-language",
-                value: ui.language || "en",
-                disabled: settings.saving,
-                onChange: function (event) {
-                  saveLanguage(event.target.value);
-                },
-              },
-              h("option", { value: "en" }, "English"),
-              h("option", { value: "ru" }, "Русский"),
-            ),
-            h(
-              "div",
-              { id: "dshr-settings-language-value", style: { opacity: 0.7, marginTop: "4px" } },
-              "ui.language: " + String(ui.language || ""),
-            ),
-          ),
-        ),
-        section(
-          "models",
-          panelT("section.models"),
-          h(
-            "div",
-            null,
-            h(
-              "div",
-              { id: "dshr-settings-model-summary" },
-              panelT("label.active") +
-                String(model.active_provider || model.provider || "") +
-                " / " +
-                String(model.model || ""),
-            ),
-            h(
-              "label",
-              { htmlFor: "dshr-settings-provider", style: { display: "block", marginTop: "6px" } },
-              panelT("label.provider"),
-            ),
-            h(
-              "select",
-              {
-                id: "dshr-settings-provider",
-                value: (modelDraft && modelDraft.provider) || "",
-                onChange: function (event) {
-                  var value = event.target.value;
-                  setModelDraft(function (prev) {
-                    return Object.assign({}, prev || {}, { provider: value });
-                  });
-                },
-              },
-              (model.routes || []).map(function (route) {
-                return h("option", { key: route, value: route }, route);
-              }),
-            ),
-            h(
-              "label",
-              { htmlFor: "dshr-settings-model", style: { display: "block", marginTop: "6px" } },
-              panelT("label.model"),
-            ),
-            h("input", {
-              id: "dshr-settings-model",
-              value: (modelDraft && modelDraft.model) || "",
-              onChange: function (event) {
-                var value = event.target.value;
-                setModelDraft(function (prev) {
-                  return Object.assign({}, prev || {}, { model: value });
-                });
-              },
-            }),
-            h(
-              "button",
-              {
-                id: "dshr-settings-model-save",
-                type: "button",
-                disabled: settings.saving,
-                onClick: saveModel,
-                style: { marginTop: "6px" },
-              },
-              panelT("button.saveModel"),
-            ),
-          ),
-        ),
-        section(
-          "quality",
-          panelT("section.quality"),
-          h(
-            "pre",
-            {
-              id: "dshr-settings-quality",
-              style: { whiteSpace: "pre-wrap", fontSize: "11px", margin: 0, maxHeight: "160px", overflow: "auto" },
-            },
-            JSON.stringify(settings.quality || {}, null, 2),
-          ),
-        ),
-        section(
-          "search",
-          panelT("section.webSearch"),
-          h(
-            "pre",
-            {
-              id: "dshr-settings-search",
-              style: { whiteSpace: "pre-wrap", fontSize: "11px", margin: 0 },
-            },
-            JSON.stringify(settings.search || {}, null, 2),
-          ),
-        ),
-      );
-    } else if (panel === "plugins") {
+    if (panel === "plugins") {
+      var settingsPanelsApi = window.__dshrSettingsPanels;
+      if (pluginsView.page && settingsPanelsApi && typeof settingsPanelsApi.PluginSettingsPage === "function") {
+        return h(
+          "div",
+          { id: "dshr-plugins-panel" },
+          h(settingsPanelsApi.PluginSettingsPage, {
+            pageId: pluginsView.page,
+            onBack: function () { setPluginsView({ tab: "installed", page: null }); },
+          }),
+        );
+      }
+      var builtinPages = settingsPanelsApi && typeof settingsPanelsApi.servedPluginPages === "function"
+        ? settingsPanelsApi.servedPluginPages(hostSettingsSnapshot)
+        : [];
+      var builtinTitles = {
+        subagent: panelT("panel.plugins") && "Subagent",
+        "web-search": "Web search and fetch",
+        "agent-loop": "Agent loop",
+        shell: "Shell",
+      };
       content = h(
         "div",
         { id: "dshr-plugins-panel" },
+        h(
+          "div",
+          { id: "dshr-plugins-tabs", role: "tablist", style: { display: "flex", gap: "4px", marginBottom: "10px", borderBottom: "1px solid var(--dsw-alias-border-l2, #333)" } },
+          h(
+            "button",
+            {
+              type: "button", role: "tab", id: "dshr-plugins-tab-installed",
+              "data-plugins-tab": "installed",
+              "aria-selected": pluginsView.tab === "installed" ? "true" : "false",
+              onClick: function () { setPluginsView({ tab: "installed", page: null }); },
+              style: { padding: "6px 12px", background: "transparent", border: "none", borderBottom: pluginsView.tab === "installed" ? "2px solid var(--dsw-alias-brand-primary, #4d8dff)" : "2px solid transparent", color: "inherit", cursor: "pointer", fontWeight: 500 },
+            },
+            "Installed",
+          ),
+          h(
+            "button",
+            {
+              type: "button", role: "tab", id: "dshr-plugins-tab-discover",
+              "data-plugins-tab": "discover",
+              "aria-selected": "false",
+              onClick: function () {
+                setPluginsView({ tab: "installed", page: null });
+                openPanel("market");
+              },
+              style: { padding: "6px 12px", background: "transparent", border: "none", borderBottom: "2px solid transparent", color: "inherit", cursor: "pointer", fontWeight: 500 },
+            },
+            "Discover",
+          ),
+        ),
         errorBanner(plugins.error),
         noticeBanner(plugins.notice),
         plugins.phase === "loading" && plugins.plugins.length === 0
@@ -1005,6 +954,33 @@
             );
           }),
         ),
+        builtinPages.length
+          ? h(
+              "div",
+              { id: "dshr-plugins-builtin", style: { marginTop: "14px" } },
+              h("h3", { style: { fontSize: "13px", margin: "0 0 6px" } }, "Built-in plugin settings"),
+              builtinPages.map(function (page) {
+                return h(
+                  "button",
+                  {
+                    key: page.id,
+                    type: "button",
+                    "data-plugin-page": page.id,
+                    onClick: function () { setPluginsView({ tab: "installed", page: page.id }); },
+                    style: {
+                      display: "flex", width: "100%", alignItems: "center", gap: "8px",
+                      padding: "8px 10px", marginBottom: "4px", borderRadius: "8px",
+                      border: "1px solid var(--dsw-alias-border-l2, #333)",
+                      background: "var(--dsw-alias-bg-l2, transparent)", color: "inherit",
+                      cursor: "pointer", textAlign: "left", fontSize: "13px",
+                    },
+                  },
+                  h("span", { style: { flex: 1 } }, builtinTitles[page.id] || page.id),
+                  h("span", { style: { opacity: 0.6 } }, "›"),
+                );
+              }),
+            )
+          : null,
         h(
           "div",
           { id: "dshr-plugins-clients", style: { marginTop: "8px", fontSize: "11px", opacity: 0.75 } },
@@ -1028,6 +1004,21 @@
         { id: "dshr-market-panel" },
         errorBanner(market.error),
         noticeBanner(market.notice),
+        market.installOutput
+          ? h(
+              "pre",
+              {
+                id: "dshr-market-install-output",
+                style: {
+                  whiteSpace: "pre-wrap",
+                  fontSize: "11px",
+                  maxHeight: "140px",
+                  overflow: "auto",
+                },
+              },
+              String(market.installOutput),
+            )
+          : null,
         h(
           "div",
           { style: { display: "flex", gap: "6px", marginBottom: "8px" } },
@@ -1056,6 +1047,31 @@
             panelT("market.search"),
           ),
         ),
+        (market.indexes || []).length > 1
+          ? h(
+              "select",
+              {
+                id: "dshr-market-index",
+                "aria-label": panelT("market.indexSelect"),
+                value: market.url || "",
+                onChange: function (event) {
+                  var chosen = event.currentTarget.value;
+                  setMarket(function (prev) {
+                    return Object.assign({}, prev, { url: chosen });
+                  });
+                  loadMarket(market.query || "", chosen, false);
+                },
+                style: { marginBottom: "6px", maxWidth: "100%" },
+              },
+              (market.indexes || []).map(function (index) {
+                return h(
+                  "option",
+                  { key: index.url, value: index.url },
+                  (index.title || index.url) + (index.error ? " (error)" : ""),
+                );
+              }),
+            )
+          : null,
         h(
           "div",
           { id: "dshr-market-status", style: { fontSize: "11px", opacity: 0.75, marginBottom: "6px" } },
@@ -1065,6 +1081,20 @@
               ? panelT("market.indexStatus", { url: market.url, total: market.total })
               : panelT("market.noIndex"),
         ),
+        market.phase === "error"
+          ? h(
+              "button",
+              {
+                id: "dshr-market-retry",
+                type: "button",
+                onClick: function () {
+                  loadMarket(market.query || "", market.url || "", true);
+                },
+                style: { marginBottom: "6px" },
+              },
+              panelT("market.retry"),
+            )
+          : null,
         preview
           ? h(
               "div",
@@ -1277,18 +1307,29 @@
   // ---------------------------------------------------------------------------
   var officialLanguageState = { language: "en", revision: 0, listeners: new Set() };
 
+  // DSH 0.3.0-rc.4 ships eight locales. A missing/unknown value falls back to
+  // English; a regional tag (pt-PT, zh-CN, es-419, ...) maps to its language.
+  var UI_LANGUAGES = ["en", "zh", "ja", "es", "fr", "de", "ru", "pt"];
   function normalizeUiLanguage(value) {
-    var text = String(value == null ? "" : value).trim().toLowerCase();
-    if (text === "ru" || text.indexOf("ru-") === 0 || text.indexOf("ru_") === 0) return "ru";
-    return "en";
+    var text = String(value == null ? "" : value).trim().toLowerCase().replace(/_/g, "-");
+    var base = text.split("-")[0];
+    return UI_LANGUAGES.indexOf(base) >= 0 ? base : "en";
   }
 
   function currentUiLanguage() {
     return officialLanguageState.language;
   }
 
+  function applyDocumentLanguage(language) {
+    try {
+      if (typeof document !== "undefined" && document.documentElement) {
+        document.documentElement.lang = language;
+      }
+    } catch (ignored) {}
+  }
   function setUiLanguage(value) {
     var next = normalizeUiLanguage(value);
+    applyDocumentLanguage(next);
     if (next === officialLanguageState.language) return next;
     officialLanguageState.language = next;
     officialLanguageState.revision += 1;
@@ -1764,6 +1805,11 @@
       "market.installed": "Installed {name}",
       "market.installedSuffix": "installed",
       "market.noPlugins": "No plugins found",
+      "market.retry": "Retry",
+      "market.indexSelect": "Market index",
+      "market.indexError": "Could not load the market index {url}: {message}",
+      "market.installFailed": "Install failed: {message}",
+      "market.installFailedUnknown": "the installer failed without a message",
       // English-only probe key: a missing Russian entry must fall back to
       // this value (pinned by scripts/web-e2e.py through window.__dshrPanelT).
       "fallback.probe": "English fallback",
@@ -1811,6 +1857,11 @@
       "market.installed": "{name} установлен",
       "market.installedSuffix": "установлен",
       "market.noPlugins": "Плагины не найдены",
+      "market.retry": "Повторить",
+      "market.indexSelect": "Индекс маркета",
+      "market.indexError": "Не удалось загрузить индекс маркета {url}: {message}",
+      "market.installFailed": "Установка не удалась: {message}",
+      "market.installFailedUnknown": "установщик завершился с ошибкой без сообщения",
     },
   };
 
@@ -4146,6 +4197,7 @@
       "@deepseek-ai/dsh-client-ui-chat",
       "@deepseek-ai/dsh-client-ui-input-trigger",
       "@deepseek-ai/dsh-client-ui-commands",
+      "@deepseek-ai/dsh-client-ui-settings-general",
     ];
     var loaded = {};
     for (var index = 0; index < modulesToLoad.length; index += 1) {
@@ -4185,48 +4237,289 @@
     environment.attach(ctx);
     ctx.provide("remoteAccess", {
       source: function () { return nextObservable({ allowed: true }); },
+      whenAccess: function (_resource, callback) {
+        try { callback(); } catch (error) { if (window.console) console.error("[dshr access]", error); }
+        return function () {};
+      },
       whenResourceAccess: function () { return function () {}; },
     });
     ctx.provide("modules", {
       subscribeModules: function () { return function () {}; },
       activeRecords: function () { return []; },
       resolveAsset: function (reference) { return reference; },
-    });
-    var chatConfig = {
-      busyEnter: "queue",
-      linkOpening: "sidebar",
-      transcriptView: "standard",
-      performanceUsage: "compact",
-      collapseTiming: "completion",
-      foldedReplies: "all",
-    };
-    function configState(value) {
-      return {
-        getSnapshot: function () { return { value: value, values: value }; },
-        subscribe: function () { return function () {}; },
-        mutate: function () { return Promise.resolve(true); },
-        set: function () { return Promise.resolve(true); },
-        unset: function () { return Promise.resolve(true); },
-      };
-    }
-    var chatConfigState = configState(chatConfig);
-    var emptyConfigState = configState({});
-    var themeConfigState = {
-      getSnapshot: function () { return { values: {} }; },
-      subscribe: function () { return function () {}; },
-      mutate: function () { return Promise.resolve(true); },
-      set: function () { return Promise.resolve(true); },
-      unset: function () { return Promise.resolve(true); },
-    };
-    ctx.provide("configForms", {
-      get: function (namespace) {
-        var name = String(namespace);
-        if (name === "ui-chat") return chatConfigState;
-        if (name === "ui-theme") return themeConfigState;
-        return emptyConfigState;
+      entries: {
+        releaseChange: nextObservable(undefined),
       },
-      developerTools: { enabled: nextObservable(true) },
     });
+    // ---------------------------------------------------------------------
+    // Host-backed `configForms` (I1, DSH 0.3.0-rc.4 Settings).
+    //
+    // One shared `settings.describe` mirror over `/v1/settings/describe`
+    // feeds every official feature row (Appearance/fonts, Work details,
+    // Permission, recommendations, new-file preview, ...) as well as the
+    // custom Models / Agent presets / Account pages. Writes go through the
+    // Host document with the per-namespace revision fence; a stale write
+    // answers 409 settings/conflict and the mirror re-reads so the editor
+    // keeps its draft. `settings/document-updated` arrives on the provider
+    // event feed and refreshes the mirror from another tab.
+    // ---------------------------------------------------------------------
+    var hostSettingsListeners = new Set();
+    var hostSettingsState = { status: "idle", view: null, error: null, epoch: 0 };
+    var hostSettingsInflight = null;
+    var hostSettingsRerun = false;
+    var hostSettingsFormCache = Object.create(null);
+    function hostSettingsNotify() {
+      Array.from(hostSettingsListeners).forEach(function (listener) {
+        try { listener(); } catch (error) { if (window.console) console.error("[dshr settings]", error); }
+      });
+    }
+    function hostSettingsPublish(patch) {
+      hostSettingsState = Object.assign({}, hostSettingsState, patch, { epoch: hostSettingsState.epoch + 1 });
+      hostSettingsFormCache = Object.create(null);
+      hostSettingsNotify();
+    }
+    function hostSettingsLoad() {
+      if (hostSettingsInflight !== null) { hostSettingsRerun = true; return hostSettingsInflight; }
+      var run = Promise.resolve().then(function () {
+        return dshrPanelApi("GET", "/v1/settings/describe").then(function (view) {
+          hostSettingsPublish({ status: "ready", view: view, error: null });
+        }).catch(function (error) {
+          var text = String((error && error.message) || error);
+          hostSettingsPublish({ status: hostSettingsState.view ? "ready" : "idle", error: text });
+        });
+      });
+      hostSettingsInflight = run.then(function () {
+        hostSettingsInflight = null;
+        if (hostSettingsRerun) { hostSettingsRerun = false; return hostSettingsLoad(); }
+      });
+      return hostSettingsInflight;
+    }
+    function hostSettingsAcceptView(view) {
+      if (!view || typeof view.ns !== "string") return;
+      var held = hostSettingsState.view;
+      if (!held || !Array.isArray(held.namespaces)) return;
+      var namespaces = held.namespaces.slice();
+      var at = -1;
+      for (var i = 0; i < namespaces.length; i += 1) if (namespaces[i].ns === view.ns) { at = i; break; }
+      if (at >= 0) namespaces[at] = view; else namespaces.push(view);
+      hostSettingsPublish({ status: "ready", view: Object.assign({}, held, { namespaces: namespaces }), error: null });
+    }
+    function hostSettingsRow(ns) {
+      var view = hostSettingsState.view;
+      if (!view || !Array.isArray(view.namespaces)) return null;
+      for (var i = 0; i < view.namespaces.length; i += 1) if (view.namespaces[i].ns === ns) return view.namespaces[i];
+      return null;
+    }
+    function hostSettingsEnvelopeError(error, fallback) {
+      var message = String((error && error.message) || error || fallback);
+      var code = "gateway/invocation-failed";
+      if (/HTTP 409|conflict/i.test(message)) code = "settings/conflict";
+      else if (/HTTP 403|read-only/i.test(message)) code = "settings/read-only";
+      else if (/HTTP 400|invalid|must be/i.test(message)) code = "settings/bad-request";
+      return { ok: false, error: { code: code, message: message } };
+    }
+    function hostSettingsRequest(method, path, body) {
+      return dshrPanelApi(method, path, body).then(function (value) {
+        hostSettingsAcceptView(value);
+        return { ok: true, value: value };
+      }).catch(function (error) {
+        hostSettingsLoad();
+        return hostSettingsEnvelopeError(error, "settings request failed");
+      });
+    }
+    var hostRemoteSettings = {
+      describe: function () {
+        return dshrPanelApi("GET", "/v1/settings/describe").then(function (view) {
+          hostSettingsPublish({ status: "ready", view: view, error: null });
+          return { ok: true, value: view };
+        }).catch(function (error) { return hostSettingsEnvelopeError(error, "settings.describe failed"); });
+      },
+      update: function (ns, value, expectedRevision) {
+        var body = { ns: ns, value: value };
+        if (typeof expectedRevision === "number") body.expectedRevision = expectedRevision;
+        return hostSettingsRequest("POST", "/v1/settings/update", body);
+      },
+      replace: function (ns, value, expectedRevision) {
+        var body = { ns: ns, value: value };
+        if (typeof expectedRevision === "number") body.expectedRevision = expectedRevision;
+        return hostSettingsRequest("POST", "/v1/settings/replace", body);
+      },
+      mutate: function (ns, ops, expectedRevision) {
+        var body = { ns: ns, ops: ops };
+        if (typeof expectedRevision === "number") body.expectedRevision = expectedRevision;
+        return hostSettingsRequest("POST", "/v1/settings/mutate", body);
+      },
+      openSettingsDocument: function () {
+        return dshrPanelApi("POST", "/v1/settings/open-document", {}).then(function (value) {
+          return { ok: true, value: value || { opened: true } };
+        }).catch(function (error) { return hostSettingsEnvelopeError(error, "settings.openSettingsDocument failed"); });
+      },
+    };
+    // Browser-side direct helpers for the Dark Harness Settings pages (they
+    // need typed errors and conflict revisions, which the boolean ConfigForm
+    // contract intentionally hides).
+    window.__dshrHostSettings = {
+      state: function () { return hostSettingsState; },
+      load: hostSettingsLoad,
+      subscribe: function (listener) {
+        hostSettingsListeners.add(listener);
+        return function () { hostSettingsListeners.delete(listener); };
+      },
+      row: hostSettingsRow,
+      mutate: function (ns, ops, expectedRevision) {
+        var body = { ns: ns, ops: ops };
+        if (typeof expectedRevision === "number") body.expectedRevision = expectedRevision;
+        return dshrPanelApi("POST", "/v1/settings/mutate", body);
+      },
+      update: function (ns, value, expectedRevision) {
+        var body = { ns: ns, value: value };
+        if (typeof expectedRevision === "number") body.expectedRevision = expectedRevision;
+        return dshrPanelApi("POST", "/v1/settings/update", body);
+      },
+      accept: hostSettingsAcceptView,
+      remote: hostRemoteSettings,
+    };
+    function hostFormSnapshot(ns) {
+      var state = hostSettingsState;
+      var cached = hostSettingsFormCache[ns];
+      if (cached && cached.epoch === state.epoch) return cached.snapshot;
+      var view = state.view;
+      var row = null;
+      if (view && Array.isArray(view.namespaces)) {
+        for (var i = 0; i < view.namespaces.length; i += 1) {
+          if (view.namespaces[i] && view.namespaces[i].ns === ns) { row = view.namespaces[i]; break; }
+        }
+      }
+      var snapshot;
+      if (!view) {
+        snapshot = { status: "loading", value: undefined, base: undefined, user: undefined, revision: undefined, writable: false };
+      } else if (!row) {
+        snapshot = { status: "unavailable", value: undefined, base: undefined, user: undefined, revision: undefined, writable: view.writable === true };
+      } else {
+        snapshot = { status: "ready", value: row.value, base: row.base, user: row.user, revision: row.revision, writable: view.writable === true };
+      }
+      hostSettingsFormCache[ns] = { epoch: state.epoch, snapshot: snapshot };
+      return snapshot;
+    }
+    function hostConfigForm(ns) {
+      var instance = {
+        getSnapshot: function () { return hostFormSnapshot(ns); },
+        subscribe: function (listener) {
+          var previous = hostFormSnapshot(ns);
+          function onChange() {
+            var next = hostFormSnapshot(ns);
+            if (next === previous) return;
+            previous = next;
+            listener();
+          }
+          hostSettingsListeners.add(onChange);
+          return function () { hostSettingsListeners.delete(onChange); };
+        },
+        set: function (field, value) {
+          return instance.mutate([{ op: "set", path: [field], value: value }]);
+        },
+        unset: function (field) {
+          return instance.mutate([{ op: "unset", path: [field] }]);
+        },
+        mutate: function (ops, expectedRevision) {
+          var snapshot = hostFormSnapshot(ns);
+          var revision = typeof expectedRevision === "number" ? expectedRevision : snapshot.revision;
+          return hostRemoteSettings.mutate(ns, ops, revision).then(function (response) {
+            if (response && response.ok === true) return true;
+            void hostSettingsLoad();
+            return false;
+          }, function () { void hostSettingsLoad(); return false; });
+        },
+      };
+      return instance;
+    }
+    var hostForms = Object.create(null);
+    function hostSettingsForm(ns) {
+      if (!hostForms[ns]) {
+        hostForms[ns] = hostConfigForm(ns);
+        void hostSettingsLoad();
+      }
+      return hostForms[ns];
+    }
+    function hostDeveloperToolsValue() {
+      var snap = hostFormSnapshot("ui-settings");
+      return snap.status === "ready" && snap.value && snap.value.enabled === true;
+    }
+    var hostDeveloperTools = {
+      enabled: {
+        getSnapshot: hostDeveloperToolsValue,
+        subscribe: function (listener) {
+          var previous = hostDeveloperToolsValue();
+          function onChange() {
+            var next = hostDeveloperToolsValue();
+            if (next === previous) return;
+            previous = next;
+            listener();
+          }
+          hostSettingsListeners.add(onChange);
+          return function () { hostSettingsListeners.delete(onChange); };
+        },
+      },
+      setEnabled: function (enabled) {
+        return hostSettingsForm("ui-settings").set("enabled", enabled === true).then(function (ok) {
+          if (!ok) throw new Error("Developer tools preference was not saved");
+        });
+      },
+    };
+    var hostConfigForms = {
+      get: hostSettingsForm,
+      describe: function () {
+        return {
+          getSnapshot: function () {
+            return {
+              status: hostSettingsState.view ? "ready" : (hostSettingsState.status === "loading" ? "loading" : "idle"),
+              view: hostSettingsState.view
+                ? { namespaces: hostSettingsState.view.namespaces, writable: hostSettingsState.view.writable === true, hasDocument: hostSettingsState.view.hasDocument === true }
+                : undefined,
+              error: hostSettingsState.error,
+            };
+          },
+          subscribe: function (listener) {
+            hostSettingsListeners.add(listener);
+            return function () { hostSettingsListeners.delete(listener); };
+          },
+          ensure: function () { return hostSettingsLoad().then(function () {}); },
+          acceptView: hostSettingsAcceptView,
+        };
+      },
+      developerTools: hostDeveloperTools,
+      whileServed: function (namespaces, register) {
+        var watched = Array.isArray(namespaces) ? namespaces.slice() : [String(namespaces)];
+        var dispose = null;
+        var disposed = false;
+        function sync() {
+          if (disposed) return;
+          var view = hostSettingsState.view;
+          var served = new Set((view && Array.isArray(view.namespaces) ? view.namespaces : []).map(function (row) { return row.ns; }));
+          var available = watched.some(function (ns) { return served.has(ns); });
+          if (available && !dispose) dispose = register(served);
+          else if (!available && dispose) { var off = dispose; dispose = null; off(); }
+        }
+        hostSettingsListeners.add(sync);
+        void hostSettingsLoad();
+        sync();
+        return function () {
+          disposed = true;
+          hostSettingsListeners.delete(sync);
+          if (dispose) { var off = dispose; dispose = null; off(); }
+        };
+      },
+    };
+    ctx.provide("configForms", hostConfigForms);
+    void hostSettingsLoad();
+    try {
+      var settingsEvents = new EventSource(
+        "/v1/config/providers/events?token=" + encodeURIComponent(token),
+      );
+      settingsEvents.addEventListener("settings", function () { void hostSettingsLoad(); });
+      settingsEvents.addEventListener("resync", function () { void hostSettingsLoad(); });
+      window.addEventListener("focus", function () { void hostSettingsLoad(); });
+    } catch (ignored) {}
     // Host facts are filled from the authenticated /v1/health handshake; the
     // defaults keep the first render stable while the request is in flight.
     var hostFacts = {
@@ -4234,6 +4527,10 @@
       workspace: "",
       platform: detectPlatform(),
       cwd: "",
+      isLoopback: (function () {
+        var host = String((location && location.hostname) || "").toLowerCase();
+        return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+      })(),
     };
     var lastSessions = [];
     var connectionState = nextLive("connecting");
@@ -4420,6 +4717,61 @@
       }
       environment.endLive(sessionId);
     }
+    // A compact status pill above the composer: the official ui-chat already
+    // renders `message.retry.*` from `llm/retry` / `llm/retry-started`, this
+    // adds the attempt/deadline state during the first response wait (I3-01).
+    var liveStatus = { sessionId: null, phase: "", attempt: 0, max: 0, deadline: 0, retry: 0, max_retries: 0, failure: "" };
+    function ensureLiveStatusPill() {
+      var pill = document.getElementById("next-live-status");
+      if (!pill) {
+        pill = document.createElement("div");
+        pill.id = "next-live-status";
+        pill.setAttribute("role", "status");
+        pill.style.cssText =
+          "position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:2147482000;" +
+          "padding:4px 10px;border-radius:999px;font-size:12px;line-height:1.4;" +
+          "background:var(--dsw-specific-menu,#1b1b1b);color:var(--dsw-alias-label-secondary,#bbb);" +
+          "border:0.5px solid var(--dsw-alias-border-l2,#333);pointer-events:none;display:none;" +
+          "white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis";
+        document.body.appendChild(pill);
+      }
+      return pill;
+    }
+    function refreshLiveStatusPill() {
+      var pill = document.getElementById("next-live-status");
+      if (!liveStatus.sessionId) {
+        if (pill) {
+          pill.style.display = "none";
+          pill.textContent = "";
+          pill.removeAttribute("data-phase");
+        }
+        return;
+      }
+      pill = ensureLiveStatusPill();
+      var remaining = liveStatus.deadline > Date.now()
+        ? Math.max(0, Math.ceil((liveStatus.deadline - Date.now()) / 1000))
+        : 0;
+      var text;
+      if (liveStatus.phase === "retry_wait") {
+        var maximum = liveStatus.max_retries > 0 ? String(liveStatus.max_retries) : "\u221e";
+        text = "Waiting to retry model request (" + liveStatus.retry + "/" + maximum + ") \u00b7 " + remaining + "s";
+        if (liveStatus.failure) text += " \u00b7 " + liveStatus.failure;
+      } else if (liveStatus.phase === "streaming") {
+        text = "Receiving model response \u00b7 attempt " + (liveStatus.attempt || 1) + "/" +
+          (liveStatus.max > 0 ? liveStatus.max : "\u221e");
+      } else {
+        text = "Waiting for model response \u00b7 attempt " + (liveStatus.attempt || 1) + "/" +
+          (liveStatus.max > 0 ? liveStatus.max : "\u221e") + (remaining > 0 ? " \u00b7 " + remaining + "s" : "");
+      }
+      pill.style.display = "block";
+      pill.dataset.phase = liveStatus.phase || "";
+      pill.dataset.attempt = String(liveStatus.attempt || 0);
+      pill.dataset.max = String(liveStatus.max || 0);
+      pill.dataset.retry = String(liveStatus.retry || 0);
+      pill.dataset.session = liveStatus.sessionId;
+      pill.textContent = text;
+    }
+    setInterval(refreshLiveStatusPill, 250);
     function startLiveStream(sessionId, text) {
       stopLiveStream(sessionId);
       environment.beginLive(sessionId, text);
@@ -4432,6 +4784,10 @@
         stopLiveStream(sessionId);
         interaction.set(null);
         environment.clearPending(sessionId);
+        if (liveStatus.sessionId === sessionId) {
+          liveStatus = { sessionId: null, phase: "", attempt: 0, max: 0, deadline: 0, retry: 0, max_retries: 0, failure: "" };
+          refreshLiveStatusPill();
+        }
         loadTranscript(sessionId);
         setTimeout(function () { loadTranscript(sessionId); }, 500);
       }
@@ -4457,6 +4813,48 @@
         }
         if (data.type === "tool_end") {
           environment.liveToolEnd(sessionId, data.name, data.content, data.ok !== false);
+          return;
+        }
+        if (data.type === "attempt") {
+          liveStatus = {
+            sessionId: sessionId, phase: "waiting", attempt: data.attempt,
+            max: data.max_attempts, deadline: data.deadline_ms,
+            retry: 0, max_retries: 0, failure: "",
+          };
+          refreshLiveStatusPill();
+          return;
+        }
+        if (data.type === "retry") {
+          environment.liveRetry(sessionId, data);
+          liveStatus = {
+            sessionId: sessionId, phase: "retry_wait",
+            attempt: Number(data.retry || 0) + 1,
+            max: data.mode === "normal" ? Number(data.max_retries || 0) + 1 : 0,
+            deadline: data.deadline_ms,
+            retry: data.retry, max_retries: data.max_retries,
+            failure: data.failure_message || "",
+          };
+          refreshLiveStatusPill();
+          return;
+        }
+        if (data.type === "retry_started") {
+          environment.liveRetryStarted(sessionId, data);
+          if (liveStatus.sessionId === sessionId) liveStatus.phase = "waiting";
+          refreshLiveStatusPill();
+          return;
+        }
+        if (data.type === "heartbeat") {
+          if (!liveStatus.sessionId) liveStatus.sessionId = sessionId;
+          if (data.phase) liveStatus.phase = data.phase;
+          if (liveStatus.phase !== "retry_wait") {
+            liveStatus.retry = 0;
+            liveStatus.max_retries = 0;
+            liveStatus.failure = "";
+          }
+          if (data.attempt) liveStatus.attempt = data.attempt;
+          if (data.max_attempts) liveStatus.max = data.max_attempts;
+          if (data.deadline_ms) liveStatus.deadline = data.deadline_ms;
+          refreshLiveStatusPill();
           return;
         }
         if (data.type === "approval") {
@@ -4652,10 +5050,13 @@
       directoryPicker: directoryPicker,
       session: {},
       commands: sessionCommandsRemote,
+      settings: hostRemoteSettings,
     });
     ctx.provide("remote.directoryPicker", directoryPicker);
     ctx.provide("remote.session", {});
     ctx.provide("remote.commands", sessionCommandsRemote);
+    ctx.provide("remote.settings", hostRemoteSettings);
+    void hostSettingsLoad();
     ctx.provide("fileUpload", {
       upload: function (sessionId, file, name, signal, onProgress) {
         return readUpload(file, file.type, name, onProgress);
@@ -4667,6 +5068,7 @@
     ctx.provide("connection", {
       profiles: [],
       state: connectionState,
+      reconnect: function () { void hostSettingsLoad(); },
     });
     // Right-side file sidebar (I1): the native equivalent of the reference
     // ui-sidebar-right / ui-sidebar-files / ui-sidebar-documentpreview packages.
@@ -5165,7 +5567,11 @@
       config: nextObservable({ document: { profiles: {} } }),
       platform: "web",
       recording: nextObservable(null),
-      register: function () { return function () {}; },
+      register: function () {
+        // The shell keeps a minimal shortcuts catalog; the official settings
+        // shell only needs a disposer for its `settings.open` command.
+        return function () {};
+      },
       registerFixed: function () { return function () {}; },
       describeBinding: function () { return { keys: [] }; },
       edit: function () {},
@@ -6435,6 +6841,82 @@
     mountOnboarding();
     mountAccessUi();
     ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-renderer"]);
+    try {
+      ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-settings-general"]);
+    } catch (error) {
+      window.__nextSettingsShellError = String((error && error.stack) || error);
+      if (window.console) console.error("[dshr] ui-settings-general did not mount:", error);
+    }
+    // Open the official modal (or one of its sections) from the Dark Harness
+    // toolbar and hash routes: click the sidebar-owned trigger, then the
+    // section cell in ledger order (labels are localized by the shell).
+    function openSettingsSection(sectionId) {
+      var trigger = document.querySelector(
+        '[data-slot="sidebar.settings"] button[aria-haspopup="dialog"]',
+      );
+      if (!trigger) return false;
+      if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+      if (!sectionId) return true;
+      setTimeout(function () {
+        var modal = document.querySelector('[data-shortcut-modal="settings"]');
+        if (!modal) return;
+        var buttons = Array.prototype.slice.call(modal.querySelectorAll("nav button"));
+        if (!buttons.length) return;
+        var slots = null;
+        try { slots = ctx.get("slots"); } catch (ignored) {}
+        if (!slots || typeof slots.entries !== "function") return;
+        var entries = (slots.entries("settings.section") || []).slice().sort(function (a, b) {
+          return ((a.options && a.options.order) || 0) - ((b.options && b.options.order) || 0);
+        });
+        for (var i = 0; i < entries.length; i += 1) {
+          if (entries[i].options && entries[i].options.id === sectionId && buttons[i]) {
+            buttons[i].click();
+            return;
+          }
+        }
+      }, 60);
+      return true;
+    }
+    window.__dshrOpenSettings = openSettingsSection;
+    // Dark Harness Settings pages and remaining General rows, contributed
+    // through the same official slot ledger as the vendored feature rows.
+    try {
+      if (typeof window.__DSHR_SETTINGS_PANELS__ === "function") {
+        window.__dshrSettingsPanels = window.__DSHR_SETTINGS_PANELS__({
+          h: h,
+          React: React,
+          token: token,
+          uiLanguage: currentUiLanguage,
+          setLanguage: setUiLanguage,
+          isDesktop: function () {
+            try {
+              if (/[?&]desktop=1(?:&|$)/.test(String(location.search || ""))) return true;
+              if (window.__TAURI_INTERNALS__ || window.__TAURI__) return true;
+            } catch (ignored) {}
+            return false;
+          },
+          registerLocale: function (ns, dictionaries) {
+            return (officialLocaleFace && officialLocaleFace.register(ns, dictionaries)) || function () {};
+          },
+          hostSettings: {
+            state: function () { return hostSettingsState; },
+            subscribe: function (listener) {
+              hostSettingsListeners.add(listener);
+              return function () { hostSettingsListeners.delete(listener); };
+            },
+            load: hostSettingsLoad,
+            accept: hostSettingsAcceptView,
+          },
+          openSection: function (sectionId) {
+            setTimeout(function () { openSettingsSection(sectionId); }, 20);
+          },
+        });
+        window.__dshrSettingsPanels.install(ctx);
+      }
+    } catch (error) {
+      window.__nextSettingsPanelsError = String((error && error.stack) || error);
+      if (window.console) console.error("[dshr] settings panels did not install:", error);
+    }
     ctx.inject(["slots"], function (scope) {
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-theme"]);
       scope.plugin(loaded["@deepseek-ai/dsh-client-ui-shortcuts"]);
@@ -6668,7 +7150,7 @@
     function register(namespace, dictionaries) {
       var table = tables[namespace] || (tables[namespace] = {});
       var buckets = 0;
-      ["en", "ru"].forEach(function (language) {
+      ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"].forEach(function (language) {
         var source = dictionaries && dictionaries[language];
         if (
           language === "en" &&
@@ -7259,6 +7741,39 @@
       );
       publishWindow(id, state.entries, { kind: "replace" });
     }
+    // Official ui-chat consumes `llm/retry` + `llm/retry-started` transcript
+    // events and renders `message.retry.*` with {retry}/{maximum}, countdown
+    // and failure reason. The server's `retry` SSE event mirrors the official
+    // data shape, translated here into the live transcript.
+    function liveRetry(id, data) {
+      var state = liveTurns[id];
+      if (!state) return;
+      liveEntry(state, "llm/retry", {
+        turn: state.turn,
+        step: state.step,
+        retryId: String(data.retry_id || ""),
+        retry: Number(data.retry || 0),
+        mode: data.mode === "always" ? "always" : "normal",
+        maxRetries: Number(data.max_retries || 0),
+        delayMs: Number(data.delay_ms || 0),
+        failure: {
+          message: String(data.failure_message || ""),
+          code: String(data.failure_code || ""),
+        },
+      });
+      publishWindow(id, state.entries, { kind: "replace" });
+    }
+    function liveRetryStarted(id, data) {
+      var state = liveTurns[id];
+      if (!state) return;
+      liveEntry(state, "llm/retry-started", {
+        turn: state.turn,
+        step: state.step,
+        retryId: String(data.retry_id || ""),
+        retry: Number(data.retry || 0),
+      });
+      publishWindow(id, state.entries, { kind: "replace" });
+    }
     function endLive(id) {
       delete liveTurns[id];
     }
@@ -7423,6 +7938,8 @@
       liveText: liveText,
       liveToolStart: liveToolStart,
       liveToolEnd: liveToolEnd,
+      liveRetry: liveRetry,
+      liveRetryStarted: liveRetryStarted,
       endLive: endLive,
       onSelect: function (callback) {
         onSelect = typeof callback === "function" ? callback : null;
@@ -7647,6 +8164,41 @@
       });
     });
     closeTurn();
+    // The derived messages alone cannot say whether a turn completed, failed,
+    // was cancelled or was interrupted by a process exit. `turn_results` is
+    // the journal's authoritative terminal outcome per turn; map it onto the
+    // official `turn/end` reason vocabulary so ui-chat renders its error /
+    // cancelled / interrupted nodes (I3-04, I3-10).
+    var turnResults = (payload && payload.turn_results) || [];
+    if (turnResults.length > 0) {
+      var turnEndEvents = events.filter(function (entry) {
+        return entry && entry.event && entry.event.type === "turn/end";
+      });
+      // A compaction summary is prepended as a synthetic user message, which
+      // can add one synthetic turn before the journal turns: align from the end.
+      var offset = Math.max(0, turnEndEvents.length - turnResults.length);
+      for (var ri = 0; ri < turnResults.length; ri += 1) {
+        var target = turnEndEvents[offset + ri];
+        if (!target) continue;
+        var result = turnResults[ri] || {};
+        if (result.reason === "completed") {
+          target.event.data.reason = { kind: "completed" };
+        } else if (result.reason === "aborted") {
+          target.event.data.reason = { kind: "aborted", reason: { kind: "user" } };
+        } else if (result.reason === "interrupted") {
+          target.event.data.reason = { kind: "interrupted" };
+        } else if (result.reason === "error") {
+          var failure = result.error || {};
+          target.event.data.reason = {
+            kind: "error",
+            error: {
+              message: String(failure.message || "the model request failed"),
+              code: failure.code === undefined ? "TURN_ERROR" : String(failure.code),
+            },
+          };
+        }
+      }
+    }
     return {
       entries: events,
       hasMore: false,

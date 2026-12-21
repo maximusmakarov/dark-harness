@@ -1,5 +1,11 @@
 //! Quality settings endpoint: effective limits, live user-layer writes, reset
 //! to server defaults and the discovered instruction/skill inventory.
+//!
+//! TLA model: `formal/SettingsWrite.tla` — `NoLostUpdate`,
+//! `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`,
+//! `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`
+//! (`SettingsWrite.cfg`; crash-window counterexample in
+//! `formal/counterexamples/SettingsWriteCrashWindow.cfg`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -353,4 +359,144 @@ async fn quality_and_ui_writes_share_a_revision_fence() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["revision"], 4);
     assert_eq!(body["max_steps"], 64);
+}
+
+/// I4 SettingsWrite: a crash after `config.yaml` is renamed but before
+/// `config.revision` is bumped leaves a `config.revision.pending` marker.
+/// The next reader must complete the pending bump before serving anything so
+/// a stale writer (expected_revision = old) is refused with 409.
+/// TLA: SettingsWrite!ConfigRevisionAtomic,
+/// formal/counterexamples/SettingsWriteCrashWindow.cfg reproduces the pre-fix
+/// behaviour (Bug = "crash_window").
+#[tokio::test]
+async fn a_pending_revision_marker_closes_the_config_revision_crash_window() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write(
+        &dir.path().join("config.yaml"),
+        "version: 1\nagent:\n  max_steps: 12\n",
+    );
+    // State after the crash: new config.yaml, old revision, durable intent.
+    write(&dir.path().join("config.revision"), "1\n");
+    write(&dir.path().join("config.revision.pending"), "2\n");
+    let app = router(state(dir.path()));
+
+    // Recovery completes the pending bump before answering the read.
+    let (status, body) = call(&app, "GET", "/v1/config/quality", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["revision"], 2, "{body}");
+    assert_eq!(body["max_steps"], 12, "{body}");
+    assert!(
+        !dir.path().join("config.revision.pending").exists(),
+        "pending marker must be cleared after recovery"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("config.revision"))
+            .expect("revision")
+            .trim(),
+        "2"
+    );
+
+    // A writer holding the pre-crash revision is stale now: 409, no mutation.
+    let after_crash = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config");
+    let (status, answer) = call(
+        &app,
+        "POST",
+        "/v1/config/quality",
+        Some(json!({"max_steps": 15, "expected_revision": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+    assert_eq!(answer["revision"], 2, "{answer}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("config.yaml")).expect("config"),
+        after_crash,
+        "a rejected stale write must not touch config.yaml"
+    );
+
+    // A normal fenced write leaves no pending marker behind.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/config/quality",
+        Some(json!({"max_steps": 15, "expected_revision": 2})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["revision"], 3, "{body}");
+    assert_eq!(body["max_steps"], 15, "{body}");
+    assert!(!dir.path().join("config.revision.pending").exists());
+}
+
+/// I4 SettingsWrite: model/search/UI/quality all edit the same config.yaml, so
+/// they share one settings lock and one revision fence.  Before the fix a
+/// model or search save neither took the lock nor bumped the revision, and a
+/// concurrent quality save could drop the other field (lost update).
+/// TLA: SettingsWrite!NoLostUpdate / RevisionMonotonic / StaleRejected.
+#[tokio::test]
+async fn model_and_search_writes_share_the_revision_fence() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write(&dir.path().join("config.yaml"), "version: 1\n");
+    let app = router(state(dir.path()));
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/config/model",
+        Some(json!({
+            "provider": "openai-compatible",
+            "model": "deepseek-v4-pro",
+            "base_url": "https://router.example/v1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["revision"], 1, "{body}");
+    assert!(!dir.path().join("config.revision.pending").exists());
+
+    // A quality client that read revision 0 before the model save is stale.
+    let (status, answer) = call(
+        &app,
+        "POST",
+        "/v1/config/quality",
+        Some(json!({"max_steps": 12, "expected_revision": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+    assert_eq!(answer["revision"], 1, "{answer}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/config/quality",
+        Some(json!({"max_steps": 12, "expected_revision": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["revision"], 2, "{body}");
+
+    // Search saves use the same fence and preserve the other fields.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/config/search",
+        Some(json!({"api_key": "sk-test-123456", "base_url": ""})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["revision"], 3, "{body}");
+
+    let written = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config");
+    let parsed: Value = serde_saphyr::from_str(&written).expect("yaml");
+    assert_eq!(
+        parsed["model"]["provider"], "openai-compatible",
+        "{written}"
+    );
+    assert_eq!(parsed["model"]["name"], "deepseek-v4-pro", "{written}");
+    assert_eq!(parsed["agent"]["max_steps"], 12, "{written}");
+    assert_eq!(parsed["search"]["api_key"], "sk-test-123456", "{written}");
+
+    let (_, quality) = call(&app, "GET", "/v1/config/quality", None).await;
+    assert_eq!(quality["revision"], 3, "{quality}");
+    assert_eq!(quality["max_steps"], 12, "{quality}");
+    assert!(!dir.path().join("config.revision.pending").exists());
 }

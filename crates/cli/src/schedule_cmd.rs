@@ -268,6 +268,7 @@ async fn run_due(
                 max_steps: limits.max_steps,
                 max_tokens: limits.max_tokens,
                 output_limit: config.tools.output_limit_chars,
+                max_parallel_tools: config.tools.max_parallel,
                 compaction: Some(limits.compaction.clone()),
                 budget: None,
             },

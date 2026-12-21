@@ -1,0 +1,34 @@
+== post-state 2026-12-21 13:42:48 MSK ==
+7f9f745993c454331a4ac123dfa58823dfdfdcef0daee7c136470e32bcc880c3  target/debug/dshr
+2289aaec748075c218f6a79dcede613c64e8a48e40eccfab11e686bb8ba873c6  target/release/dshr
+2289aaec748075c218f6a79dcede613c64e8a48e40eccfab11e686bb8ba873c6  dist/dshr
+5919e013216c530ce88caf885454674370ca0c3aaec7b20f86d720a76455dd29  dist/dshr.app/Contents/MacOS/dshr
+c321fa02855dc4a59dac614ddeed2e745a5c8208de03c1db272f76cc6aaa3468  dist/dshr.app/Contents/MacOS/dshr-desktop
+5919e013216c530ce88caf885454674370ca0c3aaec7b20f86d720a76455dd29  /Applications/Dark Harness.app/Contents/MacOS/dshr
+c321fa02855dc4a59dac614ddeed2e745a5c8208de03c1db272f76cc6aaa3468  /Applications/Dark Harness.app/Contents/MacOS/dshr-desktop
+
+-rwxr-xr-x@ 1 maksim  staff   68752736 Dec 21 13:39 /Applications/Dark Harness.app/Contents/MacOS/dshr
+-rwxr-xr-x@ 1 maksim  staff   17889280 Dec 21 13:39 /Applications/Dark Harness.app/Contents/MacOS/dshr-desktop
+-rwxr-xr-x@ 1 maksim  staff   69154640 Dec 21 13:39 dist/dshr
+-rwxr-xr-x@ 1 maksim  staff   68752736 Dec 21 13:39 dist/dshr.app/Contents/MacOS/dshr
+-rwxr-xr-x@ 1 maksim  staff   17889280 Dec 21 13:39 dist/dshr.app/Contents/MacOS/dshr-desktop
+-rwxr-xr-x@ 1 maksim  staff  259889400 Dec 21 13:25 target/debug/dshr
+-rwxr-xr-x@ 1 maksim  staff   69154640 Dec 21 13:39 target/release/dshr
+
+target/debug/dshr marker=2 filesidebar=1
+target/release/dshr marker=2 filesidebar=1
+dist/dshr marker=2 filesidebar=1
+dist/dshr.app/Contents/MacOS/dshr marker=2 filesidebar=1
+/Applications/Dark Harness.app/Contents/MacOS/dshr marker=2 filesidebar=1
+
+sources newer than target/debug/dshr:
+sources newer than target/release/dshr:
+
+installed-bundle-identical-to-dist
+installed-codesign-ok
+{
+  "CFBundleDisplayName" => "Dark Harness"
+  "CFBundleExecutable" => "dshr-desktop"
+  "CFBundleIconFile" => "dshr"
+  "CFBundleIdentifier" => "dev.dshr.desktop"
+  "CFBundleName" => "Dark Harness"

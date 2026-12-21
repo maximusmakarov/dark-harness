@@ -1,0 +1,40 @@
+=== negative controls (must violate the named invariant/property)
+    ok (negative): TurnDeliveryCompactionDropEnd -> TerminalRecorded
+    ok (negative): TurnDeliveryCancelKeepsPending -> TerminalClean
+    ok (negative): TurnDeliveryCancelDropsResult -> ToolUseMatched
+    ok (negative): TurnDeliveryQueueJump -> QueueFIFO
+    ok (negative): TurnDeliveryCancelDefers -> CancelMonotonic
+    ok (negative): TurnDeliveryNoFairness -> Temporal properties were violated
+    ok (negative): MarketInstallStickyCache -> ErrorNotSticky
+    ok (negative): MarketInstallUnconfirmed -> InstallRequiresConfirm
+    ok (negative): MarketInstallIgnoreCompat -> NoIncompatibleInstall
+    ok (negative): MarketInstallScriptsAlways -> ScriptsOnlyWithOptIn
+    ok (negative): MarketInstallFalseOk -> NoFalseInstalled
+    ok (negative): MarketInstallStaleTarget -> InstallTargetExact
+    ok (negative): SettingsWriteCrashWindow -> ConfigRevisionAtomic
+    ok (negative): SettingsWriteNoFence -> StaleRejected
+    ok (negative): SettingsWriteStaleWrite -> NoLostUpdate
+    ok (negative): SettingsWriteMirrorWrong -> MirrorConsistent
+=== reachability witnesses (must reach the named state)
+    ok (witness): TurnDeliveryReachQuestion -> ReachQuestion
+    ok (witness): TurnDeliveryReachToolPending -> ReachToolPending
+    ok (witness): TurnDeliveryReachRetryWait -> ReachRetryWait
+    ok (witness): TurnDeliveryReachCancelled -> ReachCancelled
+    ok (witness): TurnDeliveryReachError -> ReachError
+    ok (witness): TurnDeliveryReachDone -> ReachDone
+    ok (witness): TurnDeliveryReachMaxSteps -> ReachMaxSteps
+    ok (witness): TurnDeliveryReachQueueFull -> ReachQueueFull
+    ok (witness): MarketInstallReachPreview -> ReachPreview
+    ok (witness): MarketInstallReachConfirm -> ReachConfirm
+    ok (witness): MarketInstallReachRunning -> ReachRunning
+    ok (witness): MarketInstallReachDone -> ReachDone
+    ok (witness): MarketInstallReachFailed -> ReachFailed
+    ok (witness): MarketInstallReachErrorLookup -> ReachErrorLookup
+    ok (witness): MarketInstallReachErrorCacheHit -> ReachErrorCacheHit
+    ok (witness): MarketInstallReachCachedOk -> ReachCachedOk
+    ok (witness): SettingsWriteReachConflict -> ReachConflict
+    ok (witness): SettingsWriteReachRecovering -> ReachRecovering
+    ok (witness): SettingsWriteReachBothCommitted -> ReachBothCommitted
+    ok (witness): SettingsWriteReachRevisionTwo -> ReachRevisionTwo
+all negative and witness controls reproduced
+EXIT=0

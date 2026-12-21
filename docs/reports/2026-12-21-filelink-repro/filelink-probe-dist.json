@@ -1,0 +1,1868 @@
+{
+ "binary": "/Users/maksim/DeepSeekHarnessRust/dist/dshr",
+ "binary_sha256": "3fa26733feeb61beca0b518908f54db512e55bf87107d06c85d6f5c8205ef8db",
+ "binary_mtime": "2026-12-21T01:30:45+0300",
+ "head": "514b7ebcce281399f4612d7ebfb45a76170b42b2",
+ "scenarios": [
+  {
+   "id": "relative",
+   "marker": "REL",
+   "link": "notes",
+   "linkInfo": {
+    "x": 605.9453125,
+    "y": 222,
+    "w": 63.578125,
+    "h": 28,
+    "title": "notes.md",
+    "text": "notes",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": true,
+    "sidebarDebug": {
+     "expanded": false,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/notes.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "P",
+      "buttonText": null,
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "absolute",
+   "marker": "ABS",
+   "link": "absdeep",
+   "linkInfo": {
+    "x": 444.5390625,
+    "y": 439,
+    "w": 83.546875,
+    "h": 28,
+    "title": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/deep.md",
+    "text": "absdeep",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "deep.md",
+    "renderer": "markdown",
+    "previewText": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\ndeep.md\nMarkdown\nCode\nPlain text\nDeep\n\nline one line two",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/deep.md",
+      "options": null,
+      "result": "file-2"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "absdeep",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "deep.md",
+    "renderer": "markdown",
+    "previewText": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\ndeep.md\nMarkdown\nCode\nPlain text\nDeep\n\nline one line two",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/deep.md",
+      "options": null,
+      "result": "file-2"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "absdeep",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "space-encoded",
+   "marker": "SPACE",
+   "link": "spenc",
+   "linkInfo": {
+    "x": 452.9453125,
+    "y": 656,
+    "w": 66.609375,
+    "h": 28,
+    "title": "sub/dir with space.md",
+    "text": "spenc",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "deep.md",
+    "renderer": "markdown",
+    "previewText": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\ndeep.md\nMarkdown\nCode\nPlain text\nDeep\n\nline one line two",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "dir with space.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\ndir with space.md\nMarkdown\nCode\nPlain text\nSpace\n\nspace name works",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/dir%20with%20space.md",
+      "options": null,
+      "result": "file-3"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "spenc",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "dir with space.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\ndir with space.md\nMarkdown\nCode\nPlain text\nSpace\n\nspace name works",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/dir%20with%20space.md",
+      "options": null,
+      "result": "file-3"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "spenc",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "hash-question",
+   "marker": "HASH",
+   "link": "hq",
+   "linkInfo": {
+    "x": 436.15625,
+    "y": 696,
+    "w": 43.5,
+    "h": 28,
+    "title": "sub/hash#q?.md",
+    "text": "hq",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "svg.[object SVGAnimatedString]"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "dir with space.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\ndir with space.md\nMarkdown\nCode\nPlain text\nSpace\n\nspace name works",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHashQuestion\n\nhash and question mark",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/hash%23q%3F.md",
+      "options": null,
+      "result": "file-4"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "svg",
+      "buttonText": "hq",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHashQuestion\n\nhash and question mark",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/hash%23q%3F.md",
+      "options": null,
+      "result": "file-4"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "svg",
+      "buttonText": "hq",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "cyrillic",
+   "marker": "CYR",
+   "link": "файл",
+   "linkInfo": {
+    "x": 434.4453125,
+    "y": 696,
+    "w": 61.765625,
+    "h": 28,
+    "title": "sub/файл.md",
+    "text": "файл",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "hash#q?.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nhash#q?.md\nMarkdown\nCode\nPlain text\nHashQuestion\n\nhash and question mark",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "файл.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nфайл.md\nMarkdown\nCode\nPlain text\nКириллица\n\nпривет",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/%D1%84%D0%B0%D0%B9%D0%BB.md",
+      "options": null,
+      "result": "file-5"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "файл",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "файл.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nфайл.md\nMarkdown\nCode\nPlain text\nКириллица\n\nпривет",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/%D1%84%D0%B0%D0%B9%D0%BB.md",
+      "options": null,
+      "result": "file-5"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "файл",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "line-colon",
+   "marker": "LINE",
+   "link": "colon3",
+   "linkInfo": {
+    "x": 441.4921875,
+    "y": 696,
+    "w": 71.609375,
+    "h": 28,
+    "title": "sub/lines.txt",
+    "text": "colon3",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "файл.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nфайл.md\nMarkdown\nCode\nPlain text\nКириллица\n\nпривет",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nlines.txt\n1\nline 1\n2\nline 2\n3\nline 3\n4\nline 4\n5\nline 5\n6\nline 6\n7\nline 7\n8\nline 8\n9\nline 9\n10\nline ",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [
+     "3"
+    ],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 3
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "colon3",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nlines.txt\n1\nline 1\n2\nline 2\n3\nline 3\n4\nline 4\n5\nline 5\n6\nline 6\n7\nline 7\n8\nline 8\n9\nline 9\n10\nline ",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [
+     "3"
+    ],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 3
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "colon3",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "line-hash",
+   "marker": "LINE",
+   "link": "hash5",
+   "linkInfo": {
+    "x": 508.6328125,
+    "y": 479,
+    "w": 67.078125,
+    "h": 28,
+    "title": "sub/lines.txt",
+    "text": "hash5",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nlines.txt\n1\nline 1\n2\nline 2\n3\nline 3\n4\nline 4\n5\nline 5\n6\nline 6\n7\nline 7\n8\nline 8\n9\nline 9\n10\nline ",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [
+     "3"
+    ],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nlines.txt\n1\nline 1\n2\nline 2\n3\nline 3\n4\nline 4\n5\nline 5\n6\nline 6\n7\nline 7\n8\nline 8\n9\nline 9\n10\nline ",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [
+     "5"
+    ],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 5
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "hash5",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "true"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "lines.txt",
+    "renderer": "text",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nlines.txt\n1\nline 1\n2\nline 2\n3\nline 3\n4\nline 4\n5\nline 5\n6\nline 6\n7\nline 7\n8\nline 8\n9\nline 9\n10\nline ",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [
+     "5"
+    ],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 5
+       }
+      },
+      "result": "file-6"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "hash5",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "after-collapse-relative",
+   "marker": "CLOSE",
+   "link": "closenotes",
+   "linkInfo": {
+    "x": 643.328125,
+    "y": 479,
+    "w": 98.59375,
+    "h": 28,
+    "title": "notes.md",
+    "text": "closenotes",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": true,
+    "sidebarDebug": {
+     "expanded": false,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "false"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/notes.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     },
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "closenotes",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "false"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "P",
+      "buttonText": null,
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  },
+  {
+   "id": "after-hard-reload-relative",
+   "marker": "REL2",
+   "link": "notes2",
+   "linkInfo": {
+    "x": 445.1875,
+    "y": 696,
+    "w": 72.0625,
+    "h": 28,
+    "title": "notes.md",
+    "text": "notes2",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "false"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null
+   },
+   "after": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "false"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/notes.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes2",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   },
+   "afterRepeat": {
+    "sidebarPresent": true,
+    "rightbarExpand": false,
+    "sidebarDebug": {
+     "expanded": true,
+     "fullscreen": false,
+     "viewportWidth": 1440
+    },
+    "tabs": [
+     {
+      "id": "file-1",
+      "kind": "file",
+      "text": "notes.md",
+      "selected": "true"
+     },
+     {
+      "id": "file-2",
+      "kind": "file",
+      "text": "deep.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-3",
+      "kind": "file",
+      "text": "dir with space.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-4",
+      "kind": "file",
+      "text": "hash#q?.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-5",
+      "kind": "file",
+      "text": "файл.md",
+      "selected": "false"
+     },
+     {
+      "id": "file-6",
+      "kind": "file",
+      "text": "lines.txt",
+      "selected": "false"
+     }
+    ],
+    "activeKind": "file",
+    "activeText": "notes.md",
+    "renderer": "markdown",
+    "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": null
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/notes.md",
+      "options": null,
+      "result": "file-1"
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes2",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": []
+   }
+  }
+ ],
+ "workspace": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace",
+ "fixturePaths": {
+  "relative": "notes.md",
+  "nested": "sub/deep.md",
+  "absolute": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/deep.md",
+  "space_encoded": "sub/dir%20with%20space.md",
+  "space_angle": "sub/dir with space.md",
+  "hash_q": "sub/hash%23q%3F.md",
+  "cyrillic": "sub/файл.md",
+  "line_colon": "sub/lines.txt:3",
+  "line_hash": "sub/lines.txt#L5"
+ },
+ "port": 49734,
+ "session": "ses_01a297e6-23a6-72c6-9f20-79f9ad47fd68",
+ "collapse": {
+  "before": {
+   "sidebarPresent": true,
+   "rightbarExpand": false,
+   "sidebarDebug": {
+    "expanded": true,
+    "fullscreen": false,
+    "viewportWidth": 1440
+   },
+   "tabs": [
+    {
+     "id": "file-1",
+     "kind": "file",
+     "text": "notes.md",
+     "selected": "false"
+    },
+    {
+     "id": "file-2",
+     "kind": "file",
+     "text": "deep.md",
+     "selected": "false"
+    },
+    {
+     "id": "file-3",
+     "kind": "file",
+     "text": "dir with space.md",
+     "selected": "false"
+    },
+    {
+     "id": "file-4",
+     "kind": "file",
+     "text": "hash#q?.md",
+     "selected": "false"
+    },
+    {
+     "id": "file-5",
+     "kind": "file",
+     "text": "файл.md",
+     "selected": "false"
+    },
+    {
+     "id": "file-6",
+     "kind": "file",
+     "text": "lines.txt",
+     "selected": "true"
+    }
+   ],
+   "activeKind": "file",
+   "activeText": "lines.txt",
+   "renderer": "text",
+   "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/sub/\nlines.txt\n1\nline 1\n2\nline 2\n3\nline 3\n4\nline 4\n5\nline 5\n6\nline 6\n7\nline 7\n8\nline 8\n9\nline 9\n10\nline ",
+   "errorCode": null,
+   "errorText": "",
+   "animatedLines": [
+    "5"
+   ],
+   "activeElementTag": "BUTTON",
+   "legacyFileViewer": null
+  },
+  "after": {
+   "sidebarPresent": false,
+   "rightbarExpand": true,
+   "sidebarDebug": {
+    "expanded": false,
+    "fullscreen": false,
+    "viewportWidth": 1440
+   },
+   "tabs": [],
+   "activeKind": null,
+   "activeText": null,
+   "renderer": null,
+   "previewText": null,
+   "errorCode": null,
+   "errorText": "",
+   "animatedLines": [],
+   "activeElementTag": "BUTTON",
+   "legacyFileViewer": null
+  }
+ },
+ "sideBarAfterReloadBeforeClick": {
+  "sidebarPresent": true,
+  "rightbarExpand": false,
+  "sidebarDebug": {
+   "expanded": true,
+   "fullscreen": false,
+   "viewportWidth": 1440
+  },
+  "tabs": [
+   {
+    "id": "file-1",
+    "kind": "file",
+    "text": "notes.md",
+    "selected": "true"
+   },
+   {
+    "id": "file-2",
+    "kind": "file",
+    "text": "deep.md",
+    "selected": "false"
+   },
+   {
+    "id": "file-3",
+    "kind": "file",
+    "text": "dir with space.md",
+    "selected": "false"
+   },
+   {
+    "id": "file-4",
+    "kind": "file",
+    "text": "hash#q?.md",
+    "selected": "false"
+   },
+   {
+    "id": "file-5",
+    "kind": "file",
+    "text": "файл.md",
+    "selected": "false"
+   },
+   {
+    "id": "file-6",
+    "kind": "file",
+    "text": "lines.txt",
+    "selected": "false"
+   }
+  ],
+  "activeKind": "file",
+  "activeText": "notes.md",
+  "renderer": "markdown",
+  "previewText": "/private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-qsds1m6_/workspace/\nnotes.md\nMarkdown\nCode\nPlain text\nNotes\n\nhello world",
+  "errorCode": null,
+  "errorText": "",
+  "animatedLines": [],
+  "activeElementTag": "DIV",
+  "legacyFileViewer": null
+ }
+}

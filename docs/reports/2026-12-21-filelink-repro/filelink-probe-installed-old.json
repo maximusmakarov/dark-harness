@@ -1,0 +1,2969 @@
+{
+ "binary": "/Applications/Dark Harness.app/Contents/MacOS/dshr",
+ "binary_sha256": "e2256f533fb9bc855520f267540da69e64eb58bbcc77de88b1a0682fea328e9f",
+ "binary_mtime": "2026-12-20T21:07:09+0300",
+ "head": "514b7ebcce281399f4612d7ebfb45a76170b42b2",
+ "scenarios": [
+  {
+   "id": "relative",
+   "marker": "REL",
+   "link": "notes",
+   "linkInfo": {
+    "x": 605.9453125,
+    "y": 222,
+    "w": 63.578125,
+    "h": 28,
+    "title": "notes.md",
+    "text": "notes",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null,
+    "legacyFileViewerInfo": null
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "notes.md\n×\n# Notes\n\nhello **world**\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/notes.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fnotes.md"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "notes.md\n×\n# Notes\n\nhello **world**\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/notes.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fnotes.md"
+    ]
+   }
+  },
+  {
+   "id": "absolute",
+   "marker": "ABS",
+   "link": "absdeep",
+   "linkInfo": {
+    "x": 617.8359375,
+    "y": 439,
+    "w": 83.546875,
+    "h": 28,
+    "title": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/deep.md",
+    "text": "absdeep",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": "notes.md\n×\n# Notes\n\nhello **world**\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "deep.md\n×\n# Deep\n\nline one\nline two\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/deep.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "absdeep",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Fdeep.md"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "deep.md\n×\n# Deep\n\nline one\nline two\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/deep.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "absdeep",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Fdeep.md"
+    ]
+   }
+  },
+  {
+   "id": "space-encoded",
+   "marker": "SPACE",
+   "link": "spenc",
+   "linkInfo": {
+    "x": 626.2421875,
+    "y": 656,
+    "w": 66.609375,
+    "h": 28,
+    "title": "sub/dir with space.md",
+    "text": "spenc",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": "deep.md\n×\n# Deep\n\nline one\nline two\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "dir with space.md\n×\n# Space\n\nspace name works\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/dir%20with%20space.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "spenc",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Fdir%20with%20space.md"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "dir with space.md\n×\n# Space\n\nspace name works\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/dir%20with%20space.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "spenc",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Fdir%20with%20space.md"
+    ]
+   }
+  },
+  {
+   "id": "hash-question",
+   "marker": "HASH",
+   "link": "hq",
+   "linkInfo": {
+    "x": 609.453125,
+    "y": 696,
+    "w": 43.5,
+    "h": 28,
+    "title": "sub/hash#q?.md",
+    "text": "hq",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "svg.[object SVGAnimatedString]"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": "dir with space.md\n×\n# Space\n\nspace name works\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "hash#q?.md\n×\n# HashQuestion\n\nhash and question mark\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/hash%23q%3F.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "svg",
+      "buttonText": "hq",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Fhash%23q%3F.md"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "hash#q?.md\n×\n# HashQuestion\n\nhash and question mark\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/hash%23q%3F.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "svg",
+      "buttonText": "hq",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Fhash%23q%3F.md"
+    ]
+   }
+  },
+  {
+   "id": "cyrillic",
+   "marker": "CYR",
+   "link": "файл",
+   "linkInfo": {
+    "x": 607.7421875,
+    "y": 696,
+    "w": 61.765625,
+    "h": 28,
+    "title": "sub/файл.md",
+    "text": "файл",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": "hash#q?.md\n×\n# HashQuestion\n\nhash and question mark\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "файл.md\n×\n# Кириллица\n\nпривет\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/%D1%84%D0%B0%D0%B9%D0%BB.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "файл",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2F%D1%84%D0%B0%D0%B9%D0%BB.md"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "файл.md\n×\n# Кириллица\n\nпривет\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/%D1%84%D0%B0%D0%B9%D0%BB.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "файл",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2F%D1%84%D0%B0%D0%B9%D0%BB.md"
+    ]
+   }
+  },
+  {
+   "id": "line-colon",
+   "marker": "LINE",
+   "link": "colon3",
+   "linkInfo": {
+    "x": 614.7890625,
+    "y": 696,
+    "w": 71.609375,
+    "h": 28,
+    "title": "sub/lines.txt",
+    "text": "colon3",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": "файл.md\n×\n# Кириллица\n\nпривет\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 3
+       }
+      }
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "colon3",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Flines.txt"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 3
+       }
+      }
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "colon3",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Flines.txt"
+    ]
+   }
+  },
+  {
+   "id": "line-hash",
+   "marker": "LINE",
+   "link": "hash5",
+   "linkInfo": {
+    "x": 681.9296875,
+    "y": 479,
+    "w": 67.078125,
+    "h": 28,
+    "title": "sub/lines.txt",
+    "text": "hash5",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 5
+       }
+      }
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "hash5",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Flines.txt"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/lines.txt",
+      "options": {
+       "params": {
+        "line": 5
+       }
+      }
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "hash5",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fsub%2Flines.txt"
+    ]
+   }
+  },
+  {
+   "id": "after-hard-reload-relative",
+   "marker": "REL2",
+   "link": "notes2",
+   "linkInfo": {
+    "x": 618.484375,
+    "y": 696,
+    "w": 72.0625,
+    "h": 28,
+    "title": "notes.md",
+    "text": "notes2",
+    "selector": "button.G5Nw3G_fileMention.G5Nw3G_fileLink",
+    "inViewport": true,
+    "elementAtPoint": "BUTTON.G5Nw3G_fileMention G5Nw3G_fileLink"
+   },
+   "before": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "DIV",
+    "legacyFileViewer": null,
+    "legacyFileViewerInfo": null
+   },
+   "after": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "notes.md\n×\n# Notes\n\nhello **world**\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtime": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/notes.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes2",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fnotes.md"
+    ]
+   },
+   "afterRepeat": {
+    "sidebarPresent": false,
+    "rightbarExpand": false,
+    "sidebarDebug": null,
+    "tabs": [],
+    "activeKind": null,
+    "activeText": null,
+    "renderer": null,
+    "previewText": null,
+    "errorCode": null,
+    "errorText": "",
+    "animatedLines": [],
+    "activeElementTag": "BUTTON",
+    "legacyFileViewer": "notes.md\n×\n# Notes\n\nhello **world**\n",
+    "legacyFileViewerInfo": {
+     "rect": {
+      "w": 281,
+      "h": 900,
+      "x": 1440,
+      "y": 0
+     },
+     "display": "flex",
+     "visibility": "visible",
+     "offsetParent": "DIV",
+     "ancestors": [
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "flex",
+       "visibility": "visible",
+       "w": 281,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_rightbarCol",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 0,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "pI_x6G_frame",
+       "hidden": false,
+       "display": "grid",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "contents",
+       "visibility": "visible",
+       "w": 0,
+       "h": 0
+      },
+      {
+       "tag": "DIV",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "BODY",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      },
+      {
+       "tag": "HTML",
+       "cls": "",
+       "hidden": false,
+       "display": "block",
+       "visibility": "visible",
+       "w": 1440,
+       "h": 900
+      }
+     ]
+    }
+   },
+   "runtimeRepeat": {
+    "errors": [],
+    "consoleErrors": [],
+    "calls": [
+     {
+      "address": "dsh-resource://file/session/ses_01a297e7-10f6-7031-9440-db0d78b5757c//private/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/notes.md",
+      "options": null
+     }
+    ],
+    "clicks": [
+     {
+      "phase": "capture",
+      "tag": "BUTTON",
+      "buttonText": "notes2",
+      "defaultPrevented": false,
+      "defaultPreventedAfter": false
+     }
+    ],
+    "fetches": [
+     "/v1/workspace/file?path=%2Fprivate%2Fvar%2Ffolders%2F2h%2Fhws988x52bv0chbd4l0hz9qm0000gn%2FT%2Fdshr-filelink-repro-f_91s64i%2Fworkspace%2Fnotes.md"
+    ]
+   }
+  }
+ ],
+ "workspace": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace",
+ "fixturePaths": {
+  "relative": "notes.md",
+  "nested": "sub/deep.md",
+  "absolute": "/var/folders/2h/hws988x52bv0chbd4l0hz9qm0000gn/T/dshr-filelink-repro-f_91s64i/workspace/sub/deep.md",
+  "space_encoded": "sub/dir%20with%20space.md",
+  "space_angle": "sub/dir with space.md",
+  "hash_q": "sub/hash%23q%3F.md",
+  "cyrillic": "sub/файл.md",
+  "line_colon": "sub/lines.txt:3",
+  "line_hash": "sub/lines.txt#L5"
+ },
+ "port": 50207,
+ "session": "ses_01a297e7-10f6-7031-9440-db0d78b5757c",
+ "collapse": {
+  "before": {
+   "sidebarPresent": false,
+   "rightbarExpand": false,
+   "sidebarDebug": null,
+   "tabs": [],
+   "activeKind": null,
+   "activeText": null,
+   "renderer": null,
+   "previewText": null,
+   "errorCode": null,
+   "errorText": "",
+   "animatedLines": [],
+   "activeElementTag": "BUTTON",
+   "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+   "legacyFileViewerInfo": {
+    "rect": {
+     "w": 281,
+     "h": 900,
+     "x": 1440,
+     "y": 0
+    },
+    "display": "flex",
+    "visibility": "visible",
+    "offsetParent": "DIV",
+    "ancestors": [
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "flex",
+      "visibility": "visible",
+      "w": 281,
+      "h": 900
+     },
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "contents",
+      "visibility": "visible",
+      "w": 0,
+      "h": 0
+     },
+     {
+      "tag": "DIV",
+      "cls": "pI_x6G_rightbarCol",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 0,
+      "h": 900
+     },
+     {
+      "tag": "DIV",
+      "cls": "pI_x6G_frame",
+      "hidden": false,
+      "display": "grid",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     },
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "contents",
+      "visibility": "visible",
+      "w": 0,
+      "h": 0
+     },
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     },
+     {
+      "tag": "BODY",
+      "cls": "",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     },
+     {
+      "tag": "HTML",
+      "cls": "",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     }
+    ]
+   }
+  },
+  "after": {
+   "sidebarPresent": false,
+   "rightbarExpand": false,
+   "sidebarDebug": null,
+   "tabs": [],
+   "activeKind": null,
+   "activeText": null,
+   "renderer": null,
+   "previewText": null,
+   "errorCode": null,
+   "errorText": "",
+   "animatedLines": [],
+   "activeElementTag": "BUTTON",
+   "legacyFileViewer": "lines.txt\n×\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline ",
+   "legacyFileViewerInfo": {
+    "rect": {
+     "w": 281,
+     "h": 900,
+     "x": 1440,
+     "y": 0
+    },
+    "display": "flex",
+    "visibility": "visible",
+    "offsetParent": "DIV",
+    "ancestors": [
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "flex",
+      "visibility": "visible",
+      "w": 281,
+      "h": 900
+     },
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "contents",
+      "visibility": "visible",
+      "w": 0,
+      "h": 0
+     },
+     {
+      "tag": "DIV",
+      "cls": "pI_x6G_rightbarCol",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 0,
+      "h": 900
+     },
+     {
+      "tag": "DIV",
+      "cls": "pI_x6G_frame",
+      "hidden": false,
+      "display": "grid",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     },
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "contents",
+      "visibility": "visible",
+      "w": 0,
+      "h": 0
+     },
+     {
+      "tag": "DIV",
+      "cls": "",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     },
+     {
+      "tag": "BODY",
+      "cls": "",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     },
+     {
+      "tag": "HTML",
+      "cls": "",
+      "hidden": false,
+      "display": "block",
+      "visibility": "visible",
+      "w": 1440,
+      "h": 900
+     }
+    ]
+   }
+  },
+  "note": "no collapsible rightbar in this build"
+ },
+ "sideBarAfterReloadBeforeClick": {
+  "sidebarPresent": false,
+  "rightbarExpand": false,
+  "sidebarDebug": null,
+  "tabs": [],
+  "activeKind": null,
+  "activeText": null,
+  "renderer": null,
+  "previewText": null,
+  "errorCode": null,
+  "errorText": "",
+  "animatedLines": [],
+  "activeElementTag": "DIV",
+  "legacyFileViewer": null,
+  "legacyFileViewerInfo": null
+ }
+}

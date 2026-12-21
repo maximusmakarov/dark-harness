@@ -1,0 +1,22 @@
+=== CordisSupervisor.cfg
+    ok (84100 distinct states found)
+=== CordisSupervisorLiveness.cfg
+    ok (9216 distinct states found)
+=== ClientAssets.cfg
+    ok (1369850 distinct states found)
+=== ApprovalGate.cfg
+    ok (67 distinct states found)
+=== ApprovalGateLive.cfg
+    ok (67 distinct states found)
+=== TurnDelivery.cfg
+    ok (1891 distinct states found)
+=== TurnDeliveryLive.cfg
+    ok (1891 distinct states found)
+=== MarketInstall.cfg
+    ok (7800 distinct states found)
+=== MarketInstallLive.cfg
+    ok (7800 distinct states found)
+=== SettingsWrite.cfg
+    ok (4127 distinct states found)
+all models checked
+EXIT=0

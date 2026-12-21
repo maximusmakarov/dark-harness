@@ -2,7 +2,7 @@
 
 # Аудит реализации по формальным спецификациям
 
-**Дата:** 09.12.2026 · **Область:** весь workspace `dshr` (36 крейтов) + desktop
+**Дата:** 09.12.2026, обновлено 22.12.2026 (I4/t5) · **Область:** весь workspace `dshr` (36 крейтов) + desktop
 **Инструменты:** TLC 2.19 (TLA+), Anneal 0.2.0-alpha.16 (Lean 4), Rust 1.100
 **Статус:** аудит завершён, найденные дефекты исправлены, проверки перезапущены.
 
@@ -15,9 +15,13 @@
 
 Проверка шла тремя независимыми слоями:
 
-1. **TLA+ (TLC).** Пять пар `.tla`/`.cfg` в [`formal/`](../../formal/) проверяют
-   safety и liveness трёх протоколов: approval-gate, capability-билеты
-   клиентских ассетов и жизненный цикл Cordis-сайдкаров.
+1. **TLA+ (TLC).** Десять положительных пар `.tla`/`.cfg` в
+   [`formal/`](../../formal/) проверяют safety и liveness шести протоколов:
+   approval-gate, capability-билеты клиентских ассетов, жизненный цикл
+   Cordis-сайдкаров, доставку turn'а/очередь/`ask_user`, магазин плагинов и
+   запись Settings с revision-fence. 16 негативных контролей и 20
+   witness-состояний — в `formal/counterexamples`, `formal/witnesses`,
+   `./formal/run_negative.sh`.
 2. **Anneal (Lean 4).** Выделенное чистое ядро политики approvals
    (`dshr-kernels::read_only_allowed_code`) проверяется на отсутствие fault'ов и
    завершаемость для всех входов профиля MIR Profile v1. Это единственный
@@ -43,6 +47,12 @@
 | **F8** | `formal/anneal` | Anneal alpha проверяет только `dshr-kernels::read_only_allowed_code` (Profile v1): safety/termination **и** его функциональное постусловие `read_only_guard`; полная политика `decide_code` остаётся вне scope. Функциональная часть политики покрыта TLA и матричным тестом эквивалентности. | Boundary | `Spec.lean`/README фиксируют границу; receipt (раунд 249) без `trivial_property`. |
 | **F9** | `formal/anneal` | Попытка закрыть функциональный контракт (раунд 240) показала границу инструмента: `decide_code` не проходит `AutoProve` даже после inlining скалярного guard (`autoVerifyAcyclic` не равен `true`), а постусловие `read_only_allowed_code` требует ручного `Executes`-вывода. | Closed (раунд 249) | `Specs.property = read_only_guard` доказано (`evalStep_of_single_frame` + `Anneal.LoopInv.evalStatement_assign_binaryOp`); receipt без `trivial_property`. `decide_code` остаётся вне scope. |
 
+| **F10** | `crates/agent/src/lib.rs:494-520` | Ошибка `maybe_compact` выходила из `run_turn_impl` без `assistant_attempt`/`turn_end`: turn навсегда оставался «принятым». Контрпример `formal/counterexamples/TurnDeliveryCompactionDropEnd.cfg` → `TerminalRecorded`. | **High** | Исправлено в I3/t4 (`end_with_attempt`, `lib.rs:518`); тесты `compaction_failure_closes_the_turn_with_attempt_and_turn_end`, `turn_delivery.rs`; `TurnDelivery.cfg` проходит. |
+| **F11** | `crates/server/src/plugin_index.rs:41-43,617-625,634-665,2225` | Негативный fetch кэшировался 300 s, UI игнорировал `/indexes` error, install отвечал HTTP 200 `{ok:false}` при UI «Installed». Контрпримеры `MarketInstallStickyCache.cfg` → `ErrorNotSticky`, `MarketInstallFalseOk.cfg` → `NoFalseInstalled`. | **High** | Исправлено в I2/t3 (`NEGATIVE_CACHE_TTL=2 s`, refresh bypass, honest 500/504); тесты `plugin_index.rs:775,838,899`; `MarketInstall.cfg` проходит. |
+| **F12** | `crates/server/src/settings_api.rs:47,85-100,166-193` | `config.yaml` и `config.revision` — два независимых rename'а: crash между ними оставляет новый конфиг со старым revision, stale writer проходит fence. Контрпример `SettingsWriteCrashWindow.cfg` → `ConfigRevisionAtomic`. | **High** | Исправлено в I4/t5: durable intent `config.revision.pending` + recovery в `read_config_revision` до обслуживания; регрессия `quality_settings.rs:366`. |
+| **F13** | `crates/server/src/settings_api.rs:288-345,429-460,527-545,773-785` | `set_model_config`/`set_search_config` писали `config.yaml` без `settings_lock` и без bump revision → lost update с параллельным Quality/UI-save; GET `ui`/`quality` читали config+revision вне lock (torn snapshot). Найдено сверкой `SettingsWrite` с кодом. | **High** | Исправлено в I4/t5: lock + `save_user_config_fenced(None)`, GET под тем же lock, `revision` в ответах; регрессия `quality_settings.rs:430`. |
+| **F14** | `formal/*` | Границы абстракции: cross-process writer'ы `config.yaml` вне in-process lock; liveness магазина требует стабильно здорового upstream; реальные секунды не выражаются TLA. | Boundary | Задокументировано в README/AUDIT и комментариях моделей; timed/process тесты покрывают соответствующие свойства. |
+
 ## 3. Что проверено формально
 
 ### TLA+ (TLC)
@@ -54,6 +64,11 @@
 | `ClientAssets.cfg` | `ServedIssued`, `ServedConfined`, `ServedWithinTTL`, `OutsideNeverAllowed`, `UnissuedNeverAllowed`, `LateNeverAllowed`, `OneTicketPerCapability`, `IssuedExactness` | ✅ |
 | `CordisSupervisor.cfg` | `RegisteredImpliesStarted`, `StoppedHasNoTools`, `RunningGenerationMatches`, `GenerationSound`, `InflightSound`, `ReloadPreservesService` | ✅ 84 100 состояний |
 | `CordisSupervisorLiveness.cfg` | `<>[] enabled ~> <>[] running`, `<>[] disabled ~> <>[] stopped` | ✅ |
+| `TurnDelivery.cfg` | `BusyExclusive`, `AssistantOnlyAfterStart`, `ToolUseMatched`, `TerminalClean`, `TerminalRecorded`, `QueueFIFO`, `CancelMonotonic`, `NoLostTurnRecord` | ✅ 1 891 состояние |
+| `TurnDeliveryLive.cfg` | `AcceptedTurnTerminal`, `PendingQuestionResolved` (fairness) | ✅ |
+| `MarketInstall.cfg` | `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful` | ✅ 7 800 состояний |
+| `MarketInstallLive.cfg` | `RetryEventuallySucceeds`, `InstallEventuallyDecided` | ✅ |
+| `SettingsWrite.cfg` | `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`, `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`; `PROPERTY RevisionNeverDecreases` | ✅ 4 127 состояний |
 
 ### Anneal (Lean 4)
 
@@ -115,8 +130,10 @@
 | Cordis/плагины | `cordis`, `npm` | TLA `CordisSupervisor` (reload, crash, generations) | SUP/REG + runtime/npm |
 | Сервер/ассеты | `server` | TLA `ClientAssets` (scope/TTL/capability) | CLI/SRV + HTTP/SSE |
 | Инструменты | `tools`, `search`, `jobs`, `schedule`, `team`, `workflow`, `skills`, `prompt`, `compaction` | — (I/O, async, внешние процессы) | unit/integration |
-| LLM | `llm`, `llm-deepseek`, `llm-openai`, `llm-mock` | — (сеть, SSE) | wire/replay/mock |
-| Сессии | `session`, `session-jsonl` | — (персистентность) | append/resume/fork |
+| LLM | `llm`, `llm-deepseek`, `llm-openai`, `llm-mock` | протокол попыток/retry/cancel — TLA `TurnDelivery`; сеть/SSE — — | wire/replay/mock, `crates/server/tests/turn_delivery.rs`, e2e I3-* |
+| Сессии | `session`, `session-jsonl` | terminal record — TLA `TurnDelivery`; файлы/fsync — — | append/resume/fork, `reconcile`, e2e I3-10 |
+| Настройки | `server` (`settings_api`, `host_settings`), `config` | TLA `SettingsWrite` (fence, crash-recovery, mirror); host `settings.json` — атомарный rename (частный случай) | `quality_settings.rs`, `ui_config.rs`, `provider_settings.rs`, `http.rs::host_settings_*` |
+| Магазин плагинов | `server` (`plugin_index`) | TLA `MarketInstall` (cache/preview/confirm/install) | `plugin_index.rs`, `plugins_market.rs`, unit, e2e |
 | Песочница/ОС | `sandbox` | — (`unsafe`/syscalls; вне Profile v1) | platform tests |
 | MCP/ACP/SDK | `mcp`, `acp`, `sdk` | — (протоколы/сеть) | integration |
 | Редактор/браузер/Office | `lsp`, `browser`, `office` | — (внешние процессы/форматы) | integration/e2e |
@@ -146,6 +163,20 @@
   протокол, а не байты.
 - **Liveness TLC** проверена для стабильного конфига (`AllowReload=FALSE` в
   liveness-конфиге); reload-шторм и падения процессов не входят в liveness.
+- **TurnDelivery** не моделирует реальные секунды (20 s попытка, 30 s idle,
+  1 s heartbeat/cancel, 300 s `ask_user`, 600 s approval): это timed-тесты
+  `crates/server/tests/turn_delivery.rs` и e2e I3-*. Liveness — «в конце
+  концов при слабой справедливости», не «за N секунд».
+- **MarketInstall** liveness предполагает стабильно здоровый upstream
+  (`[] upstream[selected] = "ok"`); npm/git-сеть, 180 s timeout и HTTP-коды не
+  моделируются; TTL — тики, не секунды.
+- **SettingsWrite** моделирует in-process `settings_lock` и `settings_api`
+  fence; запись `config.yaml` другим процессом — внешняя оговорка. Host
+  `settings.json` — один атомарный rename (покрыт как частный случай).
+- **Не TLA:** MCP startup/timeout (spawn/IO), workspace files (path
+  confinement + I/O), slash-команды (диспетчер), agents/team/workflow/jobs,
+  tools, LSP/browser/Office, desktop, i18n, web UI — перечислены с тестами в
+  матрице [`README.md`](README.md).
 - **Платформа Anneal.** Локально на macOS lane не запускается; результат
   получен на x86-64 Linux VM. CI-джоба `formal.yml` — scheduled/manual и push в `main` при изменениях
   formal/kernels, чтобы не качать 900 МБ на каждый PR.
@@ -155,6 +186,7 @@
 ```sh
 # TLA+ (JDK 17+ и tla2tools.jar; путь можно задать TLA2TOOLS_JAR)
 ./formal/run_tlc.sh
+./formal/run_negative.sh   # 16 негативных контролей + 20 witness-состояний
 
 # Anneal: x86-64 Linux, cargo-anneal 0.2.0-alpha.16
 cargo install cargo-anneal --version 0.2.0-alpha.16 --locked
@@ -180,3 +212,10 @@ cargo test --workspace
 очистки `pending`) — они исправлялись в модели, не в коде. Этот аудит добавил
 F1–F5: один дефект кода (F1), три дефекта спецификации (F2–F4) и один дефект
 каталога тестов (F5).
+
+I4/t5 (22.12.2026) добавил модели `TurnDelivery`, `MarketInstall`,
+`SettingsWrite`, негативные контроли и witness-состояния. Закрыты F10–F11
+(исторические баги I3/I2, воспроизведены контрпримерами и уже исправлены),
+найдены и исправлены F12 (crash-window `config.yaml`/`config.revision`) и
+F13 (model/search writer вне lock/fence). Отчёт:
+[`docs/plans/2026-12-22-tla-coverage.md`](../plans/2026-12-22-tla-coverage.md).

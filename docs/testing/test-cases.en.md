@@ -40,6 +40,16 @@ S1 — blocker, S2 — functional gap, S3 — cosmetic/rare case).
 | `ApprovalGate!Deny` | `ExecutedNotDenied` | AGT-07 |
 | `ApprovalGate!Cancel` | `FinishedTurnClean` | AGT-08 |
 | `ApprovalGate` liveness | `PendingEventuallyDecided` | AGT-09 |
+| `TurnDelivery!UserSend/QueueAdd/DrainNext` | `BusyExclusive`, `QueueFIFO`, `AssistantOnlyAfterStart` | TD-01, TD-06, TD-07 |
+| `TurnDelivery!ModelStart/StreamTimeout/RetryStart/CompactionFail` | `TerminalRecorded`, liveness `AcceptedTurnTerminal` | TD-02, TD-03, TD-09 |
+| `TurnDelivery!ModelToolUse/ApproveTool/DenyTool/ToolResult/AskUser/Answer/QuestionTimeout` | `ToolUseMatched`, `TerminalClean` | TD-04, TD-05 |
+| `TurnDelivery!CancelRequestedAction/CancelCommit/Release` | `CancelMonotonic`, `TerminalClean`, `NoLostTurnRecord` | TD-04, TD-08 |
+| `MarketInstall!ReadCached/FetchFresh/Refresh` | `ErrorNotSticky`, `OriginTruthful` | MKT-01, MKT-02 |
+| `MarketInstall!Preview/Confirm/Select` | `PreviewFromSelected`, `InstallRequiresConfirm`, `InstallTargetExact` | MKT-03, MKT-04, MKT-05 |
+| `MarketInstall!InstallRun/InstallOk/InstallFail` | `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`; liveness `InstallEventuallyDecided` | MKT-05, MKT-06, MKT-07 |
+| `SettingsWrite!Read/Edit/AcceptStart/RejectStale` | `StaleRejected`, `ConflictReturnsCurrent` | SET-01, SET-04 |
+| `SettingsWrite!WriteConfig/BumpRevision/CrashAfterConfig/Recover` | `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `RevisionNeverDecreases` | SET-02, SET-03, SET-04 |
+| `SettingsWrite!SyncMirror` | `MirrorConsistent` | SET-06 |
 
 ## config / core
 
@@ -215,6 +225,45 @@ S1 — blocker, S2 — functional gap, S3 — cosmetic/rare case).
 | CLI-65 | **C5.6b: browser `configForms` via host-relay** — a frame without a token/network sends `config-form-read`/`config-form-mutate` (with `expected_revision`) to the shell, the shell calls `/v1/config-forms/{entry}` and answers `config-form-snapshot`; the local snapshot is updated only from the response, a stale revision is rejected, the numeric revision is converted f64→u64. Checks: bridge harness 121 (+2: relay contract, stale revision), client-half smoke 89/89 (+1: after Save `<home>/cordis/config-forms/*.json` exists with `revision >= 1`) | I/E | ✅ `crates/cordis/src/bridge.js` (relay), `crates/web/src/main.rs` (`config-form-read`/`-mutate`/`post_config_snapshot`), `crates/cordis/tests/bridge_harness.mjs`, `scripts/plugin-smoke.py` (+1) |
 | CLI-66 | **C5.7: closing the C-full phase** — cross-check of three directions: renderer semantics (shadowing + builtin-fallback), mounted-model sessions (stream, deltas, `llmMs`, per-turn history), host services (`pluginManager`, settings store + relay). Evidence: workspace 376+3 ignored (CI equivalent), desktop 38, web 11, harness 121, smoke 89; out-of-scope boundaries are recorded in LIMITATIONS/TECH-DEBT | I/E | ✅ [ADR-042](../adr/042-c-full-phase.en.md) §"Phase summary", PARITY/TECH-DEBT/ROADMAP updated |
 
+
+## Turn delivery (TLA `TurnDelivery`)
+
+| ID | Case | Lvl. | Status |
+|---|---|---|---|
+| TD-01 | An accepted turn reaches terminal and writes turn_end; assistant/tool events only after turn_start+user_message; terminal clears pending | I/E | ✅ `crates/server/tests/turn_delivery.rs` (`a_stalled_turn...`, `a_provider_failure...`), e2e I3-04/I3-08 |
+| TD-02 | Attempt/retry/retry_started/heartbeat arrive live before terminal; waiting is never silent | I/E | ✅ `turn_delivery.rs`, `crates/agent/src/tests.rs::a_tool_result_is_followed_by_visible_attempt_progress_before_a_stalled_error`, e2e I3-01/I3-05 |
+| TD-03 | An attempt timeout goes to retry, then terminal error with `assistant_attempt`; idle timeout closes the turn; a long stream is not cut | U/I/E | ✅ `crates/llm-deepseek` (`a_hung_provider_is_bounded...`, `a_stalled_stream_fails...`, `a_long_stream_is_not_cut...`), e2e I3-02/I3-06 |
+| TD-04 | Cancel in send/backoff/stream/approval/question frees the turn ≤1 s: synthetic `tool_result`, `turn_end(Cancelled)`, pending cleared | I/E | ✅ `crates/llm-deepseek` (`cancel_interrupts_an_inflight_send_immediately`, `cancel_during_backoff_returns_promptly`), `turn_delivery.rs`, agent `cancellation_*`, e2e I3-03 |
+| TD-05 | `ask_user`: an HTTP answer resumes the turn; cancel clears the pending question; a 300 s timeout → error `tool_result` | I/T | ✅ `ask_user.rs::answers_an_ask_user_question_over_http`, `cancel_clears_every_pending_question`, `cancellation_clears_a_pending_question`; the 300 s timeout itself is model-only (`QuestionTimeout`), real seconds are not tested |
+| TD-06 | The follow-up queue persists, drain takes exactly the FIFO head without duplicates/loss; cancel A leaves the queue alone | I/E | ✅ `http.rs::session_queue_persists_and_validates`, `a_drain_starts_the_queued_turn_through_the_self_endpoint`, e2e I3-07; model `QueueFIFO` + `DrainJump` control |
+| TD-07 | While a turn is busy a second POST → 409; after terminal busy=false and the next turn is accepted | I/E | ✅ `turn_delivery.rs`, e2e I3-08 |
+| TD-08 | Startup reconciliation closes an interrupted turn (`assistant_attempt("interrupted:…")`+`turn_end(Error)`), idempotently | U/E | ✅ `crates/server/src/reconcile.rs` unit, e2e I3-10 |
+| TD-09 | A compaction/policy/budget error closes the turn via `end_with_attempt` (turn_end Error) | U/I | ✅ `agent::tests::compaction_failure_closes_the_turn_with_attempt_and_turn_end`, `request_progress_reaches_the_observer_and_a_provider_error_is_terminal`; negative counterexample `TurnDeliveryCompactionDropEnd` |
+
+## Market install (TLA `MarketInstall`)
+
+| ID | Case | Lvl. | Status |
+|---|---|---|---|
+| MKT-01 | Only the configured index; plain http requires an explicit opt-in; switching the index resets preview/confirm | I/E | ✅ `plugin_index.rs::http_market_indexes_require_explicit_config_opt_in`, `manages_sources_and_searches_a_format_one_index`, e2e I2 |
+| MKT-02 | A successful index is cached within TTL; a failure is not sticky (negative TTL), `refresh=true`/Retry forces a fetch; preview/install never accept a cached error | U/I/E | ✅ `plugin_index.rs::transient_index_failure_is_not_sticky_and_retry_forces_a_fetch`, `index_listing_reports_the_error_and_refresh_recovers`, unit `failed_fetch_is_not_cached_for_the_full_ttl`, `negative_cache_window_is_bounded`; negative `MarketInstallStickyCache` |
+| MKT-03 | Preview shows the exact target (version/spec/npm_spec/commit) and compatibility; lifecycle warning; the list flags incompatible versions | U/I | ✅ `plugin_index.rs` unit `preview_describes_the_target_and_warns_about_lifecycle_scripts`, `sorts_filters_pages_and_reports_engines_compatibility` |
+| MKT-04 | Install without `confirm:true` is rejected before the installer starts | I/T | ✅ `plugin_index.rs::install_requires_confirmation_and_rejects_incompatible_versions`; negative `MarketInstallUnconfirmed` |
+| MKT-05 | Incompatible `engines.dsh` → refusal before starting; a running/done install is exactly the previewed target | I/U/T | ✅ the same test + unit `evaluates_engines_dsh_compatibility_and_default_version`; counterexamples `MarketInstallIgnoreCompat`, `MarketInstallStaleTarget` |
+| MKT-06 | Lifecycle scripts are blocked by default (`npm_config_ignore_scripts=1`) and run only with an explicit `allow_lifecycle_scripts` in the confirmed request | U/T | ✅ unit `install_command_blocks_lifecycle_scripts_by_default`, `preview_describes...`; counterexample `MarketInstallScriptsAlways` |
+| MKT-07 | Install failure is honest: HTTP 500 `{ok:false, code, message, output}` (+504 on timeout), the UI never says "Installed" | U/I/E | ✅ `plugin_index.rs::failed_install_returns_an_honest_error_with_output`, unit `install_failure_message_is_localized_and_keeps_the_exit_code`, `installer_timeout_kills_the_child_process`; counterexample `MarketInstallFalseOk`, e2e I2-05 |
+| MKT-08 | Structured failure log: route, redacted url, reason, cache=hit/miss, duration_ms, upstream_attempt | U | ✅ unit `market_failure_log_names_route_url_reason_cache_duration_and_attempt` |
+| MKT-09 | `installed` reflects the live `CordisManager` after installing | I/E | ✅ `plugins_live.rs`, e2e I2 |
+
+## Settings write (TLA `SettingsWrite`)
+
+| ID | Case | Lvl. | Status |
+|---|---|---|---|
+| SET-01 | A stale `expected_revision` → 409 with the actual revision, `config.yaml` untouched; `ui`/`quality` share the fence | I | ✅ `quality_settings.rs::quality_and_ui_writes_share_a_revision_fence`, `ui_config.rs::ui_writes_are_revision_fenced`, `provider_settings.rs::writes_a_profile_and_fences_the_revision` |
+| SET-02 | A crash between `config.yaml` and `config.revision`: the pending marker completes the bump before any read/write; a stale client gets 409 | I | ✅ `quality_settings.rs::a_pending_revision_marker_closes_the_config_revision_crash_window`; counterexample `SettingsWriteCrashWindow` |
+| SET-03 | Model/search/UI/quality write one `config.yaml` under the shared lock+fence: fields are not lost, revision is monotone | I | ✅ `quality_settings.rs::model_and_search_writes_share_the_revision_fence`; counterexamples `SettingsWriteStaleWrite`, `SettingsWriteNoFence` |
+| SET-04 | Host settings document (`settings.json`): per-namespace revision, 409 `settings/conflict`, readonly, runtime projections | I/E | ✅ `http.rs::host_settings_describe_mutate_and_revision_conflict`, `host_settings_project_runtime_knobs_into_config_yaml`, `host_settings_read_only_home_refuses_writes`, e2e I1 |
+| SET-05 | `configForms` persist with a revision fence | I | ✅ `http.rs::config_forms_persist_with_a_revision_fence` |
+| SET-06 | The client mirror is updated by the response/`settings/document-updated`/reload; a conflict returns the current pair | E/I | ⚠ no dedicated test for the SSE event: the UI subscribes (`next.js:4263`), e2e I1 passes; model `MirrorConsistent` + counterexample `SettingsWriteMirrorWrong` |
 
 ## WASM
 

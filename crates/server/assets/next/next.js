@@ -4290,6 +4290,7 @@
       "@deepseek-ai/dsh-client-ui-workspace",
       "@deepseek-ai/dsh-client-ui-conversation",
       "@deepseek-ai/dsh-client-ui-chat",
+      "@deepseek-ai/dsh-client-ui-tool",
       "@deepseek-ai/dsh-client-ui-input-trigger",
       "@deepseek-ai/dsh-client-ui-commands",
       "@deepseek-ai/dsh-client-ui-settings-general",
@@ -7392,6 +7393,15 @@
           window.__nextShellChatFiber = chatFiber;
         } catch (error) {
           window.__nextShellPluginsError = String(error && error.stack || error);
+        }
+        var toolFiber = null;
+        try {
+          // ui-chat defines the keyed `tool-call` node; ui-tool is its official
+          // renderer (one-line summaries, status, expandable details per tool).
+          toolFiber = inner.plugin(loaded["@deepseek-ai/dsh-client-ui-tool"]);
+          window.__nextShellToolFiber = toolFiber;
+        } catch (error) {
+          window.__nextShellToolError = String(error && error.stack || error);
         }
         startOfficialPluginHost(inner);
         var attempts = 0;

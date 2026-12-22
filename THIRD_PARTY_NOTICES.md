@@ -47,6 +47,7 @@ license next to the files; the full texts are under
 | `@deepseek-ai/dsh-client-ui-session-panel` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-session-panel` |
 | `@deepseek-ai/dsh-client-ui-skill` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-skill` |
 | `@deepseek-ai/dsh-client-ui-subagent` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-subagent` |
+| `@deepseek-ai/dsh-client-ui-tool` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-tool` |
 | `@deepseek-ai/dsh-client-ui-trajectory` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-trajectory` |
 | `@deepseek-ai/dsh-client-ui-workflow-run` | 0.3.0-rc.4 | MIT | `crates/server/assets/vendor/ui-workflow-run` |
 | `@deepseek-ai/cordis` | 4.2.1 | MIT | `crates/server/assets/vendor/cordis` |
@@ -62,11 +63,11 @@ ui-primitives FishLogo and ui-sidebar fallback-title branding overrides, and,
 for Cordis, producing a browser bundle.
 
 All 74 reference packages (`npm @deepseek-ai/dsh-client-ui-*@0.3.0-rc.4`, the
-set installed in the 0.3.0-rc.4 desktop app) are accounted for: 39 ui packages
+set installed in the 0.3.0-rc.4 desktop app) are accounted for: 40 ui packages
 plus Cordis and zod are vendored (version, tarball sha256/integrity and
 per-file checksums under `crates/server/assets/vendor/`; provenance in
-`decisions.json`), and the remaining 35 packages carry a recorded owner decision
-(22 `equivalent-in-shell`, 5 `implemented-in-shell` with concrete implementation
+`decisions.json`), and the remaining 34 packages carry a recorded owner decision
+(21 `equivalent-in-shell`, 5 `implemented-in-shell` with concrete implementation
 paths for the R1 surfaces, 7 `accepted-gap` for the packages new in 0.3.0-rc.4,
 1 external boundary AB-2). The pinned upstream list is
 `crates/server/assets/vendor/reference-ui-packages.txt` and the decisions are

@@ -26,6 +26,25 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Понятные строки вызова инструментов вместо «Неизвестного события» (2026-12-22)
+
+- Официальный React shell (`/` и desktop) теперь монтирует вендоренный
+  `@deepseek-ai/dsh-client-ui-tool` 0.3.0-rc.4. Он регистрирует keyed-узел
+  `conversation.chat.node` с ключом `tool-call` и официальные строки
+  инструментов: вместо сырого fallback `Неизвестное событие на поверхности:
+  tool-call.` пользователь видит одну строку действия (например, `Чтение
+  файлов` → `Читать · notes.txt`), статус и раскрываемые детали.
+- `crates/server/src/plugin_web.rs` включает бандл в runtime официального
+  shell, а `next.js` материализует и применяет `ui-tool` рядом с `ui-chat`.
+  Пакет добавлен в вендор-инвентарь с provenance 0.3.0-rc.4 (tarball sha256
+  `4553824344bc332a0838fdd9d8383d2bbf098cc5798adf1bf5239a10dd1447c2`),
+  `LICENSE`/checksums/README, notices и `decisions.json`; счётчики обновлены.
+- Регрессия `scripts/web-e2e.py --only-tool-call` поднимает отдельный сервер и
+  Chrome с одним read-вызовом: на старом бинаре она даёт `fallback: 1`,
+  после фикса — `fallback: 0`, `[data-tool="read"]`, `Read · notes.txt` и
+  `state=ok`. `vendor-ui-smoke.mjs` ожидает 26 feature-пакетов и передаёт
+  `ui-tool` отсутствовавшие в VM `TextEncoder`/`TextDecoder`.
+
 ### Имена и схемы инструментов проходят проверку провайдера (2026-12-22)
 
 - `ToolRegistry` нормализует имя каждого регистрируемого инструмента к алфавиту

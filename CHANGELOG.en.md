@@ -26,6 +26,25 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Human tool-call summaries instead of “Unknown surface event” (2026-12-22)
+
+- The official React shell (`/` and desktop) now mounts the vendored
+  `@deepseek-ai/dsh-client-ui-tool` 0.3.0-rc.4. It registers the keyed
+  `conversation.chat.node` renderer for `tool-call` and the official per-tool
+  rows: instead of the raw `Unknown surface event: tool-call.` fallback the
+  user sees one action line (for example, `Read files` → `Read · notes.txt`),
+  its state and expandable details.
+- `crates/server/src/plugin_web.rs` includes the bundle in the official-shell
+  runtime, and `next.js` materializes and applies `ui-tool` next to `ui-chat`.
+  The package is in the vendor inventory with 0.3.0-rc.4 provenance (tarball
+  sha256 `4553824344bc332a0838fdd9d8383d2bbf098cc5798adf1bf5239a10dd1447c2`),
+  `LICENSE`/checksums/README, notices and `decisions.json`; counts updated.
+- The `scripts/web-e2e.py --only-tool-call` regression starts a separate server
+  and Chrome with one read call: it fails on the old binary (`fallback: 1`) and
+  passes after the fix (`fallback: 0`, `[data-tool="read"]`, `Read · notes.txt`,
+  `state=ok`). `vendor-ui-smoke.mjs` expects 26 feature packages and supplies
+  the VM `TextEncoder`/`TextDecoder` that `ui-tool` needs.
+
 ### Tool names and schemas pass provider validation (2026-12-22)
 
 - `ToolRegistry` normalizes every registered tool name to the provider alphabet

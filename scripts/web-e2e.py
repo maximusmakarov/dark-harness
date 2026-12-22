@@ -1552,11 +1552,273 @@ def run_filelink_click_e2e(smoke, chrome_bin, binary: Path, dt=None, check=None,
             shutil.rmtree(root, ignore_errors=True)
 
 
+def run_tool_call_e2e(
+    smoke, chrome_bin, binary: Path, dt=None, check=None, keep: bool = False
+) -> None:
+    """Official React shell: a finished tool step must say what it did.
+
+    Reproduces the regression where ui-chat's keyed ``tool-call`` chat node had
+    no renderer and showed ``Unknown surface event: tool-call`` instead of the
+    official one-line tool row. Uses its own throwaway server/home/workspace
+    and Chrome (unless an existing ``dt`` is passed). The cassette performs one
+    read-only tool call and then answers, so no approval dialog is involved.
+    """
+    if check is None:
+
+        def check(label: str, condition: bool, detail: object = "") -> None:
+            print(("PASS " if condition else "FAIL ") + label + ("" if condition else f" {detail}"))
+
+    root = Path(tempfile.mkdtemp(prefix="dshr-web-tool-call-"))
+    home = root / "home"
+    work = root / "workspace"
+    profile = root / "chrome"
+    home.mkdir(parents=True)
+    work.mkdir(parents=True)
+    (work / "notes.txt").write_text("first line\nsecond line\n", encoding="utf-8")
+    cassette = {
+        "model": "deepseek-flash",
+        "calls": [
+            [
+                {"type": "start", "model": "deepseek-flash"},
+                {"type": "tool_use_start", "index": 0, "id": "call_read_1", "name": "read"},
+                {"type": "tool_input_delta", "index": 0, "json": json.dumps({"path": "notes.txt"})},
+                {"type": "done", "stop_reason": "tool_use"},
+            ],
+            [
+                {"type": "start", "model": "deepseek-flash"},
+                {"type": "text_delta", "text": "TOOLNODE_READY"},
+                {"type": "done", "stop_reason": "end_turn"},
+            ],
+        ],
+    }
+    (home / "cassette.json").write_text(
+        json.dumps(cassette, ensure_ascii=False), encoding="utf-8"
+    )
+    (home / "config.yaml").write_text(
+        "version: 1\nmodel:\n  provider: deepseek-account\n  name: deepseek-flash\n"
+        "ui:\n  language: en\n",
+        encoding="utf-8",
+    )
+
+    server = None
+    chrome = None
+    own_dt = None
+    try:
+        server, port = start_serve_with_retry(
+            smoke, binary, home, work, home / "cassette.json"
+        )
+        base = f"http://127.0.0.1:{port}"
+        if dt is None:
+            profile.mkdir(parents=True, exist_ok=True)
+            chrome_port = smoke.free_port()
+            chrome = smoke.start_chrome_with_retry(chrome_bin, chrome_port, profile)
+            own_dt = smoke.DevTools(smoke.page_target(chrome_port))
+            dt = own_dt
+            dt.call("Page.enable")
+            dt.call("Runtime.enable")
+        dt.call(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 772, "height": 596, "deviceScaleFactor": 1, "mobile": False},
+        )
+        time.sleep(0.25)
+
+        def js(expression: str):
+            return evaluate(smoke, dt, expression)
+
+        def api_get(path: str):
+            request = urllib.request.Request(
+                base + path, headers={"Authorization": f"Bearer {TOKEN}"}
+            )
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+
+        def api_post(path: str, body: dict):
+            request = urllib.request.Request(
+                base + path,
+                method="POST",
+                data=json.dumps(body).encode(),
+                headers={
+                    "Authorization": f"Bearer {TOKEN}",
+                    "Content-Type": "application/json",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+
+        dt.call("Page.navigate", {"url": f"{base}/?token={TOKEN}"})
+        smoke.wait_until(
+            lambda: js(
+                "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'"
+            ),
+            timeout=LOAD_TIMEOUT,
+            label="tool-call official shell ready",
+        )
+        js("document.getElementById('dshr-onboarding-later')?.click(); true")
+        time.sleep(0.5)
+        sessions = api_get("/v1/sessions").get("sessions") or []
+        if not sessions:
+            sessions = [api_post("/v1/sessions", {"cwd": str(work)})["session"]]
+        sid = sessions[0]["id"]
+        js(
+            "window.__nextShellContext.get('uiWorkspace').openSession("
+            + json.dumps(sid)
+            + "); true"
+        )
+        smoke.wait_until(
+            lambda: js(
+                "window.__nextShellEnvironment.main.getSnapshot() === " + json.dumps(sid)
+            ),
+            timeout=STEP_TIMEOUT,
+            label="tool-call session selected",
+        )
+
+        js(
+            "(() => { const input = document.querySelector('[data-composer-input]');"
+            " if (!input) return false; input.focus(); return true; })()"
+        )
+        dt.call("Input.insertText", {"text": "please read notes"})
+        smoke.wait_until(
+            lambda: js(
+                "(document.querySelector('[data-composer-input]')?.innerText || '')"
+                ".includes('please read notes')"
+            ),
+            timeout=20,
+            label="tool-call prompt typed",
+        )
+        for typ in ("keyDown", "keyUp"):
+            dt.call(
+                "Input.dispatchKeyEvent",
+                {
+                    "type": typ,
+                    "key": "Enter",
+                    "code": "Enter",
+                    "windowsVirtualKeyCode": 13,
+                    "nativeVirtualKeyCode": 13,
+                },
+            )
+        smoke.wait_until(
+            lambda: js("document.body.innerText.includes('TOOLNODE_READY')"),
+            timeout=STEP_TIMEOUT,
+            label="tool-call final reply visible",
+        )
+        time.sleep(0.5)
+
+        def fallback_markers() -> int:
+            return int(
+                js(
+                    "(document.body.textContent.match("
+                    "/Unknown surface event|Неизвестное событие/g) || []).length"
+                )
+                or 0
+            )
+
+        before = json.loads(
+            js(
+                "JSON.stringify({"
+                "fallback: (document.body.textContent.match("
+                "/Unknown surface event|Неизвестное событие/g) || []).length,"
+                "toolNodes: document.querySelectorAll("
+                "'[data-chat-flow-kind=\"tool-call\"]').length,"
+                "toolError: window.__nextShellToolError || null,"
+                "toolFiber: !!window.__nextShellToolFiber"
+                "})"
+            )
+        )
+        check(
+            "tool-call: ui-chat's keyed tool-call node is rendered by ui-tool, "
+            "not the unknown-surface fallback",
+            before["fallback"] == 0
+            and before["toolNodes"] == 1
+            and before["toolError"] is None
+            and before["toolFiber"] is True,
+            before,
+        )
+
+        js("document.querySelector('[data-turn-process]')?.click(); true")
+        smoke.wait_until(
+            lambda: js(
+                "[...document.querySelectorAll('button')].some("
+                "b => (b.innerText || '').trim() === 'Read files')"
+            ),
+            timeout=STEP_TIMEOUT,
+            label="tool-call process opens",
+        )
+        check(
+            "tool-call: the finished step has one human-readable action group, "
+            "not a wall of unknown nodes",
+            fallback_markers() == 0
+            and js(
+                "[...document.querySelectorAll('button')].filter("
+                "b => (b.innerText || '').trim() === 'Read files').length"
+            )
+            == 1,
+            js("document.body.innerText.slice(0, 500)"),
+        )
+        js(
+            "(() => { const b = [...document.querySelectorAll('button')].find("
+            "b => (b.innerText || '').trim() === 'Read files');"
+            " if (!b) return false; b.click(); return true; })()"
+        )
+        smoke.wait_until(
+            lambda: js("document.body.innerText.includes('notes.txt')"),
+            timeout=STEP_TIMEOUT,
+            label="tool-call read row file visible",
+        )
+        row = json.loads(
+            js(
+                "JSON.stringify((() => { const flow = document.querySelector("
+                "'[data-chat-flow-kind=\"tool-call\"]');"
+                " const tool = flow && flow.querySelector('[data-tool=\"read\"]');"
+                " return {text: (flow?.innerText || ''), tool: !!tool,"
+                " state: tool?.getAttribute('data-state') || null,"
+                " visible: !!tool && tool.getBoundingClientRect().height > 0}; })())"
+            )
+        )
+        check(
+            "tool-call: the expanded step shows the official one-line summary "
+            "'Read · notes.txt' with its tool state",
+            row["tool"]
+            and row["state"] == "ok"
+            and row["visible"]
+            and "Read" in row["text"]
+            and "notes.txt" in row["text"]
+            and fallback_markers() == 0,
+            row,
+        )
+    finally:
+        if dt is not None:
+            try:
+                # Leave the shared page at the full suite's normal desktop
+                # geometry; this scenario is intentionally narrower.
+                dt.call(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+                )
+            except Exception:  # noqa: BLE001 - best effort
+                pass
+        if own_dt is not None:
+            try:
+                own_dt.close()
+            except Exception:  # noqa: BLE001 - best effort
+                pass
+        if chrome is not None and chrome.poll() is None:
+            chrome.kill()
+        if server is not None and server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+        if not keep:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 WEB_E2E_CHECK_GROUPS = (
     "shell: composer, resizers, plugin tabs and official bundles",
     "market: filters, labels, sorting, pagination, version choice, confirm and install",
     "settings: general, account, models, agent presets, plugin settings, revision fence",
     "chat: turn, approval, tool execution, journal, command palette, sidebar search/rename",
+    "tool-call: official one-line action rows instead of the unknown-surface fallback",
     "queue dock, auto review, composer draft, session creation and deletion",
     "localization: Russian Models tab, Russian/English onboarding and provider-check states",
     "clean-home onboarding: welcome, keys, typed checks, model, first answer",
@@ -16341,6 +16603,20 @@ window.__ModuleLoader__.load({
             )
 
         # ------------------------------------------------------------------
+        # Tool-call chat node regression: ui-chat must delegate the keyed
+        # `tool-call` node to the vendored official ui-tool package, whose
+        # one-line summary replaces the generic unknown-surface fallback.
+        # ------------------------------------------------------------------
+        try:
+            run_tool_call_e2e(smoke, chrome, binary, dt=dt, check=check, keep=args.keep)
+        except Exception as tool_error:  # noqa: BLE001 - reported as a failed e2e check
+            check(
+                "tool-call: the official tool summary scenario runs without an exception",
+                False,
+                str(tool_error),
+            )
+
+        # ------------------------------------------------------------------
         # I3 regression: progress while a provider stalls, bounded terminal
         # error, prompt cancel, restart reconciliation and the official
         # message.retry.* text in the React shell.  Own throwaway home and
@@ -16450,6 +16726,34 @@ def run_filelink_only(args: argparse.Namespace) -> int:
     return 0 if not state["failures"] else 1
 
 
+def run_tool_call_only(args: argparse.Namespace) -> int:
+    """Standalone `--only-tool-call` entry point (red/green proof for the fix)."""
+    smoke = load_smoke()
+    chrome_bin = smoke.chrome_binary()
+    groups = ("chat tool-call: one-line official rows for completed tool steps",)
+    if not chrome_bin:
+        return smoke.report_skip("chrome was not found (set CHROME)", groups)
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        return smoke.report_skip(f"binary not built: {binary}", groups)
+    state = {"checks": 0, "failures": []}
+
+    def check(label: str, condition: bool, detail: object = "") -> None:
+        state["checks"] += 1
+        if condition:
+            print(f"PASS {label}")
+        else:
+            print(f"FAIL {label} {detail}")
+            state["failures"].append(label)
+
+    run_tool_call_e2e(smoke, chrome_bin, binary, dt=None, check=check, keep=args.keep)
+    print(
+        f"tool-call-e2e: {state['checks'] - len(state['failures'])}/{state['checks']} "
+        "checks passed"
+    )
+    return 0 if not state["failures"] else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default=str(ROOT / "target" / "debug" / "dshr"))
@@ -16458,6 +16762,11 @@ def main() -> int:
         "--only-filelink",
         action="store_true",
         help="run only the chat file-link single-click regression (official React shell)",
+    )
+    parser.add_argument(
+        "--only-tool-call",
+        action="store_true",
+        help="run only the tool-call one-line summary regression (official React shell)",
     )
     parser.add_argument(
         "--screenshots",
@@ -16470,6 +16779,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.only_filelink:
         return run_filelink_only(args)
+    if args.only_tool_call:
+        return run_tool_call_only(args)
     return run(args)
 
 

@@ -5,7 +5,7 @@
  * (bootstrap, cordis, zod, vendor-ui-loader.js, every vendored ui-* client
  * bundle, vendor-ui-activate.js) in a browser-shaped VM, then materializes
  * the entry of every vendored ui-* package under the React build the runtime
- * provides. For the 24 official feature packages it also checks the plugin
+ * provides. For every non-core feature package it also checks the plugin
  * half shape (`apply`, `inject`) and generates every stylesheet through the
  * module's `meta()` hook. It does not render components; the browser
  * conformance probe owns DOM behavior.
@@ -19,8 +19,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const vendorDir = join(root, 'crates/server/assets/vendor');
 
-// The 14 design-system core packages; every other vendored ui-* package is one
-// of the 24 official feature packages tracked by FP-1 (t2).
+// The 14 design-system core packages; every other vendored ui-* package is an
+// official feature package (the FP-1 set plus settings-general and ui-tool).
 const CORE_PACKAGES = new Set([
   'ui-primitives',
   'ui-react',
@@ -42,10 +42,10 @@ const vendored = readdirSync(vendorDir)
   .filter((name) => name.startsWith('ui-'))
   .sort();
 const featurePackages = vendored.filter((name) => !CORE_PACKAGES.has(name));
-if (featurePackages.length !== 24) {
+if (featurePackages.length !== 26) {
   console.error(
-    `expected 24 vendored feature packages, found ${featurePackages.length}: ` +
-      featurePackages.join(', '),
+    `expected 26 vendored feature packages (24 FP-1 + settings-general + ui-tool), ` +
+      `found ${featurePackages.length}: ${featurePackages.join(', ')}`,
   );
   process.exit(1);
 }
@@ -73,6 +73,8 @@ const sandbox = {
   Symbol,
   Reflect,
   Proxy,
+  TextEncoder,
+  TextDecoder,
   navigator: {
     userAgent: 'node',
     platform: 'node',

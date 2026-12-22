@@ -538,6 +538,10 @@ fn runtime_body(shell: bool, _probe: bool) -> Vec<u8> {
             include_bytes!("../assets/next/input-trigger.js").as_slice(),
             include_bytes!("../assets/next/commands.js").as_slice(),
             include_bytes!("../assets/vendor/ui-chat/client.js").as_slice(),
+            // The official keyed `tool-call` chat-node renderer and per-tool
+            // toolviews. Without this package ui-chat falls back to the generic
+            // "Unknown surface event: tool-call" dump on every tool step.
+            include_bytes!("../assets/vendor/ui-tool/client.js").as_slice(),
             // The 24 official feature ui-* packages vendored from the pinned
             // reference (FP-1, t2). They register lazily; the shell materializes
             // an entry only when its plugin is mounted.

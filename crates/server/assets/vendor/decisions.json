@@ -228,6 +228,12 @@
       "tarball_sha256": "e91b242e1a7fdc986e1b9bbe6661ef30e006f10b3260ea5d905f2b1ae64fcdc2",
       "integrity": "sha512-ILPZli59un1sCFd5NXfHYsKMDblH8yUKqSj1CbMJ/Lh7RQwlCUMvSsOpB8ggfMy2BAeZH748ShZNVCWEJHNwZw=="
     },
+    "@deepseek-ai/dsh-client-ui-tool": {
+      "version": "0.3.0-rc.4",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-tool/-/dsh-client-ui-tool-0.3.0-rc.4.tgz",
+      "tarball_sha256": "4553824344bc332a0838fdd9d8383d2bbf098cc5798adf1bf5239a10dd1447c2",
+      "integrity": "sha512-44YMGnEDHptKBTpKpONrSeo96EiObdQDvEROu1e2/4Nz0TqlUbiv1/4gI7rb87JXCVU7taIv5qm9wCX/o1/5iw=="
+    },
     "@deepseek-ai/dsh-client-ui-trajectory": {
       "version": "0.3.0-rc.4",
       "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-trajectory/-/dsh-client-ui-trajectory-0.3.0-rc.4.tgz",
@@ -541,14 +547,6 @@
       "date": "2026-12-21",
       "source": "docs/plans/2026-12-20-donor-refresh.md §6 (D0-I1-8) and docs/UI-PARITY-MATRIX.md §7",
       "reason": "New in 0.3.0-rc.4; outside the R1 (and I1/I2) scope: this surface is not part of the file-sidebar or /-menu parity work. Recorded as a known gap, not claimed as equivalent."
-    },
-    "@deepseek-ai/dsh-client-ui-tool": {
-      "status": "equivalent-in-shell",
-      "owner": "project owner",
-      "date": "2026-12-13",
-      "source": "docs/C-FULL-ACCEPTANCE.md (owner acceptance 13.12.2026, fixed C-full boundaries)",
-      "coveredBy": "crates/server/assets/next/next.js, crates/web/src/ui/chat.rs, crates/web/src/approval_flow.rs",
-      "reason": "The conversation surface is implemented by the official React shell (ui-conversation/ui-chat contracts) and the Leptos chat/approval flows; the upstream feature package itself is not vendored."
     },
     "@deepseek-ai/dsh-client-ui-user-questions": {
       "status": "equivalent-in-shell",

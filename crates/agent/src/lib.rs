@@ -12,8 +12,8 @@ use crate::approval::Decision;
 use async_trait::async_trait;
 use dshr_core::{DshrError, TurnId};
 use dshr_llm::{
-    AttemptCallback, AttemptEvent, BlockAssembler, ContentBlock, LlmError, LlmProvider, Request,
-    StreamChunk, Usage,
+    AssistantOutput, AttemptCallback, AttemptEvent, BlockAssembler, ContentBlock, LlmError,
+    LlmProvider, Request, StreamChunk, Usage,
 };
 use dshr_session::{Session, SessionEvent, TurnEndReason, now_rfc3339};
 use dshr_session_jsonl::SessionStore;
@@ -573,7 +573,11 @@ impl Agent {
                     }
                     Ok(chunk) => assembler.push(chunk),
                     Err(LlmError::Cancelled) => {
-                        self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                        self.end_cancelled_with_partial(
+                            &turn,
+                            assembler.snapshot_partial(),
+                            model_started,
+                        )?;
                         return Err(AgentError::Cancelled);
                     }
                     Err(error) => {
@@ -583,6 +587,7 @@ impl Agent {
                 }
             }
 
+            let partial = assembler.snapshot_partial();
             let output = match assembler.finish() {
                 Ok(output) => output,
                 Err(error) => {
@@ -655,7 +660,10 @@ impl Agent {
                     {
                         Ok(stream) => stream,
                         Err(LlmError::Cancelled) => {
-                            self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                            // The final-prose request never produced content:
+                            // keep the ordinary-step snapshot (e.g. thinking)
+                            // instead of closing the turn with a bare end.
+                            self.end_cancelled_with_partial(&turn, partial.clone(), model_started)?;
                             return Err(AgentError::Cancelled);
                         }
                         Err(error) => {
@@ -673,7 +681,13 @@ impl Agent {
                             }
                             Ok(chunk) => final_assembler.push(chunk),
                             Err(LlmError::Cancelled) => {
-                                self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                                let final_partial = final_assembler.snapshot_partial();
+                                let (snapshot, started) = if final_partial.content.is_empty() {
+                                    (partial.clone(), model_started)
+                                } else {
+                                    (final_partial, final_started)
+                                };
+                                self.end_cancelled_with_partial(&turn, snapshot, started)?;
                                 return Err(AgentError::Cancelled);
                             }
                             Err(error) => {
@@ -686,6 +700,7 @@ impl Agent {
                             }
                         }
                     }
+                    let final_partial = final_assembler.snapshot_partial();
                     let final_output = match final_assembler.finish() {
                         Ok(output) => output,
                         Err(error) => {
@@ -694,14 +709,18 @@ impl Agent {
                         }
                     };
                     usage.merge(final_output.usage);
+                    // Same commit fence for the final-prose answer: a cancel
+                    // may land after the last chunk and before this commit.
+                    if cancel.is_cancelled() {
+                        let (snapshot, started) = if final_partial.content.is_empty() {
+                            (partial.clone(), model_started)
+                        } else {
+                            (final_partial, final_started)
+                        };
+                        self.end_cancelled_with_partial(&turn, snapshot, started)?;
+                        return Err(AgentError::Cancelled);
+                    }
                     if !final_text.trim().is_empty() {
-                        // A cancel may land after the last chunk but before
-                        // this commit (CancelMonotonic): record Cancelled,
-                        // never Completed.
-                        if cancel.is_cancelled() {
-                            self.end_turn(&turn, TurnEndReason::Cancelled)?;
-                            return Err(AgentError::Cancelled);
-                        }
                         let latency_ms =
                             u64::try_from(final_started.elapsed().as_millis()).unwrap_or(u64::MAX);
                         dshr_telemetry::record_model_call(
@@ -738,7 +757,7 @@ impl Agent {
                 }
                 // Same commit fence for the ordinary (non-prose) completion.
                 if cancel.is_cancelled() {
-                    self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                    self.end_cancelled_with_partial(&turn, partial, model_started)?;
                     return Err(AgentError::Cancelled);
                 }
                 let end_seq = self.session.next_seq() + 1;
@@ -1061,6 +1080,42 @@ impl Agent {
             turn: turn.clone(),
             reason,
         })
+    }
+
+    /// Close a cancelled turn, keeping any prose that was already streamed.
+    ///
+    /// The partial assistant message is written immediately before the
+    /// terminal `TurnEnd(Cancelled)` so it survives a reload and the UI can
+    /// render it together with the stopped marker. Empty snapshots add no
+    /// message: cancellation before the first chunk stays a bare turn end.
+    fn end_cancelled_with_partial(
+        &mut self,
+        turn: &TurnId,
+        partial: AssistantOutput,
+        started: Instant,
+    ) -> Result<(), AgentError> {
+        if partial.content.is_empty() {
+            return self.end_turn(turn, TurnEndReason::Cancelled);
+        }
+        let seq = self.session.next_seq();
+        let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.append_batch(vec![
+            SessionEvent::AssistantMessage {
+                seq,
+                at: now_rfc3339(),
+                turn: turn.clone(),
+                content: partial.content,
+                usage: partial.usage,
+                stop_reason: partial.stop_reason,
+                latency_ms: Some(latency_ms),
+            },
+            SessionEvent::TurnEnd {
+                seq: seq + 1,
+                at: now_rfc3339(),
+                turn: turn.clone(),
+                reason: TurnEndReason::Cancelled,
+            },
+        ])
     }
 }
 

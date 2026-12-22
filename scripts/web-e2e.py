@@ -2513,6 +2513,17 @@ def run_turn_delivery_e2e(
                 timeout=STEP_TIMEOUT,
                 label="slow partial text visible",
             )
+            # Wait for a repeated mock tick after the first delta so the
+            # reload check can look for a unique piece of this turn's prose.
+            smoke.wait_until(
+                lambda: re.search(
+                    r"tick \d+ partial",
+                    str(ui_js("document.body.innerText || ''")),
+                )
+                is not None,
+                timeout=STEP_TIMEOUT,
+                label="slow partial tick visible",
+            )
             sid = active_session_id()
             ui_js(
                 """(() => {
@@ -2541,6 +2552,139 @@ def run_turn_delivery_e2e(
                 "partial"
                 in str(ui_js("document.body.innerText || ''")),
                 str(ui_js("document.body.innerText || ''"))[:400],
+            )
+
+            # The cancelled turn must now have a durable AssistantMessage with
+            # the streamed partial content immediately before its terminal
+            # TurnEnd(Cancelled); otherwise a full page reload loses it.
+            stop_events = journal(sid)
+            last_stop_end = max(
+                index
+                for index, entry in enumerate(stop_events)
+                if entry.get("type") == "turn_end"
+            )
+            last_stop_start = max(
+                index
+                for index, entry in enumerate(stop_events)
+                if entry.get("type") == "turn_start"
+            )
+            stopped_assistant = (
+                stop_events[last_stop_end - 1] if last_stop_end > 0 else {}
+            )
+            stopped_assistant_text = "".join(
+                str(block.get("text", ""))
+                for block in stopped_assistant.get("content", [])
+                if isinstance(block, dict)
+            )
+            stop_body = str(ui_js("document.body.innerText || ''"))
+            visible_ticks = [
+                int(number)
+                for number in re.findall(r"tick (\d+) partial", stop_body)
+            ]
+            check(
+                "Stop: journal writes the partial AssistantMessage before TurnEnd(Cancelled) and never Completed",
+                bool(visible_ticks)
+                and stopped_assistant.get("type") == "assistant_message"
+                and f"tick {max(visible_ticks)} partial" in stopped_assistant_text
+                and stopped_assistant.get("seq", 0) + 1
+                == stop_events[last_stop_end].get("seq")
+                and stop_events[last_stop_end].get("reason") == "cancelled"
+                and not any(
+                    entry.get("type") == "turn_end"
+                    and entry.get("reason") == "completed"
+                    for entry in stop_events[last_stop_start:]
+                ),
+                {
+                    "assistant": stopped_assistant,
+                    "turn_end": stop_events[last_stop_end],
+                },
+            )
+
+            # A full page reload drops all in-memory live/partial state: the
+            # transcript must rebuild the partial answer and stopped marker
+            # from the session journal alone.
+            reload_marker = f"tick {max(visible_ticks)} partial"
+            dt.call("Page.reload", {"ignoreCache": True})
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.getElementById('next-official-shell')?.dataset.nextShell === 'ready'",
+                ),
+                timeout=LOAD_TIMEOUT,
+                label="stop reload shell ready",
+            )
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-later')?.click(); true",
+            )
+            if active_session_id() != sid:
+                ui_js(
+                    "window.__nextShellEnvironment.sessions.retain("
+                    + json.dumps(sid)
+                    + "); true"
+                )
+            smoke.wait_until(
+                lambda: active_session_id() == sid,
+                timeout=STEP_TIMEOUT,
+                label="stop reload reopens the same session",
+            )
+            smoke.wait_until(
+                lambda: reload_marker
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="reloaded persisted partial text visible",
+            )
+            smoke.wait_until(
+                lambda: "Stopped"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="reloaded stopped label visible",
+            )
+            reloaded_body = str(ui_js("document.body.innerText || ''"))
+            check(
+                "Stop: a full page reload restores the persisted partial answer once with its Stopped marker",
+                active_session_id() == sid
+                and reload_marker in reloaded_body
+                and reloaded_body.count(reload_marker) == 1
+                and "Stopped" in reloaded_body,
+                {
+                    "session": active_session_id(),
+                    "marker": reload_marker,
+                    "count": reloaded_body.count(reload_marker),
+                    "body": reloaded_body[:400],
+                },
+            )
+
+            # A new turn after the reload must still run on the same session.
+            state["mode"] = "ok"
+            _, before_reload_turn = api("GET", f"/v1/sessions/{sid}")
+            turns_before_reload = len(
+                before_reload_turn.get("turn_results") or []
+            )
+            submit_composer("after reload")
+            smoke.wait_until(
+                lambda: (
+                    len(api("GET", f"/v1/sessions/{sid}")[1].get("turn_results") or [])
+                    > turns_before_reload
+                    and (
+                        api("GET", f"/v1/sessions/{sid}")[1].get("turn_results") or []
+                    )[-1].get("reason")
+                    == "completed"
+                    and "pong from mock"
+                    in str(ui_js("document.body.innerText || ''"))
+                    and len(stop_button_snapshot()) == 0
+                ),
+                timeout=STEP_TIMEOUT,
+                label="new turn after reload completes",
+            )
+            check(
+                "Stop: a new turn after reload completes on the same session",
+                active_session_id() == sid
+                and "pong from mock"
+                in str(ui_js("document.body.innerText || ''")),
+                str(ui_js("document.body.innerText || ''"))[:300],
             )
 
             # Non-empty draft while running: a separate Stop is shown; the

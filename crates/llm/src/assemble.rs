@@ -64,6 +64,32 @@ impl BlockAssembler {
         &self.text
     }
 
+    /// Snapshot the streamed text and thinking without touching tool calls.
+    ///
+    /// A cancelled stream may contain a complete or partial tool input; the
+    /// latter is not valid JSON and must not become a committed `tool_use`.
+    /// The snapshot keeps the already streamed prose so a cancelled turn can
+    /// persist it as a partial assistant message.
+    #[must_use]
+    pub fn snapshot_partial(&self) -> AssistantOutput {
+        let mut content = Vec::new();
+        if !self.thinking.is_empty() {
+            content.push(ContentBlock::Thinking {
+                text: self.thinking.clone(),
+            });
+        }
+        if !self.text.is_empty() {
+            content.push(ContentBlock::Text {
+                text: self.text.clone(),
+            });
+        }
+        AssistantOutput {
+            content,
+            usage: self.usage,
+            stop_reason: self.stop_reason.clone(),
+        }
+    }
+
     pub fn finish(self) -> Result<AssistantOutput, LlmError> {
         let mut content = Vec::new();
 
@@ -193,5 +219,50 @@ mod tests {
 
         let error = assembler.finish().expect_err("broken json");
         assert!(matches!(error, LlmError::Protocol(_)));
+    }
+
+    #[test]
+    fn snapshot_partial_keeps_text_and_thinking_without_tools() {
+        let mut assembler = BlockAssembler::new();
+        assembler.push(StreamChunk::ThinkingDelta {
+            text: "plan".into(),
+        });
+        assembler.push(StreamChunk::TextDelta {
+            text: "partial answer".into(),
+        });
+        assembler.push(StreamChunk::ToolUseStart {
+            index: 0,
+            id: "call_1".into(),
+            name: "read".into(),
+        });
+        assembler.push(StreamChunk::ToolInputDelta {
+            index: 0,
+            json: "{\"path\":".into(),
+        });
+        assembler.push(StreamChunk::Usage {
+            usage: Usage {
+                input_tokens: 7,
+                output_tokens: 2,
+                ..Usage::default()
+            },
+        });
+
+        let partial = assembler.snapshot_partial();
+        assert_eq!(
+            partial.content,
+            vec![
+                ContentBlock::Thinking {
+                    text: "plan".into()
+                },
+                ContentBlock::text("partial answer")
+            ]
+        );
+        assert_eq!(partial.usage.input_tokens, 7);
+        assert_eq!(partial.usage.output_tokens, 2);
+        assert_eq!(partial.stop_reason, None);
+        assert!(
+            assembler.finish().is_err(),
+            "incomplete tool input is rejected"
+        );
     }
 }

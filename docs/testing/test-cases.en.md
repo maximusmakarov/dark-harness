@@ -315,7 +315,7 @@ S1 — blocker, S2 — functional gap, S3 — cosmetic/rare case).
 | WEB-06 | Deep link `?token=&plugin=` connects automatically | E | ✅ smoke |
 | WEB-07 | No console error/5xx during the scenario | E | ✅ smoke (fails on errors) |
 | WEB-08 | Keyboard accessibility of panels | E | 📋 S3 |
-| WEB-09 | Agent Stop: visible only while running, square glyph, localized aria-label/tooltip (ru/en), focus, `POST /v1/sessions/{id}/cancel`, double Escape; idle → hidden; partial answer and draft preserved; a new turn after cancel works; React `/` and Leptos `/legacy` | E | ✅ `web-e2e.py` (E/F sections: primary + separate Stop, en/ru, legacy) |
+| WEB-09 | Agent Stop: visible only while running, square glyph, localized aria-label/tooltip (ru/en), focus, `POST /v1/sessions/{id}/cancel`, double Escape; idle → hidden; partial answer and draft preserved; the partial is journaled before `TurnEnd(Cancelled)` and after a full page reload remains together with the localized stopped marker; a new turn after cancel and after reload works; React `/` and Leptos `/legacy` | E | ✅ `web-e2e.py` (E/F sections: primary + separate Stop, en/ru, legacy, full reload) |
 
 ## sandbox
 

@@ -26,6 +26,31 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Persist the partial assistant answer on Stop (2026-12-22)
+
+- `BlockAssembler::snapshot_partial` (`dshr-llm`) snapshots already received
+  text/thinking chunks and usage without unfinished tool calls: an invalid
+  partial tool input never becomes a journaled `AssistantMessage`.
+- `dshr-agent` handles every cancel exit after chunks arrived (mid-stream
+  `Err(Cancelled)`, the fence after the ordinary stream ends, the final-prose
+  stream and its fence) by writing an `AssistantMessage` with the partial
+  content before the final `TurnEnd(Cancelled)`; an empty snapshot adds no
+  message, a tool flow keeps its already recorded `AssistantMessage` with
+  `tool_use` without a duplicate, a cancelled turn never writes `Completed`,
+  and seq/usage stay consistent. After reopen/`derive_messages` the partial
+  remains in history.
+- The official React shell no longer synthesizes a live partial when the
+  journal already has an `assistant/message` for that turn (the fallback for
+  older journals stays), so Stop does not duplicate the answer and a full
+  reload restores the partial and the localized Stopped marker from the
+  journal.
+- `scripts/web-e2e.py`: the Stop scenario checks `assistant_message` before
+  `turn_end(cancelled)`, a full `Page.reload` restoring partial and Stopped,
+  no duplicate, and a new successful turn after reload. Agent unit tests now
+  cover mid-stream cancel, cancel without chunks, tool-flow without
+  duplicates and the final-prose fence; `docs/ARCHITECTURE*.md` and
+  `docs/testing/test-cases*.md` were updated.
+
 ### Agent Stop button, web-e2e and DSH API profile guard (2026-12-22)
 
 - The official React shell (`/` and desktop) now publishes the live `running`

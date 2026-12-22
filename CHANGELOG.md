@@ -26,6 +26,29 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Сохранение частичного ответа ассистента при Stop (2026-12-22)
+
+- `BlockAssembler::snapshot_partial` (`dshr-llm`) снимает уже полученные
+  text/thinking chunks и usage, но не незавершённые tool calls: невалидный
+  частичный tool input не попадает в журнал как `AssistantMessage`.
+- `dshr-agent` на всех cancel-exits после появления chunks (mid-stream
+  `Err(Cancelled)`, fence после конца обычного потока, final-prose stream и
+  его fence) пишет `AssistantMessage` с partial content перед последним
+  `TurnEnd(Cancelled)`; пустой snapshot сообщение не добавляет, tool-flow
+  сохраняет уже записанный `AssistantMessage` с `tool_use` без дубля,
+  `Completed` для отменённого хода не пишется, seq и usage последовательны.
+  После reopen/`derive_messages` partial остаётся в истории.
+- Официальный React shell перестаёт синтезировать live-partial, если журнал
+  уже содержит `assistant/message` этого хода (fallback для старых журналов
+  сохранён), поэтому Stop больше не дублирует ответ, а полная перезагрузка
+  восстанавливает partial и Stopped/Остановлено из журнала.
+- `scripts/web-e2e.py`: Stop-сценарий проверяет `assistant_message` перед
+  `turn_end(cancelled)`, полный `Page.reload` с восстановлением partial и
+  Stopped, отсутствие дубля и новый успешный ход после reload. Добавлены
+  agent unit-тесты на mid-stream cancel, cancel без chunks, tool-flow без
+  дублей и final-prose fence; `docs/ARCHITECTURE*.md` и
+  `docs/testing/test-cases*.md` обновлены.
+
 ### Кнопка Stop агента, web-e2e и страховка DSH API-профилей (2026-12-22)
 
 - Официальный React shell (`/` и desktop) теперь публикует живой `running` в

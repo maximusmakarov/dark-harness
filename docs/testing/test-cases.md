@@ -316,7 +316,7 @@ S1 — блокер, S2 — функциональный пробел, S3 — к
 | WEB-06 | Deep link `?token=&plugin=` подключается автоматически | E | ✅ smoke |
 | WEB-07 | Нет console error/5xx во время сценария | E | ✅ smoke (падает на ошибках) |
 | WEB-08 | Клавиатурная доступность панелей | E | 📋 S3 |
-| WEB-09 | Stop агента: видима только при running, квадратный глиф, локализованные aria-label/tooltip (ru/en), фокус, `POST /v1/sessions/{id}/cancel`, double-Escape; idle → скрыта; частичный ответ и черновик сохранены; новый ход после cancel работает; React `/` и Leptos `/legacy` | E | ✅ `web-e2e.py` (E/F разделы: primary + отдельная Stop, en/ru, legacy) |
+| WEB-09 | Stop агента: видима только при running, квадратный глиф, локализованные aria-label/tooltip (ru/en), фокус, `POST /v1/sessions/{id}/cancel`, double-Escape; idle → скрыта; частичный ответ и черновик сохранены; partial записан в журнал перед `TurnEnd(Cancelled)` и после полной перезагрузки страницы остаётся вместе с Stopped/Остановлено; новый ход после cancel и после reload работает; React `/` и Leptos `/legacy` | E | ✅ `web-e2e.py` (E/F разделы: primary + отдельная Stop, en/ru, legacy, full reload) |
 
 ## sandbox
 

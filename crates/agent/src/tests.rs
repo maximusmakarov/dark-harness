@@ -2204,6 +2204,13 @@ impl LlmProvider for CancelBeforeCommitProvider {
             Ok(StreamChunk::TextDelta {
                 text: "complete answer".into(),
             }),
+            Ok(StreamChunk::Usage {
+                usage: Usage {
+                    input_tokens: 5,
+                    output_tokens: 2,
+                    ..Usage::default()
+                },
+            }),
             Ok(StreamChunk::Done {
                 stop_reason: StopReason::EndTurn,
             }),
@@ -2258,5 +2265,763 @@ async fn a_cancel_before_the_completed_commit_records_cancelled_not_completed() 
             ..
         }
     )));
+    let partials: Vec<(&Vec<ContentBlock>, &Usage)> = reopened
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::AssistantMessage { content, usage, .. } => Some((content, usage)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        partials.len(),
+        1,
+        "the completed-then-cancelled answer is kept once"
+    );
+    assert_eq!(partials[0].0, &vec![ContentBlock::text("complete answer")]);
+    assert_eq!(partials[0].1.input_tokens, 5);
+    assert_eq!(partials[0].1.output_tokens, 2);
     assert!(reopened.is_complete());
+}
+
+/// Streams prose and thinking plus a broken tool input, then reports the
+/// provider's cancellation error mid-stream.
+struct MidStreamCancelProvider {
+    cancel: CancellationToken,
+}
+
+#[async_trait]
+impl LlmProvider for MidStreamCancelProvider {
+    fn name(&self) -> &str {
+        "mid-stream-cancel"
+    }
+
+    fn model(&self) -> &str {
+        "mid-stream-cancel-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        self.cancel.cancel();
+        Ok(Box::pin(futures_util::stream::iter(vec![
+            Ok(StreamChunk::Start {
+                model: "mid-stream-cancel-model".into(),
+            }),
+            Ok(StreamChunk::ThinkingDelta {
+                text: "plan".into(),
+            }),
+            Ok(StreamChunk::TextDelta {
+                text: "partial answer".into(),
+            }),
+            Ok(StreamChunk::Usage {
+                usage: Usage {
+                    input_tokens: 9,
+                    output_tokens: 2,
+                    ..Usage::default()
+                },
+            }),
+            Ok(StreamChunk::ToolUseStart {
+                index: 0,
+                id: "call_broken".into(),
+                name: "read".into(),
+            }),
+            Ok(StreamChunk::ToolInputDelta {
+                index: 0,
+                json: "{\"path\":".into(),
+            }),
+            Err(LlmError::Cancelled),
+        ])))
+    }
+}
+
+#[tokio::test]
+async fn mid_stream_cancel_persists_partial_message_before_turn_end() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let cancel = CancellationToken::new();
+    let mut agent = Agent::new(
+        Arc::new(MidStreamCancelProvider {
+            cancel: cancel.clone(),
+        }),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            system_prompt: "test".into(),
+            max_parallel_tools: 8,
+            max_steps: 2,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let session_id = agent.session().header.id.clone();
+    let result = agent.run_turn("answer me", cancel, &NullObserver).await;
+    assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
+
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    let last_two: Vec<&SessionEvent> = reopened.events.iter().rev().take(2).collect();
+    let SessionEvent::AssistantMessage {
+        content,
+        usage,
+        stop_reason,
+        latency_ms,
+        ..
+    } = last_two[1]
+    else {
+        panic!("expected an assistant message before turn_end: {last_two:?}");
+    };
+    assert_eq!(
+        content,
+        &vec![
+            ContentBlock::Thinking {
+                text: "plan".into()
+            },
+            ContentBlock::text("partial answer")
+        ],
+        "text and thinking survive; the incomplete tool_use does not"
+    );
+    assert_eq!(usage.input_tokens, 9);
+    assert_eq!(usage.output_tokens, 2);
+    assert_eq!(*stop_reason, None);
+    assert!(latency_ms.is_some());
+    assert!(matches!(
+        last_two[0],
+        SessionEvent::TurnEnd {
+            reason: TurnEndReason::Cancelled,
+            ..
+        }
+    ));
+    assert!(!reopened.events.iter().any(|event| matches!(
+        event,
+        SessionEvent::TurnEnd {
+            reason: TurnEndReason::Completed,
+            ..
+        }
+    )));
+    let seqs: Vec<u64> = reopened.events.iter().map(SessionEvent::seq).collect();
+    assert_eq!(seqs, (1..=seqs.len() as u64).collect::<Vec<_>>());
+
+    let messages = reopened.derive_messages();
+    let last = messages.last().expect("derived assistant reply");
+    assert_eq!(last.role, dshr_llm::Role::Assistant);
+    assert_eq!(
+        last.content,
+        vec![
+            ContentBlock::Thinking {
+                text: "plan".into()
+            },
+            ContentBlock::text("partial answer")
+        ]
+    );
+}
+
+/// Streams no content at all before reporting cancellation.
+struct CancelBeforeFirstChunkProvider {
+    cancel: CancellationToken,
+}
+
+#[async_trait]
+impl LlmProvider for CancelBeforeFirstChunkProvider {
+    fn name(&self) -> &str {
+        "cancel-empty"
+    }
+
+    fn model(&self) -> &str {
+        "cancel-empty-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        self.cancel.cancel();
+        Ok(Box::pin(futures_util::stream::iter(vec![
+            Ok(StreamChunk::Start {
+                model: "cancel-empty-model".into(),
+            }),
+            Err(LlmError::Cancelled),
+        ])))
+    }
+}
+
+#[tokio::test]
+async fn cancel_before_any_chunk_adds_no_empty_assistant_message() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let cancel = CancellationToken::new();
+    let mut agent = Agent::new(
+        Arc::new(CancelBeforeFirstChunkProvider {
+            cancel: cancel.clone(),
+        }),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            system_prompt: "test".into(),
+            max_parallel_tools: 8,
+            max_steps: 2,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let session_id = agent.session().header.id.clone();
+    let result = agent.run_turn("answer me", cancel, &NullObserver).await;
+    assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
+
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    assert!(
+        !reopened
+            .events
+            .iter()
+            .any(|event| matches!(event, SessionEvent::AssistantMessage { .. })),
+        "cancellation before the first chunk must not journal an empty assistant message"
+    );
+    assert!(matches!(
+        reopened.events.last(),
+        Some(SessionEvent::TurnEnd {
+            reason: TurnEndReason::Cancelled,
+            ..
+        })
+    ));
+    assert_eq!(
+        reopened
+            .derive_messages()
+            .iter()
+            .filter(|message| message.role == dshr_llm::Role::Assistant)
+            .count(),
+        0
+    );
+    assert!(reopened.is_complete());
+}
+
+/// Emits a valid tool call and cancels the token before the tool loop starts.
+struct CancelledToolFlowProvider {
+    cancel: CancellationToken,
+}
+
+#[async_trait]
+impl LlmProvider for CancelledToolFlowProvider {
+    fn name(&self) -> &str {
+        "cancel-tool-flow"
+    }
+
+    fn model(&self) -> &str {
+        "cancel-tool-flow-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        self.cancel.cancel();
+        Ok(Box::pin(futures_util::stream::iter(vec![
+            Ok(StreamChunk::Start {
+                model: "cancel-tool-flow-model".into(),
+            }),
+            Ok(StreamChunk::TextDelta {
+                text: "calling a tool".into(),
+            }),
+            Ok(StreamChunk::ToolUseStart {
+                index: 0,
+                id: "call_1".into(),
+                name: "read".into(),
+            }),
+            Ok(StreamChunk::ToolInputDelta {
+                index: 0,
+                json: json!({"path": "Cargo.toml"}).to_string(),
+            }),
+            Ok(StreamChunk::Done {
+                stop_reason: StopReason::ToolUse,
+            }),
+        ])))
+    }
+}
+
+#[tokio::test]
+async fn cancelled_tool_flow_keeps_a_single_assistant_tool_use_message() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let cancel = CancellationToken::new();
+    let mut agent = Agent::new(
+        Arc::new(CancelledToolFlowProvider {
+            cancel: cancel.clone(),
+        }),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            system_prompt: "test".into(),
+            max_parallel_tools: 8,
+            max_steps: 2,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let session_id = agent.session().header.id.clone();
+    let result = agent.run_turn("read it", cancel, &NullObserver).await;
+    assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
+
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    let assistant_messages: Vec<&SessionEvent> = reopened
+        .events
+        .iter()
+        .filter(|event| matches!(event, SessionEvent::AssistantMessage { .. }))
+        .collect();
+    assert_eq!(
+        assistant_messages.len(),
+        1,
+        "the tool-flow assistant message must not be duplicated"
+    );
+    let SessionEvent::AssistantMessage { content, .. } = assistant_messages[0] else {
+        unreachable!();
+    };
+    assert_eq!(
+        content,
+        &vec![
+            ContentBlock::text("calling a tool"),
+            ContentBlock::ToolUse {
+                id: "call_1".into(),
+                name: "read".into(),
+                input: json!({"path": "Cargo.toml"}),
+            }
+        ]
+    );
+    let kinds: Vec<&str> = reopened.events.iter().map(SessionEvent::kind).collect();
+    assert!(kinds.contains(&"tool_result"), "{kinds:?}");
+    assert!(matches!(
+        reopened.events.last(),
+        Some(SessionEvent::TurnEnd {
+            reason: TurnEndReason::Cancelled,
+            ..
+        })
+    ));
+    assert!(!reopened.events.iter().any(|event| matches!(
+        event,
+        SessionEvent::TurnEnd {
+            reason: TurnEndReason::Completed,
+            ..
+        }
+    )));
+}
+
+/// A tool-only step followed by an empty answer triggers the final-prose
+/// request; the prose response streams text and cancels at the commit fence.
+struct FinalProseCancelBeforeCommitProvider {
+    calls: std::sync::atomic::AtomicUsize,
+    cancel: CancellationToken,
+}
+
+#[async_trait]
+impl LlmProvider for FinalProseCancelBeforeCommitProvider {
+    fn name(&self) -> &str {
+        "final-prose-cancel"
+    }
+
+    fn model(&self) -> &str {
+        "final-prose-cancel-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match call {
+            0 => Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "final-prose-cancel-model".into(),
+                }),
+                Ok(StreamChunk::ToolUseStart {
+                    index: 0,
+                    id: "call_1".into(),
+                    name: "todo".into(),
+                }),
+                Ok(StreamChunk::ToolInputDelta {
+                    index: 0,
+                    json: json!({"items": [{"content": "x", "status": "pending"}]}).to_string(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::ToolUse,
+                }),
+            ]))),
+            1 => Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "final-prose-cancel-model".into(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::EndTurn,
+                }),
+            ]))),
+            _ => {
+                self.cancel.cancel();
+                Ok(Box::pin(futures_util::stream::iter(vec![
+                    Ok(StreamChunk::Start {
+                        model: "final-prose-cancel-model".into(),
+                    }),
+                    Ok(StreamChunk::ThinkingDelta {
+                        text: "compose".into(),
+                    }),
+                    Ok(StreamChunk::TextDelta {
+                        text: "final partial prose".into(),
+                    }),
+                    Ok(StreamChunk::Usage {
+                        usage: Usage {
+                            input_tokens: 11,
+                            output_tokens: 3,
+                            ..Usage::default()
+                        },
+                    }),
+                    Ok(StreamChunk::Done {
+                        stop_reason: StopReason::EndTurn,
+                    }),
+                ])))
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn cancel_after_final_prose_stream_persists_partial_before_turn_end() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+    let session = session(&store);
+    let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+    let cancel = CancellationToken::new();
+    let provider = Arc::new(FinalProseCancelBeforeCommitProvider {
+        calls: std::sync::atomic::AtomicUsize::new(0),
+        cancel: cancel.clone(),
+    });
+    let mut agent = Agent::new(
+        provider.clone(),
+        Arc::new(ToolRegistry::with_builtin()),
+        Arc::clone(&store),
+        session,
+        policy,
+        AgentConfig {
+            system_prompt: "test".into(),
+            max_parallel_tools: 8,
+            max_steps: 4,
+            max_tokens: 64,
+            output_limit: 30_000,
+            compaction: None,
+            budget: None,
+        },
+    );
+    let session_id = agent.session().header.id.clone();
+    let result = agent.run_turn("do the work", cancel, &NullObserver).await;
+    assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
+    assert_eq!(
+        provider.calls.load(std::sync::atomic::Ordering::SeqCst),
+        3,
+        "the final-prose request was issued"
+    );
+
+    let reopened = store.open(session_id.as_str()).expect("reopen");
+    let kinds: Vec<&str> = reopened.events.iter().map(SessionEvent::kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            "session_created",
+            "turn_start",
+            "user_message",
+            "assistant_message",
+            "tool_result",
+            "assistant_message",
+            "turn_end"
+        ],
+        "{kinds:?}"
+    );
+    let last_two: Vec<&SessionEvent> = reopened.events.iter().rev().take(2).collect();
+    let SessionEvent::AssistantMessage { content, usage, .. } = last_two[1] else {
+        panic!("expected the final-prose partial before turn_end");
+    };
+    assert_eq!(
+        content,
+        &vec![
+            ContentBlock::Thinking {
+                text: "compose".into()
+            },
+            ContentBlock::text("final partial prose")
+        ]
+    );
+    assert_eq!(usage.input_tokens, 11);
+    assert_eq!(usage.output_tokens, 3);
+    assert!(matches!(
+        last_two[0],
+        SessionEvent::TurnEnd {
+            reason: TurnEndReason::Cancelled,
+            ..
+        }
+    ));
+    assert!(!reopened.events.iter().any(|event| matches!(
+        event,
+        SessionEvent::TurnEnd {
+            reason: TurnEndReason::Completed,
+            ..
+        }
+    )));
+    let seqs: Vec<u64> = reopened.events.iter().map(SessionEvent::seq).collect();
+    assert_eq!(seqs, (1..=seqs.len() as u64).collect::<Vec<_>>());
+    let messages = reopened.derive_messages();
+    let last = messages.last().expect("derived partial");
+    assert_eq!(last.role, dshr_llm::Role::Assistant);
+    assert!(
+        last.content
+            .contains(&ContentBlock::text("final partial prose"))
+    );
+}
+
+#[derive(Clone, Copy, Debug)]
+enum MissingFinalContent {
+    /// The final-prose request future itself returns `Cancelled`.
+    Setup,
+    /// The stream starts, then reports `Cancelled` before any chunk.
+    Stream,
+    /// The stream ends with no content and the cancel lands at the fence.
+    Fence,
+}
+
+/// `todo` tool step -> a completed ordinary answer that only carries thinking
+/// -> the final-prose request is cancelled before producing any content.
+struct ThinkingOnlyFinalProseCancelProvider {
+    calls: std::sync::atomic::AtomicUsize,
+    cancel: CancellationToken,
+    mode: MissingFinalContent,
+}
+
+#[async_trait]
+impl LlmProvider for ThinkingOnlyFinalProseCancelProvider {
+    fn name(&self) -> &str {
+        "thinking-only-final-cancel"
+    }
+
+    fn model(&self) -> &str {
+        "thinking-only-final-cancel-model"
+    }
+
+    fn capabilities(&self) -> dshr_llm::Capabilities {
+        Default::default()
+    }
+
+    async fn stream(
+        &self,
+        _request: Request,
+        _cancel: CancellationToken,
+    ) -> Result<dshr_llm::ChunkStream, LlmError> {
+        let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match call {
+            0 => Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "thinking-only-final-cancel-model".into(),
+                }),
+                Ok(StreamChunk::ToolUseStart {
+                    index: 0,
+                    id: "call_1".into(),
+                    name: "todo".into(),
+                }),
+                Ok(StreamChunk::ToolInputDelta {
+                    index: 0,
+                    json: json!({"items": [{"content": "x", "status": "pending"}]}).to_string(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::ToolUse,
+                }),
+            ]))),
+            1 => Ok(Box::pin(futures_util::stream::iter(vec![
+                Ok(StreamChunk::Start {
+                    model: "thinking-only-final-cancel-model".into(),
+                }),
+                Ok(StreamChunk::ThinkingDelta {
+                    text: "consider the work".into(),
+                }),
+                Ok(StreamChunk::Usage {
+                    usage: Usage {
+                        input_tokens: 7,
+                        output_tokens: 2,
+                        ..Usage::default()
+                    },
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: StopReason::EndTurn,
+                }),
+            ]))),
+            _ => {
+                self.cancel.cancel();
+                match self.mode {
+                    MissingFinalContent::Setup => Err(LlmError::Cancelled),
+                    MissingFinalContent::Stream => Ok(Box::pin(futures_util::stream::iter(vec![
+                        Ok(StreamChunk::Start {
+                            model: "thinking-only-final-cancel-model".into(),
+                        }),
+                        Err(LlmError::Cancelled),
+                    ]))),
+                    MissingFinalContent::Fence => Ok(Box::pin(futures_util::stream::iter(vec![
+                        Ok(StreamChunk::Start {
+                            model: "thinking-only-final-cancel-model".into(),
+                        }),
+                        Ok(StreamChunk::Done {
+                            stop_reason: StopReason::EndTurn,
+                        }),
+                    ]))),
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn cancel_before_final_prose_content_keeps_the_ordinary_thinking_partial() {
+    for mode in [
+        MissingFinalContent::Setup,
+        MissingFinalContent::Stream,
+        MissingFinalContent::Fence,
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Arc::new(SessionStore::new(dir.path().join("sessions")));
+        let session = session(&store);
+        let policy = policy(&dir, PermissionMode::DangerFull, Arc::new(AutoApprover));
+        let cancel = CancellationToken::new();
+        let provider = Arc::new(ThinkingOnlyFinalProseCancelProvider {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            cancel: cancel.clone(),
+            mode,
+        });
+        let mut agent = Agent::new(
+            provider.clone(),
+            Arc::new(ToolRegistry::with_builtin()),
+            Arc::clone(&store),
+            session,
+            policy,
+            AgentConfig {
+                system_prompt: "test".into(),
+                max_parallel_tools: 8,
+                max_steps: 4,
+                max_tokens: 64,
+                output_limit: 30_000,
+                compaction: None,
+                budget: None,
+            },
+        );
+        let session_id = agent.session().header.id.clone();
+        let result = agent.run_turn("do the work", cancel, &NullObserver).await;
+        assert!(
+            matches!(result, Err(AgentError::Cancelled)),
+            "{mode:?}: {result:?}"
+        );
+        assert_eq!(
+            provider.calls.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "{mode:?}: the final-prose request was issued"
+        );
+
+        let reopened = store.open(session_id.as_str()).expect("reopen");
+        let kinds: Vec<&str> = reopened.events.iter().map(SessionEvent::kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                "session_created",
+                "turn_start",
+                "user_message",
+                "assistant_message",
+                "tool_result",
+                "assistant_message",
+                "turn_end"
+            ],
+            "{mode:?}: {kinds:?}"
+        );
+        let last_two: Vec<&SessionEvent> = reopened.events.iter().rev().take(2).collect();
+        let SessionEvent::AssistantMessage { content, usage, .. } = last_two[1] else {
+            panic!("{mode:?}: expected the ordinary thinking partial before turn_end");
+        };
+        assert_eq!(
+            content,
+            &vec![ContentBlock::Thinking {
+                text: "consider the work".into()
+            }],
+            "{mode:?}: the empty final snapshot must fall back to the saved thinking partial"
+        );
+        assert_eq!(usage.input_tokens, 7, "{mode:?}");
+        assert_eq!(usage.output_tokens, 2, "{mode:?}");
+        let thinking_messages = reopened
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    SessionEvent::AssistantMessage { content, .. }
+                        if content
+                            == &vec![ContentBlock::Thinking {
+                                text: "consider the work".into()
+                            }]
+                )
+            })
+            .count();
+        assert_eq!(
+            thinking_messages, 1,
+            "{mode:?}: the thinking partial is persisted exactly once"
+        );
+        assert!(
+            matches!(
+                last_two[0],
+                SessionEvent::TurnEnd {
+                    reason: TurnEndReason::Cancelled,
+                    ..
+                }
+            ),
+            "{mode:?}: {last_two:?}"
+        );
+        assert!(
+            !reopened.events.iter().any(|event| matches!(
+                event,
+                SessionEvent::TurnEnd {
+                    reason: TurnEndReason::Completed,
+                    ..
+                }
+            )),
+            "{mode:?}: no Completed terminal may be committed for a cancelled turn"
+        );
+        let seqs: Vec<u64> = reopened.events.iter().map(SessionEvent::seq).collect();
+        assert_eq!(
+            seqs,
+            (1..=seqs.len() as u64).collect::<Vec<_>>(),
+            "{mode:?}: seqs must stay contiguous"
+        );
+    }
 }

@@ -178,7 +178,7 @@ pub trait LlmAdapter: Send + Sync {
 
 - Аутентификация: два режима — account-токен продукта (`x-dsh-auth-token`, `POST /anthropic/v1/messages`) и API-key (`x-api-key`/Bearer). Каталог моделей — `GET /models` с тем же auth, TTL-кэш, fallback на встроенный список.
 - Ретраи: только идемпотентные ошибки (429/5xx/обрыв до первого токена), экспоненциальный backoff с jitter, лимит.
-- Отмена: `CancellationToken` + `select!`; после отмены не пишем частичное сообщение в журнал (только `assistant/attempt` при необходимости).
+- Отмена: `CancellationToken` + `select!`; если до отмены уже пришли text/thinking chunks, `BlockAssembler::snapshot_partial` сохраняет их как `AssistantMessage` перед `TurnEnd(Cancelled)` (незавершённые `tool_use` не входят), чтобы partial пережил reload; отмена до первого chunk сообщение не пишет.
 - `Usage`: prompt/completion/cached/reasoning токены — в событие для метрик и compaction.
 
 ---
@@ -286,7 +286,7 @@ pub async fn run_turn(&self, inputs: Vec<Input>) -> Result<TurnOutcome> {
 
 ### 6.3. Отмена и ошибки
 
-- Отмена пользователем → `turn/end{reason: cancelled}`; частичный ассистентский ответ сохраняется как `assistant/attempt`, не как сообщение.
+- Отмена пользователем → `AssistantMessage` с уже полученными text/thinking (и накопленным usage) перед последним `TurnEnd{reason: cancelled}`; пустой partial не пишется, а в tool-flow уже записанный `AssistantMessage` с `tool_use` не дублируется. `Completed` для отменённого хода не пишется; partial сохраняется после reload.
 - Ошибка инструмента → `tool/result{is_error: true}` и продолжение (модель решает).
 - Ошибка провайдера после начала стрима → `assistant/attempt`, ретрай только по политике.
 - Паника инструмента перехватывается (`catch_unwind` в границе задачи) и превращается в ошибку результата.

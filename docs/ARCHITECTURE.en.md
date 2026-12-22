@@ -178,7 +178,7 @@ pub trait LlmAdapter: Send + Sync {
 
 - Authentication: two modes — the product's account token (`x-dsh-auth-token`, `POST /anthropic/v1/messages`) and API-key (`x-api-key`/Bearer). Model catalog — `GET /models` with the same auth, TTL cache, fallback to the built-in list.
 - Retries: only idempotent errors (429/5xx/disconnect before the first token), exponential backoff with jitter, a limit.
-- Cancellation: `CancellationToken` + `select!`; after cancellation we do not write a partial message to the journal (only `assistant/attempt` if needed).
+- Cancellation: `CancellationToken` + `select!`; once text/thinking chunks have arrived, `BlockAssembler::snapshot_partial` persists them as an `AssistantMessage` before `TurnEnd(Cancelled)` (incomplete `tool_use` blocks are excluded) so the partial survives a reload; cancellation before the first chunk writes no message.
 - `Usage`: prompt/completion/cached/reasoning tokens — into the event for metrics and compaction.
 
 ---
@@ -286,7 +286,7 @@ pub async fn run_turn(&self, inputs: Vec<Input>) -> Result<TurnOutcome> {
 
 ### 6.3. Cancellation and errors
 
-- User cancellation → `turn/end{reason: cancelled}`; a partial assistant response is saved as `assistant/attempt`, not as a message.
+- User cancellation → an `AssistantMessage` with the already received text/thinking (and accumulated usage) before the final `TurnEnd{reason: cancelled}`; an empty partial is not written, and in a tool flow the already recorded `AssistantMessage` with `tool_use` is not duplicated. A cancelled turn never writes `Completed`; the partial survives a reload.
 - Tool error → `tool/result{is_error: true}` and continue (the model decides).
 - Provider error after the stream starts → `assistant/attempt`, retry only per policy.
 - A tool panic is caught (`catch_unwind` at the task boundary) and turned into a result error.

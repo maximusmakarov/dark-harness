@@ -8086,10 +8086,10 @@
       if (eventSources[id]) eventSources[id].set(next);
     }
     var liveTurns = {};
-    // A cancelled turn keeps its streamed text in the UI even though the
-    // journal for an aborted turn has no assistant message yet. Remember the
-    // partial text and re-inject it before that turn's end when the transcript
-    // is rebuilt from the session detail.
+    // Remember the streamed text of a cancelled turn as a fallback for older
+    // journals (or a detail fetched before the cancel commit is visible).
+    // buildTranscriptWindow only re-injects it when the aborted turn has no
+    // journal assistant message, so the persisted partial is not duplicated.
     var partialTurns = {};
     function retainPartial(id) {
       var state = liveTurns[id];
@@ -8706,10 +8706,20 @@
       }
     }
     if (partial && typeof partial.text === "string" && partial.text.trim() !== "") {
-      // The cancelled turn has user/message + turn/end in the journal but no
-      // assistant message because the provider stream was aborted. Put the
-      // streamed partial answer before its aborted turn/end so the official
-      // chat renders it together with the stopped marker.
+      // Newer journals persist the streamed partial as a real
+      // AssistantMessage before TurnEnd(Cancelled); that message was already
+      // mapped above. Only synthesize a partial answer when the journal for
+      // this aborted turn has no assistant message at all (older journals,
+      // or a transcript fetched before the cancel commit became visible).
+      var partialInJournal = events.some(function (entry) {
+        var je = entry && entry.event;
+        return (
+          je &&
+          je.type === "assistant/message" &&
+          je.data &&
+          je.data.turn === partial.turn
+        );
+      });
       var partialEnd = -1;
       var partialAborted = false;
       for (var pi = 0; pi < events.length; pi += 1) {
@@ -8726,7 +8736,7 @@
           break;
         }
       }
-      if (partialEnd >= 0 && partialAborted) {
+      if (partialEnd >= 0 && partialAborted && !partialInJournal) {
         events.splice(partialEnd, 0, {
           event: {
             type: "assistant/message",

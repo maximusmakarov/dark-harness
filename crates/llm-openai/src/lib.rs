@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use async_stream::stream;
 use dshr_llm::{
-    AttemptCallback, AttemptEvent, Capabilities, ChunkStream, ContentBlock, LlmError, LlmProvider,
-    Request, RetryCode, RetryMode, RetryPlan, Role, SseDecoder, SseEvent, StopReason, StreamChunk,
-    Usage, DEFAULT_ATTEMPT_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT, duration_ms, unix_ms_now,
+    AttemptCallback, AttemptEvent, Capabilities, ChunkStream, ContentBlock,
+    DEFAULT_ATTEMPT_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT, LlmError, LlmProvider, Request,
+    RetryCode, RetryMode, RetryPlan, Role, SseDecoder, SseEvent, StopReason, StreamChunk, Usage,
+    duration_ms, unix_ms_now,
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -104,10 +105,7 @@ impl OpenAiProvider {
         Ok(Self {
             client,
             config,
-            attempt_timeout: env_duration(
-                "DSHR_LLM_ATTEMPT_TIMEOUT_MS",
-                DEFAULT_ATTEMPT_TIMEOUT,
-            ),
+            attempt_timeout: env_duration("DSHR_LLM_ATTEMPT_TIMEOUT_MS", DEFAULT_ATTEMPT_TIMEOUT),
             stream_idle_timeout: env_duration(
                 "DSHR_LLM_STREAM_IDLE_TIMEOUT_MS",
                 DEFAULT_STREAM_IDLE_TIMEOUT,
@@ -117,7 +115,11 @@ impl OpenAiProvider {
 
     /// Overrides the two bounded waits (tests, embeddings, e2e stands).
     #[must_use]
-    pub fn with_timeouts(mut self, attempt_timeout: Duration, stream_idle_timeout: Duration) -> Self {
+    pub fn with_timeouts(
+        mut self,
+        attempt_timeout: Duration,
+        stream_idle_timeout: Duration,
+    ) -> Self {
         self.attempt_timeout = attempt_timeout.max(Duration::from_millis(1));
         self.stream_idle_timeout = stream_idle_timeout.max(Duration::from_millis(1));
         self

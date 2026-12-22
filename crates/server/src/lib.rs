@@ -10,8 +10,8 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 mod agent_presets;
-mod chat_import;
 mod auth;
+mod chat_import;
 mod config_forms;
 mod errors;
 mod fs_api;
@@ -699,11 +699,26 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/agent-presets/composed", get(agent_presets::composed))
         .route("/v1/agent-presets/select", post(agent_presets::select))
         .route("/v1/agent-presets/creator", post(agent_presets::creator))
-        .route("/v1/remote-connection/state", get(remote_connection::get_state))
-        .route("/v1/remote-connection/qr", post(remote_connection::create_qr))
-        .route("/v1/remote-connection/qr/cancel", post(remote_connection::cancel_qr))
-        .route("/v1/remote-connection/request", post(remote_connection::request_pairing))
-        .route("/v1/remote-connection/pairing/decide", post(remote_connection::decide_pairing))
+        .route(
+            "/v1/remote-connection/state",
+            get(remote_connection::get_state),
+        )
+        .route(
+            "/v1/remote-connection/qr",
+            post(remote_connection::create_qr),
+        )
+        .route(
+            "/v1/remote-connection/qr/cancel",
+            post(remote_connection::cancel_qr),
+        )
+        .route(
+            "/v1/remote-connection/request",
+            post(remote_connection::request_pairing),
+        )
+        .route(
+            "/v1/remote-connection/pairing/decide",
+            post(remote_connection::decide_pairing),
+        )
         .route(
             "/v1/remote-connection/devices/{id}",
             axum::routing::delete(remote_connection::remove_device),
@@ -712,7 +727,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/settings/update", post(host_settings::post_update))
         .route("/v1/settings/replace", post(host_settings::post_replace))
         .route("/v1/settings/mutate", post(host_settings::post_mutate))
-        .route("/v1/settings/open-document", post(host_settings::open_document))
+        .route(
+            "/v1/settings/open-document",
+            post(host_settings::open_document),
+        )
         .route(
             "/v1/internal/session-snapshot",
             get(sessions_api::internal_session_snapshot),
@@ -741,20 +759,17 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/plugins/remove", post(plugin_registry::remove_plugin))
         .route("/v1/plugins/update", post(plugin_registry::update_plugin))
         .route("/v1/plugins/updates", get(plugin_registry::plugin_updates))
-        .route(
-            "/v1/deepseek-chat-import/limits",
-            get(chat_import::limits),
-        )
-        .route(
-            "/v1/deepseek-chat-import/upload",
-            post(chat_import::upload),
-        )
+        .route("/v1/deepseek-chat-import/limits", get(chat_import::limits))
+        .route("/v1/deepseek-chat-import/upload", post(chat_import::upload))
         .route(
             "/v1/deepseek-chat-import/account",
             post(chat_import::account),
         )
         .route("/v1/desktop/update", get(settings_api::desktop_update))
-        .route("/v1/desktop/channel", post(settings_api::set_desktop_channel))
+        .route(
+            "/v1/desktop/channel",
+            post(settings_api::set_desktop_channel),
+        )
         .route(
             "/v1/desktop/unlock-nightly",
             post(settings_api::unlock_desktop_nightly),
@@ -762,13 +777,19 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/workspace/file", get(fs_api::workspace_file))
         .route("/v1/workspace-files/stat", get(fs_api::workspace_file_stat))
         .route("/v1/workspace-files/read", get(fs_api::workspace_file_read))
-        .route("/v1/workspace-files/bytes", get(fs_api::workspace_file_bytes))
+        .route(
+            "/v1/workspace-files/bytes",
+            get(fs_api::workspace_file_bytes),
+        )
         .route("/v1/workspace-files/list", get(fs_api::workspace_file_list))
         .route(
             "/v1/workspace-files/changes",
             get(fs_api::workspace_file_changes),
         )
-        .route("/v1/workspace-files/office", get(fs_api::workspace_file_office))
+        .route(
+            "/v1/workspace-files/office",
+            get(fs_api::workspace_file_office),
+        )
         .route(
             "/v1/workspace-files/pdf-text",
             get(fs_api::workspace_file_pdf_text),
@@ -1177,8 +1198,7 @@ mod tests {
         let (tx, mut receiver) = broadcast::channel(8);
         let questions = Arc::new(Mutex::new(HashMap::new()));
         let counter = Arc::new(AtomicU64::new(1));
-        let observer =
-            BroadcastObserver::new(tx, Arc::clone(&questions), counter, "ses-test");
+        let observer = BroadcastObserver::new(tx, Arc::clone(&questions), counter, "ses-test");
         let pending = tokio::spawn(async move {
             observer
                 .on_question("Which file?", &["a.rs".to_owned(), "b.rs".to_owned()])

@@ -202,7 +202,10 @@ impl RetryPlan {
         let mut total = attempt_timeout.saturating_mul(attempts);
         for retry in 1..=self.max_retries {
             let shift = retry.saturating_sub(1).min(16);
-            let base = self.initial_delay.saturating_mul(1u32 << shift).min(self.max_delay);
+            let base = self
+                .initial_delay
+                .saturating_mul(1u32 << shift)
+                .min(self.max_delay);
             let factor = 1.0 + f64::from(self.jitter_ratio.clamp(0.0, 1.0));
             let worst_ms = (base.as_secs_f64() * 1000.0 * factor).ceil();
             let worst_ms = if worst_ms >= u64::MAX as f64 {
@@ -321,7 +324,9 @@ mod tests {
         let plan = RetryPlan::default();
         let attempt = crate::attempt::DEFAULT_ATTEMPT_TIMEOUT;
         let idle = crate::attempt::DEFAULT_STREAM_IDLE_TIMEOUT;
-        let headers = plan.worst_case_budget(attempt).expect("normal mode is bounded");
+        let headers = plan
+            .worst_case_budget(attempt)
+            .expect("normal mode is bounded");
         // 6 attempts * 20 s + jitter-maximized backoff (0.5..8 s * 1.1) = 137.05 s.
         assert!(headers <= Duration::from_secs(180), "{headers:?}");
         let budget = plan
@@ -358,15 +363,17 @@ mod tests {
             mode: RetryMode::Always,
             ..RetryPlan::default()
         };
-        assert!(plan
-            .worst_case_budget(crate::attempt::DEFAULT_ATTEMPT_TIMEOUT)
-            .is_none());
-        assert!(plan
-            .worst_case_terminal_budget(
+        assert!(
+            plan.worst_case_budget(crate::attempt::DEFAULT_ATTEMPT_TIMEOUT)
+                .is_none()
+        );
+        assert!(
+            plan.worst_case_terminal_budget(
                 crate::attempt::DEFAULT_ATTEMPT_TIMEOUT,
                 crate::attempt::DEFAULT_STREAM_IDLE_TIMEOUT
             )
-            .is_none());
+            .is_none()
+        );
     }
 
     #[test]

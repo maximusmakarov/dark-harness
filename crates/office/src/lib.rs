@@ -374,14 +374,12 @@ fn preview_sheets(path: &Path) -> Result<(Vec<Value>, bool), OfficeError> {
             .worksheet_range(&name)
             .map_err(|error| OfficeError::Parse(error.to_string()))?;
         let mut rows = Vec::new();
-        let mut row_count = 0usize;
-        for row in range.rows() {
+        for (row_count, row) in range.rows().enumerate() {
             if row_count >= PREVIEW_MAX_ROWS || cells + row.len() > PREVIEW_MAX_CELLS {
                 truncated = true;
                 break;
             }
             cells += row.len();
-            row_count += 1;
             rows.push(
                 row.iter()
                     .map(cell_text)
@@ -1435,7 +1433,10 @@ mod tests {
             .map(|index| {
                 (
                     format!("ppt/slides/slide{}.xml", index + 1),
-                    format!("<p:sld><a:p><a:r><a:t>slide {}</a:t></a:r></a:p></p:sld>", index + 1),
+                    format!(
+                        "<p:sld><a:p><a:r><a:t>slide {}</a:t></a:r></a:p></p:sld>",
+                        index + 1
+                    ),
                 )
             })
             .collect();
@@ -1444,7 +1445,9 @@ mod tests {
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         for (name, content) in &entries {
-            writer.start_file(name.as_str(), options).expect("zip entry");
+            writer
+                .start_file(name.as_str(), options)
+                .expect("zip entry");
             std::io::Write::write_all(&mut writer, content.as_bytes()).expect("zip write");
         }
         writer.finish().expect("zip finish");

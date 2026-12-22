@@ -1178,14 +1178,13 @@ fn localize_server_detail(english: &str) -> Option<String> {
             "{subject}: встроенная иконка превышает {size} байт"
         ));
     }
-    // `{name}@{version} requires DSH {requirement} ..., but this runtime is {runtime} ...`.
-    if let Some((target, rest)) = english.split_once(" requires DSH ")
-        && let Some((requirement, tail)) = rest.split_once(" (engines.dsh), but this runtime is ")
-        && let Some(runtime) = tail.strip_suffix(" and does not satisfy it")
+    // `{name}@{version} is not compatible with dshr: {reason}` — only a
+    // capability block refuses an install; an engines.dsh mismatch is advisory
+    // and never produces this diagnostic.
+    if let Some((target, reason)) = english.split_once(" is not compatible with dshr: ")
+        && target.contains('@')
     {
-        return Some(format!(
-            "{target} требует DSH {requirement} (engines.dsh), но эта версия runtime — {runtime}, и она не удовлетворяет требованию"
-        ));
+        return Some(format!("Плагин {target} несовместим с dshr: {reason}"));
     }
 
     if let Some(rest) = english.strip_prefix("credentials revision conflict: expected ")
@@ -1508,6 +1507,11 @@ mod tests {
             ),
             (
                 400,
+                "@nanmicoder/dsh-agent-teams@0.1.34 is not compatible with dshr: needs C-full",
+                "http.bad_request",
+            ),
+            (
+                400,
                 "context must be a JSON object",
                 "plugin.context_not_object",
             ),
@@ -1737,5 +1741,24 @@ mod tests {
             "unknown keys keep the English fallback instead of leaking the key"
         );
         assert_eq!(Lang::En.setup_message("future_code", english), english);
+    }
+
+    #[test]
+    fn engines_dsh_refusal_is_no_longer_a_server_diagnostic() {
+        assert!(
+            localize_server_detail(
+                "demo@1.0.0 requires DSH >=9.0.0 (engines.dsh), but this runtime is 0.3.0 and does not satisfy it"
+            )
+            .is_none()
+        );
+        let localized = localize_server_detail(
+            "@nanmicoder/dsh-agent-teams@0.1.34 is not compatible with dshr: needs C-full",
+        )
+        .expect("capability-block diagnostic is localized");
+        assert!(
+            localized.contains("@nanmicoder/dsh-agent-teams@0.1.34"),
+            "{localized}"
+        );
+        assert!(localized.contains("несовместим с dshr"), "{localized}");
     }
 }

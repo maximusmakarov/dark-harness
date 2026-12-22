@@ -37,7 +37,7 @@ the final report — [reports/full-parity-final-2026-12-18.en.md](reports/full-p
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
 | WASM plugins | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 under a signature policy; no key revocation/CT log and no hot reload — accepted boundary (AB-5) | ✅ |
 | npm/Cordis plugins | sidecar (Node 24.21.0 automatically or system), own resolver + CAS/lock, npm aliases/workspace rewrite, `build-policy.json` lifecycle policy, native addons opt-in only, hot reload; host services/config/thread — equivalents with boundaries; design-system — 38 official ui packages (14 core + 24 feature), React 19.3.1, contract 1.2, conformance n=11 | ⚠️ partial |
-| Plugin market | format-1 indexes (http(s) + git+https/git+ssh/git+file), preview + confirmation, filters/sorting/pagination/versions, `engines.dsh` checks; official bundles/recommendations (30 entries, 1 compatible; re-verified 2026-12-18, other entries carry reason/missing/owner); no official DSH index; reviews are local + peer-to-peer `plugins.review_federation` feeds (no central service) | ⚠️ partial |
+| Plugin market | format-1 indexes (http(s) + git+https/git+ssh/git+file), preview + confirmation, filters/sorting/pagination/versions, `engines.dsh` is an advisory warning against the DSH API profile `0.3.0-rc.4` from `dsh-api-profiles.json` (not the dshr product version), absent `engines.dsh` is `unknown`; only known missing host capabilities really block (`capability-blocked` with reason/missing/owner and an explicit `force:true`); official bundles/recommendations (30 entries, 1 compatible; re-verified 2026-12-18, other entries carry reason/missing/owner); no official DSH index; reviews are local + peer-to-peer `plugins.review_federation` feeds (no central service) | ⚠️ partial |
 | Plugin host HTTP routes | exact/prefix/fallback/upgrade; SSE/chunked streaming; reference auth policy (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
 | DSH client runtime (C-full) | closed at the local owner-scope parity scope: 38 official ui packages (14 core + all 24 feature), React 19.3.1, shell-context v1, SlotMap/owner-renderer/store-seats, official shell is the stock shell on `/` and in desktop (t4), Leptos is the `/legacy` fallback; the remaining 29 reference packages carry owner decisions (28 equivalent-in-shell, 1 AB-2), builtin capture is implemented (t3), golden diffs are an accepted boundary | ⚠️ partial |
 | OTel | OTLP/HTTP traces and metrics, GenAI semconv | ✅ |
@@ -62,7 +62,17 @@ installs and registers `cmd__dshmarket__find-plugin`;
 `@nanmicoder/dsh-agent-teams@0.1.34` and `@local/dsh-session-status` require the
 full DSH host-service set (in particular `connection` and a complete subagent
 contract) that dshr does not have, and are skipped with a warning. This is a
-C-full boundary, not a 0.2.x regression.
+C-full boundary, not a 0.2.x regression. The Market reports
+`compatibility.status="capability-blocked"` (`blocking=true`, `compatible=false`,
+`advisory=false`, `reason`, `missing`, `owner`); install is blocked by default,
+but the user can press “Install anyway” (`confirm:true`, `force:true`) — this
+does not add the missing host services. An `engines.dsh` mismatch is the
+opposite: only an advisory warning, it does not block installation and never
+requires `force`. The DSH API profile source is
+`crates/server/assets/vendor/dsh-api-profiles.json` (profile `0.3.0-rc.4` from
+the vendor reference); the dshr product version is not part of the `engines.dsh`
+verdict and is reported separately as `dshrVersion`. Absent `engines.dsh` gives
+`unknown`/`unverified`, never confirmed compatible.
 
 Known boundaries of the current slice (full register with criteria and external
 blockers — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.en.md)):
@@ -90,9 +100,14 @@ blockers — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.en.md)):
   full event-log/thread RPC (`side`/`rewind` origins, stable TurnIds) and
   synchronous `onChanged`/`onEventChanged` at event time are implemented; full
   prompts/messages/tool results never leave the server.
-- **Market:** there is no official DeepSeek index; reviews are local +
-  peer-to-peer `plugins.review_federation` feeds (no central service); of 30
-  official entries one is compatible; http indexes only with
+- **Market:** the DSH API profile source is
+  `crates/server/assets/vendor/dsh-api-profiles.json` (`0.3.0-rc.4` from the
+  vendor reference, not `CARGO_PKG_VERSION`); an `engines.dsh` mismatch is
+  advisory, absence is `unknown`; only known missing host capabilities block
+  (`capability-blocked` with reason/missing/owner, bypassed by `force:true`);
+  there is no official DeepSeek index; reviews are local + peer-to-peer
+  `plugins.review_federation` feeds (no central service); of 30 official
+  entries one is compatible; http indexes only with
   `allow_insecure_market_indexes`; git indexes need a system `git`.
 - **Platforms/security:** sandbox read scope is `protected` by default (t10:
   secrets denied, caches/tools/workspace readable; `unrestricted` is an explicit

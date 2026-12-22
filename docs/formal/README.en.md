@@ -27,7 +27,7 @@ The coverage map, findings and honest boundaries are in
 
 ```sh
 ./formal/run_tlc.sh            # all positive pairs, JDK 17+ and tla2tools.jar
-./formal/run_negative.sh       # 16 negative controls + 20 witness states
+./formal/run_negative.sh       # 16 negative controls + 22 witness states
 TLA2TOOLS_JAR=/path/tla2tools.jar ./formal/run_tlc.sh
 ```
 
@@ -63,7 +63,7 @@ it runs on push to `main`, on PRs touching `formal/**` or
 | `ClientAssets.tla` | capability tickets for client-half assets | `MaxRequests=3`, `MaxTick=4`, `TTL=2` | `ServedIssued`, `ServedConfined`, `ServedWithinTTL`, `OutsideNeverAllowed`, `UnissuedNeverAllowed`, `LateNeverAllowed`, `OneTicketPerCapability`, `IssuedExactness` |
 | `ApprovalGate.tla` | approval gate of the agent loop, including cancellation of pending decisions | safety (`Policy="ask"`), liveness (every pending decision is eventually decided) | `NoUnapprovedExecution`, `ExecutedNotDenied`, `ApprovalDecisionDisjoint`, `PendingUndecided`, `FinishedTurnClean`; liveness `PendingEventuallyDecided` |
 | `TurnDelivery.tla` | turn delivery: user → attempt → stream → tool_use/approval/`ask_user` → tool_result → next step → terminal; persisted journal, FIFO queue, cancellation | safety (`MaxAttempts=2`, `MaxSteps=2`, `Prompts={p1,p2,p3}`), liveness (`Live.cfg`, `Fairness`) | `TypeOK`, `BusyExclusive`, `AssistantOnlyAfterStart`, `ToolUseMatched`, `TerminalClean`, `TerminalRecorded`, `QueueFIFO`, `CancelMonotonic`, `NoLostTurnRecord`; liveness `AcceptedTurnTerminal`, `PendingQuestionResolved` |
-| `MarketInstall.tla` | plugin market: index cache (positive/negative TTL, refresh), exact preview target, confirm, compatibility, lifecycle opt-in, honest install result | safety (`MaxTime=5`, `PositiveTtl=3`, `NegativeTtl=2`), liveness (`Live.cfg`, `Fairness`) | `TypeOK`, `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful`; liveness `RetryEventuallySucceeds`, `InstallEventuallyDecided` |
+| `MarketInstall.tla` | plugin market: index cache (positive/negative TTL, refresh), exact preview target, confirm, compatibility gate (advisory/unknown never block; a capability block requires an explicit `force`), lifecycle opt-in, honest install result | safety (`MaxTime=5`, `PositiveTtl=3`, `NegativeTtl=2`), liveness (`Live.cfg`, `Fairness`) | `TypeOK`, `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `CapabilityBlockRequiresForce`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful`; liveness `RetryEventuallySucceeds`, `InstallEventuallyDecided` |
 | `SettingsWrite.tla` | Settings write: read/stage/commit with `expected_revision`, 409, read-modify-write under lock, two renames `config.yaml`+`config.revision`, mirror | safety + `PROPERTY RevisionNeverDecreases` (`MaxRevision=4`) | `TypeOK`, `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`, `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`; temporal `RevisionNeverDecreases` |
 
 ## Functional subsystem coverage matrix
@@ -133,7 +133,14 @@ deliberately not TLA-modelled — the table says what verifies them instead.
   journal tokens; `CompactionFail` goes through `end_with_attempt` after the
   I3/t4 fix.
 - `MarketInstall`: one selected index, one plugin and two versions
-  (`Versions={v1,v2}`, `CompatibleVersions={v1}`); TTLs are ticks
+  (`Versions={v1,v2}`, `CapabilityBlockedVersions={v1}`,
+  `AdvisoryVersions={v2}`); `InstallRun` takes an explicit `forceRequested`:
+  advisory/unknown targets (`AdvisoryVersions`) install without `force`, while
+  capability-blocked ones (`CapabilityBlockedVersions`) install only with
+  `force:true` (`CapabilityBlockRequiresForce`; witness `ReachAdvisoryRunning`
+  proves the advisory path without force, `ReachBlockedForced` the explicit
+  force bypass, and the negative control `MarketInstallBlockedNoForce.cfg`
+  proves the block cannot be bypassed without force). TTLs are ticks
   (`PositiveTtl=3`, `NegativeTtl=2`), not 300/2 seconds. npm/git network, the
   180 s install timeout and HTTP codes are not modelled. Liveness
   `RetryEventuallySucceeds` assumes the upstream stays healthy
@@ -160,8 +167,8 @@ All ten TLC pairs pass without violations (`./formal/run_tlc.sh` → `all models
 checked`): `CordisSupervisor` 84,100, `CordisSupervisorLiveness` 9,216,
 `ClientAssets` 1,369,850, `ApprovalGate`/`ApprovalGateLive` 67/67,
 `TurnDelivery`/`TurnDeliveryLive` 1,891/1,891,
-`MarketInstall`/`MarketInstallLive` 7,800/7,800, `SettingsWrite` 4,127 distinct
-states. `./formal/run_negative.sh` reproduces 16 negative controls and 20
+`MarketInstall`/`MarketInstallLive` 18,720/18,720, `SettingsWrite` 4,127 distinct
+states. `./formal/run_negative.sh` reproduces 16 negative controls and 22
 witness states (`all negative and witness controls reproduced`).
 TLC warnings about fingerprint collisions in large runs are an artifact of
 64-bit hashes, not a model error.

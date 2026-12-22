@@ -493,8 +493,8 @@ impl Agent {
                 return Err(AgentError::Cancelled);
             }
 
-            if let Some(compaction) = self.config.compaction.clone() {
-                if let Err(error) = dshr_compaction::maybe_compact(
+            if let Some(compaction) = self.config.compaction.clone()
+                && let Err(error) = dshr_compaction::maybe_compact(
                     self.provider.as_ref(),
                     &mut self.session,
                     &self.store,
@@ -502,25 +502,24 @@ impl Agent {
                     cancel.clone(),
                 )
                 .await
-                {
-                    let message = error.to_string();
-                    tracing::warn!(
-                        session_id = %self.session.header.id,
-                        turn = turn.as_str(),
-                        step,
-                        error = %message,
-                        "compaction failed; closing the turn"
-                    );
-                    // A compaction error used to leave the turn without a
-                    // terminal journal record (`?` returned early): the log
-                    // stayed on tool_result and the next UI turn saw no end.
-                    if cancel.is_cancelled() {
-                        self.end_turn(&turn, TurnEndReason::Cancelled)?;
-                        return Err(AgentError::Cancelled);
-                    }
-                    self.end_with_attempt(&turn, &message, TurnEndReason::Error)?;
-                    return Err(AgentError::Llm(message));
+            {
+                let message = error.to_string();
+                tracing::warn!(
+                    session_id = %self.session.header.id,
+                    turn = turn.as_str(),
+                    step,
+                    error = %message,
+                    "compaction failed; closing the turn"
+                );
+                // A compaction error used to leave the turn without a
+                // terminal journal record (`?` returned early): the log
+                // stayed on tool_result and the next UI turn saw no end.
+                if cancel.is_cancelled() {
+                    self.end_turn(&turn, TurnEndReason::Cancelled)?;
+                    return Err(AgentError::Cancelled);
                 }
+                self.end_with_attempt(&turn, &message, TurnEndReason::Error)?;
+                return Err(AgentError::Llm(message));
             }
 
             if self
@@ -543,9 +542,14 @@ impl Agent {
             };
 
             let model_started = Instant::now();
-            let mut stream =
-                match stream_with_progress(self.provider.as_ref(), request, &cancel, observer).await
-                {
+            let mut stream = match stream_with_progress(
+                self.provider.as_ref(),
+                request,
+                &cancel,
+                observer,
+            )
+            .await
+            {
                 Ok(stream) => stream,
                 Err(LlmError::Cancelled) => {
                     self.end_turn(&turn, TurnEndReason::Cancelled)?;

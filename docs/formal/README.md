@@ -27,7 +27,7 @@
 
 ```sh
 ./formal/run_tlc.sh            # все положительные пары, JDK 17+ и tla2tools.jar
-./formal/run_negative.sh       # 16 негативных контролей + 20 witness-состояний
+./formal/run_negative.sh       # 16 негативных контролей + 22 witness-состояния
 TLA2TOOLS_JAR=/path/tla2tools.jar ./formal/run_tlc.sh
 ```
 
@@ -63,7 +63,7 @@ cargo anneal setup
 | `ClientAssets.tla` | capability-билеты для ассетов клиентской половины | `MaxRequests=3`, `MaxTick=4`, `TTL=2` | `ServedIssued`, `ServedConfined`, `ServedWithinTTL`, `OutsideNeverAllowed`, `UnissuedNeverAllowed`, `LateNeverAllowed`, `OneTicketPerCapability`, `IssuedExactness` |
 | `ApprovalGate.tla` | approval-gate агентского цикла, включая отмену pending-решений | safety (`Policy="ask"`), liveness (каждое pending-решение рано или поздно принято) | `NoUnapprovedExecution`, `ExecutedNotDenied`, `ApprovalDecisionDisjoint`, `PendingUndecided`, `FinishedTurnClean`; liveness `PendingEventuallyDecided` |
 | `TurnDelivery.tla` | доставка turn'а: user → attempt → стрим → tool_use/approval/`ask_user` → tool_result → следующий шаг → terminal; persisted journal, FIFO-очередь, отмена | safety (`MaxAttempts=2`, `MaxSteps=2`, `Prompts={p1,p2,p3}`), liveness (`Live.cfg`, `Fairness`) | `TypeOK`, `BusyExclusive`, `AssistantOnlyAfterStart`, `ToolUseMatched`, `TerminalClean`, `TerminalRecorded`, `QueueFIFO`, `CancelMonotonic`, `NoLostTurnRecord`; liveness `AcceptedTurnTerminal`, `PendingQuestionResolved` |
-| `MarketInstall.tla` | магазин плагинов: кэш индекса (positive/negative TTL, refresh), точный preview target, confirm, compatibility, lifecycle opt-in, honest install result | safety (`MaxTime=5`, `PositiveTtl=3`, `NegativeTtl=2`), liveness (`Live.cfg`, `Fairness`) | `TypeOK`, `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful`; liveness `RetryEventuallySucceeds`, `InstallEventuallyDecided` |
+| `MarketInstall.tla` | магазин плагинов: кэш индекса (positive/negative TTL, refresh), точный preview target, confirm, compatibility-gate (advisory/unknown не блокируют; capability-блок требует явного `force`), lifecycle opt-in, honest install result | safety (`MaxTime=5`, `PositiveTtl=3`, `NegativeTtl=2`), liveness (`Live.cfg`, `Fairness`) | `TypeOK`, `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `CapabilityBlockRequiresForce`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful`; liveness `RetryEventuallySucceeds`, `InstallEventuallyDecided` |
 | `SettingsWrite.tla` | запись Settings: read/stage/commit с `expected_revision`, 409, read-modify-write под lock, два rename'а `config.yaml`+`config.revision`, mirror | safety + `PROPERTY RevisionNeverDecreases` (`MaxRevision=4`) | `TypeOK`, `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`, `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`; temporal `RevisionNeverDecreases` |
 
 ## Матрица покрытия функциональных подсистем
@@ -134,7 +134,14 @@ UI-рендер сознательно не являются TLA-моделью 
   heartbeat не являются токенами журнала; `CompactionFail` идёт через
   `end_with_attempt` после фикса I3/t4.
 - `MarketInstall`: один выбранный индекс, один плагин и две версии
-  (`Versions={v1,v2}`, `CompatibleVersions={v1}`); TTL — тики
+  (`Versions={v1,v2}`, `CapabilityBlockedVersions={v1}`,
+  `AdvisoryVersions={v2}`); `InstallRun` принимает явный `forceRequested`:
+  advisory/unknown (`AdvisoryVersions`) ставятся без `force`, а
+  capability-blocked (`CapabilityBlockedVersions`) — только с `force:true`
+  (`CapabilityBlockRequiresForce`; witness `ReachAdvisoryRunning` подтверждает
+  advisory-путь без force, `ReachBlockedForced` — обход блокера явным force,
+  контрпример `MarketInstallBlockedNoForce.cfg` — что без force блокер не
+  обходится). TTL — тики
   (`PositiveTtl=3`, `NegativeTtl=2`), не секунды 300/2. npm/git-сеть,
   таймаут установки 180 s и HTTP-коды не моделируются. Liveness
   `RetryEventuallySucceeds` предполагает, что upstream остаётся здоровым
@@ -160,8 +167,8 @@ UI-рендер сознательно не являются TLA-моделью 
 checked`): `CordisSupervisor` 84 100, `CordisSupervisorLiveness` 9 216,
 `ClientAssets` 1 369 850, `ApprovalGate`/`ApprovalGateLive` 67/67,
 `TurnDelivery`/`TurnDeliveryLive` 1 891/1 891, `MarketInstall`/
-`MarketInstallLive` 7 800/7 800, `SettingsWrite` 4 127 различных состояний.
-`./formal/run_negative.sh` воспроизводит 16 негативных контролей и 20
+`MarketInstallLive` 18 720/18 720, `SettingsWrite` 4 127 различных состояний.
+`./formal/run_negative.sh` воспроизводит 16 негативных контролей и 22
 witness-состояний (`all negative and witness controls reproduced`).
 Предупреждения TLC о совпадении fingerprint'ов в больших прогонах — артефакт
 64-битных хешей, а не ошибка модели.

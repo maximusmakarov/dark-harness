@@ -9,7 +9,7 @@
 //! A command line is never logged as a user message here: execution only
 //! returns the command outcome to the client.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -186,6 +186,14 @@ pub(crate) fn command_catalog() -> Value {
     })
 }
 
+/// The host-side command name behind a sidecar `cmd__<plugin>__<name>` tool.
+fn plugin_command_name(tool_name: &str) -> Option<&str> {
+    let rest = tool_name.strip_prefix("cmd__")?;
+    rest.rsplit_once("__")
+        .map(|(_, name)| name)
+        .filter(|name| !name.is_empty())
+}
+
 /// `GET /v1/sessions/{id}/commands` — the host catalog for one session.
 pub(crate) async fn list_commands(
     State(state): State<AppState>,
@@ -195,7 +203,41 @@ pub(crate) async fn list_commands(
     authorize(&state, &headers, None)?;
     // A missing session is a 404, matching every other session route.
     state.store.open(&id).map_err(not_found)?;
-    Ok(Json(command_catalog()))
+    let mut catalog = command_catalog();
+    let mut seen: HashSet<String> = catalog["commands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|command| command["name"].as_str().map(str::to_owned))
+        .collect();
+    if let Some(commands) = catalog.get_mut("commands").and_then(Value::as_array_mut) {
+        for tool in state.tools.definitions() {
+            let Some(name) = plugin_command_name(&tool.name) else {
+                continue;
+            };
+            if !seen.insert(name.to_owned()) {
+                continue;
+            }
+            let mut descriptor = json!({
+                "definitionId": format!("dshr-plugin:{}", tool.name),
+                "name": name,
+                "description": tool.description,
+            });
+            if let Some(meta) = tool.input_schema.get("x-dshr-command") {
+                if let Some(hint) = meta.get("hint").and_then(Value::as_str) {
+                    descriptor["input"] = json!({ "hint": hint });
+                }
+                if meta.get("attachments").and_then(Value::as_bool) == Some(true) {
+                    if !descriptor["input"].is_object() {
+                        descriptor["input"] = json!({});
+                    }
+                    descriptor["input"]["attachments"] = json!(true);
+                }
+            }
+            commands.push(descriptor);
+        }
+    }
+    Ok(Json(catalog))
 }
 
 #[derive(Debug, Deserialize)]
@@ -324,7 +366,7 @@ pub(crate) async fn execute_command(
     let (typed_name, args) = rest.split_at(split);
     let args = args.trim();
     let Some(name) = canonical_name(typed_name) else {
-        return Ok(unmatched());
+        return execute_plugin_command(&state, &id, typed_name, args, &body.attachments).await;
     };
     let has_attachments = !body.attachments.is_empty();
     if has_attachments && matches!(name, "feedback" | "compact" | "permission" | "export") {
@@ -392,6 +434,121 @@ pub(crate) async fn execute_command(
         _ => return Ok(unmatched()),
     };
     Ok(matched(result))
+}
+
+fn plugin_command_tool(state: &AppState, name: &str) -> Option<String> {
+    state
+        .tools
+        .definitions()
+        .into_iter()
+        .find_map(|tool| (plugin_command_name(&tool.name) == Some(name)).then_some(tool.name))
+}
+
+/// The same activation directive the AgentTeams command's agent/pre-step
+/// boundary would add: `/agent-teams` is a host command, so its message must
+/// instruct the captain to use the installed AgentTeams tools.
+fn agent_teams_activation_directive(goal: &str) -> String {
+    format!(
+        "The user invoked an AgentTeams slash command. Follow the AgentTeams protocol from the installed agent_teams_* tool descriptions. Inspect existing team state with agent_teams_status when needed.\n\
+Respect the current team state. Continue an existing plan or team without recreating it. Only when no current team exists, call agent_teams_create with approval=\"required\". Build the complete staged roster and DAG, then stop and ask the user to review the Web plan. Do not approve or start it in this same turn.\n\
+Goal: {goal}"
+    )
+}
+
+async fn submit_slash_turn(state: &AppState, id: &str, prompt: String) -> Result<(), StatusCode> {
+    let token = format!("Bearer {}", state.config.token);
+    let Ok(authorization) = HeaderValue::from_str(&token) else {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(header::AUTHORIZATION, authorization);
+    let request = crate::turn_api::TurnRequest {
+        prompt,
+        preset: None,
+        access: None,
+        acknowledge: None,
+        attachments: Vec::new(),
+    };
+    crate::turn_api::start_turn(
+        State(state.clone()),
+        Path(id.to_owned()),
+        headers,
+        Json(request),
+    )
+    .await
+    .map(|_| ())
+}
+
+/// Plugin slash commands are the `cmd__<plugin>__<name>` tools exposed by the
+/// Cordis sidecar. AgentTeams' activation command is a host-command boundary:
+/// it starts one captain turn carrying the directive rather than forwarding
+/// the slash text as a literal prompt.
+async fn execute_plugin_command(
+    state: &AppState,
+    id: &str,
+    name: &str,
+    args: &str,
+    attachments: &[Value],
+) -> Result<Json<Value>, StatusCode> {
+    let Some(tool_name) = plugin_command_tool(state, name) else {
+        return Ok(unmatched());
+    };
+    if name == "agent-teams" {
+        if !attachments.is_empty() {
+            return Ok(matched(outcome_error(
+                "Attachments are not supported by /agent-teams.",
+            )));
+        }
+        let goal = args.trim();
+        if goal.is_empty() {
+            return Ok(matched(outcome_error(
+                "Usage: /agent-teams [--profile <name>] <goal>",
+            )));
+        }
+        return Ok(
+            match submit_slash_turn(state, id, agent_teams_activation_directive(goal)).await {
+                Ok(()) => matched(outcome_success(
+                    "AgentTeams activated — the captain will assemble the team.",
+                )),
+                Err(StatusCode::CONFLICT) => matched(outcome_error(
+                    "AgentTeams was not started because the session is busy.",
+                )),
+                Err(status) => matched(outcome_error(format!(
+                    "AgentTeams could not start the captain turn (HTTP {}).",
+                    status.as_u16()
+                ))),
+            },
+        );
+    }
+    let session = state.store.open(id).map_err(not_found)?;
+    let cwd = if session.header.cwd.trim().is_empty() {
+        state.config.workspace.clone()
+    } else {
+        std::path::PathBuf::from(&session.header.cwd)
+    };
+    let ctx = dshr_tools::ToolCtx {
+        cwd,
+        session_id: id.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        output_limit: crate::settings_api::effective_quality(state).output_limit_chars,
+        spill_dir: state.config.workspace.join(".dshr/spills"),
+        cancel: CancellationToken::new(),
+        prompt: None,
+    };
+    match state
+        .tools
+        .execute(&tool_name, json!({ "args": args }), &ctx)
+        .await
+    {
+        Ok(outcome) => {
+            let result = match serde_json::from_str::<Value>(&outcome.content) {
+                Ok(value) if value.is_object() => value,
+                _ if outcome.is_error => outcome_error(outcome.content),
+                _ => outcome_success(outcome.content),
+            };
+            Ok(matched(result))
+        }
+        Err(error) => Ok(matched(outcome_error(error.to_string()))),
+    }
 }
 
 fn execute_goal(_args: &str) -> Value {
@@ -486,5 +643,34 @@ async fn execute_compact(state: &AppState, id: &str) -> Value {
         Ok(true) => outcome_success("Compacted older conversation history."),
         Ok(false) => outcome_success("No compactable history yet."),
         Err(error) => outcome_error(format!("Compaction failed: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_command_names_survive_the_scoped_tool_prefix() {
+        assert_eq!(
+            plugin_command_name("cmd__@nanmicoder/dsh-agent-teams__agent-teams"),
+            Some("agent-teams")
+        );
+        assert_eq!(
+            plugin_command_name("cmd__my-plugin__profile-one"),
+            Some("profile-one")
+        );
+        assert_eq!(
+            plugin_command_name("cordis__my-plugin__agent_teams_status"),
+            None
+        );
+    }
+
+    #[test]
+    fn agent_teams_activation_directive_carries_the_goal() {
+        let directive = agent_teams_activation_directive("fix the failing test");
+        assert!(directive.contains("Goal: fix the failing test"));
+        assert!(directive.contains("approval=\"required\""));
+        assert!(directive.contains("agent_teams_status"));
     }
 }

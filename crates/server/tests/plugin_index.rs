@@ -3,8 +3,10 @@
 //!
 //! TLA model: `formal/MarketInstall.tla` — `ErrorNotSticky` (bounded negative
 //! TTL / refresh bypass), `OriginTruthful`, `PreviewFromSelected`,
-//! `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`,
-//! `ScriptsOnlyWithOptIn`, `NoFalseInstalled`; liveness
+//! `InstallTargetExact`, `InstallRequiresConfirm`,
+//! `CapabilityBlockRequiresForce` (a capability block requires explicit
+//! force; advisory/unknown install without force), `ScriptsOnlyWithOptIn`,
+//! `NoFalseInstalled`; liveness
 //! `RetryEventuallySucceeds`, `InstallEventuallyDecided`
 //! (`MarketInstall.cfg`, `MarketInstallLive.cfg`).
 
@@ -122,6 +124,15 @@ fn plugin_names(body: &Value) -> Vec<&str> {
         .collect()
 }
 
+fn plugin_named<'a>(body: &'a Value, name: &str) -> &'a Value {
+    body["plugins"]
+        .as_array()
+        .expect("plugins")
+        .iter()
+        .find(|plugin| plugin["name"].as_str() == Some(name))
+        .unwrap_or_else(|| panic!("plugin {name} is listed in {body}"))
+}
+
 fn sorting_index() -> String {
     json!({
         "format": 1,
@@ -171,6 +182,39 @@ fn sorting_index() -> String {
                 "metadata": {"category": "utils", "labels": [], "keywords": ["incompatible"]},
                 "versions": [
                     {"version": "2.0.0", "publishTimestamp": 50, "source": {"type": "npm"}, "engines": {"dsh": ">=9.0.0"}}
+                ]
+            }
+        ]
+    })
+    .to_string()
+}
+
+fn capability_index() -> String {
+    json!({
+        "format": 1,
+        "title": {"en": "Capability market"},
+        "plugins": [
+            {
+                "name": "@nanmicoder/dsh-agent-teams",
+                "title": "AgentTeams",
+                "versions": [
+                    {"version": "0.1.34", "publishTimestamp": 100, "source": {"type": "npm"},
+                     "engines": {"dsh": ">=0.1.2-alpha.2"}}
+                ]
+            },
+            {
+                "name": "no-engines",
+                "title": "No engines",
+                "versions": [
+                    {"version": "1.0.0", "publishTimestamp": 100, "source": {"type": "npm"}}
+                ]
+            },
+            {
+                "name": "@deepseek-ai/dsh-cua-bundle",
+                "title": "CUA",
+                "versions": [
+                    {"version": "1.0.0", "publishTimestamp": 100, "source": {"type": "npm"},
+                     "engines": {"dsh": ">=0.3.0-rc.1"}}
                 ]
             }
         ]
@@ -537,7 +581,7 @@ async fn http_market_indexes_require_explicit_config_opt_in() {
 }
 
 #[tokio::test]
-async fn sorts_filters_pages_and_reports_engines_compatibility() {
+async fn sorts_filters_pages_and_reports_engines_advisory() {
     let dir = tempfile::tempdir().expect("tempdir");
     allow_insecure_indexes(dir.path());
     let index_url = serve_index(sorting_index());
@@ -566,23 +610,31 @@ async fn sorts_filters_pages_and_reports_engines_compatibility() {
     assert_eq!(body["metadata"]["categories"]["tools"]["title"], "Tools");
     assert_eq!(body["metadata"]["labels"]["new"]["title"], "New");
     assert_eq!(body["metadata"]["sortKeys"]["stars"]["order"], "desc");
+    assert_eq!(body["dshrVersion"], env!("CARGO_PKG_VERSION"), "{body}");
     assert_eq!(body["plugins"][0]["defaultVersion"], "1.0.0");
     assert_eq!(body["plugins"][0]["metadata"]["sortKeys"]["stars"], 10);
-    assert_eq!(
-        body["plugins"][0]["versions"][0]["compatibility"]["compatible"],
-        true
-    );
-    assert_eq!(
-        body["plugins"][3]["versions"][0]["compatibility"]["compatible"],
-        false
-    );
-    assert!(
-        body["plugins"][3]["versions"][0]["compatibility"]["runtimeVersion"]
-            .as_str()
-            .is_some(),
-        "{body}"
-    );
-    assert!(body["plugins"][3]["defaultVersion"].is_null(), "{body}");
+    // No engines.dsh is unknown/unverified, never a confirmed compatible.
+    let no_engines = &body["plugins"][0]["versions"][0]["compatibility"];
+    assert_eq!(no_engines["status"], "unknown", "{body}");
+    assert!(no_engines["compatible"].is_null(), "{body}");
+    assert_eq!(no_engines["blocking"], false, "{body}");
+    assert_eq!(no_engines["advisory"], true, "{body}");
+    assert_eq!(no_engines["runtimeVersion"], "0.3.0-rc.4", "{body}");
+    assert_eq!(no_engines["apiProfiles"], json!(["0.3.0-rc.4"]), "{body}");
+    assert!(no_engines.get("requirements").is_none(), "{body}");
+
+    let mismatch = &body["plugins"][3]["versions"][0]["compatibility"];
+    assert_eq!(mismatch["status"], "advisory-mismatch", "{body}");
+    assert_eq!(mismatch["compatible"], false, "{body}");
+    assert_eq!(mismatch["blocking"], false, "{body}");
+    assert_eq!(mismatch["advisory"], true, "{body}");
+    assert_eq!(mismatch["runtimeVersion"], "0.3.0-rc.4", "{body}");
+    assert_eq!(mismatch["apiProfiles"], json!(["0.3.0-rc.4"]), "{body}");
+    assert_eq!(mismatch["requirements"]["engines.dsh"], ">=9.0.0", "{body}");
+    assert_eq!(mismatch["exempted"], false, "{body}");
+    assert!(mismatch.get("reason").is_none(), "{body}");
+    // An advisory engines.dsh mismatch is not blocking: it stays the default.
+    assert_eq!(body["plugins"][3]["defaultVersion"], "2.0.0", "{body}");
 
     // Published time: latest version timestamp, descending by default.
     let (_, body) = search(&app, &index_url, &[("sort", "published")]).await;
@@ -652,7 +704,8 @@ async fn sorts_filters_pages_and_reports_engines_compatibility() {
     let (status, body) = search(&app, &index_url, &[("direction", "sideways")]).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
-    // Incompatible versions stay visible but cannot be installed.
+    // An advisory engines.dsh mismatch stays visible, previews with 200 and
+    // install without force reaches the installer (no 400 about engines).
     let (status, body) = call(
         &app,
         "POST",
@@ -661,7 +714,17 @@ async fn sorts_filters_pages_and_reports_engines_compatibility() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["compatibility"]["status"], "advisory-mismatch",
+        "{body}"
+    );
     assert_eq!(body["compatibility"]["compatible"], false);
+    assert_eq!(body["compatibility"]["blocking"], false, "{body}");
+    assert_eq!(
+        body["compatibility"]["requirements"]["engines.dsh"], ">=9.0.0",
+        "{body}"
+    );
+    assert_eq!(body["dshrVersion"], env!("CARGO_PKG_VERSION"), "{body}");
     let (status, body) = call(
         &app,
         "POST",
@@ -674,21 +737,291 @@ async fn sorts_filters_pages_and_reports_engines_compatibility() {
         })),
     )
     .await;
+    // In this integration test the server's `current_exe()` is the test
+    // harness, not the dshr CLI, so the spawned installer exits nonzero.
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+    let error = body["error"].as_str().expect("error");
+    assert!(!error.contains("requires DSH"), "{body}");
+    assert!(!error.contains("not compatible"), "{body}");
+}
+
+#[tokio::test]
+async fn capability_blocked_preview_install_and_force_bypass() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(capability_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["dshrVersion"], env!("CARGO_PKG_VERSION"), "{body}");
+    let plugin = plugin_named(&body, "@nanmicoder/dsh-agent-teams");
+    let compatibility = &plugin["versions"][0]["compatibility"];
+    assert_eq!(compatibility["status"], "capability-blocked", "{body}");
+    assert_eq!(compatibility["blocking"], true, "{body}");
+    assert_eq!(compatibility["compatible"], false, "{body}");
+    assert_eq!(compatibility["advisory"], false, "{body}");
+    assert!(
+        compatibility["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("C-full boundary")),
+        "{body}"
+    );
+    assert_eq!(
+        compatibility["missing"],
+        json!(["connection", "subagents"]),
+        "{body}"
+    );
+    assert_eq!(compatibility["owner"], "dshr-host", "{body}");
+    assert!(compatibility.get("requirements").is_none(), "{body}");
+    assert!(compatibility.get("matchedProfile").is_none(), "{body}");
+    assert!(plugin["defaultVersion"].is_null(), "{body}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({
+            "url": index_url,
+            "name": "@nanmicoder/dsh-agent-teams",
+            "version": "0.1.34"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["compatibility"]["status"], "capability-blocked",
+        "{body}"
+    );
+    assert_eq!(body["compatibility"]["blocking"], true, "{body}");
+    assert!(
+        body["compatibility"]["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("C-full boundary")),
+        "{body}"
+    );
+    assert_eq!(
+        body["compatibility"]["missing"],
+        json!(["connection", "subagents"]),
+        "{body}"
+    );
+    assert_eq!(body["compatibility"]["owner"], "dshr-host", "{body}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "@nanmicoder/dsh-agent-teams",
+            "version": "0.1.34",
+            "confirm": true
+        })),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(
         body["error"]
             .as_str()
             .expect("error")
-            .contains("engines.dsh"),
+            .contains("is not compatible with dshr"),
         "{body}"
     );
     assert!(
         body["error"]
             .as_str()
             .expect("error")
-            .contains("requires DSH"),
+            .contains("C-full boundary"),
         "{body}"
     );
+
+    // Explicit force bypasses the capability block and reaches the installer.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "@nanmicoder/dsh-agent-teams",
+            "version": "0.1.34",
+            "confirm": true,
+            "force": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+}
+
+#[tokio::test]
+async fn unknown_without_engines_is_not_compatible() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(capability_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let plugin = plugin_named(&body, "no-engines");
+    let compatibility = &plugin["versions"][0]["compatibility"];
+    assert_eq!(compatibility["status"], "unknown", "{body}");
+    assert!(compatibility["compatible"].is_null(), "{body}");
+    assert_eq!(compatibility["advisory"], true, "{body}");
+    assert_eq!(compatibility["blocking"], false, "{body}");
+    assert_eq!(compatibility["runtimeVersion"], "0.3.0-rc.4", "{body}");
+    assert_eq!(plugin["defaultVersion"], "1.0.0", "{body}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({"url": index_url, "name": "no-engines", "version": "1.0.0"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["compatibility"]["status"], "unknown", "{body}");
+    assert!(body["compatibility"]["compatible"].is_null(), "{body}");
+    assert_eq!(body["dshrVersion"], env!("CARGO_PKG_VERSION"), "{body}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "no-engines",
+            "version": "1.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_ne!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+}
+
+#[tokio::test]
+async fn official_block_is_capability_blocked_in_market() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(capability_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let plugin = plugin_named(&body, "@deepseek-ai/dsh-cua-bundle");
+    let compatibility = &plugin["versions"][0]["compatibility"];
+    assert_eq!(compatibility["status"], "capability-blocked", "{body}");
+    assert_eq!(compatibility["blocking"], true, "{body}");
+    assert_eq!(compatibility["compatible"], false, "{body}");
+    assert_eq!(compatibility["advisory"], false, "{body}");
+    assert!(
+        compatibility["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("computer-use")),
+        "{body}"
+    );
+    assert!(
+        compatibility["missing"]
+            .as_array()
+            .is_some_and(|missing| missing.iter().any(|item| item == "native-computer-use")),
+        "{body}"
+    );
+    assert_eq!(compatibility["owner"], "dshr-runtime", "{body}");
+    assert!(plugin["defaultVersion"].is_null(), "{body}");
+
+    // Preview is 200 (it used to be refused early with 400 for official blocks).
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({
+            "url": index_url,
+            "name": "@deepseek-ai/dsh-cua-bundle",
+            "version": "1.0.0"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["compatibility"]["status"], "capability-blocked",
+        "{body}"
+    );
+    assert_eq!(body["compatibility"]["blocking"], true, "{body}");
+    assert!(
+        body["compatibility"]["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("computer-use")),
+        "{body}"
+    );
+    assert!(
+        body["compatibility"]["missing"]
+            .as_array()
+            .is_some_and(|missing| missing.iter().any(|item| item == "native-computer-use")),
+        "{body}"
+    );
+    assert_eq!(body["compatibility"]["owner"], "dshr-runtime", "{body}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "@deepseek-ai/dsh-cua-bundle",
+            "version": "1.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("computer-use")),
+        "{body}"
+    );
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "@deepseek-ai/dsh-cua-bundle",
+            "version": "1.0.0",
+            "confirm": true,
+            "force": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
 }
 
 #[tokio::test]
@@ -963,9 +1296,9 @@ async fn failed_install_returns_an_honest_error_with_output() {
 }
 
 /// I4 MarketInstall: an install without explicit confirmation is refused
-/// before any installer runs (`InstallRequiresConfirm`), and a version whose
-/// engines.dsh range excludes this runtime is refused before the installer
-/// (`NoIncompatibleInstall`).  Neither request spawns the CLI.
+/// before any installer runs (`InstallRequiresConfirm`). An advisory
+/// engines.dsh mismatch is not refused: with confirmation it reaches the
+/// installer (only a capability block refuses without `force`).
 #[tokio::test]
 async fn install_requires_confirmation_and_rejects_incompatible_versions() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1012,11 +1345,13 @@ async fn install_requires_confirmation_and_rejects_incompatible_versions() {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_ne!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
     assert!(
-        body["error"]
+        !body["error"]
             .as_str()
-            .is_some_and(|error| error.contains("engines.dsh")),
+            .is_some_and(|error| error.contains("requires DSH")),
         "{body}"
     );
 }

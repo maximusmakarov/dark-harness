@@ -21,8 +21,20 @@ use crate::{AppState, authorize, host_settings, settings_api};
 /// Tool names each Host role may call; mirrors the allowlist branches in
 /// `TurnPreset::allows` and is rendered into the read-only configuration.
 const ALL_TOOLS: &[&str] = &[
-    "apply_patch", "bash", "edit", "glob", "grep", "present", "read", "todo",
-    "web_fetch", "web_search", "write", "ask_user", "subagent", "workflow",
+    "apply_patch",
+    "bash",
+    "edit",
+    "glob",
+    "grep",
+    "present",
+    "read",
+    "todo",
+    "web_fetch",
+    "web_search",
+    "write",
+    "ask_user",
+    "subagent",
+    "workflow",
 ];
 
 fn coding_tools_enabled(state: &AppState) -> bool {
@@ -93,8 +105,12 @@ fn stored_default(state: &AppState) -> String {
         .and_then(|row| row["value"]["selectedDefault"].as_str())
         .map(normalize_preset_id);
     let config = settings_api::read_user_config(&state.config.home);
-    let configured = config["ui"]["default_preset"].as_str().map(normalize_preset_id);
-    stored.or(configured).unwrap_or_else(|| "standard".to_owned())
+    let configured = config["ui"]["default_preset"]
+        .as_str()
+        .map(normalize_preset_id);
+    stored
+        .or(configured)
+        .unwrap_or_else(|| "standard".to_owned())
 }
 
 /// The selected default, corrected when coding-tools gating removed it.
@@ -181,7 +197,11 @@ fn preset_configuration(state: &AppState, id: &str) -> Option<Value> {
         "id: {id}\nname: {name}\nkind: {kind}\nrole: {role}\nrequiresCodingTools: {requires}\nturnPreset: {turn}\ndefault: {default}\ndescription: {description}\nsystemPrompt: {prompt}\nallowedTools:\n{tools}\n",
         id = yaml_string(id),
         name = yaml_string(row["name"].as_str().unwrap_or(id)),
-        kind = if row["builtin"].as_bool().unwrap_or(false) { "built-in" } else { "custom" },
+        kind = if row["builtin"].as_bool().unwrap_or(false) {
+            "built-in"
+        } else {
+            "custom"
+        },
         role = yaml_string(preset.role()),
         requires = row["requiresCodingTools"].as_bool().unwrap_or(false),
         turn = yaml_string(preset.key()),
@@ -227,7 +247,9 @@ pub(crate) async fn read(
     if let Err(status) = authorize(&state, &headers, None) {
         return status.into_response();
     }
-    let id = query.id.unwrap_or_else(|| effective_default(&state, &roster(&state)));
+    let id = query
+        .id
+        .unwrap_or_else(|| effective_default(&state, &roster(&state)));
     match preset_configuration(&state, &id) {
         Some(value) => Json(value).into_response(),
         None => (StatusCode::NOT_FOUND, Json(json!({"error":"agent-preset/not-found","message":"preset is not in the Host roster"}))).into_response(),
@@ -245,7 +267,11 @@ pub(crate) async fn composed(
     let rows = value["presets"].as_array().cloned().unwrap_or_default();
     let configs: Vec<Value> = rows
         .iter()
-        .filter_map(|row| row["id"].as_str().and_then(|id| preset_configuration(&state, id)))
+        .filter_map(|row| {
+            row["id"]
+                .as_str()
+                .and_then(|id| preset_configuration(&state, id))
+        })
         .collect();
     value["configurations"] = Value::Array(configs);
     Ok(Json(value))
@@ -273,7 +299,9 @@ pub(crate) async fn select(
     if !rows.iter().any(|row| row["id"] == body.id) {
         return Err((
             StatusCode::BAD_REQUEST,
-            Json(json!({"error":"agent-preset/unavailable","message":"preset is not available in the current roster"})),
+            Json(
+                json!({"error":"agent-preset/unavailable","message":"preset is not available in the current roster"}),
+            ),
         ));
     }
     let _guard = state.settings_lock().await;

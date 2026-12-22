@@ -3088,7 +3088,9 @@ async fn host_settings_read_only_home_refuses_writes() {
             "POST",
             "/v1/settings/mutate",
             Some("test-token"),
-            Body::from(r#"{"ns":"ui-chat","ops":[{"op":"set","path":["busyEnter"],"value":"steer"}]}"#),
+            Body::from(
+                r#"{"ns":"ui-chat","ops":[{"op":"set","path":["busyEnter"],"value":"steer"}]}"#,
+            ),
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
@@ -3203,7 +3205,10 @@ async fn remote_connection_qr_pairing_and_devices_are_real_state() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{requested}");
-    let request_id = requested["requestId"].as_str().expect("request id").to_owned();
+    let request_id = requested["requestId"]
+        .as_str()
+        .expect("request id")
+        .to_owned();
     let (status, _) = call(
         &app,
         "POST",
@@ -3223,7 +3228,10 @@ async fn remote_connection_qr_pairing_and_devices_are_real_state() {
     )
     .await;
     assert_eq!(pending["pairingRequests"].as_array().map(Vec::len), Some(1));
-    assert_eq!(pending["pairingRequests"][0]["deviceName"], json!("unit phone"));
+    assert_eq!(
+        pending["pairingRequests"][0]["deviceName"],
+        json!("unit phone")
+    );
     assert_eq!(pending["pairingRequests"][0]["sourceIp"], json!("10.0.0.7"));
 
     let (status, approved) = call(
@@ -3281,10 +3289,15 @@ async fn remote_connection_qr_pairing_and_devices_are_real_state() {
         "POST",
         "/v1/remote-connection/request",
         None,
-        Body::from(json!({"ticket": ticket, "secret": secret, "deviceName": "denied phone"}).to_string()),
+        Body::from(
+            json!({"ticket": ticket, "secret": secret, "deviceName": "denied phone"}).to_string(),
+        ),
     )
     .await;
-    let request_id = requested["requestId"].as_str().expect("request id").to_owned();
+    let request_id = requested["requestId"]
+        .as_str()
+        .expect("request id")
+        .to_owned();
     let (_, denied) = call(
         &app,
         "POST",
@@ -3336,7 +3349,10 @@ async fn agent_presets_roster_read_select_creator_and_coding_gate() {
     assert_eq!(roster["groups"][1]["id"], json!("custom"));
     assert_eq!(roster["groups"][1]["presets"], json!([]));
     assert_eq!(roster["actions"][0]["id"], json!("creator"));
-    assert!(!ids.contains(&"coding") && !ids.contains(&"plan"), "{ids:?}");
+    assert!(
+        !ids.contains(&"coding") && !ids.contains(&"plan"),
+        "{ids:?}"
+    );
 
     let (status, config) = call(
         &app,
@@ -3366,9 +3382,15 @@ async fn agent_presets_roster_read_select_creator_and_coding_gate() {
     assert_eq!(status, StatusCode::OK, "{selected}");
     assert_eq!(selected["default"], json!("ptc"));
     let config = std::fs::read_to_string(dir.path().join("config.yaml")).expect("config");
-    assert!(config.contains("default_preset: coding"), "ptc maps to Coding: {config}");
+    assert!(
+        config.contains("default_preset: coding"),
+        "ptc maps to Coding: {config}"
+    );
     let settings = std::fs::read_to_string(dir.path().join("settings.json")).expect("settings");
-    assert!(settings.contains("selectedDefault") && settings.contains("ptc"), "{settings}");
+    assert!(
+        settings.contains("selectedDefault") && settings.contains("ptc"),
+        "{settings}"
+    );
 
     // Show coding view OFF hides PTC/Minimal and resets a PTC default.
     let (status, _) = call(
@@ -3395,10 +3417,16 @@ async fn agent_presets_roster_read_select_creator_and_coding_gate() {
         .iter()
         .filter_map(|row| row["id"].as_str())
         .collect();
-    assert!(!ids.contains(&"ptc") && !ids.contains(&"minimal"), "{ids:?}");
+    assert!(
+        !ids.contains(&"ptc") && !ids.contains(&"minimal"),
+        "{ids:?}"
+    );
     assert_eq!(gated["default"], json!("standard"));
     let settings = std::fs::read_to_string(dir.path().join("settings.json")).expect("settings");
-    assert!(settings.contains("\"selectedDefault\": \"standard\""), "{settings}");
+    assert!(
+        settings.contains("\"selectedDefault\": \"standard\""),
+        "{settings}"
+    );
 
     let (status, created) = call(
         &app,
@@ -3410,7 +3438,11 @@ async fn agent_presets_roster_read_select_creator_and_coding_gate() {
     .await;
     assert_eq!(status, StatusCode::OK, "{created}");
     assert_eq!(created["title"], json!("Creator"));
-    assert!(created["sessionId"].as_str().is_some_and(|id| !id.is_empty()));
+    assert!(
+        created["sessionId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
     assert_eq!(created["preset"], json!("orchestration"));
     assert_eq!(created["turnStarted"], json!(true), "{created}");
 }
@@ -3452,7 +3484,8 @@ async fn desktop_update_channel_nightly_requires_unlock_and_persists() {
     assert_eq!(status, StatusCode::OK, "{unlocked}");
     assert_eq!(unlocked["unlocked"], json!(true));
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("desktop-update-nightly-unlocked")).expect("marker"),
+        std::fs::read_to_string(dir.path().join("desktop-update-nightly-unlocked"))
+            .expect("marker"),
         "1\n"
     );
 
@@ -3498,7 +3531,12 @@ async fn desktop_update_channel_nightly_requires_unlock_and_persists() {
 #[tokio::test]
 async fn permission_default_preset_is_official_and_applies_to_new_sessions() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let app = router(state_with_bind_mode(dir.path(), None, 0, PermissionMode::WorkspaceWrite));
+    let app = router(state_with_bind_mode(
+        dir.path(),
+        None,
+        0,
+        PermissionMode::WorkspaceWrite,
+    ));
     let (status, described) = call(
         &app,
         "GET",

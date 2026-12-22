@@ -81,7 +81,9 @@ pub(crate) async fn create_session(
         // so the session inherits the server mode (existing access contract).
         None
     } else {
-        Some(crate::host_settings::permission_default_access(&state.config.home))
+        Some(crate::host_settings::permission_default_access(
+            &state.config.home,
+        ))
     };
     session = state
         .store
@@ -365,10 +367,10 @@ fn turn_results(session: &dshr_session::Session) -> Vec<Value> {
         match event {
             E::TurnStart { turn, .. } => {
                 let key = turn.as_str().to_owned();
-                if !ordinals.contains_key(&key) {
+                ordinals.entry(key).or_insert_with(|| {
                     next_ordinal += 1;
-                    ordinals.insert(key, next_ordinal);
-                }
+                    next_ordinal
+                });
             }
             E::AssistantAttempt { turn, error, .. } => {
                 attempts.insert(turn.as_str().to_owned(), error.clone());
@@ -400,13 +402,14 @@ fn turn_results(session: &dshr_session::Session) -> Vec<Value> {
                                 attempt
                             };
                             let lowered = message.to_ascii_lowercase();
-                            let code = if lowered.contains("timeout") || lowered.contains("timed out") {
-                                "TIMEOUT"
-                            } else if lowered.contains("cancel") {
-                                "CANCELLED"
-                            } else {
-                                "TURN_ERROR"
-                            };
+                            let code =
+                                if lowered.contains("timeout") || lowered.contains("timed out") {
+                                    "TIMEOUT"
+                                } else if lowered.contains("cancel") {
+                                    "CANCELLED"
+                                } else {
+                                    "TURN_ERROR"
+                                };
                             json!({
                                 "turn": ordinal,
                                 "reason": "error",

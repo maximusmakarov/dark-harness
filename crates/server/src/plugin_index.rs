@@ -25,7 +25,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use base64::Engine as _;
 use dshr_i18n::Lang;
-use node_semver::{Range as NodeRange, Version as NodeVersion};
+use node_semver::Range as NodeRange;
 use semver::Version;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -48,12 +48,42 @@ const PACKAGE_NAME_MAX_LENGTH: usize = 214;
 const GIT_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const GIT_FETCH_TIMEOUT: Duration = Duration::from_secs(90);
 const INSECURE_INDEX_DISABLED: &str = "plain http:// market indexes are disabled; set plugins.allow_insecure_market_indexes: true in the user config to allow them";
+
 const LIFECYCLE_WARNING: &str = "Installing this package may run npm lifecycle scripts (preinstall, install, postinstall, prepare) from the package and its dependencies with your user's privileges. They are blocked by default (npm_config_ignore_scripts=1); they run only when the confirmed install also sets allow_lifecycle_scripts: true.";
 
 type ApiError = (StatusCode, Json<Value>);
 
 fn api_error(status: StatusCode, message: impl Into<String>) -> ApiError {
     (status, Json(json!({"error": message.into()})))
+}
+
+struct InstallSlotGuard(String);
+
+impl Drop for InstallSlotGuard {
+    fn drop(&mut self) {
+        if let Some(active) = ACTIVE_INSTALLS.get() {
+            active
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&self.0);
+        }
+    }
+}
+
+static ACTIVE_INSTALLS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+/// One install per profile/plugin at a time. A second click (or another
+/// client) gets an immediate 409 instead of starting a competing installer
+/// over the same package directory.
+fn claim_install_slot(key: String) -> Option<InstallSlotGuard> {
+    let mut active = ACTIVE_INSTALLS
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !active.insert(key.clone()) {
+        return None;
+    }
+    Some(InstallSlotGuard(key))
 }
 
 #[derive(Clone)]
@@ -1299,6 +1329,37 @@ fn npm_compatible_spec(spec: &str, version: &Map<String, Value>) -> Result<Strin
     }
 }
 
+/// The market often pins an npm-published package to a git commit. GitHub
+/// fetches can be slow or flaky, while the same immutable `name@version` is
+/// normally available from the npm registry. Use that fast path when the
+/// exact published version exists; otherwise keep the index's git spec.
+async fn registry_npm_spec_for(name: &str, version: &str) -> Option<String> {
+    let url = format!("https://registry.npmjs.org/{name}/{version}");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .ok()?;
+    let response = client
+        .get(&url)
+        .header("User-Agent", "dshr-server")
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let value: Value = response.json().await.ok()?;
+    let tarball = value
+        .get("dist")
+        .and_then(|dist| dist.get("tarball"))
+        .and_then(Value::as_str)?;
+    if tarball.is_empty() {
+        return None;
+    }
+    Some(format!("{name}@{version}"))
+}
+
 fn sorted_versions(plugin: &Value) -> Vec<Map<String, Value>> {
     let mut versions: Vec<Map<String, Value>> = plugin["versions"]
         .as_array()
@@ -1319,8 +1380,107 @@ fn sorted_versions(plugin: &Value) -> Vec<Map<String, Value>> {
     versions
 }
 
-fn runtime_version() -> &'static str {
+/// The dshr product version. It is reported separately as `dshrVersion` and is
+/// never used to judge `engines.dsh` (which is a DSH API range).
+fn product_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[derive(Debug, Deserialize)]
+struct DshApiProfilesDocument {
+    #[allow(dead_code)]
+    schema: u32,
+    #[allow(dead_code)]
+    source: String,
+    profiles: Vec<DshApiProfile>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DshApiProfileReference {
+    #[allow(dead_code)]
+    repository: String,
+    #[allow(dead_code)]
+    tag: String,
+    #[allow(dead_code)]
+    commit: String,
+}
+
+/// One supported DSH API generation. `engines.dsh` ranges are matched against
+/// these versions (the DSH API surface), never against the dshr product
+/// version. The single source of truth is the vendored
+/// `assets/vendor/dsh-api-profiles.json`, derived from the vendor reference.
+#[derive(Debug, Deserialize)]
+struct DshApiProfile {
+    #[allow(dead_code)]
+    id: String,
+    version: String,
+    #[allow(dead_code)]
+    #[serde(default)]
+    reference: Option<DshApiProfileReference>,
+}
+
+fn dsh_api_profiles_document() -> &'static DshApiProfilesDocument {
+    static DOCUMENT: OnceLock<DshApiProfilesDocument> = OnceLock::new();
+    DOCUMENT.get_or_init(|| {
+        let document: DshApiProfilesDocument =
+            serde_json::from_str(include_str!("../assets/vendor/dsh-api-profiles.json"))
+                .expect("crates/server/assets/vendor/dsh-api-profiles.json must be valid JSON");
+        assert_eq!(document.schema, 1, "unsupported dsh-api-profiles schema");
+        assert!(
+            !document.profiles.is_empty(),
+            "dsh-api-profiles.json must list at least one DSH API profile"
+        );
+        document
+    })
+}
+
+fn dsh_api_profiles() -> &'static [DshApiProfile] {
+    &dsh_api_profiles_document().profiles
+}
+
+fn api_profile_versions() -> Vec<&'static str> {
+    dsh_api_profiles()
+        .iter()
+        .map(|profile| profile.version.as_str())
+        .collect()
+}
+
+/// The primary DSH API profile reported as `runtimeVersion`. With several
+/// profiles the highest version is primary.
+fn primary_api_profile() -> &'static DshApiProfile {
+    dsh_api_profiles()
+        .iter()
+        .max_by_key(|profile| Version::parse(&profile.version).ok())
+        .expect("dsh-api-profiles.json lists at least one profile")
+}
+
+fn compatibility_map(
+    status: &str,
+    compatible: Value,
+    blocking: bool,
+    advisory: bool,
+) -> Map<String, Value> {
+    let profile = primary_api_profile();
+    let mut out = Map::new();
+    out.insert("status".to_owned(), json!(status));
+    out.insert("compatible".to_owned(), compatible);
+    out.insert("blocking".to_owned(), json!(blocking));
+    out.insert("advisory".to_owned(), json!(advisory));
+    out.insert("runtimeVersion".to_owned(), json!(profile.version));
+    out.insert("apiProfiles".to_owned(), json!(api_profile_versions()));
+    out
+}
+
+/// Whether the exact DSH API version `profile` lies inside `range`. The
+/// overlap check is purely ordered (like DSH's `includePrerelease: true`), not
+/// node-semver's prerelease gating in `satisfies`. `Range::intersect` in
+/// node-semver 2.2.0 reports a non-empty intersection for exclusive prerelease
+/// bounds such as `<0.3.0-rc.4`, so `allows_any` confirms a real overlap.
+fn range_intersects_profile(range: &NodeRange, profile_version: &str) -> bool {
+    let Ok(exact) = NodeRange::parse(profile_version) else {
+        return false;
+    };
+    range.intersect(&exact).is_some() && range.allows_any(&exact)
 }
 
 fn compatibility_of(version: &Map<String, Value>) -> Value {
@@ -1330,49 +1490,134 @@ fn compatibility_of(version: &Map<String, Value>) -> Value {
         .and_then(|engines| engines.get("dsh"))
         .and_then(Value::as_str);
     let Some(range) = range else {
-        return json!({"compatible": true});
+        return Value::Object(compatibility_map("unknown", Value::Null, false, true));
     };
-    let runtime = runtime_version();
-    let compatible = NodeVersion::parse(runtime)
-        .ok()
-        .zip(NodeRange::parse(range).ok())
-        .is_some_and(|(version, range)| range.satisfies(&version));
-    if compatible {
-        json!({"compatible": true})
+    let parsed = if range.trim().is_empty() {
+        None
     } else {
-        json!({
-            "compatible": false,
-            "runtimeVersion": runtime,
-            "requirements": {"engines.dsh": range},
-            "exempted": false,
-        })
+        NodeRange::parse(range).ok()
+    };
+    let matched = parsed.as_ref().and_then(|range| {
+        dsh_api_profiles()
+            .iter()
+            .find(|profile| range_intersects_profile(range, &profile.version))
+    });
+    match matched {
+        Some(profile) => {
+            let mut out = compatibility_map("declared-compatible", Value::Bool(true), false, false);
+            out.insert("matchedProfile".to_owned(), json!(profile.version));
+            Value::Object(out)
+        }
+        None => {
+            let mut out = compatibility_map("advisory-mismatch", Value::Bool(false), false, true);
+            out.insert("requirements".to_owned(), json!({"engines.dsh": range}));
+            out.insert("exempted".to_owned(), json!(false));
+            Value::Object(out)
+        }
     }
 }
 
-fn is_compatible(version: &Map<String, Value>) -> bool {
-    compatibility_of(version)["compatible"] == Value::Bool(true)
+struct HostServiceBlock {
+    reason: &'static str,
+    missing: &'static [&'static str],
+    owner: &'static str,
 }
 
-fn default_version(versions: &[Map<String, Value>]) -> Option<String> {
-    let has_stable = versions.iter().any(|version| {
-        version
-            .get("version")
-            .and_then(Value::as_str)
-            .and_then(|value| Version::parse(value).ok())
-            .is_some_and(|version| version.pre.is_empty())
-    });
-    versions
+/// Marketplace compatibility from `engines.dsh` is advisory: it only declares
+/// the DSH API the plugin expects. Real blockers are known missing host
+/// capabilities. Documented C-full boundaries (docs/COMPATIBILITY.md) are
+/// reported as `capability-blocked` with the missing capabilities and owner.
+fn host_service_incompatibility(name: &str) -> Option<HostServiceBlock> {
+    match name {
+        "@nanmicoder/dsh-agent-teams" => Some(HostServiceBlock {
+            reason: "requires the full DSH host-service set (connection and the complete subagent contract), which dshr does not provide (C-full boundary; see docs/COMPATIBILITY.md)",
+            missing: &["connection", "subagents"],
+            owner: "dshr-host",
+        }),
+        _ => None,
+    }
+}
+
+fn capability_blocked(reason: &str, missing: Value, owner: &str) -> Value {
+    let mut out = compatibility_map("capability-blocked", Value::Bool(false), true, false);
+    out.insert("reason".to_owned(), json!(reason));
+    out.insert("missing".to_owned(), missing);
+    out.insert("owner".to_owned(), json!(owner));
+    Value::Object(out)
+}
+
+fn compatibility_for_plugin(name: &str, version: &Map<String, Value>) -> Value {
+    if let Some(block) = host_service_incompatibility(name) {
+        return capability_blocked(block.reason, json!(block.missing), block.owner);
+    }
+    if let Some(block) = crate::plugin_control::official_block(name) {
+        return capability_blocked(&block.reason, json!(block.missing), &block.owner);
+    }
+    compatibility_of(version)
+}
+
+fn is_blocked(name: &str, version: &Map<String, Value>) -> bool {
+    compatibility_for_plugin(name, version)["blocking"] == Value::Bool(true)
+}
+
+/// Only a capability block refuses an install; `engines.dsh` mismatches and
+/// unknown compatibility are advisory. An explicit `force: true` overrides a
+/// capability block.
+fn capability_gate_error(
+    name: &str,
+    version: &str,
+    compatibility: &Value,
+    force: bool,
+) -> Option<String> {
+    if compatibility["blocking"] != Value::Bool(true) || force {
+        return None;
+    }
+    let reason = compatibility
+        .get("reason")
+        .and_then(Value::as_str)
+        .filter(|reason| !reason.is_empty())
+        .unwrap_or("missing host capabilities");
+    Some(format!(
+        "{name}@{version} is not compatible with dshr: {reason}"
+    ))
+}
+
+/// Whether an install actually bypassed a capability block (and should be
+/// reported as `forced`). `force` on advisory/unknown/declared targets is a
+/// no-op.
+fn install_was_forced(compatibility: &Value, force: bool) -> bool {
+    force && compatibility["blocking"] == Value::Bool(true)
+}
+
+fn version_is_stable(version: &Map<String, Value>) -> bool {
+    version
+        .get("version")
+        .and_then(Value::as_str)
+        .and_then(|value| Version::parse(value).ok())
+        .is_some_and(|version| version.pre.is_empty())
+}
+
+/// Pick the first stable candidate, otherwise the first candidate. Candidates
+/// arrive in semver-descending order (`sorted_versions`).
+fn preferred_candidate<'a>(candidates: &[&'a Map<String, Value>]) -> Option<&'a str> {
+    candidates
         .iter()
-        .find(|version| {
-            let stable = version
-                .get("version")
-                .and_then(Value::as_str)
-                .and_then(|value| Version::parse(value).ok())
-                .is_some_and(|version| version.pre.is_empty());
-            is_compatible(version) && (!has_stable || stable)
-        })
-        .and_then(|version| version.get("version").and_then(Value::as_str))
-        .map(str::to_owned)
+        .find(|version| version_is_stable(version))
+        .or_else(|| candidates.first())?
+        .get("version")
+        .and_then(Value::as_str)
+}
+
+/// The default version is the highest stable non-capability-blocked version,
+/// otherwise the highest non-blocked prerelease. Advisory `engines.dsh`
+/// mismatches and unknown compatibility are eligible; capability-blocked
+/// versions are skipped.
+fn default_version(name: &str, versions: &[Map<String, Value>]) -> Option<String> {
+    let candidates: Vec<&Map<String, Value>> = versions
+        .iter()
+        .filter(|version| !is_blocked(name, version))
+        .collect();
+    preferred_candidate(&candidates).map(str::to_owned)
 }
 
 fn normalized_source(source: Option<&Value>) -> Value {
@@ -1474,7 +1719,7 @@ fn plugin_view(plugin: &Map<String, Value>, index_url: &str, installed: &HashSet
                 "spec": spec,
                 "registry": registry,
                 "install": install,
-                "compatibility": compatibility_of(version),
+                "compatibility": compatibility_for_plugin(name, version),
             })
         })
         .collect();
@@ -1491,7 +1736,7 @@ fn plugin_view(plugin: &Map<String, Value>, index_url: &str, installed: &HashSet
         "labels": metadata.get("labels").cloned().unwrap_or_else(|| json!([])),
         "keywords": metadata.get("keywords").cloned().unwrap_or_else(|| json!([])),
         "metadata": metadata,
-        "defaultVersion": default_version(&versions),
+        "defaultVersion": default_version(name, &versions),
         "versions": version_rows,
         "installed": installed.contains(name),
     })
@@ -2094,6 +2339,7 @@ pub(crate) async fn search_index(
         "url": url,
         "title": localized_text(root.get("title")).unwrap_or_default(),
         "description": localized_text(root.get("description")).unwrap_or_default(),
+        "dshrVersion": product_version(),
         "metadata": index_metadata(root),
         "total": total,
         "offset": offset,
@@ -2125,6 +2371,11 @@ pub(crate) struct InstallFromIndex {
     /// Explicit confirmation of the exact target shown by `preview`.
     #[serde(default)]
     confirm: bool,
+    /// The user saw the compatibility warning and explicitly asked to try the
+    /// install anyway. This does not make missing host services exist; it only
+    /// lets an incompatible target reach the normal installer.
+    #[serde(default)]
+    force: bool,
     /// Opt-in to run package lifecycle scripts during the npm fallback.
     /// Ignored unless `confirm` is true.
     #[serde(default)]
@@ -2185,7 +2436,7 @@ fn resolve_market_version(
         .and_then(Value::as_str)
         .map(str::to_owned);
     let engines = normalized_engines(version);
-    let compatibility = compatibility_of(version);
+    let compatibility = compatibility_for_plugin(name, version);
     Ok(ResolvedMarketVersion {
         version: version_id.to_owned(),
         source,
@@ -2205,12 +2456,6 @@ async fn listed_market_target(
     name: &str,
     version: &str,
 ) -> Result<(String, ResolvedMarketVersion), ApiError> {
-    if let Some(reason) = crate::plugin_control::official_block_reason(name) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            format!("official bundle '{name}' is not compatible with dshr: {reason}"),
-        ));
-    }
     let allow_insecure = market_settings(state).allow_insecure;
     let url = normalize_index_url(url, allow_insecure)
         .map_err(|error| api_error(StatusCode::BAD_REQUEST, error))?;
@@ -2252,6 +2497,7 @@ fn preview_payload(url: &str, name: &str, target: &ResolvedMarketVersion) -> Val
         "url": url,
         "name": name,
         "version": target.version,
+        "dshrVersion": product_version(),
         "source": target.source,
         "spec": target.spec,
         "npm_spec": target.npm_spec,
@@ -2398,6 +2644,17 @@ pub(crate) async fn install_from_index(
 ) -> Result<Json<Value>, ApiError> {
     authorize_service(&state, &headers).map_err(|status| api_error(status, "unauthorized"))?;
     validate_market_request(&body.name, &body.version)?;
+    let Some(_install_guard) = claim_install_slot(format!(
+        "{}\0{}\0{}",
+        state.config.home.display(),
+        body.name,
+        body.version
+    )) else {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "another plugin installation is already in progress; wait for it to finish",
+        ));
+    };
     let (url, target) = listed_market_target(
         &state,
         "/v1/plugins/market/install",
@@ -2406,21 +2663,21 @@ pub(crate) async fn install_from_index(
         &body.version,
     )
     .await?;
-    if target.compatibility["compatible"] != Value::Bool(true) {
-        let requirement = target
-            .engines
-            .get("dsh")
-            .and_then(Value::as_str)
-            .unwrap_or("a compatible DSH version");
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            format!(
-                "{}@{} requires DSH {requirement} (engines.dsh), but this runtime is {} and does not satisfy it",
-                body.name,
-                target.version,
-                runtime_version()
-            ),
-        ));
+    if let Some(message) = capability_gate_error(
+        &body.name,
+        &target.version,
+        &target.compatibility,
+        body.force,
+    ) {
+        return Err(api_error(StatusCode::BAD_REQUEST, message));
+    }
+    let forced = install_was_forced(&target.compatibility, body.force);
+    if forced {
+        tracing::warn!(
+            name = %body.name,
+            version = %target.version,
+            "market install forced past a capability block"
+        );
     }
     if !body.confirm {
         return Err(api_error(
@@ -2428,6 +2685,21 @@ pub(crate) async fn install_from_index(
             "plugin install requires explicit confirmation: call POST /v1/plugins/market/preview, review the target and retry with \"confirm\": true",
         ));
     }
+    let install_spec = if target.source.get("type").and_then(Value::as_str) == Some("git") {
+        match registry_npm_spec_for(&body.name, &body.version).await {
+            Some(spec) => {
+                tracing::info!(
+                    name = %body.name,
+                    version = %body.version,
+                    "market install uses the npm registry version instead of a slow git fetch"
+                );
+                spec
+            }
+            None => target.npm_spec.clone(),
+        }
+    } else {
+        target.npm_spec.clone()
+    };
     let executable = std::env::current_exe()
         .map_err(|error| api_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     let command = market_install_command(
@@ -2435,7 +2707,7 @@ pub(crate) async fn install_from_index(
         &state.config.home,
         &state.config.profile,
         &body.name,
-        &target.npm_spec,
+        &install_spec,
         target.registry.as_deref(),
         body.allow_lifecycle_scripts,
         &body.approved_builds,
@@ -2531,14 +2803,16 @@ pub(crate) async fn install_from_index(
         "url": url,
         "name": body.name,
         "version": target.version,
+        "dshrVersion": product_version(),
         "source": target.source,
         "spec": target.spec,
-        "npm_spec": target.npm_spec,
+        "npm_spec": install_spec,
         "registry": target.registry,
         "commit": target.commit,
         "engines": target.engines,
         "compatibility": target.compatibility,
         "confirmed": true,
+        "forced": forced,
         "lifecycle_scripts": if body.allow_lifecycle_scripts { "allowed" } else { "blocked" },
         "approvedBuilds": body.approved_builds,
         "pendingBuilds": pending_builds,
@@ -3050,46 +3324,326 @@ mod tests {
             .expect("absolute https icon on a git index");
     }
 
+    fn market_version(range: Option<&str>, version_id: &str) -> Map<String, Value> {
+        let mut value = Map::new();
+        value.insert("version".to_owned(), json!(version_id));
+        value.insert("publishTimestamp".to_owned(), json!(1));
+        value.insert("source".to_owned(), json!({"type": "npm"}));
+        if let Some(range) = range {
+            value.insert("engines".to_owned(), json!({"dsh": range}));
+        }
+        value
+    }
+
     #[test]
-    fn evaluates_engines_dsh_compatibility_and_default_version() {
-        let version = |range: Option<&str>, version_id: &str| {
-            let mut value = Map::new();
-            value.insert("version".to_owned(), json!(version_id));
-            value.insert("publishTimestamp".to_owned(), json!(1));
-            value.insert("source".to_owned(), json!({"type": "npm"}));
-            if let Some(range) = range {
-                value.insert("engines".to_owned(), json!({"dsh": range}));
-            }
-            value
-        };
-        let compatible = compatibility_of(&version(Some(">=0.2.0"), "1.0.0"));
-        assert_eq!(compatible["compatible"], true);
-        let public_range = compatibility_of(&version(Some("* >=0.2.2-rc.5"), "1.0.0"));
-        assert_eq!(public_range["compatible"], true);
-        let incompatible = compatibility_of(&version(Some(">=9.0.0"), "1.0.0"));
-        assert_eq!(incompatible["compatible"], false);
-        assert_eq!(incompatible["runtimeVersion"], runtime_version());
-        assert_eq!(incompatible["requirements"]["engines.dsh"], ">=9.0.0");
+    fn dsh_api_profiles_come_from_vendor_reference() {
+        let document = dsh_api_profiles_document();
+        assert_eq!(document.schema, 1);
+        let profiles = dsh_api_profiles();
+        assert!(!profiles.is_empty());
+        assert_eq!(profiles.len(), 1);
+        let profile = &profiles[0];
+        assert_eq!(profile.id, "dsh-0.3.0-rc.4");
+        assert_eq!(profile.version, "0.3.0-rc.4");
+        let decisions: Value =
+            serde_json::from_str(include_str!("../assets/vendor/decisions.json"))
+                .expect("decisions.json");
+        let reference = &decisions["reference"];
         assert_eq!(
-            compatibility_of(&version(None, "1.0.0"))["compatible"],
-            true
+            reference["version"].as_str(),
+            Some(profile.version.as_str())
+        );
+        let profile_reference = profile.reference.as_ref().expect("profile reference");
+        assert_eq!(
+            reference["repository"].as_str(),
+            Some(profile_reference.repository.as_str())
+        );
+        assert_eq!(
+            reference["tag"].as_str(),
+            Some(profile_reference.tag.as_str())
+        );
+        assert_eq!(
+            reference["commit"].as_str(),
+            Some(profile_reference.commit.as_str())
+        );
+        // The catalog provenance 0.3.0-rc.1 is not a DSH API profile.
+        assert!(
+            api_profile_versions()
+                .iter()
+                .all(|version| *version != "0.3.0-rc.1")
+        );
+        assert_eq!(
+            compatibility_of(&market_version(Some(">=0.2.0"), "1.0.0"))["runtimeVersion"],
+            "0.3.0-rc.4"
+        );
+    }
+
+    #[test]
+    fn engines_dsh_verdict_is_independent_of_product_version() {
+        assert_eq!(product_version(), env!("CARGO_PKG_VERSION"));
+        let declared = compatibility_of(&market_version(Some(">=0.3.0-rc.1"), "1.0.0"));
+        let advisory = compatibility_of(&market_version(Some(">=9.0.0"), "1.0.0"));
+        let unknown = compatibility_of(&market_version(None, "1.0.0"));
+        assert_eq!(declared["status"], "declared-compatible");
+        assert_eq!(advisory["status"], "advisory-mismatch");
+        assert_eq!(unknown["status"], "unknown");
+        for compatibility in [&declared, &advisory, &unknown] {
+            assert!(compatibility.get("dshrVersion").is_none());
+            assert!(compatibility.get("productVersion").is_none());
+            assert_eq!(compatibility["runtimeVersion"], "0.3.0-rc.4");
+            assert_ne!(compatibility["runtimeVersion"], env!("CARGO_PKG_VERSION"));
+        }
+        // Overwriting the dshr product version cannot move the verdict: it is
+        // computed only from engines.dsh and the supported API profiles.
+        let first = compatibility_of(&market_version(Some(">=9.0.0"), "2.0.0"));
+        let second = compatibility_of(&market_version(Some(">=9.0.0"), "3.0.0"));
+        assert_eq!(first, second);
+        assert_eq!(advisory, first);
+    }
+
+    #[test]
+    fn evaluates_engines_dsh_against_supported_api_profiles() {
+        let declared_ranges = [
+            ">=0.3.0-rc.1",
+            "^0.3.0-rc.1",
+            ">=0.2.0",
+            ">=0.3.0-rc.4",
+            "*",
+            "* >=0.2.2-rc.5",
+        ];
+        for range in declared_ranges {
+            let compatibility = compatibility_of(&market_version(Some(range), "1.0.0"));
+            assert_eq!(
+                compatibility["status"], "declared-compatible",
+                "{range}: {compatibility}"
+            );
+            assert_eq!(compatibility["compatible"], true, "{range}");
+            assert_eq!(compatibility["blocking"], false, "{range}");
+            assert_eq!(compatibility["advisory"], false, "{range}");
+            assert_eq!(compatibility["runtimeVersion"], "0.3.0-rc.4", "{range}");
+            assert_eq!(
+                compatibility["apiProfiles"],
+                json!(["0.3.0-rc.4"]),
+                "{range}"
+            );
+            assert_eq!(compatibility["matchedProfile"], "0.3.0-rc.4", "{range}");
+            assert!(compatibility.get("requirements").is_none(), "{range}");
+            assert!(compatibility.get("exempted").is_none(), "{range}");
+        }
+        let mismatch_ranges = [
+            ">=0.3.0",
+            "^0.3.0",
+            ">=9.0.0",
+            ">0.3.0-rc.4",
+            ">=0.3.0-rc.1 <0.3.0-rc.4",
+            "",
+            "   ",
+            "not a semver range",
+        ];
+        for range in mismatch_ranges {
+            let compatibility = compatibility_of(&market_version(Some(range), "1.0.0"));
+            assert_eq!(
+                compatibility["status"], "advisory-mismatch",
+                "{range}: {compatibility}"
+            );
+            assert_eq!(compatibility["compatible"], false, "{range}");
+            assert_eq!(compatibility["blocking"], false, "{range}");
+            assert_eq!(compatibility["advisory"], true, "{range}");
+            assert_eq!(compatibility["runtimeVersion"], "0.3.0-rc.4", "{range}");
+            assert_eq!(
+                compatibility["apiProfiles"],
+                json!(["0.3.0-rc.4"]),
+                "{range}"
+            );
+            assert_eq!(
+                compatibility["requirements"]["engines.dsh"], range,
+                "{range}"
+            );
+            assert_eq!(compatibility["exempted"], false, "{range}");
+            assert!(compatibility.get("matchedProfile").is_none(), "{range}");
+        }
+        let unknown = compatibility_of(&market_version(None, "1.0.0"));
+        assert_eq!(unknown["status"], "unknown");
+        assert!(
+            unknown.get("compatible").is_some_and(Value::is_null),
+            "{unknown}"
+        );
+        assert_eq!(unknown["blocking"], false);
+        assert_eq!(unknown["advisory"], true);
+        assert_eq!(unknown["runtimeVersion"], "0.3.0-rc.4");
+        assert_eq!(unknown["apiProfiles"], json!(["0.3.0-rc.4"]));
+        assert!(unknown.get("requirements").is_none());
+        assert!(unknown.get("exempted").is_none());
+    }
+
+    #[test]
+    fn default_version_skips_capability_blocked_only() {
+        let advisory_stable = market_version(Some(">=9.0.0"), "2.0.0");
+        let declared_prerelease = market_version(Some(">=0.3.0-rc.1"), "1.2.0-rc.1");
+        assert_eq!(
+            default_version("dsh-plugin-foo", &[advisory_stable, declared_prerelease]).as_deref(),
+            Some("2.0.0")
         );
 
-        let stable_incompatible = version(Some(">=9.0.0"), "2.0.0");
-        let prerelease_compatible = version(Some(">=0.2.0"), "1.1.0-rc.1");
-        let versions = vec![stable_incompatible, prerelease_compatible];
-        assert_eq!(default_version(&versions), None);
-
-        let stable_compatible = version(Some(">=0.2.0"), "1.0.0");
-        let prerelease_compatible = version(Some(">=0.2.0"), "2.0.0-rc.1");
-        let versions = vec![prerelease_compatible, stable_compatible];
-        assert_eq!(default_version(&versions).as_deref(), Some("1.0.0"));
-
-        let only_prerelease = vec![version(Some(">=0.2.0"), "2.0.0-rc.1")];
+        let stable_compatible = market_version(Some(">=0.3.0-rc.1"), "1.0.0");
+        let prerelease_compatible = market_version(Some(">=0.3.0-rc.1"), "2.0.0-rc.1");
         assert_eq!(
-            default_version(&only_prerelease).as_deref(),
+            default_version(
+                "dsh-plugin-foo",
+                &[prerelease_compatible, stable_compatible]
+            )
+            .as_deref(),
+            Some("1.0.0")
+        );
+        let only_prerelease = vec![market_version(Some(">=0.3.0-rc.1"), "2.0.0-rc.1")];
+        assert_eq!(
+            default_version("dsh-plugin-foo", &only_prerelease).as_deref(),
             Some("2.0.0-rc.1")
         );
+        let unknown_stable = market_version(None, "1.0.0");
+        assert_eq!(
+            default_version("dsh-plugin-foo", std::slice::from_ref(&unknown_stable)).as_deref(),
+            Some("1.0.0")
+        );
+
+        // The mixed blocked-stable / advisory-prerelease ordering rule.
+        let blocked_stable = market_version(Some(">=0.3.0-rc.1"), "2.0.0");
+        let advisory_prerelease = market_version(Some(">=9.0.0"), "2.0.0-rc.1");
+        assert_eq!(
+            compatibility_for_plugin("@nanmicoder/dsh-agent-teams", &blocked_stable)["blocking"],
+            true
+        );
+        assert_eq!(
+            compatibility_for_plugin("dsh-plugin-foo", &advisory_prerelease)["status"],
+            "advisory-mismatch"
+        );
+        assert_eq!(
+            preferred_candidate(&[&advisory_prerelease]),
+            Some("2.0.0-rc.1")
+        );
+
+        let all_blocked = vec![
+            market_version(Some(">=0.3.0-rc.1"), "2.0.0"),
+            market_version(None, "1.0.0"),
+        ];
+        assert_eq!(
+            default_version("@nanmicoder/dsh-agent-teams", &all_blocked),
+            None
+        );
+    }
+
+    #[test]
+    fn known_host_service_boundaries_are_capability_blocks() {
+        let mut version = Map::new();
+        version.insert("version".to_owned(), json!("0.1.34"));
+        version.insert("engines".to_owned(), json!({"dsh": ">=0.1.2-alpha.2"}));
+        let blocked = compatibility_for_plugin("@nanmicoder/dsh-agent-teams", &version);
+        assert_eq!(blocked["status"], "capability-blocked");
+        assert_eq!(blocked["blocking"], true);
+        assert_eq!(blocked["compatible"], false);
+        assert_eq!(blocked["advisory"], false);
+        assert_eq!(blocked["runtimeVersion"], "0.3.0-rc.4");
+        assert_eq!(blocked["apiProfiles"], json!(["0.3.0-rc.4"]));
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("C-full boundary"))
+        );
+        assert_eq!(blocked["missing"], json!(["connection", "subagents"]));
+        assert_eq!(blocked["owner"], "dshr-host");
+        assert!(blocked.get("requirements").is_none());
+        assert!(blocked.get("matchedProfile").is_none());
+        assert!(blocked.get("exempted").is_none());
+
+        let other = compatibility_for_plugin("dsh-plugin-foo", &version);
+        assert_eq!(other["status"], "declared-compatible");
+        assert_eq!(other["blocking"], false);
+        assert_eq!(other["compatible"], true);
+    }
+
+    #[test]
+    fn official_bundle_blocks_participate_in_market_compatibility() {
+        let mut version = Map::new();
+        version.insert("version".to_owned(), json!("1.0.0"));
+        version.insert("engines".to_owned(), json!({"dsh": ">=0.2.0"}));
+        let blocked = compatibility_for_plugin("@deepseek-ai/dsh-cua-bundle", &version);
+        assert_eq!(blocked["status"], "capability-blocked");
+        assert_eq!(blocked["blocking"], true);
+        assert_eq!(blocked["compatible"], false);
+        assert_eq!(blocked["advisory"], false);
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("computer-use"))
+        );
+        assert!(
+            blocked["missing"]
+                .as_array()
+                .is_some_and(|missing| missing.iter().any(|item| item == "native-computer-use"))
+        );
+        assert_eq!(blocked["owner"], "dshr-runtime");
+
+        let compatible =
+            compatibility_for_plugin("@deepseek-ai/dsh-experimental-badge-skill-bundle", &version);
+        assert_eq!(compatible["status"], "declared-compatible");
+        assert_eq!(compatible["blocking"], false);
+    }
+
+    #[test]
+    fn install_gate_blocks_only_capability_blocks() {
+        let advisory = compatibility_of(&market_version(Some(">=9.0.0"), "2.0.0"));
+        let unknown = compatibility_of(&market_version(None, "2.0.0"));
+        let declared = compatibility_of(&market_version(Some(">=0.3.0-rc.1"), "2.0.0"));
+        let mut blocked_version = Map::new();
+        blocked_version.insert("version".to_owned(), json!("0.1.34"));
+        blocked_version.insert("engines".to_owned(), json!({"dsh": ">=0.1.2-alpha.2"}));
+        let blocked = compatibility_for_plugin("@nanmicoder/dsh-agent-teams", &blocked_version);
+
+        for (label, compatibility) in [
+            ("advisory", &advisory),
+            ("unknown", &unknown),
+            ("declared", &declared),
+        ] {
+            assert_eq!(
+                capability_gate_error("demo", "2.0.0", compatibility, false),
+                None,
+                "{label}"
+            );
+            assert_eq!(
+                capability_gate_error("demo", "2.0.0", compatibility, true),
+                None,
+                "{label}"
+            );
+            assert!(!install_was_forced(compatibility, true), "{label}");
+        }
+        let error = capability_gate_error("@nanmicoder/dsh-agent-teams", "0.1.34", &blocked, false)
+            .expect("capability block without force is refused");
+        assert!(
+            error.contains("@nanmicoder/dsh-agent-teams@0.1.34"),
+            "{error}"
+        );
+        assert!(error.contains("is not compatible with dshr"), "{error}");
+        assert!(error.contains("C-full boundary"), "{error}");
+        assert_eq!(
+            capability_gate_error("@nanmicoder/dsh-agent-teams", "0.1.34", &blocked, true),
+            None
+        );
+        assert!(install_was_forced(&blocked, true));
+        assert!(!install_was_forced(&blocked, false));
+    }
+
+    #[test]
+    fn install_request_accepts_explicit_force_override() {
+        let request: InstallFromIndex = serde_json::from_value(json!({
+            "url": "https://example.test/index.json",
+            "name": "@nanmicoder/dsh-agent-teams",
+            "version": "0.1.34",
+            "confirm": true,
+            "force": true
+        }))
+        .expect("deserialize install request");
+        assert!(request.confirm);
+        assert!(request.force);
     }
 
     #[tokio::test]

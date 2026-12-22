@@ -26,6 +26,108 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Plugins: DSH API profile instead of the product version in engines.dsh (2026-12-21)
+
+- `engines.dsh` is no longer compared with the dshr product version
+  (`CARGO_PKG_VERSION`): an explicit DSH API profile source was added at
+  `crates/server/assets/vendor/dsh-api-profiles.json` (profile `0.3.0-rc.4`
+  from the vendor reference: `dsh-v0.3.0-rc.4` / `0.3.0-rc.4` / `22a53e17…`). A
+  range is checked for overlap with the profiles using DSH prerelease
+  semantics (`includePrerelease: true`), not npm-gated `satisfies`.
+- An `engines.dsh` mismatch is an advisory warning
+  (`status: "advisory-mismatch"`, `advisory: true`, `blocking: false`);
+  preview/install are allowed without `force`. Absent `engines.dsh` is
+  `unknown`/`unverified` (`compatible: null`), not confirmed compatible.
+  `0.3.0-rc.1` is only the official catalog provenance, not an API profile.
+- The only real blocker is known missing host capabilities:
+  `status: "capability-blocked"`, `blocking: true`, `compatible: false`,
+  `reason`, `missing`, `owner` (host-service `@nanmicoder/dsh-agent-teams` and
+  official-block catalog entries). Preview returns `200` for them; install
+  without `force:true` → `400`, with `confirm:true` + `force:true` reaches the
+  installer (`forced: true`), while `/v1/plugins/official/install` still refuses
+  unconditionally.
+- `compatibility` gained `status`, `blocking`, `advisory`, `apiProfiles`;
+  `runtimeVersion` is now the DSH API profile (`0.3.0-rc.4`), and the product
+  version is reported separately as the top-level `dshrVersion`
+  (index/preview/install). `defaultVersion` is the highest stable non-blocked
+  version (advisory/unknown are eligible), otherwise the highest non-blocked
+  prerelease, otherwise `null`.
+- Updated the Leptos UI, the official React shell, ru/en i18n
+  (advisory/unknown/blocked/force), openapi, RU/EN docs and tests (profile
+  overlap, prerelease, advisory without blocking, capability block with force,
+  `defaultVersion`, payload fields, independence from the product version);
+  `crates/web/dist` was rebuilt.
+- The formal model `formal/MarketInstall.tla` follows the new semantics:
+  `CapabilityBlockRequiresForce` (a capability block only with an explicit
+  `force`; advisory/unknown install without force) replaced the hard
+  `NoIncompatibleInstall`; `CapabilityBlockedVersions`/`AdvisoryVersions` and
+  `installForce` replaced `CompatibleVersions`; all `MarketInstall*.cfg` and
+  `run_negative.sh` were updated (new negative control
+  `MarketInstallBlockedNoForce`, witnesses `ReachAdvisoryRunning`/
+  `ReachBlockedForced`), as were docs/formal and docs/testing; `run_tlc.sh` —
+  10/10 (MarketInstall/Live 18,720/18,720), `run_negative.sh` — 16 negative
+  controls + 22 witnesses.
+
+### Full access without redundant warnings (2026-12-21)
+
+- After choosing Full access, the green floating notice “Full access enabled
+  for this session” (which covered the composer text) and the top session
+  banner “Full access is active for this session…” are no longer shown. The
+  access chip already communicates the mode; server-level `--danger` banners
+  and the auto-review warning stay.
+
+### AgentTeams: the plugin now loads and `/agent-teams` is visible in `/` (2026-12-21)
+
+- Why `/agent-teams` was missing: after force-install the plugin did not start —
+  host modules `@deepseek-ai/dsh-session`, `dsh-subagent`, `dsh-agent` and
+  `schemastery` were absent. Added compatible shims and `ctx.logger`;
+  added `HarnessError`, `SubagentError`, `delegationDepthOf`,
+  `foldSubagentDescriptor`, `installModelSelection` and a minimal
+  Schemastery-compatible builder.
+- DSH `defineTool` (`execute(args, exec)`) now receives `exec.agent` with
+  `session` and `cwd`; `ctx.subagents` gained `followup`, `sendMessage` and
+  `registerContinuableSetup` so registration can finish.
+- `/v1/sessions/{id}/commands` now appends `cmd__<plugin>__<name>` commands;
+  `/agent-teams` appears in `/` with the hint `[--profile <name>] <goal>`.
+  Execution starts a captain turn carrying the activation directive.
+- Replay-verified: `/agent-teams probe goal` → `agent_teams_create` →
+  `phase: staged`, state at `.agent-teams/probe/team.json`.
+- Limit: the full subagent lifecycle (spawn/approve members) is not yet
+  verified and depends on further host contracts.
+
+### Session token meter at the bottom (2026-12-21)
+
+- The official ui-chat StatsPills now receive the `tokenUsage` and
+  `sessionStats` projections after the session detail loads: the footer shows
+  “N tok · Cache hit %” and “N turns M steps · X tok/s”. Clicking usage shows
+  Uncached input, Cached input, Cache write, Output; clicking activity shows
+  LLM time and Speed.
+- `tokenUsage`: `input_tokens` → `uncachedInputTokens`,
+  `cache_read_input_tokens` → `cacheReadTokens`,
+  `cache_creation_input_tokens` → `cacheWriteTokens`,
+  `output_tokens` → `outputTokens`. Speed is output/llm_ms average (TTFT is not
+  stored, so this is not decode-only tok/s).
+- `projectionFaces` in the React shell are now reactive
+  (`projectionObservable` + `setProjectionValues`) and are read through the
+  official `useProjection`; previously the faces used immutable
+  `nextObservable(undefined)`.
+
+### Marketplace: fast install and honest incompatibility (2026-12-21)
+
+- For a git-sourced market entry, install now prefers the same published
+  `name@version` from the npm registry (for `@nanmicoder/dsh-agent-teams@0.1.34`
+  the registry install takes seconds instead of a stuck git clone); the git
+  spec remains the fallback.
+- The Install button shows "Installing…", is disabled while the request is in
+  flight (`aria-busy`) and a second click cannot start a duplicate; the server
+  holds a single-flight per profile+plugin (a repeat gets 409).
+- `@nanmicoder/dsh-agent-teams` is marked `compatibility.compatible=false` with
+  a reason (C-full boundary: requires DSH host services dshr lacks) in preview
+  and install — instead of an endless download. An explicit override was added:
+  “Install anyway” (`confirm:true` + `force:true`) runs the install despite the
+  warning. The partial plugin install was removed from the user profile
+  (backup in `/tmp`).
+
 ### Automatic session titles and a bounded tool budget (2026-12-21)
 
 - `session.auto_title` now actually fires: the missing-title flag is captured
@@ -45,16 +147,16 @@ Dark Harness release (formerly dshr):
   ToolUseMatched, TerminalClean, TerminalRecorded, QueueFIFO, CancelMonotonic,
   NoLostTurnRecord; liveness AcceptedTurnTerminal/PendingQuestionResolved under
   Fairness; 1,891 distinct states ×2), `MarketInstall` (PreviewFromSelected,
-  InstallTargetExact, InstallRequiresConfirm, NoIncompatibleInstall,
+  InstallTargetExact, InstallRequiresConfirm, CapabilityBlockRequiresForce,
   ScriptsOnlyWithOptIn, NoFalseInstalled, ErrorNotSticky, OriginTruthful;
-  RetryEventuallySucceeds/InstallEventuallyDecided; 7,800 ×2) and
+  RetryEventuallySucceeds/InstallEventuallyDecided; 18,720 ×2) and
   `SettingsWrite` (NoLostUpdate, ConfigRevisionAtomic, RevisionMonotonic,
   StaleRejected, ConflictReturnsCurrent, MirrorConsistent, LockSerializes;
   temporal RevisionNeverDecreases; 4,127). `./formal/run_tlc.sh` — 10/10 pairs
   `all models checked`; the old state counts are unchanged.
 - **Negative controls and reachability:** the new `formal/run_negative.sh`
   runs 16 counterexample configurations that violate the named invariant or
-  property and 20 witnesses that reach their target states (`all negative and
+  property and 22 witnesses that reach their target states (`all negative and
   witness controls reproduced`); `Bug=` switches historical behaviour
   (mutation set).
 - **Found and fixed through the models:** F10 — compaction/policy errors
@@ -292,11 +394,10 @@ Dark Harness release (formerly dshr):
 - `dshr serve --read-only` starts the server in read-only mode (mutually
   exclusive with `--danger`); `/v1/health` reports the mode and the official
   `/` access menu disables workspace-write, Full access and auto review.
-- The `/` session Full-access banner no longer appears when Plan, Question or
-  Orchestration is selected on a `--danger` server without an explicit session
-  access level, because the server applies the read-only preset for that turn.
-  An explicit Full access level still overrides the preset and keeps the
-  banner.
+- On a `--danger` server without an explicit session access level, selecting
+  Plan, Question or Orchestration applies the read-only preset for that turn.
+  An explicit Full access level still overrides the preset; no session-level
+  Full-access warning banner is shown (server-level danger banners stay).
 
 ### Sandbox and long-lived MCP/Cordis
 

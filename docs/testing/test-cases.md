@@ -46,7 +46,7 @@ S1 — блокер, S2 — функциональный пробел, S3 — к
 | `TurnDelivery!CancelRequestedAction/CancelCommit/Release` | `CancelMonotonic`, `TerminalClean`, `NoLostTurnRecord` | TD-04, TD-08 |
 | `MarketInstall!ReadCached/FetchFresh/Refresh` | `ErrorNotSticky`, `OriginTruthful` | MKT-01, MKT-02 |
 | `MarketInstall!Preview/Confirm/Select` | `PreviewFromSelected`, `InstallRequiresConfirm`, `InstallTargetExact` | MKT-03, MKT-04, MKT-05 |
-| `MarketInstall!InstallRun/InstallOk/InstallFail` | `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`; liveness `InstallEventuallyDecided` | MKT-05, MKT-06, MKT-07 |
+| `MarketInstall!InstallRun/InstallOk/InstallFail` | `CapabilityBlockRequiresForce` (capability-блок — только с явным `force`; advisory/unknown — без force; witnesses `ReachAdvisoryRunning`/`ReachBlockedForced`, контрпример `MarketInstallBlockedNoForce`), `ScriptsOnlyWithOptIn`, `NoFalseInstalled`; liveness `InstallEventuallyDecided` | MKT-05, MKT-06, MKT-07 |
 | `SettingsWrite!Read/Edit/AcceptStart/RejectStale` | `StaleRejected`, `ConflictReturnsCurrent` | SET-01, SET-04 |
 | `SettingsWrite!WriteConfig/BumpRevision/CrashAfterConfig/Recover` | `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `RevisionNeverDecreases` | SET-02, SET-03, SET-04 |
 | `SettingsWrite!SyncMirror` | `MirrorConsistent` | SET-06 |
@@ -247,9 +247,9 @@ S1 — блокер, S2 — функциональный пробел, S3 — к
 |---|---|---|---|
 | MKT-01 | Только настроенный индекс; plain-http требует явного opt-in; смена индекса сбрасывает preview/confirm | I/E | ✅ `plugin_index.rs::http_market_indexes_require_explicit_config_opt_in`, `manages_sources_and_searches_a_format_one_index`, e2e I2 |
 | MKT-02 | Успешный индекс кэшируется в пределах TTL; ошибка не «залипает» (negative TTL), `refresh=true`/Retry форсирует fetch; preview/install не принимают кэшированную ошибку | U/I/E | ✅ `plugin_index.rs::transient_index_failure_is_not_sticky_and_retry_forces_a_fetch`, `index_listing_reports_the_error_and_refresh_recovers`, unit `failed_fetch_is_not_cached_for_the_full_ttl`, `negative_cache_window_is_bounded`; негативный контрпример `MarketInstallStickyCache` |
-| MKT-03 | Preview показывает точный target (version/spec/npm_spec/commit) и compatibility; lifecycle warning; список помечает несовместимые версии | U/I | ✅ `plugin_index.rs` unit `preview_describes_the_target_and_warns_about_lifecycle_scripts`, `sorts_filters_pages_and_reports_engines_compatibility` |
+| MKT-03 | Preview показывает точный target (version/spec/npm_spec/commit) и compatibility; lifecycle warning; список помечает `engines.dsh`-несовпадение advisory-предупреждением, а capability-блок — blocked (не совместимой) | U/I | ✅ `plugin_index.rs` unit `preview_describes_the_target_and_warns_about_lifecycle_scripts`, `sorts_filters_pages_and_reports_engines_advisory`, `capability_blocked_preview_install_and_force_bypass` |
 | MKT-04 | Install без `confirm:true` отклоняется до запуска установщика | I/T | ✅ `plugin_index.rs::install_requires_confirmation_and_rejects_incompatible_versions`; негативный контрпример `MarketInstallUnconfirmed` |
-| MKT-05 | `engines.dsh` несовместим → отказ до запуска; running/done install — ровно previewed target | I/U/T | ✅ тот же тест + unit `evaluates_engines_dsh_compatibility_and_default_version`; контрпримеры `MarketInstallIgnoreCompat`, `MarketInstallStaleTarget` |
+| MKT-05 | `engines.dsh` несовпадает → advisory без блокировки; блокирует только capability-блок без `force:true` (с `force:true` установка доходит до установщика); running/done install — ровно previewed target | I/U/T | ✅ `sorts_filters_pages_and_reports_engines_advisory`, `capability_blocked_preview_install_and_force_bypass`, `unknown_without_engines_is_not_compatible`, `official_block_is_capability_blocked_in_market`; unit `evaluates_engines_dsh_against_supported_api_profiles`, `install_gate_blocks_only_capability_blocks`; контрпример `MarketInstallStaleTarget` |
 | MKT-06 | Lifecycle scripts заблокированы по умолчанию (`npm_config_ignore_scripts=1`), выполняются только при явном `allow_lifecycle_scripts` в confirm-запросе | U/T | ✅ unit `install_command_blocks_lifecycle_scripts_by_default`, `preview_describes...`; контрпример `MarketInstallScriptsAlways` |
 | MKT-07 | Провал установки честный: HTTP 500 `{ok:false, code, message, output}` (+504 по таймауту), UI не пишет «Installed» | U/I/E | ✅ `plugin_index.rs::failed_install_returns_an_honest_error_with_output`, unit `install_failure_message_is_localized_and_keeps_the_exit_code`, `installer_timeout_kills_the_child_process`; контрпример `MarketInstallFalseOk`, e2e I2-05 |
 | MKT-08 | Структурный лог отказа: route, redacted url, reason, cache=hit/miss, duration_ms, upstream_attempt | U | ✅ unit `market_failure_log_names_route_url_reason_cache_duration_and_attempt` |
@@ -432,4 +432,3 @@ cargo llvm-cov --workspace --fail-under-lines 80   # гейт для CI
 Гейт для CI (после закрытия S2): `--fail-under-lines 80` для workspace и
 `--fail-under-lines 90` для `tools`, `config`, `session*`, `llm`,
 `cordis/src/client.rs`.
-

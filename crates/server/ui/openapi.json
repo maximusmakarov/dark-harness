@@ -91,7 +91,7 @@
       "get": {
         "summary": "List official DSH optional/on-demand/connector bundles with dshr compatibility and install targets",
         "responses": {
-          "200": {"description": "source, runtime_version, entries (package, kind, localized title/description, experimental/hidden, compatible/installable/installed/recommended, reason, missing, install) and the recommendation subset"}
+          "200": {"description": "source, runtime_version (the dshr product version, not an engines.dsh verdict), entries (package, kind, localized title/description, experimental/hidden, compatible/installable/installed/recommended, reason, missing, owner, install) and the recommendation subset"}
         }
       }
     },
@@ -114,7 +114,7 @@
     "/v1/plugins/recommendations": {
       "get": {
         "summary": "List the DSH recommendation subset (shipped optional bundles and official connectors) with compatibility",
-        "responses": {"200": {"description": "source, runtime_version and recommendations with the same marking as /v1/plugins/official"}}
+        "responses": {"200": {"description": "source, runtime_version (the dshr product version, not an engines.dsh verdict) and recommendations with the same marking as /v1/plugins/official"}}
       }
     },
     "/v1/plugins/market/indexes": {
@@ -149,7 +149,7 @@
           {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
           {"name": "refresh", "in": "query", "schema": {"type": "boolean"}}
         ],
-        "responses": {"200": {"description": "Index metadata records, total/offset/limit/nextOffset, and matching plugins with normalized metadata, install targets and engines.dsh compatibility per version; defaultVersion is the highest compatible version or null"}, "400": {"description": "Invalid index URL, limit or direction"}, "404": {"description": "Index is not a configured source"}}
+        "responses": {"200": {"description": "Index metadata records, dshrVersion (dshr product version), total/offset/limit/nextOffset, and matching plugins with normalized metadata, install targets and a compatibility verdict per version. compatibility.status is declared-compatible | advisory-mismatch | unknown | capability-blocked; compatible is true only for declared-compatible and null only for unknown; blocking is true only for capability-blocked (the only install blocker); advisory is true for advisory-mismatch and unknown; runtimeVersion is the supported DSH API profile (0.3.0-rc.4), not the dshr product version; apiProfiles lists the supported DSH API profiles; matchedProfile/requirements/exempted/reason/missing/owner appear by status. engines.dsh mismatches are advisory warnings and do not block install. defaultVersion is the highest stable version with blocking != true (advisory/unknown are eligible), otherwise the highest non-blocked prerelease, otherwise null"}, "400": {"description": "Invalid index URL, limit or direction"}, "404": {"description": "Index is not a configured source"}}
       }
     },
     "/v1/plugins/market/preview": {
@@ -164,7 +164,7 @@
           }}}}
         },
         "responses": {
-          "200": {"description": "name/version/source/spec/npm_spec/registry/commit, engines, compatibility, requires_confirmation, lifecycle_scripts and warning"},
+          "200": {"description": "name/version/source/spec/npm_spec/registry/commit, dshrVersion (dshr product version), engines, compatibility (status declared-compatible | advisory-mismatch | unknown | capability-blocked, blocking, advisory, runtimeVersion = DSH API profile, apiProfiles, plus matchedProfile / requirements+exempted / reason+missing+owner), requires_confirmation, lifecycle_scripts and warning. Preview is 200 for capability-blocked targets too; it does not refuse them"},
           "404": {"description": "Plugin or version is not listed in the index"}
         }
       }
@@ -179,12 +179,13 @@
             "name": {"type": "string"},
             "version": {"type": "string"},
             "confirm": {"type": "boolean", "description": "Explicit confirmation of the previewed target; required"},
+            "force": {"type": "boolean", "description": "Only bypasses a capability block (compatibility.blocking == true). engines.dsh mismatches and unknown compatibility never require force; force on them is a no-op"},
             "allow_lifecycle_scripts": {"type": "boolean", "description": "Opt-in to npm lifecycle scripts; blocked by default (npm_config_ignore_scripts=1)"}
           }}}}
         },
         "responses": {
-          "200": {"description": "Install result with ok/output/spec, lifecycle_scripts state and confirmation fields"},
-          "400": {"description": "Missing confirm: true, incompatible engines.dsh range, or invalid request"},
+          "200": {"description": "Install result with ok/output/spec, dshrVersion (dshr product version), compatibility, confirmed and forced (true only when force:true actually bypassed a capability block), lifecycle_scripts state and confirmation fields"},
+          "400": {"description": "Missing confirm: true, capability-blocked target without force:true, or invalid request"},
           "404": {"description": "Plugin or version is not listed in the index"}
         }
       }

@@ -86,8 +86,10 @@ pub enum AttemptEvent {
 /// Equality deliberately ignores the callback: [`crate::Request`] remains
 /// comparable for tests, and two requests that differ only in local progress
 /// plumbing describe the same model call.
+type AttemptCallbackFn = dyn Fn(&AttemptEvent) + Send + Sync;
+
 #[derive(Clone, Default)]
-pub struct AttemptCallback(Option<Arc<dyn Fn(&AttemptEvent) + Send + Sync>>);
+pub struct AttemptCallback(Option<Arc<AttemptCallbackFn>>);
 
 impl fmt::Debug for AttemptCallback {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -150,10 +152,7 @@ mod tests {
         };
         callback.emit(&event);
         assert_eq!(seen.lock().expect("lock").as_slice(), &[event]);
-        assert_eq!(
-            AttemptCallback::default(),
-            AttemptCallback::new(|_| {})
-        );
+        assert_eq!(AttemptCallback::default(), AttemptCallback::new(|_| {}));
     }
 
     #[test]

@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use async_stream::stream;
 use dshr_llm::{
-    AttemptCallback, AttemptEvent, Capabilities, ChunkStream, ContentBlock, LlmError, LlmProvider,
-    Request, RetryCode, RetryMode, RetryPlan, Role, SseDecoder, SseEvent, StopReason, StreamChunk,
-    Usage, DEFAULT_ATTEMPT_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT, duration_ms, unix_ms_now,
+    AttemptCallback, AttemptEvent, Capabilities, ChunkStream, ContentBlock,
+    DEFAULT_ATTEMPT_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT, LlmError, LlmProvider, Request,
+    RetryCode, RetryMode, RetryPlan, Role, SseDecoder, SseEvent, StopReason, StreamChunk, Usage,
+    duration_ms, unix_ms_now,
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -156,10 +157,7 @@ impl DeepSeekProvider {
         Ok(Self {
             client,
             config,
-            attempt_timeout: env_duration(
-                "DSHR_LLM_ATTEMPT_TIMEOUT_MS",
-                DEFAULT_ATTEMPT_TIMEOUT,
-            ),
+            attempt_timeout: env_duration("DSHR_LLM_ATTEMPT_TIMEOUT_MS", DEFAULT_ATTEMPT_TIMEOUT),
             stream_idle_timeout: env_duration(
                 "DSHR_LLM_STREAM_IDLE_TIMEOUT_MS",
                 DEFAULT_STREAM_IDLE_TIMEOUT,
@@ -169,7 +167,11 @@ impl DeepSeekProvider {
 
     /// Overrides the two bounded waits (tests, embeddings, e2e stands).
     #[must_use]
-    pub fn with_timeouts(mut self, attempt_timeout: Duration, stream_idle_timeout: Duration) -> Self {
+    pub fn with_timeouts(
+        mut self,
+        attempt_timeout: Duration,
+        stream_idle_timeout: Duration,
+    ) -> Self {
         self.attempt_timeout = attempt_timeout.max(Duration::from_millis(1));
         self.stream_idle_timeout = stream_idle_timeout.max(Duration::from_millis(1));
         self
@@ -1123,9 +1125,7 @@ mod tests {
         }
     }
 
-    fn request_with_progress(
-        seen: Arc<Mutex<Vec<AttemptEvent>>>,
-    ) -> Request {
+    fn request_with_progress(seen: Arc<Mutex<Vec<AttemptEvent>>>) -> Request {
         let sink = Arc::clone(&seen);
         Request {
             model: "deepseek-flash".into(),
@@ -1211,22 +1211,19 @@ mod tests {
             .iter()
             .filter_map(|event| match event {
                 AttemptEvent::Retry {
-                    retry,
-                    delay,
-                    code,
-                    ..
-                } => Some((*retry, duration_ms(*delay))).map(|pair| {
+                    retry, delay, code, ..
+                } => {
                     assert_eq!(*code, RetryCode::Timeout);
-                    pair
-                }),
+                    Some((*retry, duration_ms(*delay)))
+                }
                 _ => None,
             })
             .collect();
         assert_eq!(retries, vec![(1, 5), (2, 5)]);
-        assert!(seen.iter().any(|event| matches!(
-            event,
-            AttemptEvent::RetryStarted { retry: 1 }
-        )));
+        assert!(
+            seen.iter()
+                .any(|event| matches!(event, AttemptEvent::RetryStarted { retry: 1 }))
+        );
         assert!(matches!(
             seen.last(),
             Some(AttemptEvent::Failed {
@@ -1269,7 +1266,11 @@ mod tests {
             .expect("cancel must not wait for the 30 s attempt timeout")
             .expect("task");
         assert!(matches!(result, Err(LlmError::Cancelled)), "{result:?}");
-        assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[tokio::test]
@@ -1522,7 +1523,10 @@ mod tests {
         }
         assert_eq!(text, "ok");
         let elapsed = started.elapsed();
-        assert!(elapsed < Duration::from_secs(2), "Retry-After: 0, not 5 s: {elapsed:?}");
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "Retry-After: 0, not 5 s: {elapsed:?}"
+        );
         let seen = events.lock().expect("lock").clone();
         let retry = seen
             .iter()
@@ -1614,10 +1618,8 @@ mod tests {
         );
         let seen = events.lock().expect("lock").clone();
         assert!(
-            seen.iter().any(|event| matches!(
-                event,
-                AttemptEvent::Attempt { attempt: 2, .. }
-            )),
+            seen.iter()
+                .any(|event| matches!(event, AttemptEvent::Attempt { attempt: 2, .. })),
             "{seen:?}"
         );
         assert!(

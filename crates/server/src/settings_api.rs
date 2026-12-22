@@ -625,9 +625,7 @@ fn desktop_update_state(home: &std::path::Path) -> Value {
     let channel = std::fs::read_to_string(home.join("desktop-update-channel"))
         .ok()
         .map(|value| value.trim().to_owned())
-        .filter(|value| {
-            value == "stable" || value == "beta" || (value == "nightly" && unlocked)
-        })
+        .filter(|value| value == "stable" || value == "beta" || (value == "nightly" && unlocked))
         .unwrap_or_else(|| "stable".to_owned());
     json!({
         "available": status.is_some(),

@@ -2,8 +2,14 @@
 \* Plugin marketplace protocol of the Dark Harness server (I2, docs/plans/
 \* 2026-12-22-market-fix.md): configured index -> cached fetch (positive TTL
 \* 300 s, bounded negative TTL 2 s, refresh=true bypass) -> preview of the
-\* exact target -> explicit confirm -> compatibility check -> install (with
+\* exact target -> explicit confirm -> compatibility gate -> install (with
 \* lifecycle-script opt-in) -> success/failure visible to the UI.
+\*
+\* Compatibility semantics (DSH API profile, not the product version):
+\*   - an advisory engines.dsh mismatch or unknown compatibility NEVER blocks:
+\*     install proceeds without force;
+\*   - only a known capability block (missing host capabilities) refuses an
+\*     install, and an explicit force:true bypasses that block.
 \*
 \* TTLs are modelled in abstract ticks: PositiveTtl = 3, NegativeTtl = 2.
 \* Real seconds (300 s / 2 s / 180 s timeout) and npm/network I/O are NOT
@@ -16,25 +22,25 @@
 \*   "sticky_cache"   - negative result cached for PositiveTtl instead of
 \*                      NegativeTtl (pre-I2 bug: the 502 was cached 300 s)
 \*   "unconfirmed"    - install starts without explicit confirm (I2-05)
-\*   "ignore_compat"  - install ignores engines.dsh compatibility
+\*   "blocked_no_force" - a capability-blocked target installs without force
 \*   "scripts_always" - lifecycle scripts run without the explicit opt-in
 \*   "false_ok"       - a failed install reports ok (pre-I2 UI bug)
 \*   "stale_target"   - install uses a version other than the previewed one
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Indexes, Versions, CompatibleVersions, PositiveTtl, NegativeTtl,
-          MaxTime, Bug
+CONSTANTS Indexes, Versions, CapabilityBlockedVersions, AdvisoryVersions,
+          PositiveTtl, NegativeTtl, MaxTime, Bug
 
 VARIABLES
     time, upstream, cache, cacheAt, selected, previewVersion, previewIndex,
     confirm, installPhase, installTarget, installIndex, installedVersion,
     installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge,
-    scriptsOptIn, scriptsRan
+    scriptsOptIn, scriptsRan, installForce
 
 vars == <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex,
           confirm, installPhase, installTarget, installIndex, installedVersion,
           installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge,
-          scriptsOptIn, scriptsRan>>
+          scriptsOptIn, scriptsRan, installForce>>
 
 NoVersion == "none"
 
@@ -58,24 +64,25 @@ Init ==
     /\ lastLookupAge = 0
     /\ scriptsOptIn = FALSE
     /\ scriptsRan = FALSE
+    /\ installForce = FALSE
 
 \* --- time / upstream --------------------------------------------------------
 Tick ==
     /\ time < MaxTime
     /\ time' = time + 1
-    /\ UNCHANGED <<upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan, installForce>>
 
 UpstreamFail(i) ==
     /\ i \in Indexes
     /\ upstream[i] = "ok"
     /\ upstream' = [j \in Indexes |-> IF j = i THEN "down" ELSE upstream[j]]
-    /\ UNCHANGED <<time, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan, installForce>>
 
 UpstreamRecover(i) ==
     /\ i \in Indexes
     /\ upstream[i] = "down"
     /\ upstream' = [j \in Indexes |-> IF j = i THEN "ok" ELSE upstream[j]]
-    /\ UNCHANGED <<time, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan, installForce>>
 
 \* Selecting a configured index invalidates the preview/confirm of another
 \* source (the UI asks for preview again).
@@ -90,6 +97,7 @@ Select(i) ==
     /\ installTarget' = NoVersion
     /\ installIndex' = i
     /\ uiResult' = "none"
+    /\ installForce' = FALSE
     /\ UNCHANGED <<time, upstream, cache, cacheAt, installedVersion, installedIndex, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
 
 \* --- index reads -----------------------------------------------------------
@@ -105,7 +113,7 @@ ReadCached(i) ==
     /\ lastLookup' = cache[i]
     /\ lastLookupCached' = TRUE
     /\ lastLookupAge' = time - cacheAt[i]
-    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, scriptsOptIn, scriptsRan, installForce>>
 
 \* Cache miss/expiry: call upstream, cache the result with the current time.
 FetchFresh(i) ==
@@ -121,7 +129,7 @@ FetchFresh(i) ==
     /\ lastLookup' = IF upstream[i] = "ok" THEN "ok" ELSE "error"
     /\ lastLookupCached' = FALSE
     /\ lastLookupAge' = 0
-    /\ UNCHANGED <<time, upstream, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, upstream, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, scriptsOptIn, scriptsRan, installForce>>
 
 \* `refresh=true` (UI Retry) and preview/install bypass every cached error.
 Refresh(i) ==
@@ -134,7 +142,7 @@ Refresh(i) ==
     /\ lastLookup' = IF upstream[i] = "ok" THEN "ok" ELSE "error"
     /\ lastLookupCached' = FALSE
     /\ lastLookupAge' = 0
-    /\ UNCHANGED <<time, upstream, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, upstream, selected, previewVersion, previewIndex, confirm, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, scriptsOptIn, scriptsRan, installForce>>
 
 \* --- preview / confirm / install -------------------------------------------
 Preview(v) ==
@@ -147,6 +155,7 @@ Preview(v) ==
     /\ installTarget' = NoVersion
     /\ installIndex' = selected
     /\ uiResult' = "none"
+    /\ installForce' = FALSE
     /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, installedVersion, installedIndex, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
 
 Confirm ==
@@ -154,11 +163,13 @@ Confirm ==
     /\ previewVersion /= NoVersion
     /\ previewIndex = selected
     /\ confirm' = TRUE
-    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, installPhase, installTarget, installIndex, installedVersion, installedIndex, uiResult, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan, installForce>>
 
 \* A confirmed install request names the exact previewed version.  The
-\* lifecycle-script opt-in is chosen by the user in the same request.
-InstallRun(v, i, optIn) ==
+\* lifecycle-script opt-in and the explicit force flag are chosen by the user
+\* in the same request.  An advisory engines.dsh mismatch or unknown
+\* compatibility never needs force; only a capability-blocked version does.
+InstallRun(v, i, optIn, forceRequested) ==
     /\ v \in Versions
     /\ i \in Indexes
     /\ installPhase /= "running"
@@ -169,12 +180,15 @@ InstallRun(v, i, optIn) ==
     /\ previewVersion = v
     /\ previewIndex = selected
     /\ i = selected
-    /\ (Bug = "ignore_compat" \/ v \in CompatibleVersions)
+    /\ (Bug = "blocked_no_force"
+        \/ v \notin CapabilityBlockedVersions
+        \/ forceRequested)
     /\ installIndex' = i
     /\ installPhase' = "running"
     /\ uiResult' = "none"
     /\ scriptsOptIn' = optIn
     /\ scriptsRan' = IF Bug = "scripts_always" THEN TRUE ELSE optIn
+    /\ installForce' = forceRequested
     /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installedVersion, installedIndex, lastLookup, lastLookupCached, lastLookupAge>>
 
 InstallOk ==
@@ -183,13 +197,13 @@ InstallOk ==
     /\ installedVersion' = installTarget
     /\ installedIndex' = installIndex
     /\ uiResult' = "ok"
-    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installTarget, installIndex, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installTarget, installIndex, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan, installForce>>
 
 InstallFail ==
     /\ installPhase = "running"
     /\ installPhase' = "failed"
     /\ uiResult' = IF Bug = "false_ok" THEN "ok" ELSE "fail"
-    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installTarget, installIndex, installedVersion, installedIndex, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan>>
+    /\ UNCHANGED <<time, upstream, cache, cacheAt, selected, previewVersion, previewIndex, confirm, installTarget, installIndex, installedVersion, installedIndex, lastLookup, lastLookupCached, lastLookupAge, scriptsOptIn, scriptsRan, installForce>>
 
 Next ==
     \/ Tick
@@ -197,7 +211,8 @@ Next ==
     \/ \E i \in Indexes: ReadCached(i) \/ FetchFresh(i) \/ Refresh(i)
     \/ \E v \in Versions: Preview(v)
     \/ Confirm
-    \/ \E v \in Versions, i \in Indexes, o \in BOOLEAN: InstallRun(v, i, o)
+    \/ \E v \in Versions, i \in Indexes, o \in BOOLEAN, f \in BOOLEAN:
+         InstallRun(v, i, o, f)
     \/ InstallOk \/ InstallFail
 
 Spec == Init /\ [][Next]_vars
@@ -230,6 +245,7 @@ TypeOK ==
     /\ lastLookupAge \in 0..MaxTime
     /\ scriptsOptIn \in BOOLEAN
     /\ scriptsRan \in BOOLEAN
+    /\ installForce \in BOOLEAN
 
 \* The preview always belongs to the configured/selected index; switching the
 \* index throws the preview away.
@@ -246,9 +262,12 @@ InstallTargetExact ==
 InstallRequiresConfirm ==
     (installPhase \in {"running", "done"} => confirm = TRUE)
 
-\* engines.dsh compatibility is checked before the installer runs.
-NoIncompatibleInstall ==
-    (installPhase = "running" => installTarget \in CompatibleVersions)
+\* Only known missing host capabilities block an install, and only an explicit
+\* force bypasses that block. An advisory engines.dsh mismatch or unknown
+\* compatibility never requires force.
+CapabilityBlockRequiresForce ==
+    (installPhase = "running" /\ installTarget \in CapabilityBlockedVersions)
+        => installForce = TRUE
 
 \* Lifecycle scripts run only when the request opted in (a later Select may
 \* clear `confirm`; the opt-in recorded on the install request stays).
@@ -280,7 +299,7 @@ Safety ==
     /\ PreviewFromSelected
     /\ InstallTargetExact
     /\ InstallRequiresConfirm
-    /\ NoIncompatibleInstall
+    /\ CapabilityBlockRequiresForce
     /\ ScriptsOnlyWithOptIn
     /\ NoFalseInstalled
     /\ ErrorNotSticky
@@ -310,5 +329,14 @@ ReachFailed == installPhase /= "failed"
 ReachErrorLookup == lastLookup /= "error"
 ReachErrorCacheHit == ~(lastLookup = "error" /\ lastLookupCached)
 ReachCachedOk == ~(lastLookup = "ok" /\ lastLookupCached)
+\* Compatibility witnesses (anti-vacuity): an advisory/unknown version really
+\* installs without force, and a capability-blocked version really installs
+\* once the user passes force:true.
+ReachAdvisoryRunning ==
+    ~(installPhase = "running" /\ installTarget \in AdvisoryVersions
+        /\ installForce = FALSE)
+ReachBlockedForced ==
+    ~(installPhase = "running" /\ installTarget \in CapabilityBlockedVersions
+        /\ installForce = TRUE)
 
 ===========================================================================

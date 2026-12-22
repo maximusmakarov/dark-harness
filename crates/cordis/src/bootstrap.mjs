@@ -68,6 +68,7 @@ function addTool(definition) {
   }
   // DSH host tools come from `defineTool` (`parameters`/`execute`), while dshr
   // plugins use `inputSchema`/`handler`; accept either shape.
+  const isDshShape = typeof definition.handler !== "function" && typeof definition.execute === "function";
   const handler = definition.handler ?? definition.execute;
   if (typeof handler !== "function") {
     throw new Error(`tool ${name}: handler is required`);
@@ -77,8 +78,37 @@ function addTool(definition) {
     name,
     description: definition.description || "",
     inputSchema: schema && Object.keys(schema).length > 0 ? schema : { type: "object" },
-    handler,
+    handler: isDshShape
+      ? (args) => definition.execute(args, { agent: hostAgentForExec(args && args.agent) })
+      : handler,
   });
+}
+
+/// Rebuild the minimal live Agent facades that DSH `defineTool` handlers read
+/// from their second `exec` argument. The host only knows metadata for an
+/// Agent, but that is enough for deterministic tools such as AgentTeams'
+/// `agent_teams_status` and create (workspace = session.header.cwd).
+function hostAgentForExec(descriptor) {
+  const id =
+    descriptor && typeof descriptor.id === "string"
+      ? descriptor.id
+      : descriptor && typeof descriptor.sessionId === "string"
+        ? descriptor.sessionId
+        : undefined;
+  if (!id) return undefined;
+  const session = hostSessions.find((candidate) => candidate.id === id);
+  const live = hostAgents.find((candidate) => candidate.id === id);
+  const header = session && session.header ? session.header : {};
+  return {
+    ...(live || { id }),
+    id,
+    session,
+    options: {
+      provider: header.provider,
+      model: header.model,
+      subagentDepth: Number(header.delegationDepth) || 0,
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -2616,6 +2646,10 @@ const commandsService = {
           agent: { type: "object", description: "Session agent descriptor" },
         },
         additionalProperties: false,
+        "x-dshr-command": {
+          hint: typeof command.input?.hint === "string" ? command.input.hint : null,
+          attachments: command.input?.attachments === true,
+        },
       },
       handler: async (args) => {
         const raw = typeof args?.args === "string" ? args.args : "";
@@ -2667,7 +2701,28 @@ const subagentsService = {
       ctx.emit("subagent/provider-removed", name);
     };
   },
+  // The remaining Host subagent surface is not implemented yet. These two
+  // functions exist so plugins that guard an older, remove-only delivery API
+  // (AgentTeams) can finish loading. Calling them is an explicit error rather
+  // than a silent no-op. The real start/send contract is wired separately.
+  followup: async () => {
+    throw new Error("subagent followup is not available in this dshr build");
+  },
+  sendMessage: async () => {
+    throw new Error("subagent message delivery is not available in this dshr build");
+  },
+  // Host setup hook for continuable children. dshr has no host subagent
+  // children yet, so retain the registration (and its disposer) for the
+  // future start path without inventing a child that does not exist.
+  registerContinuableSetup: (setup) => {
+    if (typeof setup !== "function") throw new Error("continuable setup must be a function");
+    subagentContinuableSetups.add(setup);
+    return () => {
+      subagentContinuableSetups.delete(setup);
+    };
+  },
 };
+const subagentContinuableSetups = new Set();
 
 // ---------------------------------------------------------------------------
 // t6: session projection registry and thread/event-log bridge.
@@ -3938,6 +3993,12 @@ const ctx = {
     }
   },
   log: (...args) => console.error("[cordis]", ...args),
+  logger: {
+    debug: (...args) => console.error("[cordis:debug]", ...args),
+    info: (...args) => console.error("[cordis:info]", ...args),
+    warn: (...args) => console.error("[cordis:warn]", ...args),
+    error: (...args) => console.error("[cordis:error]", ...args),
+  },
   // --- reference surface (ADR-040 §C-lite / cordis-compat) -----------------
   // `effect` runs a disposer factory; `on` subscribes to plugin-local events;
   // `provide` publishes a service under the name `ctx.get` uses.
@@ -4244,10 +4305,14 @@ export function defineTool(definition) {
   if (!definition || typeof definition !== "object") {
     throw new TypeError("defineTool expects an object");
   }
+  const inputSchema = definition.inputSchema ?? projectToolSchema(definition.parameters);
+  if (inputSchema && typeof inputSchema === "object") {
+    inputSchema["x-dshr-agent-context"] = true;
+    if (inputSchema.additionalProperties === false) inputSchema.additionalProperties = true;
+  }
   return {
     ...definition,
-    inputSchema: definition.inputSchema ?? projectToolSchema(definition.parameters),
-    handler: definition.handler ?? definition.execute,
+    inputSchema,
   };
 }
 export default { defineTool, projectToolSchema, ToolArgsError, ToolContextUnavailableError, TOOL_ABORTED_BEFORE_DISPATCH };
@@ -4281,15 +4346,22 @@ export function createToolResultMessage(input = {}) {
 export function createMessage(role, input) {
   return typeof role === "string" ? build(role, input) : build(input?.role ?? "user", role);
 }
-export class LlmError extends Error {
-  constructor(message, failure, options) {
+export class HarnessError extends Error {
+  constructor(message, code, options) {
     super(message, options);
+    this.name = "HarnessError";
+    this.code = code;
+  }
+}
+export class LlmError extends HarnessError {
+  constructor(message, failure, options) {
+    super(message, failure, options);
     this.name = "LlmError";
     this.failure = failure;
   }
 }
 export function ReasoningEffortId(value) { return value; }
-export default { createUserMessage, createAssistantMessage, createSystemMessage, createDeveloperMessage, createToolResultMessage, createMessage, LlmError, ReasoningEffortId };
+export default { createUserMessage, createAssistantMessage, createSystemMessage, createDeveloperMessage, createToolResultMessage, createMessage, HarnessError, LlmError, ReasoningEffortId };
 `,
   "dsh-error.mjs": `export class HarnessError extends Error {
   constructor(message, code, options) {
@@ -4316,6 +4388,146 @@ export function renderSkillContent(skill) {
   return \`<skill_content name="\${skill.name}">\\n<skill_resources>\\n</skill_resources>\\n\\n<skill_instructions>\\n\${skill.content}\\n</skill_instructions>\\n</skill_content>\`;
 }
 export default { BUNDLED_SKILL_RANK, isSkillName, isModelInvocable, isUserInvocable, escapeText, renderSkillContent };
+`,
+  // AgentTeams imports these host packages from its Node half. dshr has no
+  // Cordis host packages installed beside a profile plugin, so the loader
+  // resolves these small, honest adapters only when the real package is
+  // absent. Unknown host packages still fail normally.
+  "dsh-session.mjs": `export const SESSION_FORMAT_VERSION = 4;
+// Plugin-private event kinds are intentionally not in this set: dshr's session
+// log has no writer for them. AgentTeams then omits those optional monitor
+// records instead of calling a non-existent Session.append.
+export const KNOWN_SESSION_EVENT_TYPES = new Set();
+export default { SESSION_FORMAT_VERSION, KNOWN_SESSION_EVENT_TYPES };
+`,
+  "dsh-subagent.mjs": `import { HarnessError } from "./dsh-error.mjs";
+export class SubagentError extends HarnessError {
+  constructor(message, code, options) {
+    super(message, code, options);
+    this.name = "SubagentError";
+    this.code = code;
+  }
+}
+export function delegationDepthOf(agent) {
+  const runtime = agent && agent.options ? agent.options.subagentDepth : undefined;
+  if (runtime !== undefined && (!Number.isSafeInteger(runtime) || runtime < 0 || Object.is(runtime, -0))) {
+    throw new SubagentError("agent subagentDepth must be a non-negative safe integer", "INVALID_DEPTH");
+  }
+  const headerDepth = agent && agent.session && agent.session.header
+    ? Number(agent.session.header.delegationDepth) || 0
+    : Number(agent && agent.depth) || 0;
+  return Math.max(headerDepth, runtime === undefined ? 0 : runtime);
+}
+export function foldSubagentDescriptor(events) {
+  if (!Array.isArray(events)) return undefined;
+  const event = events.find((candidate) => candidate && candidate.type === "subagent/descriptor");
+  if (!event) return undefined;
+  const data = event.data;
+  if (!data || typeof data !== "object" || data.version !== 3) return undefined;
+  return data;
+}
+export default { SubagentError, delegationDepthOf, foldSubagentDescriptor };
+`,
+  "dsh-agent.mjs": `export function installModelSelection(agentCtx, selectionRef) {
+  // dshr has no agent/pre-step middleware chain. Model selection still goes
+  // through the explicit selectionRef used by AgentTeams; only the optional
+  // "model switched" notice is unavailable.
+  return function () {};
+}
+export default { installModelSelection };
+`,
+  "schemastery.mjs": `function cloneValue(value) {
+  if (value === undefined) return undefined;
+  try { return JSON.parse(JSON.stringify(value)); } catch { return value; }
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function make(kind, fields) {
+  const schema = function (value) { return resolveSchema(schema, value); };
+  schema.kind = kind;
+  Object.assign(schema, fields || {});
+  schema.required = function () { schema._required = true; return schema; };
+  schema.default = function (value) { schema._hasDefault = true; schema._default = value; return schema; };
+  schema.min = function (value) { schema._min = value; return schema; };
+  return schema;
+}
+function resolveSchema(schema, value) {
+  if (schema.kind === "const") {
+    if (value !== schema.value) throw new Error("expected " + String(schema.value));
+    return schema.value;
+  }
+  if (value === undefined) {
+    if (schema._hasDefault) return cloneValue(schema._default);
+    if (schema.kind === "union") {
+      for (const member of schema.list) {
+        if (member.kind === "const" && member.value === undefined) return undefined;
+        try {
+          const resolved = resolveSchema(member, undefined);
+          if (resolved !== undefined) return resolved;
+        } catch (ignored) {}
+      }
+      return undefined;
+    }
+    if (schema.kind === "object") {
+      const out = {};
+      for (const [key, child] of Object.entries(schema.dict)) out[key] = resolveSchema(child, undefined);
+      return out;
+    }
+    if (schema._required) throw new Error("missing required value");
+    return undefined;
+  }
+  if (schema.kind === "union") {
+    for (const member of schema.list) {
+      try { return resolveSchema(member, value); } catch (ignored) {}
+    }
+    throw new Error("value does not match any union member");
+  }
+  if (schema.kind === "object") {
+    if (!isRecord(value)) throw new Error("expected object");
+    const out = {};
+    for (const [key, child] of Object.entries(schema.dict)) out[key] = resolveSchema(child, value[key]);
+    for (const [key, entry] of Object.entries(value)) if (!(key in out)) out[key] = entry;
+    return out;
+  }
+  if (schema.kind === "dict") {
+    if (!isRecord(value)) throw new Error("expected dictionary");
+    const out = {};
+    for (const [key, entry] of Object.entries(value)) out[key] = resolveSchema(schema.inner, entry);
+    return out;
+  }
+  if (schema.kind === "array") {
+    if (!Array.isArray(value)) throw new Error("expected array");
+    if (schema._min !== undefined && value.length < schema._min) throw new Error("array too short");
+    return value.map((entry) => resolveSchema(schema.inner, entry));
+  }
+  if (schema.kind === "string") {
+    if (typeof value !== "string") throw new Error("expected string");
+    if (schema._min !== undefined && value.length < schema._min) throw new Error("string too short");
+    return value;
+  }
+  if (schema.kind === "natural") {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error("expected natural number");
+    if (schema._min !== undefined && value < schema._min) throw new Error("number too small");
+    return value;
+  }
+  if (schema.kind === "boolean") {
+    if (typeof value !== "boolean") throw new Error("expected boolean");
+    return value;
+  }
+  return value;
+}
+const z = {
+  string: () => make("string"),
+  boolean: () => make("boolean"),
+  natural: () => make("natural"),
+  const: (value) => make("const", { value }),
+  array: (inner) => make("array", { inner }),
+  dict: (inner) => make("dict", { inner }),
+  object: (dict) => make("object", { dict: dict || {} }),
+  union: (list) => make("union", { list }),
+};
+export default z;
 `,
 }
 async function installCompatShims() {

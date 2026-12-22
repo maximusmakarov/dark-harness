@@ -64,13 +64,13 @@ pub(crate) fn namespace_defaults() -> Vec<(&'static str, Value)> {
         ),
         ("ui-conversation", json!({ "busyEnter": "queue" })),
         ("action-cards", json!({ "enabled": true })),
-        ("ui-sidebar-documentpreview", json!({ "newFilePreview": false })),
+        (
+            "ui-sidebar-documentpreview",
+            json!({ "newFilePreview": false }),
+        ),
         ("ui-settings-general", json!({ "welcomeNoticeVersion": 1 })),
         ("ui-settings-account", json!({})),
-        (
-            "permission",
-            json!({ "defaultPreset": "workspace-write" }),
-        ),
+        ("permission", json!({ "defaultPreset": "workspace-write" })),
         ("locale", json!({})),
         (
             "bash-sandbox",
@@ -81,7 +81,10 @@ pub(crate) fn namespace_defaults() -> Vec<(&'static str, Value)> {
             json!({ "timeoutMs": 120000, "maxOutputBytes": 1000000 }),
         ),
         ("agent-loop", json!({ "maxParallelToolCalls": 8 })),
-        ("subagent", json!({ "maxDepth": 3, "maxActiveSubagents": 4 })),
+        (
+            "subagent",
+            json!({ "maxDepth": 3, "maxActiveSubagents": 4 }),
+        ),
         (
             "subagent-model-selection-settings",
             json!({ "enabled": false, "allowedModels": [] }),
@@ -129,9 +132,9 @@ fn defaults_for(ns: &str) -> Option<Value> {
 fn valid_namespace(ns: &str) -> bool {
     !ns.is_empty()
         && ns.len() <= 128
-        && ns.chars().all(|ch| {
-            ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | ':' | '@' | '/')
-        })
+        && ns
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | ':' | '@' | '/'))
         && !ns.contains("..")
 }
 
@@ -222,9 +225,7 @@ fn apply_ops(target: &mut Value, ops: &[PathOp]) -> Result<(), String> {
             let Some(object) = cursor.as_object_mut() else {
                 return Err("settings path crosses a non-object value".to_owned());
             };
-            cursor = object
-                .entry(segment.clone())
-                .or_insert_with(|| json!({}));
+            cursor = object.entry(segment.clone()).or_insert_with(|| json!({}));
             if !cursor.is_object() {
                 *cursor = json!({});
             }
@@ -264,9 +265,7 @@ fn deep_merge(base: &mut Value, overlay: &Value) {
 /// One `settings.describe` namespace view.
 pub(crate) fn namespace_view(home: &Path, document: &Value, ns: &str) -> Option<Value> {
     let defaults = defaults_for(ns).unwrap_or_else(|| json!({}));
-    let entry = document
-        .get("namespaces")
-        .and_then(|value| value.get(ns));
+    let entry = document.get("namespaces").and_then(|value| value.get(ns));
     let user = entry
         .and_then(|value| value.get("user"))
         .cloned()
@@ -327,7 +326,8 @@ pub(crate) fn describe(home: &Path) -> Value {
             let view = namespace_view(home, &document, ns)?;
             // A disabled optional namespace is not served at all, so its
             // settings row disappears (the import row gates on this list).
-            if ns == "deepseek-chat-import" && view["value"]["enabled"] == serde_json::json!(false) {
+            if ns == "deepseek-chat-import" && view["value"]["enabled"] == serde_json::json!(false)
+            {
                 return None;
             }
             Some(view)
@@ -426,9 +426,7 @@ fn write_namespace(
         return Err(HostSettingsError::readonly());
     }
     let mut document = read_document(&state.config.home);
-    let revision = document["namespaces"][ns]["revision"]
-        .as_u64()
-        .unwrap_or(0);
+    let revision = document["namespaces"][ns]["revision"].as_u64().unwrap_or(0);
     if let Some(expected) = expected
         && expected != revision
     {
@@ -550,7 +548,11 @@ fn sync_runtime_projection(state: &AppState, ns: &str, document: &Value) {
 /// Write one namespace's user layer from server-owned UI code (agent-preset
 /// selection, developer-tools gating). Uses the same document and revision
 /// counter as `/v1/settings/mutate`.
-pub(crate) fn set_user_value(state: &AppState, ns: &str, value: Value) -> Result<Value, HostSettingsError> {
+pub(crate) fn set_user_value(
+    state: &AppState,
+    ns: &str,
+    value: Value,
+) -> Result<Value, HostSettingsError> {
     write_namespace(state, ns, None, |target| {
         *target = value;
         Ok(())
@@ -586,18 +588,30 @@ pub(crate) fn max_parallel_tool_calls(home: &Path) -> usize {
 /// Runtime values for the subagent settings page: (maxDepth,
 /// maxActiveSubagents, model-selection enabled, allowed provider/model pairs).
 /// The reader applies them when delegating a child agent.
-pub(crate) fn subagent_runtime_settings(
-    home: &Path,
-) -> (u32, usize, bool, Vec<(String, String)>) {
+pub(crate) fn subagent_runtime_settings(home: &Path) -> (u32, usize, bool, Vec<(String, String)>) {
     let document = read_document(home);
     let limits = namespace_view(home, &document, "subagent").unwrap_or(Value::Null);
     let max_depth = limits["value"]["maxDepth"].as_u64().unwrap_or(3).min(32) as u32;
-    let max_active = limits["value"]["maxActiveSubagents"].as_u64().unwrap_or(4).clamp(1, 64) as usize;
-    let models = namespace_view(home, &document, "subagent-model-selection-settings").unwrap_or(Value::Null);
+    let max_active = limits["value"]["maxActiveSubagents"]
+        .as_u64()
+        .unwrap_or(4)
+        .clamp(1, 64) as usize;
+    let models =
+        namespace_view(home, &document, "subagent-model-selection-settings").unwrap_or(Value::Null);
     let enabled = models["value"]["enabled"].as_bool().unwrap_or(false);
-    let allowed = models["value"]["allowedModels"].as_array().map(|rows| {
-        rows.iter().filter_map(|row| Some((row["provider"].as_str()?.to_owned(), row["model"].as_str()?.to_owned()))).collect()
-    }).unwrap_or_default();
+    let allowed = models["value"]["allowedModels"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some((
+                        row["provider"].as_str()?.to_owned(),
+                        row["model"].as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     (max_depth, max_active, enabled, allowed)
 }
 
@@ -671,7 +685,9 @@ pub(crate) async fn post_mutate(
     })?;
     let expected = body.expected_revision;
     let _guard = state.settings_lock().await;
-    let view = write_namespace(&state, &body.ns, expected, |target| apply_ops(target, &body.ops))?;
+    let view = write_namespace(&state, &body.ns, expected, |target| {
+        apply_ops(target, &body.ops)
+    })?;
     Ok(Json(view))
 }
 

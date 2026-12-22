@@ -297,12 +297,28 @@ fn official_entry_json(
 ///
 /// Shared by the official install endpoint and the generic npm/market install
 /// paths so a known-incompatible official package is refused everywhere.
-pub(crate) fn official_block_reason(name: &str) -> Option<String> {
+pub(crate) struct OfficialBlock {
+    pub(crate) reason: String,
+    pub(crate) missing: Vec<String>,
+    pub(crate) owner: String,
+}
+
+/// Structured reason why an official DSH bundle is known to be incompatible
+/// with dshr: the missing host capabilities and the component that owns them.
+pub(crate) fn official_block(name: &str) -> Option<OfficialBlock> {
     official_catalog()
         .entries
         .into_iter()
         .find(|entry| entry.package_name == name && !entry.compatible)
-        .and_then(|entry| entry.reason)
+        .map(|entry| OfficialBlock {
+            reason: entry.reason.unwrap_or_default(),
+            missing: entry.missing,
+            owner: entry.owner.unwrap_or_else(|| "dshr-host".to_owned()),
+        })
+}
+
+pub(crate) fn official_block_reason(name: &str) -> Option<String> {
+    official_block(name).map(|block| block.reason)
 }
 
 fn official_entries(state: &AppState) -> (String, String, String, Vec<Value>) {
@@ -609,5 +625,22 @@ mod tests {
             official_block_reason("@deepseek-ai/dsh-experimental-badge-skill-bundle").is_none()
         );
         assert!(official_block_reason("some-third-party-plugin").is_none());
+    }
+
+    #[test]
+    fn official_block_exposes_reason_missing_and_owner() {
+        let block = official_block("@deepseek-ai/dsh-cua-bundle").expect("cua block");
+        assert!(block.reason.contains("computer-use"), "{}", block.reason);
+        assert!(
+            block
+                .missing
+                .iter()
+                .any(|item| item == "native-computer-use"),
+            "{:?}",
+            block.missing
+        );
+        assert_eq!(block.owner, "dshr-runtime");
+        assert!(official_block("@deepseek-ai/dsh-experimental-badge-skill-bundle").is_none());
+        assert!(official_block("some-third-party-plugin").is_none());
     }
 }

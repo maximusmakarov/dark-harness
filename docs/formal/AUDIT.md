@@ -19,7 +19,7 @@
    [`formal/`](../../formal/) проверяют safety и liveness шести протоколов:
    approval-gate, capability-билеты клиентских ассетов, жизненный цикл
    Cordis-сайдкаров, доставку turn'а/очередь/`ask_user`, магазин плагинов и
-   запись Settings с revision-fence. 16 негативных контролей и 20
+   запись Settings с revision-fence. 16 негативных контролей и 22
    witness-состояний — в `formal/counterexamples`, `formal/witnesses`,
    `./formal/run_negative.sh`.
 2. **Anneal (Lean 4).** Выделенное чистое ядро политики approvals
@@ -66,7 +66,7 @@
 | `CordisSupervisorLiveness.cfg` | `<>[] enabled ~> <>[] running`, `<>[] disabled ~> <>[] stopped` | ✅ |
 | `TurnDelivery.cfg` | `BusyExclusive`, `AssistantOnlyAfterStart`, `ToolUseMatched`, `TerminalClean`, `TerminalRecorded`, `QueueFIFO`, `CancelMonotonic`, `NoLostTurnRecord` | ✅ 1 891 состояние |
 | `TurnDeliveryLive.cfg` | `AcceptedTurnTerminal`, `PendingQuestionResolved` (fairness) | ✅ |
-| `MarketInstall.cfg` | `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful` | ✅ 7 800 состояний |
+| `MarketInstall.cfg` | `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `CapabilityBlockRequiresForce` (только capability-блок требует явного `force`; advisory/unknown ставятся без force), `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful`; witnesses `ReachAdvisoryRunning`/`ReachBlockedForced` | ✅ 18 720 состояний |
 | `MarketInstallLive.cfg` | `RetryEventuallySucceeds`, `InstallEventuallyDecided` | ✅ |
 | `SettingsWrite.cfg` | `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`, `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`; `PROPERTY RevisionNeverDecreases` | ✅ 4 127 состояний |
 
@@ -186,7 +186,7 @@
 ```sh
 # TLA+ (JDK 17+ и tla2tools.jar; путь можно задать TLA2TOOLS_JAR)
 ./formal/run_tlc.sh
-./formal/run_negative.sh   # 16 негативных контролей + 20 witness-состояний
+./formal/run_negative.sh   # 16 негативных контролей + 22 witness-состояния
 
 # Anneal: x86-64 Linux, cargo-anneal 0.2.0-alpha.16
 cargo install cargo-anneal --version 0.2.0-alpha.16 --locked

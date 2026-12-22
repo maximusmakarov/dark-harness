@@ -147,8 +147,91 @@ fn version_rows(plugin: &Value) -> Vec<Value> {
     plugin["versions"].as_array().cloned().unwrap_or_default()
 }
 
-/// The version selected when a card first renders: the server's compatible
-/// default, otherwise the first compatible (or first listed) version.
+/// Compatibility status with a fallback for payloads that only carry the
+/// legacy `compatible`/`blocking` flags.
+fn compatibility_status(compatibility: &Value) -> &str {
+    match compatibility["status"].as_str() {
+        Some(status) if !status.is_empty() => status,
+        _ if compatibility["blocking"].as_bool() == Some(true) => "capability-blocked",
+        _ if compatibility["compatible"].as_bool() == Some(false) => "advisory-mismatch",
+        _ if compatibility["compatible"].is_null() => "unknown",
+        _ => "declared-compatible",
+    }
+}
+
+/// Only a capability block is blocking. An `engines.dsh` mismatch and an
+/// unknown compatibility are advisory and never disable installation.
+fn is_blocked(version: &Value) -> bool {
+    let compatibility = &version["compatibility"];
+    compatibility["blocking"].as_bool() == Some(true)
+        || compatibility_status(compatibility) == "capability-blocked"
+}
+
+fn advisory_profiles(compatibility: &Value) -> String {
+    let profiles: Vec<&str> = compatibility["apiProfiles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if profiles.is_empty() {
+        compatibility["runtimeVersion"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    } else {
+        profiles.join(", ")
+    }
+}
+
+/// User-facing explanation for one compatibility payload: a warning for an
+/// `engines.dsh` mismatch or unknown compatibility, and the capability-block
+/// reason plus explicit force hint for a blocked target.
+fn compatibility_note(compatibility: &Value, lang: Lang) -> Option<String> {
+    match compatibility_status(compatibility) {
+        "advisory-mismatch" => {
+            let requirement = compatibility["requirements"]["engines.dsh"]
+                .as_str()
+                .unwrap_or_default();
+            Some(lang.market_advisory_note(requirement, &advisory_profiles(compatibility)))
+        }
+        "unknown" => Some(lang.market_unknown_note()),
+        "capability-blocked" => {
+            let reason = compatibility["reason"].as_str().unwrap_or_default();
+            let missing = compatibility["missing"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let mut note = lang.market_blocked_note(reason, &missing);
+            note.push(' ');
+            note.push_str(&lang.market_force_hint());
+            Some(note)
+        }
+        _ => None,
+    }
+}
+
+fn version_option_label(version: &Value, lang: Lang) -> String {
+    let id = version["version"].as_str().unwrap_or_default();
+    let compatibility = &version["compatibility"];
+    match compatibility_status(compatibility) {
+        "advisory-mismatch" => {
+            let requirement = compatibility["requirements"]["engines.dsh"]
+                .as_str()
+                .unwrap_or_default();
+            lang.market_advisory_option(id, requirement)
+        }
+        "capability-blocked" => lang.market_blocked_option(id),
+        _ => id.to_owned(),
+    }
+}
+
+/// The version selected when a card first renders: the server's
+/// `defaultVersion` (already excluding capability-blocked versions), otherwise
+/// the first non-blocked version, otherwise the first listed version.
 fn initial_version(plugin: &Value) -> String {
     if let Some(default) = plugin["defaultVersion"]
         .as_str()
@@ -159,37 +242,11 @@ fn initial_version(plugin: &Value) -> String {
     let versions = version_rows(plugin);
     versions
         .iter()
-        .find(|version| incompatibility(version).is_none())
+        .find(|version| !is_blocked(version))
         .or_else(|| versions.first())
         .and_then(|version| version["version"].as_str())
         .unwrap_or_default()
         .to_owned()
-}
-
-/// `Some((engines.dsh range, runtime version))` when the version is marked
-/// incompatible by the server; `None` when it can be installed.
-fn incompatibility(version: &Value) -> Option<(String, String)> {
-    let compatibility = &version["compatibility"];
-    if compatibility["compatible"].as_bool().unwrap_or(true) {
-        return None;
-    }
-    Some((
-        compatibility["requirements"]["engines.dsh"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-        compatibility["runtimeVersion"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-    ))
-}
-
-fn selected_incompatibility(versions: &[Value], selected: &str) -> Option<(String, String)> {
-    versions
-        .iter()
-        .find(|version| version["version"].as_str() == Some(selected))
-        .and_then(incompatibility)
 }
 
 /// Every market signal lives in one `Copy` bundle so the fetch/install helpers
@@ -413,7 +470,7 @@ fn preview_entry(state: MarketState, url: String, name: String, version: String)
 }
 
 /// Runs the install only after the user confirmed the previewed target.
-fn install_entry(state: MarketState, url: String, name: String, version: String) {
+fn install_entry(state: MarketState, url: String, name: String, version: String, force: bool) {
     let token = state.token.get_untracked();
     let allow = state.allow_scripts.get_untracked();
     let lang = state.lang.get_untracked();
@@ -431,6 +488,7 @@ fn install_entry(state: MarketState, url: String, name: String, version: String)
                 "name": name.clone(),
                 "version": version.clone(),
                 "confirm": true,
+                "force": force,
                 "allow_lifecycle_scripts": allow,
             }),
         )
@@ -520,8 +578,6 @@ fn MarketPluginCard(
         tags.push(("labels", label.to_owned()));
     }
 
-    let incompatible =
-        move || selected_incompatibility(&versions.get(), &selected_version.get()).is_some();
     let install_name = name.clone();
 
     view! {
@@ -587,17 +643,10 @@ fn MarketPluginCard(
                                     .as_str()
                                     .unwrap_or_default()
                                     .to_owned();
-                                let option_incompat = incompatibility(&version);
-                                let option_id = id.clone();
+                                let option_version = version.clone();
                                 view! {
                                     <option value=id.clone()>
-                                        {move || match &option_incompat {
-                                            Some((requirement, _)) => state
-                                                .lang
-                                                .get()
-                                                .market_incompatible_option(&option_id, requirement),
-                                            None => option_id.clone(),
-                                        }}
+                                        {move || version_option_label(&option_version, state.lang.get())}
                                     </option>
                                 }
                             })
@@ -611,7 +660,6 @@ fn MarketPluginCard(
                         state.busy.get()
                             || url_empty
                             || selected_version.get().is_empty()
-                            || incompatible()
                     }
                     on:click=move |_| {
                         let version = selected_version.get_untracked();
@@ -625,17 +673,19 @@ fn MarketPluginCard(
                 </button>
             </div>
             {move || {
-                let note = selected_incompatibility(&versions.get(), &selected_version.get())
-                    .map(|(requirement, runtime)| {
-                        state
-                            .lang
-                            .get()
-                            .market_incompatible_note(&requirement, &runtime)
-                    })
-                    .unwrap_or_default();
-                if note.is_empty() {
+                let selected = selected_version.get();
+                let Some(version) = versions
+                    .get()
+                    .into_iter()
+                    .find(|version| version["version"].as_str() == Some(selected.as_str()))
+                else {
                     return view! { <span></span> }.into_any();
-                }
+                };
+                let Some(note) =
+                    compatibility_note(&version["compatibility"], state.lang.get())
+                else {
+                    return view! { <span></span> }.into_any();
+                };
                 view! {
                     <p class="plugin-market-warning plugin-market-compat" role="note">{note}</p>
                 }
@@ -1103,25 +1153,9 @@ pub(crate) fn PluginMarketIndex(
                     .unwrap_or(labels.lifecycle_unknown)
                     .to_owned();
                 let compatibility = &preview["compatibility"];
-                let incompatible = compatibility["compatible"].as_bool() == Some(false);
-                let incompat_note = if incompatible {
-                    let requirement = compatibility["requirements"]["engines.dsh"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned();
-                    let runtime = compatibility["runtimeVersion"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned();
-                    Some(
-                        state
-                            .lang
-                            .get()
-                            .market_incompatible_note(&requirement, &runtime),
-                    )
-                } else {
-                    None
-                };
+                let blocked = compatibility["blocking"].as_bool() == Some(true)
+                    || compatibility_status(compatibility) == "capability-blocked";
+                let compat_note = compatibility_note(compatibility, state.lang.get());
                 let install_url = preview_field(&preview, "url", "");
                 let install_name = name.clone();
                 let install_version = version.clone();
@@ -1154,7 +1188,7 @@ pub(crate) fn PluginMarketIndex(
                             {format!("{}: {commit}", labels.commit)}
                         </p>
                         <p class="plugin-market-warning" role="note">{warning}</p>
-                        {incompat_note.map(|note| view! {
+                        {compat_note.map(|note| view! {
                             <p class="plugin-market-warning plugin-market-compat" role="note">
                                 {note}
                             </p>
@@ -1173,17 +1207,18 @@ pub(crate) fn PluginMarketIndex(
                             <button
                                 type="button"
                                 class="primary"
-                                disabled=move || state.busy.get() || incompatible
+                                disabled=move || state.busy.get()
                                 on:click=move |_| {
                                     install_entry(
                                         state,
                                         install_url.clone(),
                                         install_name.clone(),
                                         install_version.clone(),
+                                        blocked,
                                     );
                                 }
                             >
-                                {labels.confirm_install}
+                                {if blocked { labels.force_install } else { labels.confirm_install }}
                             </button>
                             <button
                                 type="button"
@@ -1292,7 +1327,7 @@ mod tests {
     }
 
     #[test]
-    fn initial_version_prefers_default_then_compatible() {
+    fn initial_version_prefers_default_then_non_blocked() {
         let plugin = json!({
             "defaultVersion": "1.1.0",
             "versions": [
@@ -1306,40 +1341,172 @@ mod tests {
             "defaultVersion": null,
             "versions": [
                 {"version": "2.0.0", "compatibility": {
+                    "status": "capability-blocked",
                     "compatible": false,
-                    "runtimeVersion": "0.3.0",
-                    "requirements": {"engines.dsh": ">=99.0.0"}
+                    "blocking": true,
+                    "advisory": false,
+                    "reason": "needs connection",
+                    "missing": ["connection"],
+                    "owner": "dshr-host"
                 }},
-                {"version": "1.0.0", "compatibility": {"compatible": true}}
+                {"version": "1.5.0", "compatibility": {
+                    "status": "advisory-mismatch",
+                    "compatible": false,
+                    "blocking": false,
+                    "advisory": true,
+                    "runtimeVersion": "0.3.0-rc.4",
+                    "apiProfiles": ["0.3.0-rc.4"],
+                    "requirements": {"engines.dsh": ">=99.0.0"},
+                    "exempted": false
+                }},
+                {"version": "1.0.0", "compatibility": {
+                    "status": "declared-compatible",
+                    "compatible": true,
+                    "blocking": false,
+                    "advisory": false,
+                    "runtimeVersion": "0.3.0-rc.4",
+                    "apiProfiles": ["0.3.0-rc.4"],
+                    "matchedProfile": "0.3.0-rc.4"
+                }}
             ]
         });
-        assert_eq!(initial_version(&plugin), "1.0.0");
+        // The blocked version is skipped; the advisory version is eligible and
+        // comes before the declared-compatible one in listed order.
+        assert_eq!(initial_version(&plugin), "1.5.0");
 
         let plugin = json!({
             "defaultVersion": null,
             "versions": [
-                {"version": "2.0.0", "compatibility": {"compatible": false}}
+                {"version": "2.0.0", "compatibility": {
+                    "status": "capability-blocked",
+                    "compatible": false,
+                    "blocking": true,
+                    "advisory": false
+                }},
+                {"version": "1.0.0", "compatibility": {
+                    "status": "capability-blocked",
+                    "compatible": false,
+                    "blocking": true,
+                    "advisory": false
+                }}
             ]
         });
+        // All blocked still leaves the first listed version selectable (for
+        // preview and the explicit force path).
         assert_eq!(initial_version(&plugin), "2.0.0");
+
+        let unknown_only = json!({
+            "defaultVersion": null,
+            "versions": [
+                {"version": "1.0.0", "compatibility": {
+                    "status": "unknown",
+                    "compatible": null,
+                    "blocking": false,
+                    "advisory": true
+                }}
+            ]
+        });
+        assert_eq!(initial_version(&unknown_only), "1.0.0");
     }
 
     #[test]
-    fn incompatible_versions_expose_the_requirement() {
-        let version = json!({
+    fn advisory_versions_expose_requirement_without_blocking() {
+        let advisory = json!({
             "version": "2.0.0",
             "compatibility": {
+                "status": "advisory-mismatch",
                 "compatible": false,
-                "runtimeVersion": "0.3.0",
-                "requirements": {"engines.dsh": ">=99.0.0"}
+                "blocking": false,
+                "advisory": true,
+                "runtimeVersion": "0.3.0-rc.4",
+                "apiProfiles": ["0.3.0-rc.4"],
+                "requirements": {"engines.dsh": ">=99.0.0"},
+                "exempted": false
             }
         });
+        assert!(!is_blocked(&advisory));
+        let note = compatibility_note(&advisory["compatibility"], Lang::En).expect("advisory note");
+        assert!(note.contains("DSH API >=99.0.0"), "{note}");
+        assert!(note.contains("0.3.0-rc.4"), "{note}");
+        assert!(note.contains("not blocked"), "{note}");
+        assert!(!note.contains("disabled"), "{note}");
         assert_eq!(
-            incompatibility(&version),
-            Some((">=99.0.0".to_owned(), "0.3.0".to_owned()))
+            version_option_label(&advisory, Lang::En),
+            "2.0.0 — warning: requires DSH >=99.0.0"
         );
-        let compatible = json!({"version": "1.0.0", "compatibility": {"compatible": true}});
-        assert_eq!(incompatibility(&compatible), None);
+
+        let unknown = json!({
+            "version": "1.5.0",
+            "compatibility": {
+                "status": "unknown",
+                "compatible": null,
+                "blocking": false,
+                "advisory": true,
+                "runtimeVersion": "0.3.0-rc.4",
+                "apiProfiles": ["0.3.0-rc.4"]
+            }
+        });
+        assert!(!is_blocked(&unknown));
+        let note = compatibility_note(&unknown["compatibility"], Lang::En).expect("unknown note");
+        assert!(note.contains("engines.dsh"), "{note}");
+        assert!(note.contains("unverified"), "{note}");
+        assert!(note.contains("not blocked"), "{note}");
+        assert_eq!(version_option_label(&unknown, Lang::En), "1.5.0");
+
+        let declared = json!({
+            "version": "1.0.0",
+            "compatibility": {
+                "status": "declared-compatible",
+                "compatible": true,
+                "blocking": false,
+                "advisory": false,
+                "runtimeVersion": "0.3.0-rc.4",
+                "apiProfiles": ["0.3.0-rc.4"],
+                "matchedProfile": "0.3.0-rc.4"
+            }
+        });
+        assert!(!is_blocked(&declared));
+        assert_eq!(
+            compatibility_note(&declared["compatibility"], Lang::En),
+            None
+        );
+        assert_eq!(version_option_label(&declared, Lang::En), "1.0.0");
+    }
+
+    #[test]
+    fn blocked_versions_expose_reason_missing_and_force_helper() {
+        let blocked = json!({
+            "version": "0.1.34",
+            "compatibility": {
+                "status": "capability-blocked",
+                "compatible": false,
+                "blocking": true,
+                "advisory": false,
+                "runtimeVersion": "0.3.0-rc.4",
+                "apiProfiles": ["0.3.0-rc.4"],
+                "reason": "requires the C-full host services",
+                "missing": ["connection", "subagents"],
+                "owner": "dshr-host"
+            }
+        });
+        assert!(is_blocked(&blocked));
+        let note = compatibility_note(&blocked["compatibility"], Lang::En).expect("blocked note");
+        assert!(note.contains("connection, subagents"), "{note}");
+        assert!(note.contains("requires the C-full host services"), "{note}");
+        assert!(note.contains("Install anyway"), "{note}");
+        assert_eq!(
+            version_option_label(&blocked, Lang::En),
+            "0.1.34 — blocked: missing host capabilities"
+        );
+        let ru = compatibility_note(&blocked["compatibility"], Lang::Ru).expect("ru note");
+        assert!(ru.contains("Установить всё равно"), "{ru}");
+
+        // Fallback: a payload that only carries the status is still blocked.
+        let status_only = json!({
+            "version": "0.1.34",
+            "compatibility": {"status": "capability-blocked"}
+        });
+        assert!(is_blocked(&status_only));
     }
 
     #[test]

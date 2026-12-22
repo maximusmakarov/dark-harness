@@ -1723,10 +1723,7 @@ struct ProgressObserver {
 #[async_trait]
 impl AgentObserver for ProgressObserver {
     async fn on_attempt(&self, event: &dshr_llm::AttemptEvent) {
-        self.events
-            .lock()
-            .expect("lock")
-            .push(event.clone());
+        self.events.lock().expect("lock").push(event.clone());
     }
 }
 
@@ -1813,13 +1810,16 @@ async fn request_progress_reaches_the_observer_and_a_provider_error_is_terminal(
         "{error:?}"
     );
     let seen = events.lock().expect("lock").clone();
+    assert!(
+        seen.iter()
+            .any(|event| matches!(event, dshr_llm::AttemptEvent::Retry { retry: 1, .. }))
+    );
     assert!(seen.iter().any(|event| matches!(
         event,
-        dshr_llm::AttemptEvent::Retry { retry: 1, .. }
-    )));
-    assert!(seen.iter().any(|event| matches!(
-        event,
-        dshr_llm::AttemptEvent::Failed { code: dshr_llm::RetryCode::Timeout, .. }
+        dshr_llm::AttemptEvent::Failed {
+            code: dshr_llm::RetryCode::Timeout,
+            ..
+        }
     )));
 
     let kinds: Vec<&str> = agent
@@ -1828,11 +1828,7 @@ async fn request_progress_reaches_the_observer_and_a_provider_error_is_terminal(
         .iter()
         .map(SessionEvent::kind)
         .collect();
-    assert_eq!(
-        kinds[kinds.len() - 2],
-        "assistant_attempt",
-        "{kinds:?}"
-    );
+    assert_eq!(kinds[kinds.len() - 2], "assistant_attempt", "{kinds:?}");
     assert_eq!(kinds.last(), Some(&"turn_end"), "{kinds:?}");
     assert!(agent.session().summary().failed);
 }
@@ -1863,9 +1859,7 @@ impl LlmProvider for ToolThenStalledProvider {
         request: Request,
         _cancel: CancellationToken,
     ) -> Result<dshr_llm::ChunkStream, LlmError> {
-        let call = self
-            .calls
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if call == 0 {
             return Ok(Box::pin(futures_util::stream::iter(vec![
                 Ok(StreamChunk::Start {
@@ -2030,9 +2024,7 @@ impl LlmProvider for ToolThenFinalProseStallProvider {
         request: Request,
         cancel: CancellationToken,
     ) -> Result<dshr_llm::ChunkStream, LlmError> {
-        let call = self
-            .calls
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         match call {
             0 => Ok(Box::pin(futures_util::stream::iter(vec![
                 Ok(StreamChunk::Start {
@@ -2115,12 +2107,8 @@ async fn cancel_during_the_final_prose_request_commits_cancelled() {
     let events = Arc::new(std::sync::Mutex::new(Vec::new()));
     let event_sink = Arc::clone(&events);
     let task = tokio::spawn(async move {
-        let observer = ProgressObserver {
-            events: event_sink,
-        };
-        agent
-            .run_turn("do the work", cancel_task, &observer)
-            .await
+        let observer = ProgressObserver { events: event_sink };
+        agent.run_turn("do the work", cancel_task, &observer).await
     });
     // Wait for the retry event of the final-prose request, then cancel in its
     // backoff (the provider is awaiting the token).
@@ -2145,10 +2133,7 @@ async fn cancel_during_the_final_prose_request_commits_cancelled() {
         .await
         .expect("cancel must not wait for the stalled final-prose request")
         .expect("task");
-    assert!(
-        matches!(result, Err(AgentError::Cancelled)),
-        "{result:?}"
-    );
+    assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
     assert_eq!(
         provider.calls.load(std::sync::atomic::Ordering::SeqCst),
         3,
@@ -2252,13 +2237,8 @@ async fn a_cancel_before_the_completed_commit_records_cancelled_not_completed() 
         },
     );
     let session_id = agent.session().header.id.clone();
-    let result = agent
-        .run_turn("answer me", cancel, &NullObserver)
-        .await;
-    assert!(
-        matches!(result, Err(AgentError::Cancelled)),
-        "{result:?}"
-    );
+    let result = agent.run_turn("answer me", cancel, &NullObserver).await;
+    assert!(matches!(result, Err(AgentError::Cancelled)), "{result:?}");
     let reopened = store.open(session_id.as_str()).expect("reopen");
     let last = reopened.events.last().expect("last event");
     assert!(

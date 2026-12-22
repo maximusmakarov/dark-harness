@@ -9,8 +9,8 @@
 //! `scripts/web-e2e.py` (I3-01..I3-10); TLA deliberately does not model seconds.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -97,8 +97,14 @@ async fn call(
 }
 
 async fn create_session(app: &axum::Router) -> String {
-    let (status, created) = call(app, "POST", "/v1/sessions", Some("test-token"), Body::from("{}"))
-        .await;
+    let (status, created) = call(
+        app,
+        "POST",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::from("{}"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{created}");
     created["session"]["id"]
         .as_str()
@@ -124,9 +130,7 @@ fn subscribe(app: &axum::Router, id: &str) -> Arc<Mutex<String>> {
         };
         let mut stream = response.into_body().into_data_stream();
         while let Some(Ok(chunk)) = stream.next().await {
-            sink.lock()
-                .await
-                .push_str(&String::from_utf8_lossy(&chunk));
+            sink.lock().await.push_str(&String::from_utf8_lossy(&chunk));
         }
     });
     // Give the subscription task a moment to register on the broadcast bus.
@@ -148,10 +152,7 @@ async fn wait_for_sse(buffer: &Arc<Mutex<String>>, needle: &str, deadline: Durat
 }
 
 fn journal(dir: &std::path::Path, id: &str) -> Vec<Value> {
-    let path = dir
-        .join("sessions")
-        .join(id)
-        .join("session.v1.jsonl");
+    let path = dir.join("sessions").join(id).join("session.v1.jsonl");
     std::fs::read_to_string(path)
         .expect("journal")
         .lines()
@@ -333,14 +334,19 @@ async fn a_stalled_turn_streams_progress_cancels_fast_and_closes_the_journal() {
 
     // The first visible progress (attempt/retry) arrives well under 2 s.
     let text = wait_for_sse(&sse, "\"type\":\"retry\"", Duration::from_secs(2)).await;
-    assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
     assert!(text.contains("\"type\":\"attempt\""), "{text}");
     assert!(text.contains("\"retry\":1"), "{text}");
     assert!(text.contains("\"max_retries\":5"), "{text}");
     assert!(text.contains("\"delay_ms\":400"), "{text}");
     assert!(text.contains("\"retry_after_ms\":400"), "{text}");
     assert!(text.contains("\"failure_code\":\"TIMEOUT\""), "{text}");
-    let _retry_started = wait_for_sse(&sse, "\"type\":\"retry_started\"", Duration::from_secs(2)).await;
+    let _retry_started =
+        wait_for_sse(&sse, "\"type\":\"retry_started\"", Duration::from_secs(2)).await;
     // The heartbeat keeps the stream non-silent while the second attempt hangs.
     let heartbeat = wait_for_sse(&sse, "\"type\":\"heartbeat\"", Duration::from_secs(2)).await;
     assert!(heartbeat.contains("\"attempt\":2"), "{heartbeat}");
@@ -449,7 +455,9 @@ async fn a_provider_failure_is_terminal_visible_and_the_next_turn_is_accepted() 
         .find(|event| event["type"] == "assistant_attempt")
         .expect("assistant_attempt");
     assert!(
-        attempt["error"].as_str().is_some_and(|error| error.contains("timeout")),
+        attempt["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("timeout")),
         "{attempt}"
     );
 
@@ -473,7 +481,14 @@ async fn a_provider_failure_is_terminal_visible_and_the_next_turn_is_accepted() 
     );
 
     // summary.failed is true and the session is complete.
-    let (_, listed) = call(&app, "GET", "/v1/sessions", Some("test-token"), Body::empty()).await;
+    let (_, listed) = call(
+        &app,
+        "GET",
+        "/v1/sessions",
+        Some("test-token"),
+        Body::empty(),
+    )
+    .await;
     let row = listed["sessions"]
         .as_array()
         .and_then(|rows| rows.iter().find(|row| row["id"] == id))
@@ -645,9 +660,9 @@ async fn final_prose_cancel_emits_cancelled_and_turn_end_cancelled() {
         dir.path(),
         &id,
         |events| {
-            events.last().is_some_and(|event| {
-                event["type"] == "turn_end" && event["reason"] == "cancelled"
-            })
+            events
+                .last()
+                .is_some_and(|event| event["type"] == "turn_end" && event["reason"] == "cancelled")
         },
         Duration::from_secs(2),
     )
@@ -754,10 +769,9 @@ async fn auto_title_replaces_the_first_prompt_fallback_after_the_first_turn() {
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         let header = dir.path().join("sessions").join(&id).join("header.json");
-        let value: Value = serde_json::from_str(
-            &std::fs::read_to_string(&header).expect("read header"),
-        )
-        .expect("parse header");
+        let value: Value =
+            serde_json::from_str(&std::fs::read_to_string(&header).expect("read header"))
+                .expect("parse header");
         if value["title"] == "Generated Content Title" {
             break;
         }

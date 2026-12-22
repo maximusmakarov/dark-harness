@@ -182,17 +182,14 @@ pub(crate) async fn create_qr(
     body: Option<Json<CreateQr>>,
 ) -> Result<Json<Value>, StatusCode> {
     authorize(&state, &headers, None)?;
-    let requested = body.and_then(|Json(body)| body.ttl_ms).unwrap_or(DEFAULT_TICKET_LIFETIME_MS);
+    let requested = body
+        .and_then(|Json(body)| body.ttl_ms)
+        .unwrap_or(DEFAULT_TICKET_LIFETIME_MS);
     let ttl_ms = requested.clamp(200, 3_600_000);
     let now = now_ms();
     let id = uuid::Uuid::new_v4().simple().to_string();
     let secret = uuid::Uuid::new_v4().simple().to_string();
-    let url = format!(
-        "{}/?login=qr&ticket={}#{}",
-        address(&state),
-        id,
-        secret
-    );
+    let url = format!("{}/?login=qr&ticket={}#{}", address(&state), id, secret);
     let ticket = Ticket {
         id: id.clone(),
         secret,
@@ -227,7 +224,10 @@ pub(crate) async fn cancel_qr(
     let expected = body.and_then(|Json(body)| body.id);
     let home = state.config.home.clone();
     with_state(&home, |remote| {
-        if expected.as_deref().is_none_or(|id| remote.qr.as_ref().is_some_and(|ticket| ticket.id == id)) {
+        if expected
+            .as_deref()
+            .is_none_or(|id| remote.qr.as_ref().is_some_and(|ticket| ticket.id == id))
+        {
             remote.qr = None;
             remote.requests.clear();
         }
@@ -270,13 +270,17 @@ pub(crate) async fn request_pairing(
         if ticket.id != body.ticket || now >= ticket.expires_at || ticket.expired {
             return Err((
                 StatusCode::GONE,
-                Json(json!({"error": "remote/ticket-expired", "message": "QR login ticket is expired or was already used"})),
+                Json(
+                    json!({"error": "remote/ticket-expired", "message": "QR login ticket is expired or was already used"}),
+                ),
             ));
         }
         if body.secret != ticket.secret {
             return Err((
                 StatusCode::FORBIDDEN,
-                Json(json!({"error": "remote/ticket-denied", "message": "QR login credential does not match"})),
+                Json(
+                    json!({"error": "remote/ticket-denied", "message": "QR login credential does not match"}),
+                ),
             ));
         }
         ticket.expired = true;
@@ -319,9 +323,10 @@ pub(crate) async fn decide_pairing(
     let now = now_ms();
     let home = state.config.home.clone();
     let pending = with_state(&home, |remote| {
-        let Some(position) = remote.requests.iter().position(|request| request["id"] == body.id) else {
-            return None;
-        };
+        let position = remote
+            .requests
+            .iter()
+            .position(|request| request["id"] == body.id)?;
         let request = remote.requests.remove(position);
         remote.requests.retain(|request| request["id"] != body.id);
         Some(request)
@@ -329,7 +334,9 @@ pub(crate) async fn decide_pairing(
     let Some(request) = pending else {
         return Err((
             StatusCode::NOT_FOUND,
-            Json(json!({"error": "remote/request-not-found", "message": "pairing request is no longer pending"})),
+            Json(
+                json!({"error": "remote/request-not-found", "message": "pairing request is no longer pending"}),
+            ),
         ));
     };
     if body.approve {
@@ -369,7 +376,9 @@ pub(crate) async fn remove_device(
     if id == "current" {
         return Err((
             StatusCode::BAD_REQUEST,
-            Json(json!({"error": "remote/current-device", "message": "the current device cannot sign itself out"})),
+            Json(
+                json!({"error": "remote/current-device", "message": "the current device cannot sign itself out"}),
+            ),
         ));
     }
     let home = state.config.home.clone();

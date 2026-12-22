@@ -149,7 +149,13 @@ async fn files_resolve_against_the_session_cwd_not_the_server_workspace() {
         &app,
         &format!(
             "/v1/workspace-files/read?sessionId={session}&path={}",
-            encode(&workspace.path().join("server-note.txt").display().to_string())
+            encode(
+                &workspace
+                    .path()
+                    .join("server-note.txt")
+                    .display()
+                    .to_string()
+            )
         ),
     )
     .await;
@@ -169,7 +175,7 @@ async fn files_resolve_against_the_session_cwd_not_the_server_workspace() {
 
     let (status, value) = get(
         &app,
-        &format!("/v1/workspace-files/read?sessionId=missing-session&path=x"),
+        "/v1/workspace-files/read?sessionId=missing-session&path=x",
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -330,7 +336,10 @@ async fn list_returns_directories_first_and_unicode_paths_round_trip() {
 
     let (status, nested) = get(
         &app,
-        &format!("/v1/workspace-files/list?sessionId={session}&path={}", encode("docs")),
+        &format!(
+            "/v1/workspace-files/list?sessionId={session}&path={}",
+            encode("docs")
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{nested}");
@@ -389,8 +398,17 @@ async fn office_preview_returns_spreadsheet_and_document_models() {
     dshr_office::create_xlsx(
         &workbook,
         &[
-            ("First".into(), vec![vec!["name".into(), "value".into()], vec!["a".into(), "1".into()]]),
-            ("Second".into(), vec![vec!["x".into(), "y".into()], vec!["2".into(), "3".into()]]),
+            (
+                "First".into(),
+                vec![
+                    vec!["name".into(), "value".into()],
+                    vec!["a".into(), "1".into()],
+                ],
+            ),
+            (
+                "Second".into(),
+                vec![vec!["x".into(), "y".into()], vec!["2".into(), "3".into()]],
+            ),
         ],
     )
     .expect("xlsx");
@@ -432,7 +450,7 @@ async fn office_preview_returns_spreadsheet_and_document_models() {
     .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     assert_eq!(value["kind"], "slides");
-    assert!(value["slides"].as_array().expect("slides").len() >= 1);
+    assert!(!value["slides"].as_array().expect("slides").is_empty());
 
     let (status, value) = get(
         &app,
@@ -497,8 +515,11 @@ async fn symlink_inside_pointing_outside_is_outside_workspace() {
     let workspace = tempfile::tempdir().expect("workspace");
     let outside = tempfile::tempdir().expect("outside");
     std::fs::write(outside.path().join("secret.txt"), "secret\n").expect("write");
-    symlink(outside.path().join("secret.txt"), workspace.path().join("escape.txt"))
-        .expect("symlink");
+    symlink(
+        outside.path().join("secret.txt"),
+        workspace.path().join("escape.txt"),
+    )
+    .expect("symlink");
     let app = router(state(home.path(), workspace.path()));
     let session = create_session(&app, None).await;
 
@@ -550,8 +571,11 @@ async fn symlink_to_inside_file_is_refused_for_reading_but_still_listed() {
     assert_eq!(value["content"], "real\n");
 
     // `list` still names the symlink entry and classifies it by its target.
-    let (status, listing) = get(&app, &format!("/v1/workspace-files/list?sessionId={session}"))
-        .await;
+    let (status, listing) = get(
+        &app,
+        &format!("/v1/workspace-files/list?sessionId={session}"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{listing}");
     let link = listing["entries"]
         .as_array()
@@ -586,8 +610,11 @@ async fn directory_symlink_is_followed_by_list_and_read_through_it() {
         "listing follows the directory symlink"
     );
 
-    let (status, root_listing) = get(&app, &format!("/v1/workspace-files/list?sessionId={session}"))
-        .await;
+    let (status, root_listing) = get(
+        &app,
+        &format!("/v1/workspace-files/list?sessionId={session}"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{root_listing}");
     let link = root_listing["entries"]
         .as_array()
@@ -628,7 +655,10 @@ async fn office_preview_refuses_a_zip_bomb_with_too_large() {
         writer.finish().expect("finish");
     }
     let compressed = std::fs::metadata(&path).expect("meta").len();
-    assert!(compressed < 256 * 1024, "bomb fixture should be tiny: {compressed}");
+    assert!(
+        compressed < 256 * 1024,
+        "bomb fixture should be tiny: {compressed}"
+    );
     let app = router(state(home.path(), workspace.path()));
     let session = create_session(&app, None).await;
     let (status, value) = get(

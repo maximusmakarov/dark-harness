@@ -547,7 +547,13 @@ impl Tool for CordisTool {
     async fn execute(&self, ctx: &ToolCtx, args: Value) -> Result<ToolOutcome, ToolError> {
         // Plugin commands run in the sidecar process, which has no access to the
         // host's tool context: hand them the session descriptor explicitly.
-        let args = if self.name.starts_with("cmd__") {
+        let needs_agent = self.name.starts_with("cmd__")
+            || self
+                .schema()
+                .get("x-dshr-agent-context")
+                .and_then(Value::as_bool)
+                == Some(true);
+        let args = if needs_agent {
             let mut object = match args {
                 Value::Object(map) => map,
                 _ => serde_json::Map::new(),

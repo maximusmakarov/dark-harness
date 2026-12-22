@@ -117,7 +117,9 @@ mod tests {
             )
             .expect("append");
 
-        let mut finished = store.create("test", "test-model", "/tmp").expect("finished");
+        let mut finished = store
+            .create("test", "test-model", "/tmp")
+            .expect("finished");
         let done_turn = TurnId::new();
         let seq = finished.next_seq();
         store
@@ -145,7 +147,9 @@ mod tests {
 
         let reopened: Session = store.open(session.header.id.as_str()).expect("open");
         let tail: Vec<&SessionEvent> = reopened.events.iter().rev().take(2).collect();
-        assert!(matches!(tail[1], SessionEvent::AssistantAttempt { error, .. } if error.starts_with(INTERRUPTED_PREFIX)));
+        assert!(
+            matches!(tail[1], SessionEvent::AssistantAttempt { error, .. } if error.starts_with(INTERRUPTED_PREFIX))
+        );
         assert!(matches!(
             tail[0],
             SessionEvent::TurnEnd {
@@ -157,7 +161,11 @@ mod tests {
         assert!(reopened.is_complete());
 
         let finished_after = store.open(finished.header.id.as_str()).expect("open");
-        assert_eq!(finished_after.events.len(), 3, "session_created + turn_start + turn_end");
+        assert_eq!(
+            finished_after.events.len(),
+            3,
+            "session_created + turn_start + turn_end"
+        );
         assert!(finished_after.is_complete());
         assert!(!finished_after.summary().failed);
     }

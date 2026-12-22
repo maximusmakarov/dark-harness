@@ -37,7 +37,7 @@
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
 | WASM-плагины | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 при политике подписи; нет отзыва ключей/CT-журнала и hot reload — принятая граница (AB-5) | ✅ |
 | npm/Cordis-плагины | sidecar (Node 24.21.0 автоматически или системный), собственный резолвер + CAS/lock, npm-алиасы/workspace-rewrite, lifecycle-политика `build-policy.json`, native addons только по opt-in, hot reload; host-сервисы/config/thread — эквиваленты с границами; design-system — 38 официальных ui-пакетов (14 ядра + 24 feature), React 19.3.1, контракт 1.2, conformance n=11 | ⚠️ частично |
-| Plugin market | format-1 индексы (http(s) + git+https/git+ssh/git+file), preview + подтверждение, фильтры/сортировки/пагинация/версии, проверка `engines.dsh`; официальные bundles/recommendations (30 записей, совместима 1; перепроверены 18.12.2026, у остальных reason/missing/owner); официального индекса DSH нет; отзывы — локальные + peer-to-peer федерация `plugins.review_federation` (без центрального сервиса) | ⚠️ частично |
+| Plugin market | format-1 индексы (http(s) + git+https/git+ssh/git+file), preview + подтверждение, фильтры/сортировки/пагинация/версии, `engines.dsh` — advisory-предупреждение по DSH API-профилю `0.3.0-rc.4` из `dsh-api-profiles.json` (не по версии продукта dshr), отсутствие `engines.dsh` — `unknown`; реально блокируют только известные отсутствующие host-capabilities (`capability-blocked` с reason/missing/owner и явным `force:true`); официальные bundles/recommendations (30 записей, совместима 1; перепроверены 18.12.2026, у остальных reason/missing/owner); официального индекса DSH нет; отзывы — локальные + peer-to-peer федерация `plugins.review_federation` (без центрального сервиса) | ⚠️ частично |
 | Host HTTP-маршруты плагинов | exact/prefix/fallback/upgrade; стриминг SSE/chunked; auth-политика reference (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
 | Клиентский рантайм DSH (C-full) | закрыт в объёме local owner-scope parity: 38 официальных ui-пакетов (14 ядра + все 24 feature), React 19.3.1, shell-context v1, SlotMap/owner-renderer/store-seats, официальный shell — штатный на `/` и в desktop (t4), Leptos — fallback `/legacy`; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 AB-2), builtin-capture реализован (t3), golden-diff — принятая граница | ⚠️ частично |
 | OTel | OTLP/HTTP traces и metrics, GenAI semconv | ✅ |
@@ -62,7 +62,17 @@ n=11 (`@kt11/dsh-deepseek-balance`, `dsh-remote`, `@ruoyang/dsh-plugin-deepseek-
 `@nanmicoder/dsh-agent-teams@0.1.34` и `@local/dsh-session-status` требуют
 полного набора host-сервисов DSH (в частности `connection` и полноценного
 subagent-контракта), которых в dshr нет, и пропускаются с предупреждением. Это
-граница C-full, а не регрессия 0.2.x.
+граница C-full, а не регрессия 0.2.x. Для таких плагинов Market показывает
+`compatibility.status="capability-blocked"` (`blocking=true`, `compatible=false`,
+`advisory=false`, `reason`, `missing`, `owner`); установка по умолчанию
+блокируется, но пользователь может нажать «Установить всё равно» (`confirm:true`,
+`force:true`) — это не добавляет отсутствующие host-сервисы. Несовпадение
+`engines.dsh` — наоборот, только advisory-предупреждение: оно не блокирует
+установку и не требует `force`. Источник DSH API-профилей —
+`crates/server/assets/vendor/dsh-api-profiles.json` (профиль `0.3.0-rc.4` по
+vendor reference); версия продукта dshr в проверке `engines.dsh` не участвует
+и отдаётся отдельным полем `dshrVersion`. Отсутствие `engines.dsh` даёт
+`unknown`/`unverified`, а не confirmed compatible.
 
 Известные границы текущего среза (полный реестр с критериями и внешними
 блокерами — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.md)):
@@ -90,10 +100,16 @@ subagent-контракта), которых в dshr нет, и пропуска
   полный event-log/thread RPC (`side`/`rewind` origins, стабильные TurnId) и
   синхронный `onChanged`/`onEventChanged` в момент события; полные
   промпты/сообщения/tool-results не уходят с сервера.
-- **Market:** официального индекса DeepSeek не существует; отзывы — локальные +
-  peer-to-peer федеративные фиды (`plugins.review_federation`, без центрального
-  сервиса); из 30 официальных записей совместима одна; http-индексы — только
-  с `allow_insecure_market_indexes`; git-индексам нужен системный `git`.
+- **Market:** источник DSH API-профиля —
+  `crates/server/assets/vendor/dsh-api-profiles.json` (`0.3.0-rc.4` по vendor
+  reference, не `CARGO_PKG_VERSION`); несовпадение `engines.dsh` — advisory,
+  отсутствие — `unknown`; блокируют только известные недостающие
+  host-capabilities (`capability-blocked` с reason/missing/owner, обход
+  `force:true`); официального индекса DeepSeek не существует; отзывы —
+  локальные + peer-to-peer федеративные фиды (`plugins.review_federation`, без
+  центрального сервиса); из 30 официальных записей совместима одна;
+  http-индексы — только с `allow_insecure_market_indexes`; git-индексам нужен
+  системный `git`.
 - **Платформы/безопасность:** read-scope песочницы — `protected` по умолчанию
   (t10: секреты закрыты, кэши/инструменты/workspace читаются; `unrestricted` —
   явный opt-out); Windows — сеть только deny; Linux требует Landlock ABI v3, на ABI v5+

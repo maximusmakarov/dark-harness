@@ -19,7 +19,7 @@ plans, the round ledger and old reviews are in
   sidebar, and closing the sidebar is no longer intercepted by the fixed
   toolbar — [t5 report](plans/2026-12-21-filelink-integration.en.md).
 - **2026-12-22:** TLA+ covers TurnDelivery, MarketInstall and SettingsWrite
-  (10 pairs, 16 negative controls + 20 witnesses, fixes F10–F13); the Settings
+  (10 pairs, 16 negative controls + 22 witnesses, fixes F10–F13); the Settings
   tab reproduces the official DSH 0.3.0-rc.4 shell; the plugin market
   (negative cache/Retry/honest install) and response latency/missing replies
   (budget 167.05 s ≤ 180 s, cancel, heartbeat, turn_end on every path) are

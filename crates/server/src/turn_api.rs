@@ -131,7 +131,9 @@ static ACTIVE_SUBAGENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::Ato
 
 struct ActiveSubagentGuard;
 impl Drop for ActiveSubagentGuard {
-    fn drop(&mut self) { ACTIVE_SUBAGENTS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); }
+    fn drop(&mut self) {
+        ACTIVE_SUBAGENTS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 #[async_trait::async_trait]
@@ -140,17 +142,24 @@ impl SubagentRunner for ServerSubagentRunner {
         // Settings -> Subagent -> maxDepth / maxActiveSubagents / allowedModels
         // are enforced here, in the actual delegation path.
         if self.model_selection_enabled && !self.allowed_models.is_empty() {
-            let current = (self.provider.name().to_owned(), self.provider.model().to_owned());
+            let current = (
+                self.provider.name().to_owned(),
+                self.provider.model().to_owned(),
+            );
             if !self.allowed_models.iter().any(|entry| entry == &current) {
                 return Err(format!(
-                    "model {} is not in the allowed subagent models from Settings",
-                    format!("{}/{}", current.0, current.1)
+                    "model {}/{} is not in the allowed subagent models from Settings",
+                    current.0, current.1
                 ));
             }
         }
         if let Some(parent) = self.parent_session.as_ref() {
-            let depth = self.store.open(parent.as_str()).ok()
-                .and_then(|session| session.header.delegation_depth).unwrap_or(0);
+            let depth = self
+                .store
+                .open(parent.as_str())
+                .ok()
+                .and_then(|session| session.header.delegation_depth)
+                .unwrap_or(0);
             if depth >= self.max_depth {
                 return Err(format!("subagent maxDepth {} reached", self.max_depth));
             }
@@ -158,7 +167,10 @@ impl SubagentRunner for ServerSubagentRunner {
         let active = ACTIVE_SUBAGENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if active >= self.max_active {
             ACTIVE_SUBAGENTS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-            return Err(format!("subagent maxActiveSubagents {} reached", self.max_active));
+            return Err(format!(
+                "subagent maxActiveSubagents {} reached",
+                self.max_active
+            ));
         }
         let _guard = ActiveSubagentGuard;
         let cwd = self.policy.workspace.display().to_string();
@@ -860,8 +872,12 @@ pub(crate) async fn start_turn(
             ),
             ..agent_config.clone()
         };
-        let (subagent_max_depth, subagent_max_active, subagent_model_enabled, subagent_allowed_models) =
-            crate::host_settings::subagent_runtime_settings(&state.config.home);
+        let (
+            subagent_max_depth,
+            subagent_max_active,
+            subagent_model_enabled,
+            subagent_allowed_models,
+        ) = crate::host_settings::subagent_runtime_settings(&state.config.home);
         let runner = Arc::new(ServerSubagentRunner {
             provider: Arc::clone(&provider),
             tools: Arc::clone(&base_tools),

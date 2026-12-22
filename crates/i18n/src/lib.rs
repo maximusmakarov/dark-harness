@@ -229,6 +229,7 @@ pub struct MarketLabels {
     pub lifecycle_unknown: &'static str,
     pub allow_scripts: &'static str,
     pub confirm_install: &'static str,
+    pub force_install: &'static str,
     pub cancel: &'static str,
 }
 
@@ -1228,6 +1229,7 @@ impl Lang {
                 lifecycle_unknown: "Установка может запустить lifecycle-скрипты пакета.",
                 allow_scripts: "Разрешить lifecycle-скрипты npm (preinstall, install, postinstall, prepare)",
                 confirm_install: "Подтвердить установку",
+                force_install: "Установить всё равно",
                 cancel: "Отмена",
             },
             Self::En => MarketLabels {
@@ -1269,6 +1271,7 @@ impl Lang {
                 lifecycle_unknown: "Installing may run package lifecycle scripts.",
                 allow_scripts: "Allow npm lifecycle scripts (preinstall, install, postinstall, prepare)",
                 confirm_install: "Confirm install",
+                force_install: "Install anyway",
                 cancel: "Cancel",
             },
         }
@@ -1369,22 +1372,58 @@ impl Lang {
     }
 
     #[must_use]
-    pub fn market_incompatible_note(self, requirement: &str, runtime: &str) -> String {
+    pub fn market_advisory_note(self, requirement: &str, profiles: &str) -> String {
         match self {
             Self::Ru => format!(
-                "Требуется DSH {requirement}; текущая версия — {runtime}. Установка недоступна."
+                "Заявлено требование DSH API {requirement}; поддерживаемые DSH API-профили: {profiles}. Это предупреждение: установка не заблокирована."
             ),
             Self::En => format!(
-                "Requires DSH {requirement}; this runtime is {runtime}. Installation is disabled."
+                "Declares DSH API {requirement}; supported DSH API profiles: {profiles}. This is a warning: installation is not blocked."
             ),
         }
     }
 
     #[must_use]
-    pub fn market_incompatible_option(self, version: &str, requirement: &str) -> String {
+    pub fn market_unknown_note(self) -> String {
         match self {
-            Self::Ru => format!("{version} — требует DSH {requirement}"),
-            Self::En => format!("{version} — requires DSH {requirement}"),
+            Self::Ru => "Плагин не заявляет engines.dsh: совместимость с DSH API не проверена. Установка не заблокирована.".to_owned(),
+            Self::En => "The plugin does not declare engines.dsh: DSH API compatibility is unverified. Installation is not blocked.".to_owned(),
+        }
+    }
+
+    #[must_use]
+    pub fn market_blocked_note(self, reason: &str, missing: &str) -> String {
+        match self {
+            Self::Ru => format!(
+                "Установка заблокирована: отсутствуют возможности хоста {missing}. {reason}"
+            ),
+            Self::En => {
+                format!("Installation is blocked: missing host capabilities {missing}. {reason}")
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn market_force_hint(self) -> String {
+        match self {
+            Self::Ru => "Недостающие возможности хоста не появятся: плагин может установиться, но не загрузиться. Нажмите «Установить всё равно», чтобы продолжить осознанно.".to_owned(),
+            Self::En => "The missing host capabilities will not appear: the plugin may install but fail to load. Choose “Install anyway” to proceed explicitly.".to_owned(),
+        }
+    }
+
+    #[must_use]
+    pub fn market_advisory_option(self, version: &str, requirement: &str) -> String {
+        match self {
+            Self::Ru => format!("{version} — предупреждение: требует DSH {requirement}"),
+            Self::En => format!("{version} — warning: requires DSH {requirement}"),
+        }
+    }
+
+    #[must_use]
+    pub fn market_blocked_option(self, version: &str) -> String {
+        match self {
+            Self::Ru => format!("{version} — заблокировано: нет возможностей хоста"),
+            Self::En => format!("{version} — blocked: missing host capabilities"),
         }
     }
 
@@ -1893,12 +1932,13 @@ mod tests {
                 ("lifecycle_unknown", labels.lifecycle_unknown),
                 ("allow_scripts", labels.allow_scripts),
                 ("confirm_install", labels.confirm_install),
+                ("force_install", labels.force_install),
                 ("cancel", labels.cancel),
             ]
         };
         let ru = fields(Lang::Ru.market_labels());
         let en = fields(Lang::En.market_labels());
-        assert_eq!(ru.len(), 39);
+        assert_eq!(ru.len(), 40);
         for ((name, ru_text), (_, en_text)) in ru.iter().zip(&en) {
             assert!(!ru_text.is_empty(), "{name} is empty in Russian");
             assert!(!en_text.is_empty(), "{name} is empty in English");
@@ -1947,12 +1987,52 @@ mod tests {
         );
         assert_localized(Lang::Ru.market_versions(2), Lang::En.market_versions(2));
         assert_localized(
-            Lang::Ru.market_incompatible_note(">=1.0.0", "0.3.0"),
-            Lang::En.market_incompatible_note(">=1.0.0", "0.3.0"),
+            Lang::Ru.market_advisory_note(">=1.0.0", "0.3.0-rc.4"),
+            Lang::En.market_advisory_note(">=1.0.0", "0.3.0-rc.4"),
         );
         assert_localized(
-            Lang::Ru.market_incompatible_option("2.0.0", ">=1.0.0"),
-            Lang::En.market_incompatible_option("2.0.0", ">=1.0.0"),
+            Lang::Ru.market_unknown_note(),
+            Lang::En.market_unknown_note(),
+        );
+        assert_localized(
+            Lang::Ru.market_blocked_note("needs C-full", "connection, subagents"),
+            Lang::En.market_blocked_note("needs C-full", "connection, subagents"),
+        );
+        assert_localized(Lang::Ru.market_force_hint(), Lang::En.market_force_hint());
+        assert_localized(
+            Lang::Ru.market_advisory_option("2.0.0", ">=1.0.0"),
+            Lang::En.market_advisory_option("2.0.0", ">=1.0.0"),
+        );
+        assert_localized(
+            Lang::Ru.market_blocked_option("2.0.0"),
+            Lang::En.market_blocked_option("2.0.0"),
+        );
+        assert!(
+            Lang::En
+                .market_advisory_note(">=99.0.0", "0.3.0-rc.4")
+                .contains("not blocked")
+        );
+        assert!(
+            Lang::Ru
+                .market_advisory_note(">=99.0.0", "0.3.0-rc.4")
+                .contains("не заблокирована")
+        );
+        assert!(
+            !Lang::En
+                .market_advisory_note(">=99.0.0", "0.3.0-rc.4")
+                .contains("disabled")
+        );
+        assert!(Lang::En.market_unknown_note().contains("unverified"));
+        assert!(
+            Lang::En
+                .market_blocked_note("reason", "connection")
+                .contains("blocked")
+        );
+        assert!(Lang::En.market_force_hint().contains("Install anyway"));
+        assert_eq!(Lang::En.market_labels().force_install, "Install anyway");
+        assert_eq!(
+            Lang::Ru.market_labels().force_install,
+            "Установить всё равно"
         );
         assert!(
             Lang::En

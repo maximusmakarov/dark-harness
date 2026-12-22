@@ -394,8 +394,7 @@ impl AgentObserver for BroadcastObserver {
                 self.attempt.update(|snapshot| {
                     snapshot.attempt = *attempt;
                     snapshot.max_attempts = *max_attempts;
-                    snapshot.deadline_ms =
-                        unix_ms_now().saturating_add(duration_ms(*idle_timeout));
+                    snapshot.deadline_ms = unix_ms_now().saturating_add(duration_ms(*idle_timeout));
                     snapshot.phase = "streaming";
                 });
                 tracing::info!(
@@ -871,10 +870,16 @@ mod log_tests {
 
         let log = capture.text();
         assert!(log.contains("ses_log_test"), "{log}");
-        assert!(log.contains("event=\"attempt\"") || log.contains("event=attempt"), "{log}");
+        assert!(
+            log.contains("event=\"attempt\"") || log.contains("event=attempt"),
+            "{log}"
+        );
         assert!(log.contains("attempt=1"), "{log}");
         assert!(log.contains("max_attempts=6"), "{log}");
-        assert!(log.contains("event=\"retry\"") || log.contains("event=retry"), "{log}");
+        assert!(
+            log.contains("event=\"retry\"") || log.contains("event=retry"),
+            "{log}"
+        );
         assert!(log.contains("max_retries=5"), "{log}");
         assert!(log.contains("TIMEOUT"), "{log}");
         assert!(log.contains("delay_ms=400"), "{log}");

@@ -19,7 +19,7 @@ The verification ran in three independent layers:
    verify safety and liveness of six protocols: approval-gate, capability tickets
    for client assets, the Cordis sidecar lifecycle, turn delivery/queue/`ask_user`,
    the plugin market and Settings writes with a revision fence. 16 negative
-   controls and 20 witness states live in `formal/counterexamples`,
+   controls and 22 witness states live in `formal/counterexamples`,
    `formal/witnesses`, `./formal/run_negative.sh`.
 2. **Anneal (Lean 4).** The dedicated pure core of the approvals policy
    (`dshr-kernels::read_only_allowed_code`) is verified for absence of faults and
@@ -65,7 +65,7 @@ The verification ran in three independent layers:
 | `CordisSupervisorLiveness.cfg` | `<>[] enabled ~> <>[] running`, `<>[] disabled ~> <>[] stopped` | ✅ |
 | `TurnDelivery.cfg` | `BusyExclusive`, `AssistantOnlyAfterStart`, `ToolUseMatched`, `TerminalClean`, `TerminalRecorded`, `QueueFIFO`, `CancelMonotonic`, `NoLostTurnRecord` | ✅ 1,891 states |
 | `TurnDeliveryLive.cfg` | `AcceptedTurnTerminal`, `PendingQuestionResolved` (fairness) | ✅ |
-| `MarketInstall.cfg` | `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `NoIncompatibleInstall`, `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful` | ✅ 7,800 states |
+| `MarketInstall.cfg` | `PreviewFromSelected`, `InstallTargetExact`, `InstallRequiresConfirm`, `CapabilityBlockRequiresForce` (only a capability block requires an explicit `force`; advisory/unknown install without force), `ScriptsOnlyWithOptIn`, `NoFalseInstalled`, `ErrorNotSticky`, `OriginTruthful`; witnesses `ReachAdvisoryRunning`/`ReachBlockedForced` | ✅ 18,720 states |
 | `MarketInstallLive.cfg` | `RetryEventuallySucceeds`, `InstallEventuallyDecided` | ✅ |
 | `SettingsWrite.cfg` | `NoLostUpdate`, `ConfigRevisionAtomic`, `RevisionMonotonic`, `StaleRejected`, `ConflictReturnsCurrent`, `MirrorConsistent`, `LockSerializes`; `PROPERTY RevisionNeverDecreases` | ✅ 4,127 states |
 
@@ -185,7 +185,7 @@ A dash in the formal column means "outside the profile of the current models", n
 ```sh
 # TLA+ (JDK 17+ и tla2tools.jar; путь можно задать TLA2TOOLS_JAR)
 ./formal/run_tlc.sh
-./formal/run_negative.sh   # 16 negative controls + 20 witness states
+./formal/run_negative.sh   # 16 negative controls + 22 witness states
 
 # Anneal: x86-64 Linux, cargo-anneal 0.2.0-alpha.16
 cargo install cargo-anneal --version 0.2.0-alpha.16 --locked

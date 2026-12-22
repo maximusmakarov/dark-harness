@@ -179,7 +179,11 @@ impl FileError {
     }
 
     fn outside(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::FORBIDDEN, "workspace-file/outside-workspace", message)
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "workspace-file/outside-workspace",
+            message,
+        )
     }
 
     fn too_large(limit: u64) -> Self {
@@ -213,7 +217,11 @@ impl FileError {
     }
 
     fn bad_request(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::BAD_REQUEST, "workspace-file/bad-request", message)
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            "workspace-file/bad-request",
+            message,
+        )
     }
 }
 
@@ -238,7 +246,11 @@ impl IntoResponse for FileError {
 type FileResult<T> = Result<T, FileError>;
 
 fn unauthorized() -> FileError {
-    FileError::new(StatusCode::UNAUTHORIZED, "workspace-file/unauthorized", "unauthorized")
+    FileError::new(
+        StatusCode::UNAUTHORIZED,
+        "workspace-file/unauthorized",
+        "unauthorized",
+    )
 }
 
 /// Normalize foreign path separators. Windows callers may pass `\` separated
@@ -252,10 +264,7 @@ fn normalize_request_path(requested: &str) -> String {
 
 fn is_windows_absolute(path: &str) -> bool {
     let bytes = path.as_bytes();
-    (bytes.len() >= 3
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && bytes[2] == b'/')
+    (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/')
         || path.starts_with("//")
 }
 
@@ -268,15 +277,18 @@ fn path_within_with(root: &Path, target: &Path, case_insensitive: bool) -> bool 
     if target_parts.len() < root_parts.len() {
         return false;
     }
-    root_parts.iter().zip(target_parts.iter()).all(|(left, right)| {
-        if case_insensitive {
-            left.as_os_str()
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&right.as_os_str().to_string_lossy())
-        } else {
-            left == right
-        }
-    })
+    root_parts
+        .iter()
+        .zip(target_parts.iter())
+        .all(|(left, right)| {
+            if case_insensitive {
+                left.as_os_str()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&right.as_os_str().to_string_lossy())
+            } else {
+                left == right
+            }
+        })
 }
 
 /// Whether `target` (canonicalized) is inside `root` (canonicalized). Windows
@@ -301,7 +313,10 @@ fn path_within(root: &Path, target: &Path) -> bool {
 fn normalize_display_path(raw: &str) -> String {
     let slashed = raw.replace('\\', "/");
     if let Some(rest) = slashed.strip_prefix("//?/") {
-        if rest.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("UNC/")) {
+        if rest
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("UNC/"))
+        {
             return format!("//{}", &rest[4..]);
         }
         return rest.to_owned();
@@ -353,10 +368,7 @@ async fn session_root(state: &AppState, session_id: Option<&str>) -> FileResult<
 /// the session root.
 fn joined_path(root: &Path, normalized: &str) -> PathBuf {
     let candidate = Path::new(normalized);
-    if candidate.is_absolute()
-        || is_windows_absolute(normalized)
-        || normalized.starts_with("//")
-    {
+    if candidate.is_absolute() || is_windows_absolute(normalized) || normalized.starts_with("//") {
         PathBuf::from(normalized)
     } else {
         root.join(candidate)
@@ -439,16 +451,18 @@ fn decode_text(bytes: &[u8]) -> Option<String> {
 }
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> Option<String> {
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return None;
     }
     let units = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             if little_endian {
-                u16::from_le_bytes([pair[0], pair[1]])
+                u16::from_le_bytes(*pair)
             } else {
-                u16::from_be_bytes([pair[0], pair[1]])
+                u16::from_be_bytes(*pair)
             }
         })
         .collect::<Vec<_>>();
@@ -467,9 +481,9 @@ fn not_text() -> FileError {
 }
 
 async fn file_metadata(path: &Path) -> FileResult<std::fs::Metadata> {
-    tokio::fs::metadata(path).await.map_err(|_| {
-        FileError::not_found(format!("'{}' not found", display_path(path)))
-    })
+    tokio::fs::metadata(path)
+        .await
+        .map_err(|_| FileError::not_found(format!("'{}' not found", display_path(path))))
 }
 
 /// `GET /v1/workspace-files/stat?sessionId=&path=`
@@ -790,10 +804,9 @@ pub(crate) async fn workspace_file_office(
                 StatusCode::NOT_IMPLEMENTED,
                 "workspace-file/office-provider-unavailable",
             ),
-            dshr_office::OfficeError::TooLarge(_) => (
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "workspace-file/too-large",
-            ),
+            dshr_office::OfficeError::TooLarge(_) => {
+                (StatusCode::PAYLOAD_TOO_LARGE, "workspace-file/too-large")
+            }
             _ => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "workspace-file/office-conversion-failed",
@@ -857,7 +870,9 @@ pub(crate) async fn workspace_file_pdf_text(
                 error.to_string(),
             )
         })?;
-    Ok(Json(json!({ "text": text, "version": version_of(&metadata) })))
+    Ok(Json(
+        json!({ "text": text, "version": version_of(&metadata) }),
+    ))
 }
 
 #[cfg(test)]
@@ -868,9 +883,15 @@ mod tests {
     fn display_path_handles_windows_verbatim_drive_and_unc_spellings() {
         // Verbatim drive path: the `\\?\` prefix is dropped.
         assert_eq!(normalize_display_path(r"\\?\C:\x"), "C:/x");
-        assert_eq!(normalize_display_path(r"\\?\C:\Users\A B\file.md"), "C:/Users/A B/file.md");
+        assert_eq!(
+            normalize_display_path(r"\\?\C:\Users\A B\file.md"),
+            "C:/Users/A B/file.md"
+        );
         // Verbatim UNC path stays absolute (`//srv/share/...`), never `UNC/...`.
-        assert_eq!(normalize_display_path(r"\\?\UNC\srv\share\x"), "//srv/share/x");
+        assert_eq!(
+            normalize_display_path(r"\\?\UNC\srv\share\x"),
+            "//srv/share/x"
+        );
         assert_eq!(
             normalize_display_path(r"\\?\UNC\srv\share\dir\file.md"),
             "//srv/share/dir/file.md"
@@ -878,15 +899,29 @@ mod tests {
         // Ordinary and already-slashed paths are unchanged.
         assert_eq!(normalize_display_path("C:\\x"), "C:/x");
         assert_eq!(normalize_display_path("//srv/share/x"), "//srv/share/x");
-        assert_eq!(normalize_display_path("/tmp/a b/файл.md"), "/tmp/a b/файл.md");
-        assert_eq!(display_path(Path::new("/tmp/a b/файл.md")), "/tmp/a b/файл.md");
+        assert_eq!(
+            normalize_display_path("/tmp/a b/файл.md"),
+            "/tmp/a b/файл.md"
+        );
+        assert_eq!(
+            display_path(Path::new("/tmp/a b/файл.md")),
+            "/tmp/a b/файл.md"
+        );
     }
 
     #[test]
     fn path_within_compares_components_case_sensitively_or_not() {
         let root = Path::new("/srv/share");
-        assert!(path_within_with(root, Path::new("/srv/share/dir/file"), false));
-        assert!(!path_within_with(root, Path::new("/srv/share2/file"), false));
+        assert!(path_within_with(
+            root,
+            Path::new("/srv/share/dir/file"),
+            false
+        ));
+        assert!(!path_within_with(
+            root,
+            Path::new("/srv/share2/file"),
+            false
+        ));
         assert!(!path_within_with(root, Path::new("/SRV/Share/file"), false));
         assert!(path_within_with(root, Path::new("/SRV/Share/file"), true));
 
@@ -910,7 +945,8 @@ mod tests {
                 segment
                     .bytes()
                     .map(|byte| {
-                        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~')
+                        {
                             (byte as char).to_string()
                         } else {
                             format!("%{:02X}", byte)
@@ -919,13 +955,15 @@ mod tests {
                     .collect::<String>()
             })
             .collect();
-        let address = format!(
-            "dsh-resource://file/session/ses_1/{}",
-            encoded.join("/")
-        );
+        let address = format!("dsh-resource://file/session/ses_1/{}", encoded.join("/"));
         // Two leading empty segments keep the UNC `//` on parse (path-style segments).
-        assert_eq!(address, "dsh-resource://file/session/ses_1///srv/share/dir/file.md");
-        let tail = address.strip_prefix("dsh-resource://file/session/ses_1/").expect("prefix");
+        assert_eq!(
+            address,
+            "dsh-resource://file/session/ses_1///srv/share/dir/file.md"
+        );
+        let tail = address
+            .strip_prefix("dsh-resource://file/session/ses_1/")
+            .expect("prefix");
         let decoded = tail
             .split('/')
             .map(|segment| {
@@ -934,12 +972,13 @@ mod tests {
                 let bytes = segment.as_bytes();
                 let mut i = 0;
                 while i < bytes.len() {
-                    if bytes[i] == b'%' && i + 2 < bytes.len() {
-                        if let Ok(value) = u8::from_str_radix(&segment[i + 1..i + 3], 16) {
-                            out.push(value);
-                            i += 3;
-                            continue;
-                        }
+                    if bytes[i] == b'%'
+                        && i + 2 < bytes.len()
+                        && let Ok(value) = u8::from_str_radix(&segment[i + 1..i + 3], 16)
+                    {
+                        out.push(value);
+                        i += 3;
+                        continue;
                     }
                     out.push(bytes[i]);
                     i += 1;

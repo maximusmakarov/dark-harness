@@ -465,6 +465,7 @@
       query: "",
       preview: null,
       installOutput: "",
+      installing: false,
     });
     var market = marketState[0];
     var setMarket = marketState[1];
@@ -692,11 +693,19 @@
         });
     }
 
+    function compatibilityIsBlocked(compatibility) {
+      return !!(
+        compatibility
+        && (compatibility.blocking === true || compatibility.status === "capability-blocked")
+      );
+    }
+
     function confirmInstall() {
-      if (!market.preview) return;
+      if (!market.preview || market.installing) return;
       var preview = market.preview;
       setMarket(function (prev) {
         return Object.assign({}, prev, {
+          installing: true,
           notice: panelT("market.installing", { name: preview.item.name }),
           error: null,
           installOutput: "",
@@ -707,12 +716,14 @@
         name: preview.item.name,
         version: preview.version,
         confirm: true,
+        force: compatibilityIsBlocked(preview.result && preview.result.compatibility),
       })
         .then(function (result) {
           if (!result || result.ok !== true) {
             var detail = marketErrorText(result, panelT("market.installFailedUnknown"));
             setMarket(function (prev) {
               return Object.assign({}, prev, {
+                installing: false,
                 error: panelT("market.installFailed", { message: detail }),
                 notice: "",
                 installOutput: (result && result.output) || "",
@@ -723,6 +734,7 @@
           var installedNotice = panelT("market.installed", { name: preview.item.name });
           setMarket(function (prev) {
             return Object.assign({}, prev, {
+              installing: false,
               preview: null,
               error: null,
               notice: installedNotice,
@@ -736,6 +748,7 @@
           var detail = String((error && error.message) || error);
           setMarket(function (prev) {
             return Object.assign({}, prev, {
+              installing: false,
               error: panelT("market.installFailed", { message: detail }),
               notice: "",
               installOutput: (data && typeof data.output === "string" && data.output) || "",
@@ -999,6 +1012,15 @@
       );
     } else if (panel === "market") {
       var preview = market.preview;
+      var previewCompatibility =
+        preview && preview.result && preview.result.compatibility
+          ? preview.result.compatibility
+          : null;
+      var previewBlocked = compatibilityIsBlocked(previewCompatibility);
+      var previewAdvisory = !!(
+        previewCompatibility && previewCompatibility.status === "advisory-mismatch"
+      );
+      var previewUnknown = !!(previewCompatibility && previewCompatibility.status === "unknown");
       content = h(
         "div",
         { id: "dshr-market-panel" },
@@ -1120,19 +1142,79 @@
                 { style: { whiteSpace: "pre-wrap", fontSize: "11px", maxHeight: "160px", overflow: "auto" } },
                 JSON.stringify(preview.result, null, 2),
               ),
+              previewBlocked
+                ? h(
+                    "div",
+                    { id: "dshr-market-incompatible", role: "alert" },
+                    panelT("market.incompatible", {
+                      reason: previewCompatibility.reason || "requires an unavailable host service",
+                    }),
+                  )
+                : null,
+              previewBlocked
+                ? h(
+                    "div",
+                    { id: "dshr-market-missing", role: "note" },
+                    panelT("market.missing", {
+                      missing: (previewCompatibility.missing || []).join(", "),
+                    }),
+                  )
+                : null,
+              previewBlocked
+                ? h(
+                    "div",
+                    { id: "dshr-market-force-hint", style: { fontSize: "11px", opacity: 0.8 } },
+                    panelT("market.forceHint"),
+                  )
+                : null,
+              previewAdvisory
+                ? h(
+                    "div",
+                    { id: "dshr-market-advisory", role: "note" },
+                    panelT("market.advisory", {
+                      requirement:
+                        (previewCompatibility.requirements
+                          && previewCompatibility.requirements["engines.dsh"])
+                        || "",
+                      profiles: (
+                        Array.isArray(previewCompatibility.apiProfiles) && previewCompatibility.apiProfiles.length
+                          ? previewCompatibility.apiProfiles
+                          : [previewCompatibility.runtimeVersion]
+                      ).join(", "),
+                    }),
+                  )
+                : null,
+              previewUnknown
+                ? h(
+                    "div",
+                    { id: "dshr-market-unknown", role: "note" },
+                    panelT("market.unknown"),
+                  )
+                : null,
               h(
                 "div",
                 { style: { display: "flex", gap: "6px", marginTop: "6px" } },
                 h(
                   "button",
-                  { id: "dshr-market-confirm", type: "button", onClick: confirmInstall },
-                  panelT("market.confirmInstall"),
+                  {
+                    id: "dshr-market-confirm",
+                    type: "button",
+                    onClick: confirmInstall,
+                    disabled: market.installing === true,
+                    "aria-busy": market.installing ? "true" : "false",
+                  },
+                  market.installing
+                    ? panelT("market.installingButton")
+                    : previewBlocked
+                      ? panelT("market.forceInstall")
+                      : panelT("market.confirmInstall"),
                 ),
                 h(
                   "button",
                   {
                     id: "dshr-market-cancel",
                     type: "button",
+                    disabled: market.installing === true,
                     onClick: function () {
                       setMarket(function (prev) {
                         return Object.assign({}, prev, { preview: null });
@@ -1801,6 +1883,7 @@
       "market.previewPrefix": "Preview: ",
       "market.confirmInstall": "Confirm install",
       "market.cancel": "Cancel",
+      "market.installingButton": "Installing…",
       "market.installing": "Installing {name}…",
       "market.installed": "Installed {name}",
       "market.installedSuffix": "installed",
@@ -1810,6 +1893,12 @@
       "market.indexError": "Could not load the market index {url}: {message}",
       "market.installFailed": "Install failed: {message}",
       "market.installFailedUnknown": "the installer failed without a message",
+      "market.incompatible": "Not compatible with this harness: {reason}",
+      "market.forceInstall": "Install anyway",
+      "market.forceHint": "Required host services are missing; installation may succeed but the plugin may fail to load.",
+      "market.missing": "Missing host capabilities: {missing}.",
+      "market.advisory": "DSH API advisory: declares {requirement}; supported DSH API profiles: {profiles}. Installation is not blocked.",
+      "market.unknown": "The plugin does not declare engines.dsh: DSH API compatibility is unverified. Installation is not blocked.",
       // English-only probe key: a missing Russian entry must fall back to
       // this value (pinned by scripts/web-e2e.py through window.__dshrPanelT).
       "fallback.probe": "English fallback",
@@ -1853,6 +1942,7 @@
       "market.previewPrefix": "Предпросмотр: ",
       "market.confirmInstall": "Установить",
       "market.cancel": "Отмена",
+      "market.installingButton": "Установка…",
       "market.installing": "Установка {name}…",
       "market.installed": "{name} установлен",
       "market.installedSuffix": "установлен",
@@ -1862,6 +1952,12 @@
       "market.indexError": "Не удалось загрузить индекс маркета {url}: {message}",
       "market.installFailed": "Установка не удалась: {message}",
       "market.installFailedUnknown": "установщик завершился с ошибкой без сообщения",
+      "market.incompatible": "Несовместим с этим харнессом: {reason}",
+      "market.forceInstall": "Установить всё равно",
+      "market.forceHint": "Нужных host-сервисов всё равно нет: плагин может установиться, но не загрузиться.",
+      "market.missing": "Отсутствуют возможности хоста: {missing}.",
+      "market.advisory": "Предупреждение DSH API: заявлено требование {requirement}; поддерживаемые DSH API-профили: {profiles}. Установка не заблокирована.",
+      "market.unknown": "Плагин не заявляет engines.dsh: совместимость с DSH API не проверена. Установка не заблокирована.",
     },
   };
 
@@ -3452,7 +3548,9 @@
             permission: nextPermission,
             permissionError: "",
             error: "",
-            notice: accessMessage(noticeKey),
+            // The access chip itself is the confirmation. A floating success
+            // notice over the composer hides the text the user is typing.
+            notice: "",
           };
           if (fromDialog) {
             patch.dialogOpen = false;
@@ -3780,13 +3878,10 @@
     var banners = Array.isArray(accessHealth.banners) ? accessHealth.banners : [];
     var effective = accessEffective(state);
     var sessionBanner = null;
-    // Full access is an explicit override that the server ApprovalPolicy
-    // applies regardless of role preset (Plan/Question/Orchestration included),
-    // so its persistent session banner must not depend on preset or on a
-    // loaded health payload. Auto review keeps its Coding-only behavior.
-    if (state.sessionId && effective.access === "danger_full") {
-      sessionBanner = { code: "full_access", severity: "danger", key: "banner.session.full_access" };
-    } else if (
+    // Full access is the user's explicit choice after the confirmation dialog;
+    // do not keep a warning banner over the transcript for it. Auto review
+    // keeps its Coding-only warning.
+    if (
       state.sessionId &&
       state.health &&
       effective.preset === "coding" &&
@@ -4693,6 +4788,33 @@
           return detail.json();
         })
         .then(function (detail) {
+          var usage = (detail && detail.usage) || {};
+          var turns = Array.isArray(detail && detail.turn_results)
+            ? detail.turn_results.length
+            : 0;
+          var steps = Number(usage.steps) || 0;
+          var llmMs = Number(usage.llm_ms) || 0;
+          var outputTokens = Number(usage.output_tokens) || 0;
+          if (typeof environment.setProjectionValues === "function") {
+            environment.setProjectionValues(sessionId, {
+              tokenUsage: {
+                uncachedInputTokens: Number(usage.input_tokens) || 0,
+                outputTokens: outputTokens,
+                cacheReadTokens: Number(usage.cache_read_input_tokens) || 0,
+                cacheWriteTokens: Number(usage.cache_creation_input_tokens) || 0,
+              },
+              sessionStats: {
+                turns: turns,
+                steps: steps,
+                llmMs: llmMs,
+                toolMs: 0,
+                ttftMs: 0,
+                ttftSteps: 0,
+                decodeMs: llmMs,
+                decodeTokens: outputTokens,
+              },
+            });
+          }
           environment.setTranscript(sessionId, buildTranscriptWindow(detail));
         })
         .catch(function () {});
@@ -7266,6 +7388,10 @@
     var sessionsById = {};
     var ids = [];
     var projectionsBySession = {};
+    // Official `useProjection` hooks resolve `binding.session.projections.faceOf(key)`.
+    // These faces are independent from the list snapshot (`values`) because
+    // setSessions replaces that snapshot wholesale.
+    var projectionFaces = {};
     var listListeners = new Set();
     var statusListeners = new Set();
     var mainListeners = new Set();
@@ -7375,10 +7501,33 @@
         released: function () { return released; },
       };
     }
+    function projectionObservable(initial) {
+      var value = initial;
+      var listeners = new Set();
+      return {
+        getSnapshot: function () { return value; },
+        subscribe: function (listener) {
+          listeners.add(listener);
+          return function () { listeners.delete(listener); };
+        },
+        set: function (next) {
+          if (Object.is(next, value)) return;
+          value = next;
+          listeners.forEach(function (listener) { listener(); });
+        },
+      };
+    }
     function projectionFace(id, key) {
-      var projections = projectionsBySession[id] || (projectionsBySession[id] = {});
-      if (!projections[key]) projections[key] = nextObservable(undefined);
-      return projections[key];
+      var faces = projectionFaces[id] || (projectionFaces[id] = {});
+      if (!faces[key]) faces[key] = projectionObservable(undefined);
+      return faces[key];
+    }
+    function setProjectionValues(id, values) {
+      var faces = projectionFaces[id] || (projectionFaces[id] = {});
+      Object.keys(values || {}).forEach(function (key) {
+        var face = faces[key] || (faces[key] = projectionObservable(undefined));
+        face.set(values[key]);
+      });
     }
     function snapshotFor(id) {
       if (snapshots[id]) return snapshots[id];
@@ -7934,6 +8083,7 @@
       setPending: setPending,
       clearPending: clearPending,
       setTranscript: setTranscript,
+      setProjectionValues: setProjectionValues,
       beginLive: beginLive,
       liveText: liveText,
       liveToolStart: liveToolStart,

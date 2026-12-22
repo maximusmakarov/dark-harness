@@ -65,7 +65,7 @@ Result: an unported DSH plugin runs, but its `fs`/`net`/`exec` are **visible and
 
 The shim package `@dshr/cordis-compat` implements DSH services on top of host-RPC: `tools`, `fs`, `shell`, `llm` (stream), `session`/log, `settings`, `storage`, `commands`, `approval`/`userQuestions`, `subagents`, `jobs`, `skills`, `mcp`, `web`. Configuration schemas (`Config`) are supported to the extent plugins need; unsupported items are in the compatibility matrix.
 
-Compatibility is tied to the DSH `0.2.x` API, not its behavior: we aim for “the plugin loads and does its job”, not byte-for-byte parity of prompts and heuristics.
+Compatibility is tied to the explicit DSH API profile `0.3.0-rc.4` from `crates/server/assets/vendor/dsh-api-profiles.json` (vendor reference; this used to say “DSH `0.2.x` API”), not to the dshr product version and not to its behavior: we aim for “the plugin loads and does its job”, not byte-for-byte parity of prompts and heuristics. An `engines.dsh` range is an advisory warning (intersected with the DSH API profiles, without blocking installation); only known missing host capabilities really block (`capability-blocked` with reason/missing/owner and an explicit `force:true`).
 
 ### 5. Client half: a bridge, not React compatibility
 

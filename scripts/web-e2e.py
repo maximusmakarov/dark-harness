@@ -188,7 +188,7 @@ def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
 
     The index lists two installable npm versions (1.0.0/1.1.0), one package the
     registry does not know (the UI install failure path) and one package with an
-    incompatible `engines.dsh` version (the version picker's refusal path). The
+    advisory `engines.dsh` mismatch (a warning, never an install block). The
     remaining entries make the list long enough to exercise pagination.
     """
     versions = {
@@ -234,7 +234,7 @@ def start_market_server() -> tuple[ThreadingHTTPServer, str, str]:
             {
                 "name": "dsh-plugin-newer",
                 "title": "E2E Newer",
-                "description": "Its 2.0.0 version needs a newer DSH.",
+                "description": "Its 2.0.0 version declares a newer DSH API; advisory only.",
                 "metadata": {"category": "media", "labels": ["beta"], "sortKeys": {"stars": 30}},
                 "versions": [
                     npm("1.0.0", {"dsh": ">=0.1.0"}),
@@ -889,6 +889,15 @@ def _filelink_reply(marker: str, links: list[tuple[str, str]]) -> list[dict]:
     return [
         {"type": "start", "model": "deepseek-flash"},
         {"type": "text_delta", "text": " ".join(parts) + " — done."},
+        {
+            "type": "usage",
+            "usage": {
+                "input_tokens": 120,
+                "output_tokens": 34,
+                "cache_creation_input_tokens": 12,
+                "cache_read_input_tokens": 78,
+            },
+        },
         {"type": "done", "stop_reason": "end_turn"},
     ]
 
@@ -1424,6 +1433,37 @@ def run_filelink_click_e2e(smoke, chrome_bin, binary: Path, dt=None, check=None,
             (reload_rec.get("after") or {}).get("sidebarVisible") is True,
             reload_rec.get("after"),
         )
+        usage_stat_text = js(
+            "document.querySelector('[data-composer-stat=usage]')?.innerText || ''"
+        )
+        check(
+            "I1: session footer shows aggregate usage and cache hit",
+            "tok" in usage_stat_text and "Cache hit" in usage_stat_text,
+            usage_stat_text,
+        )
+        js("document.querySelector('[data-composer-stat=usage] button')?.click(); true")
+        time.sleep(0.3)
+        usage_dialog_text = js(
+            "document.querySelector('[data-session-stats-usage]')?.innerText || ''"
+        )
+        check(
+            "I1: usage dialog breaks out uncached input, cached input, cache write and output",
+            all(
+                label in usage_dialog_text
+                for label in ("Uncached input", "Cached input", "Cache write", "Output")
+            ),
+            usage_dialog_text,
+        )
+        check(
+            "I1: all ten turn replies are accumulated into the session token usage",
+            "1,200" in usage_dialog_text
+            and "780" in usage_dialog_text
+            and "120" in usage_dialog_text
+            and "340" in usage_dialog_text,
+            usage_dialog_text,
+        )
+        js("document.querySelector('[data-composer-stat=usage] button')?.click(); true")
+        time.sleep(0.2)
     except Exception as filelink_error:  # noqa: BLE001 - reported as a failed e2e check
         check("I1: chat file-link single-click scenario runs without an exception", False, str(filelink_error))
     finally:
@@ -3051,8 +3091,8 @@ window.__ModuleLoader__.load({
             """.querySelector('.plugin-market-version')?.value || ''""",
         )
         check(
-            "version picker preselects a compatible default that is not the first option",
-            newer_default == "1.0.0",
+            "version picker preselects the advisory stable default",
+            newer_default == "2.0.0",
             newer_default,
         )
         market_select_version("dsh-plugin-newer", "2.0.0")
@@ -3064,7 +3104,7 @@ window.__ModuleLoader__.load({
                 """.querySelector('.plugin-market-compat')""",
             ),
             timeout=STEP_TIMEOUT,
-            label="incompatible version warning",
+            label="advisory engines.dsh warning",
         )
         incompat_text = evaluate(
             smoke,
@@ -3079,8 +3119,11 @@ window.__ModuleLoader__.load({
             """.querySelector('.plugin-market-install')?.disabled""",
         )
         check(
-            "an incompatible version explains engines.dsh and disables install",
-            "Requires DSH >=99.0.0" in incompat_text and incompat_disabled is True,
+            "an engines.dsh mismatch is an advisory warning and leaves install enabled",
+            "DSH API >=99.0.0" in incompat_text
+            and "0.3.0-rc.4" in incompat_text
+            and "not blocked" in incompat_text
+            and incompat_disabled is False,
             f"{incompat_text!r} disabled={incompat_disabled}",
         )
         newer_options = evaluate(
@@ -3095,9 +3138,95 @@ window.__ModuleLoader__.load({
             }})()""",
         )
         check(
-            "the incompatible option is marked in the version picker",
-            "2.0.0 — requires DSH >=99.0.0" in newer_options,
+            "the advisory option is marked in the version picker",
+            "2.0.0 — warning: requires DSH >=99.0.0" in newer_options,
             newer_options,
+        )
+        evaluate(
+            smoke,
+            dt,
+            """(() => {
+                window.__marketInstallBodies = [];
+                if (!window.__marketFetchWrapped) {
+                    const original = window.fetch.bind(window);
+                    window.fetch = function (input, init) {
+                        const url = String((input && input.url) || input);
+                        if (url.indexOf('/v1/plugins/market/install') >= 0) {
+                            const record = function (text) {
+                                try { window.__marketInstallBodies.push(JSON.parse(text)); }
+                                catch (ignored) {}
+                            };
+                            if (init && typeof init.body === 'string') {
+                                record(init.body);
+                            } else if (input && typeof input.clone === 'function') {
+                                input.clone().text().then(record).catch(function () {});
+                            }
+                        }
+                        return original(input, init);
+                    };
+                    window.__marketFetchWrapped = true;
+                }
+                return true;
+            })()""",
+        )
+        evaluate(
+            smoke,
+            dt,
+            f"""document.querySelector({json.dumps(market_card("dsh-plugin-newer"))})"""
+            """?.querySelector('.plugin-market-install')?.click()""",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!!document.querySelector('.plugin-market-confirm')"),
+            timeout=STEP_TIMEOUT,
+            label="advisory engines.dsh confirmation",
+        )
+        advisory_confirm = evaluate(
+            smoke,
+            dt,
+            """(() => {
+                const dialog = document.querySelector('.plugin-market-confirm');
+                return {
+                    text: dialog?.innerText || '',
+                    primary: dialog?.querySelector('.plugin-market-confirm-actions button.primary')?.innerText || '',
+                };
+            })()""",
+        )
+        check(
+            "the advisory confirmation keeps ordinary Confirm and never needs force",
+            "DSH API >=99.0.0" in advisory_confirm["text"]
+            and "0.3.0-rc.4" in advisory_confirm["text"]
+            and "not blocked" in advisory_confirm["text"]
+            and advisory_confirm["primary"].strip() == "Confirm install"
+            and "Install anyway" not in advisory_confirm["text"],
+            advisory_confirm,
+        )
+        evaluate(
+            smoke,
+            dt,
+            "document.querySelector('.plugin-market-confirm-actions button.primary')?.click()",
+        )
+        smoke.wait_until(
+            lambda: "Install failed"
+            in evaluate(smoke, dt, "document.querySelector('.plugins-status')?.innerText || ''"),
+            timeout=STEP_TIMEOUT,
+            label="advisory install reaches installer",
+        )
+        smoke.wait_until(
+            lambda: evaluate(smoke, dt, "!document.querySelector('.plugin-market-confirm')") is True,
+            timeout=STEP_TIMEOUT,
+            label="advisory install response handled",
+        )
+        install_bodies = json.loads(
+            evaluate(smoke, dt, "JSON.stringify(window.__marketInstallBodies || [])")
+        )
+        check(
+            "an advisory install request omits force and reaches the installer",
+            len(install_bodies) == 1
+            and install_bodies[0].get("name") == "dsh-plugin-newer"
+            and install_bodies[0].get("version") == "2.0.0"
+            and install_bodies[0].get("confirm") is True
+            and install_bodies[0].get("force") is False,
+            install_bodies,
         )
 
         # Insecure index opt-in is a server setting: once it is off, removing
@@ -10264,32 +10393,27 @@ window.__ModuleLoader__.load({
             and full_entry.get("acknowledge") == "full-access",
             full_entry,
         )
-        smoke.wait_until(
-            lambda: evaluate(
-                smoke,
-                dt,
-                "!!document.querySelector('#dshr-session-access-banner[data-session-access-banner=\"full_access\"]')",
-            ),
-            timeout=STEP_TIMEOUT,
-            label="official session full access banner",
-        )
         full_snapshot = access_snapshot()
-        session_banner = full_snapshot["sessionBanner"] or {}
         check(
-            "persistent session banner shows the active Full access consequences",
+            "Full access shows its chip without a persistent warning banner or overlay",
             "Full access" in full_snapshot["accessText"]
             and full_snapshot["access"] == "danger_full"
-            and session_banner.get("code") == "full_access"
-            and session_banner.get("severity") == "danger"
-            and "Full access is active for this session" in session_banner.get("text", "")
-            and "without the sandbox" in session_banner.get("text", ""),
-            {"chip": full_snapshot["accessText"], "banner": session_banner},
+            and full_snapshot["sessionBanner"] is None
+            and not evaluate(
+                smoke,
+                dt,
+                "!!document.getElementById('dshr-access-notice')",
+            ),
+            {
+                "chip": full_snapshot["accessText"],
+                "banner": full_snapshot["sessionBanner"],
+            },
         )
 
         # Full access overrides read-only role presets on the server
         # (ApprovalPolicy). Switching to Plan while Full is active must keep
-        # effective danger_full and the persistent banner, and Plan's UI
-        # description must say that instead of promising read-only behavior.
+        # effective danger_full, and Plan's UI description must say that
+        # instead of promising read-only behavior.
         audit_before_plan = len(security_audit_entries())
         evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
         smoke.wait_until(
@@ -10325,22 +10449,18 @@ window.__ModuleLoader__.load({
             "GET", f"/v1/sessions/{official_session_id}/permission"
         )[1]
         check(
-            "Full access stays effective in Plan mode with the persistent full_access banner",
+            "Full access stays effective in Plan mode without a persistent warning banner",
             plan_full["preset"] == "plan"
             and plan_full["access"] == "danger_full"
             and "Full access" in plan_full["accessText"]
-            and plan_full["sessionBanner"] is not None
-            and plan_full["sessionBanner"].get("code") == "full_access"
-            and plan_full["sessionBanner"].get("severity") == "danger"
-            and "Full access is active for this session"
-            in plan_full["sessionBanner"].get("text", "")
+            and plan_full["sessionBanner"] is None
             and plan_full_permission.get("preset") == "plan"
             and plan_full_permission.get("access") == "danger_full"
             and len(security_audit_entries()) == audit_before_plan,
             {"plan_full": plan_full, "permission": plan_full_permission},
         )
 
-        # Back to Coding while Full stays active: the banner still stays.
+        # Back to Coding while Full stays active: permission stays effective.
         evaluate(smoke, dt, "document.getElementById('dshr-preset-chip').click(); true")
         smoke.wait_until(
             lambda: evaluate(smoke, dt, "!!document.getElementById('dshr-preset-menu')"),
@@ -10359,16 +10479,14 @@ window.__ModuleLoader__.load({
         )
         coding_full = access_snapshot()
         check(
-            "returning to Coding keeps Full access and its session banner",
+            "returning to Coding keeps Full access without a session warning banner",
             coding_full["preset"] == "coding"
             and coding_full["access"] == "danger_full"
-            and coding_full["sessionBanner"] is not None
-            and coding_full["sessionBanner"].get("code") == "full_access"
-            and coding_full["sessionBanner"].get("severity") == "danger",
+            and coding_full["sessionBanner"] is None,
             coding_full["sessionBanner"],
         )
 
-        # The permission and the persistent indicator survive a page reload.
+        # The permission survives a page reload without reviving the removed banner.
         dt.call("Page.reload", {"ignoreCache": True})
         smoke.wait_until(
             lambda: evaluate(
@@ -10381,26 +10499,15 @@ window.__ModuleLoader__.load({
             label="official full access reload",
         )
         wait_access_state("danger_full")
-        smoke.wait_until(
-            lambda: evaluate(
-                smoke,
-                dt,
-                "!!document.querySelector('#dshr-session-access-banner[data-session-access-banner=\"full_access\"]')",
-            ),
-            timeout=STEP_TIMEOUT,
-            label="official session banner after reload",
-        )
         check(
-            "Full access permission and its banner persist across reload",
+            "Full access permission persists across reload without a warning banner",
             access_snapshot()["access"] == "danger_full"
-            and access_snapshot()["sessionBanner"] is not None
-            and "Full access is active for this session"
-            in access_snapshot()["sessionBanner"].get("text", ""),
+            and access_snapshot()["sessionBanner"] is None,
             access_snapshot()["sessionBanner"],
         )
 
-        # Leaving Full access is audited (from danger_full, no ack) and clears
-        # the session banner.
+        # Leaving Full access is audited (from danger_full, no ack) and leaves
+        # no session banner.
         audit_before_leave = len(security_audit_entries())
         evaluate(smoke, dt, "document.getElementById('dshr-access-chip').click(); true")
         smoke.wait_until(
@@ -10423,7 +10530,7 @@ window.__ModuleLoader__.load({
         )
         leave_entry = security_audit_entries()[-1]
         check(
-            "leaving Full access is audited and clears the session banner",
+            "leaving Full access is audited and leaves no session banner",
             leave_entry.get("full_access") is False
             and leave_entry.get("acknowledge") is None
             and leave_entry.get("session") == official_session_id
@@ -12277,8 +12384,9 @@ window.__ModuleLoader__.load({
         #
         # A dedicated server starts with --danger, --allow-unsafe-eval and
         # sandbox.read_scope: unrestricted, so /v1/health access.banners
-        # carries all three stable codes. The official shell keeps them on
-        # screen and shows the inherited Full access as a session banner.
+        # carries all three stable codes. The official shell keeps those
+        # server-level notices on screen; Full access has no duplicate
+        # session-level warning banner.
         # ------------------------------------------------------------------
         danger_home = Path(tempfile.mkdtemp(prefix="dshr-web-danger-home-"))
         danger_workspace = Path(tempfile.mkdtemp(prefix="dshr-web-danger-work-"))
@@ -12393,17 +12501,15 @@ window.__ModuleLoader__.load({
             )
             and danger_banners["chip"] == "danger_full"
             and danger_banners["preset"] == "coding"
-            and danger_banners["session"] is not None
-            and danger_banners["session"]["code"] == "full_access"
-            and danger_banners["session"]["severity"] == "danger"
+            and danger_banners["session"] is None
             and danger_server.poll() is None,
             danger_banners,
         )
 
         # A read-only role preset must not inherit `serve --danger` when the
-        # session has no explicit access level. The server-level banner remains,
-        # but the session Full-access banner must disappear; switching back to
-        # Coding restores the inherited mode and its banner.
+        # session has no explicit access level. The server-level banner remains;
+        # switching back to Coding restores the inherited mode without bringing
+        # back a session-level Full-access warning.
         danger_sessions = (
             official_api("GET", "/v1/sessions", port=danger_port)[1].get("sessions")
             or []
@@ -12476,19 +12582,11 @@ window.__ModuleLoader__.load({
             "document.getElementById('dshr-preset-option-coding').click(); true",
         )
         wait_preset_state("coding")
-        smoke.wait_until(
-            lambda: evaluate(
-                smoke,
-                dt,
-                "!!document.querySelector('[data-session-access-banner]')",
-            ),
-            timeout=STEP_TIMEOUT,
-            label="danger server Coding restores Full-access banner",
-        )
         check(
             "danger server Coding without explicit access inherits Full access again",
             access_snapshot()["access"] == "danger_full"
-            and access_snapshot()["serverMode"] == "danger_full",
+            and access_snapshot()["serverMode"] == "danger_full"
+            and access_snapshot()["sessionBanner"] is None,
             access_snapshot(),
         )
 

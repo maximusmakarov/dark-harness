@@ -26,6 +26,27 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Tool names and schemas pass provider validation (2026-12-22)
+
+- `ToolRegistry` normalizes every registered tool name to the provider alphabet
+  `^[a-zA-Z0-9_-]+$` (invalid characters become `_`), so the scoped name
+  `@nanmicoder/dsh-agent-teams` no longer sends `cordis__@nanmicoder/...` or
+  `cmd__@nanmicoder/...` to the model. Registration, listing, lookup and prefix
+  operations use that same safe name, as do allow/deny filters; MCP, WASM and
+  Cordis tools are covered by the shared registry.
+- The `@deepseek-ai/dsh-tools` compatibility layer (`projectToolSchema`/`defineTool`)
+  now recursively compiles authoring-style boolean `required: true` into the
+  parent object's `required` array (including nested `properties`, `items` and
+  `oneOf`/`anyOf`/`allOf`). Previously only the top level was converted, and a
+  real request containing `agent_teams_create` failed with `Invalid schema ...
+  required: true is not of type "array"`.
+- Verified with a real DeepSeek request carrying the full live tool set: after
+  the fix the reply succeeded (`OK`), the live `/v1/tools` had 262 tools, zero
+  names outside the pattern and zero boolean `required` fields. Regressions:
+  `scoped_plugin_tool_names_are_provider_safe`,
+  `scoped_package_names_register_provider_safe_tools` and
+  `dsh_define_tool_compiles_nested_required_flags`.
+
 ### Recompaction reuses the previous summary (2026-12-22)
 
 - `Session::derive_messages_until` now projects history like

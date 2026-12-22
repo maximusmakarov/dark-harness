@@ -11,7 +11,7 @@ use dshr_config::CordisGrants;
 use dshr_cordis::manager::ToolFilter;
 use dshr_cordis::{CordisManager, CordisPluginSpec, WatchOptions, manager::TOOL_PREFIX};
 use dshr_core::SessionId;
-use dshr_tools::{ToolCtx, ToolRegistry};
+use dshr_tools::{ToolCtx, ToolRegistry, provider_safe_tool_name};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
@@ -136,6 +136,46 @@ async fn reload_swaps_tools_without_restarting_the_registry() {
     let status = &manager.statuses()[0];
     assert!(status.enabled && !status.running);
     assert!(status.tools.is_empty());
+}
+
+#[tokio::test]
+async fn scoped_package_names_register_provider_safe_tools() {
+    if !node_available() {
+        eprintln!("node is not installed; skipping Cordis manager test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_plugin(dir.path(), "scoped");
+    let registry = Arc::new(ToolRegistry::new());
+    let manager = CordisManager::new(
+        Arc::clone(&registry),
+        dir.path().to_path_buf(),
+        dir.path().to_path_buf(),
+        ToolFilter::default(),
+    );
+
+    manager
+        .start(spec(dir.path(), "@nanmicoder/dsh-agent-teams"))
+        .await
+        .expect("start scoped plugin");
+    let raw = format!("{TOOL_PREFIX}@nanmicoder/dsh-agent-teams__echo");
+    let safe = provider_safe_tool_name(&raw);
+    assert_ne!(safe, raw);
+    assert!(
+        safe.bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    );
+    assert_eq!(registry.names(), vec![safe.clone()]);
+    assert_eq!(call(&registry, &safe).await, "scoped");
+    assert_eq!(manager.statuses()[0].tools, vec![safe.clone()]);
+
+    manager
+        .reload("@nanmicoder/dsh-agent-teams")
+        .await
+        .expect("reload");
+    assert!(registry.contains(&safe));
+    manager.stop("@nanmicoder/dsh-agent-teams").await;
+    assert!(!registry.contains(&safe));
 }
 
 /// SUP-13 / TLA `CordisSupervisor!FailReload`: a replacement that cannot

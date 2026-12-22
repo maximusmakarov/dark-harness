@@ -106,6 +106,8 @@ S1 — блокер, S2 — функциональный пробел, S3 — к
 | REG-02 | `remove_prefix` снимает ровно инструменты плагина, `unregister` возвращает флаг | U | ✅ |
 | REG-03 | Generation растёт на каждую мутацию, не убывает | U | ✅ |
 | REG-04 | Гонка `execute` с `remove_prefix`: вызов доигрывает на старом Arc | I | 📋 S3 |
+| REG-05 | Имена MCP/Cordis/WASM после регистрации соответствуют `^[a-zA-Z0-9_-]+$`, включая scoped-пакет `@scope/name`; lookup/reload/stop работают по безопасному имени | I | ✅ `scoped_plugin_tool_names_are_provider_safe`, `scoped_package_names_register_provider_safe_tools` |
+| REG-06 | DSH `defineTool` рекурсивно превращает boolean `required: true` во вложенные `required`-массивы; boolean-node не остаётся в JSON Schema | I | ✅ `dsh_define_tool_compiles_nested_required_flags` |
 
 ## agent / approvals
 

@@ -106,6 +106,8 @@ S1 — blocker, S2 — functional gap, S3 — cosmetic/rare case).
 | REG-02 | `remove_prefix` removes exactly the plugin's tools, `unregister` returns the flag | U | ✅ |
 | REG-03 | Generation grows on every mutation, never decreases | U | ✅ |
 | REG-04 | Race of `execute` with `remove_prefix`: the call finishes on the old Arc | I | 📋 S3 |
+| REG-05 | MCP/Cordis/WASM names after registration match `^[a-zA-Z0-9_-]+$`, including the scoped package `@scope/name`; lookup/reload/stop use the safe name | I | ✅ `scoped_plugin_tool_names_are_provider_safe`, `scoped_package_names_register_provider_safe_tools` |
+| REG-06 | DSH `defineTool` recursively converts boolean `required: true` into nested `required` arrays; no boolean node remains in the JSON Schema | I | ✅ `dsh_define_tool_compiles_nested_required_flags` |
 
 ## agent / approvals
 

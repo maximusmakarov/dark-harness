@@ -331,6 +331,8 @@ tool/call → schema validate → approval policy → sandbox policy
 - **Parallelism:** a semaphore (8 by default), independent calls; tools sharing a resource (shell, git) — via a mutex.
 - **Limits:** per-call timeout, max output in context (~30k characters), the rest — a spill file with `SpillRef`.
 - **Registration:** scoped — the tool is visible only to the agent/session where it is registered (an analog of `ctx.tools` + scope).
+- **Name invariant:** a name in a tool declaration sent to the model matches `^[a-zA-Z0-9_-]+$`; invalid characters from MCP/Cordis/WASM identifiers become `_`, and lookup/lifecycle use the same canonical name.
+- **Schema:** the DSH-compatible `defineTool` recursively compiles authoring-style `required: true` into the parent object's `required` array (including `properties`/`items`/`oneOf`); no boolean `required` reaches the provider.
 
 ### 7.3. Approvals
 

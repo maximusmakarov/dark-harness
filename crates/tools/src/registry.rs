@@ -94,6 +94,32 @@ pub trait Tool: Send + Sync {
     async fn execute(&self, ctx: &ToolCtx, args: Value) -> Result<ToolOutcome, ToolError>;
 }
 
+/// Encodes a tool name into the alphabet accepted by model providers:
+/// ASCII letters, digits, `_` and `-`.
+///
+/// MCP servers and Cordis packages use names outside this alphabet (package
+/// ids such as `@scope/package` contain `@` and `/`), and a single invalid
+/// name makes providers reject the entire request. Keep valid names unchanged
+/// and replace every invalid character with `_`.
+#[must_use]
+pub fn provider_safe_tool_name(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if safe.is_empty() {
+        "_".to_owned()
+    } else {
+        safe
+    }
+}
+
 /// A tool table that can be mutated while it is being served.
 ///
 /// The registry is a shared handle: `Clone` returns another handle to the same
@@ -169,7 +195,7 @@ impl ToolRegistry {
     }
 
     pub fn register_arc(&self, tool: Arc<dyn Tool>) {
-        let name = tool.name().to_owned();
+        let name = provider_safe_tool_name(tool.name());
         self.map_mut().insert(name, tool);
         self.bump();
     }
@@ -180,8 +206,9 @@ impl ToolRegistry {
         {
             let mut map = self.map_mut();
             for tool in tools {
-                names.push(tool.name().to_owned());
-                map.insert(tool.name().to_owned(), tool);
+                let name = provider_safe_tool_name(tool.name());
+                names.push(name.clone());
+                map.insert(name, tool);
             }
         }
         if !names.is_empty() {
@@ -192,7 +219,8 @@ impl ToolRegistry {
 
     /// Removes one tool; returns whether it was present.
     pub fn unregister(&self, name: &str) -> bool {
-        let removed = self.map_mut().remove(name).is_some();
+        let name = provider_safe_tool_name(name);
+        let removed = self.map_mut().remove(&name).is_some();
         if removed {
             self.bump();
         }
@@ -207,13 +235,14 @@ impl ToolRegistry {
         prefix: &str,
         tools: impl IntoIterator<Item = Arc<dyn Tool>>,
     ) -> (Vec<String>, Vec<String>) {
+        let prefix = provider_safe_tool_name(prefix);
         let mut removed = Vec::new();
         let mut inserted = Vec::new();
         {
             let mut map = self.map_mut();
             let names: Vec<String> = map
                 .keys()
-                .filter(|name| name.starts_with(prefix))
+                .filter(|name| name.starts_with(&prefix))
                 .cloned()
                 .collect();
             for name in names {
@@ -221,8 +250,9 @@ impl ToolRegistry {
                 removed.push(name);
             }
             for tool in tools {
-                inserted.push(tool.name().to_owned());
-                map.insert(tool.name().to_owned(), tool);
+                let name = provider_safe_tool_name(tool.name());
+                inserted.push(name.clone());
+                map.insert(name, tool);
             }
         }
         if !removed.is_empty() || !inserted.is_empty() {
@@ -234,12 +264,13 @@ impl ToolRegistry {
     /// Removes every tool whose name starts with `prefix` and returns the
     /// removed names. Plugins use this to swap a whole generation at once.
     pub fn remove_prefix(&self, prefix: &str) -> Vec<String> {
+        let prefix = provider_safe_tool_name(prefix);
         let mut removed = Vec::new();
         {
             let mut map = self.map_mut();
             let names: Vec<String> = map
                 .keys()
-                .filter(|name| name.starts_with(prefix))
+                .filter(|name| name.starts_with(&prefix))
                 .cloned()
                 .collect();
             for name in names {
@@ -269,10 +300,17 @@ impl ToolRegistry {
         {
             let mut target = filtered.map_mut();
             for (name, tool) in self.map().iter() {
-                if !allowed.is_empty() && !allowed.iter().any(|candidate| candidate == name) {
+                if !allowed.is_empty()
+                    && !allowed
+                        .iter()
+                        .any(|candidate| provider_safe_tool_name(candidate) == *name)
+                {
                     continue;
                 }
-                if denied.iter().any(|candidate| candidate == name) {
+                if denied
+                    .iter()
+                    .any(|candidate| provider_safe_tool_name(candidate) == *name)
+                {
                     continue;
                 }
                 target.insert(name.clone(), Arc::clone(tool));
@@ -283,12 +321,14 @@ impl ToolRegistry {
 
     #[must_use]
     pub fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
-        self.map().get(name).cloned()
+        let name = provider_safe_tool_name(name);
+        self.map().get(&name).cloned()
     }
 
     #[must_use]
     pub fn contains(&self, name: &str) -> bool {
-        self.map().contains_key(name)
+        let name = provider_safe_tool_name(name);
+        self.map().contains_key(&name)
     }
 
     #[must_use]
@@ -299,9 +339,9 @@ impl ToolRegistry {
     #[must_use]
     pub fn definitions(&self) -> Vec<ToolDef> {
         self.map()
-            .values()
-            .map(|tool| ToolDef {
-                name: tool.name().to_owned(),
+            .iter()
+            .map(|(name, tool)| ToolDef {
+                name: name.clone(),
                 description: tool.description().to_owned(),
                 input_schema: tool.schema(),
             })
@@ -400,6 +440,32 @@ mod tests {
         let denied = registry.filtered(&[], &["bash".into()]);
         assert!(denied.names().iter().any(|name| name == "read"));
         assert!(!denied.names().iter().any(|name| name == "bash"));
+    }
+
+    #[test]
+    fn scoped_plugin_tool_names_are_provider_safe() {
+        let registry = ToolRegistry::new();
+        let raw = "cordis__@nanmicoder/dsh-agent-teams__agent_teams_update_task";
+        let inserted = registry.register_all([Arc::new(NamedTool(raw)) as Arc<dyn Tool>]);
+
+        assert_eq!(inserted.len(), 1);
+        let definition = registry.definitions().pop().expect("definition");
+        assert_eq!(definition.name, inserted[0]);
+        assert!(
+            definition
+                .name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'),
+            "provider-invalid tool name: {}",
+            definition.name
+        );
+        assert!(registry.get(&definition.name).is_some());
+        assert_eq!(
+            registry
+                .remove_prefix("cordis__@nanmicoder/dsh-agent-teams__")
+                .len(),
+            1
+        );
     }
 
     struct NamedTool(&'static str);

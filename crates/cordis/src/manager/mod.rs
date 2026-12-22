@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use dshr_tools::ToolRegistry;
+use dshr_tools::{ToolRegistry, provider_safe_tool_name};
 use tokio::sync::broadcast;
 
 use crate::{
@@ -165,8 +165,16 @@ pub struct ToolFilter {
 impl ToolFilter {
     #[must_use]
     pub fn permits(&self, name: &str) -> bool {
-        (self.allowed.is_empty() || self.allowed.iter().any(|candidate| candidate == name))
-            && !self.denied.iter().any(|candidate| candidate == name)
+        let name = provider_safe_tool_name(name);
+        (self.allowed.is_empty()
+            || self
+                .allowed
+                .iter()
+                .any(|candidate| provider_safe_tool_name(candidate) == name))
+            && !self
+                .denied
+                .iter()
+                .any(|candidate| provider_safe_tool_name(candidate) == name)
     }
 }
 
@@ -388,8 +396,10 @@ impl CordisManager {
                     .filter(|tool| self.filter.permits(tool.name()))
                     .cloned()
                     .collect();
-                let tool_names: Vec<String> =
-                    tools.iter().map(|tool| tool.name().to_owned()).collect();
+                let tool_names: Vec<String> = tools
+                    .iter()
+                    .map(|tool| provider_safe_tool_name(tool.name()))
+                    .collect();
                 let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
                 let started_at = unix_now();
                 // Ask the sidecar for its host-route table (best effort; plugins

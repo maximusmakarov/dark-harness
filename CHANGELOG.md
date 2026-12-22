@@ -26,6 +26,27 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Имена и схемы инструментов проходят проверку провайдера (2026-12-22)
+
+- `ToolRegistry` нормализует имя каждого регистрируемого инструмента к алфавиту
+  провайдера `^[a-zA-Z0-9_-]+$` (недопустимые символы заменяются на `_`), поэтому
+  scoped-имя `@nanmicoder/dsh-agent-teams` больше не даёт модели
+  `cordis__@nanmicoder/...` и `cmd__@nanmicoder/...`. Регистрация, перечисление,
+  поиск, prefix-операции и allow/deny-фильтры используют то же безопасное имя,
+  а MCP/WASM/Cordis получают защиту через общий реестр.
+- Совместимость `@deepseek-ai/dsh-tools` (`projectToolSchema`/`defineTool`)
+  теперь рекурсивно компилирует авторский boolean `required: true` в массив
+  `required` родительского object-узла (включая вложенные `properties`, `items`
+  и `oneOf`/`anyOf`/`allOf`). Раньше конвертировался только верхний уровень, и
+  настоящий запрос с `agent_teams_create` падал с `Invalid schema ... required:
+  true is not of type "array"`.
+- Проверено реальным запросом DeepSeek с полным активным набором инструментов:
+  после исправления ответ получен (`OK`), в живом `/v1/tools` 262 инструмента,
+  0 имён вне паттерна и 0 boolean-`required`. Регрессии:
+  `scoped_plugin_tool_names_are_provider_safe`,
+  `scoped_package_names_register_provider_safe_tools` и
+  `dsh_define_tool_compiles_nested_required_flags`.
+
 ### Повторная компакция применяет прошлый summary (2026-12-22)
 
 - `Session::derive_messages_until` теперь проецирует историю так же, как

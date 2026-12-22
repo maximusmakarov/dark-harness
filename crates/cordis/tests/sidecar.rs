@@ -68,6 +68,104 @@ export default {
     assert_eq!(outcome.content, "cordis:hi");
 }
 
+fn assert_required_arrays(schema: &serde_json::Value) {
+    match schema {
+        serde_json::Value::Object(object) => {
+            if let Some(required) = object.get("required") {
+                assert!(
+                    required.is_array(),
+                    "JSON Schema `required` must be an array: {schema}"
+                );
+            }
+            for value in object.values() {
+                assert_required_arrays(value);
+            }
+        }
+        serde_json::Value::Array(values) => {
+            for value in values {
+                assert_required_arrays(value);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tokio::test]
+async fn dsh_define_tool_compiles_nested_required_flags() {
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("node is not installed; skipping Cordis sidecar test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("plugin.mjs"),
+        r#"
+import { defineTool } from "@deepseek-ai/dsh-tools";
+export default {
+  apply(ctx) {
+    ctx.tools.register(defineTool({
+      name: "make_plan",
+      description: "Nested schema",
+      parameters: {
+        plan: {
+          type: "object",
+          additionalProperties: false,
+          required: true,
+          properties: {
+            members: {
+              type: "array",
+              required: true,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: { name: { type: "string", required: true } },
+              },
+            },
+          },
+        },
+        note: { type: "string" },
+      },
+      execute: () => ({ text: "ok" }),
+    }));
+  },
+};
+"#,
+    )
+    .expect("plugin");
+
+    let connection = connect(
+        CordisPluginSpec {
+            name: "schema".into(),
+            entry: "plugin.mjs".into(),
+            root: dir.path().to_path_buf(),
+            env: Default::default(),
+            grants: dshr_config::CordisGrants::default(),
+            sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
+        },
+        dir.path(),
+    )
+    .await
+    .expect("connect");
+    let tool = connection
+        .tools
+        .iter()
+        .find(|tool| tool.name() == "cordis__schema__make_plan")
+        .expect("tool");
+    let schema = tool.schema();
+    assert_required_arrays(&schema);
+    assert_eq!(schema["required"], json!(["plan"]));
+    assert_eq!(schema["properties"]["plan"]["required"], json!(["members"]));
+    assert_eq!(
+        schema["properties"]["plan"]["properties"]["members"]["items"]["required"],
+        json!(["name"])
+    );
+}
+
 #[tokio::test]
 async fn cordis_service_shim_and_real_host_package_preference() {
     if std::process::Command::new("node")

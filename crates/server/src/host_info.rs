@@ -82,6 +82,7 @@ pub(crate) async fn host_info(
         "pluginPackages": plugin_packages,
         "workspace": current,
         "spillRoot": spill_root,
+        "hostCapabilities": crate::host_capabilities::manifest(),
         "sandbox": {
             "defaultMode": sandbox_mode,
             "workspaceRoot": current,

@@ -295,22 +295,18 @@ fn official_entry_json(
 
 /// Why an official DSH bundle is known to be incompatible with dshr, if it is.
 ///
-/// Shared by the official install endpoint and the generic npm/market install
-/// paths so a known-incompatible official package is refused everywhere.
-pub(crate) struct OfficialBlock {
-    pub(crate) reason: String,
-    pub(crate) missing: Vec<String>,
-    pub(crate) owner: String,
-}
-
 /// Structured reason why an official DSH bundle is known to be incompatible
 /// with dshr: the missing host capabilities and the component that owns them.
-pub(crate) fn official_block(name: &str) -> Option<OfficialBlock> {
+/// Shared by the official install endpoint and the generic npm/market install
+/// paths so a known-incompatible official package is refused everywhere. The
+/// curated verdict uses the same block shape as a computed host-capability
+/// block, but remains authoritative in v1.
+pub(crate) fn official_block(name: &str) -> Option<crate::host_capabilities::CapabilityBlock> {
     official_catalog()
         .entries
         .into_iter()
         .find(|entry| entry.package_name == name && !entry.compatible)
-        .map(|entry| OfficialBlock {
+        .map(|entry| crate::host_capabilities::CapabilityBlock {
             reason: entry.reason.unwrap_or_default(),
             missing: entry.missing,
             owner: entry.owner.unwrap_or_else(|| "dshr-host".to_owned()),

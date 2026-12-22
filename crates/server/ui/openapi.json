@@ -149,7 +149,7 @@
           {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
           {"name": "refresh", "in": "query", "schema": {"type": "boolean"}}
         ],
-        "responses": {"200": {"description": "Index metadata records, dshrVersion (dshr product version), total/offset/limit/nextOffset, and matching plugins with normalized metadata, install targets and a compatibility verdict per version. compatibility.status is declared-compatible | advisory-mismatch | unknown | capability-blocked; compatible is true only for declared-compatible and null only for unknown; blocking is true only for capability-blocked (the only install blocker); advisory is true for advisory-mismatch and unknown; runtimeVersion is the supported DSH API profile (0.3.0-rc.4), not the dshr product version; apiProfiles lists the supported DSH API profiles; matchedProfile/requirements/exempted/reason/missing/owner appear by status. engines.dsh mismatches are advisory warnings and do not block install. defaultVersion is the highest stable version with blocking != true (advisory/unknown are eligible), otherwise the highest non-blocked prerelease, otherwise null"}, "400": {"description": "Invalid index URL, limit or direction"}, "404": {"description": "Index is not a configured source"}}
+        "responses": {"200": {"description": "Index metadata records, dshrVersion (dshr product version), hostCapabilities (schema 1 handshake {schema, host: dshr, provided:[{id,version,owner}]}; capability versions are independent of dshrVersion and DSH API profiles), total/offset/limit/nextOffset, and matching plugins with normalized metadata, install targets and a compatibility verdict per version. compatibility.status is declared-compatible | advisory-mismatch | unknown | capability-blocked; compatible is true only for declared-compatible and null only for unknown; blocking is true only for capability-blocked (the only install blocker); advisory is true for advisory-mismatch and unknown; runtimeVersion is the supported DSH API profile (0.3.0-rc.4), not the dshr product version; apiProfiles lists the supported DSH API profiles; matchedProfile/requirements/exempted/reason/missing/owner appear by status. A version may declare dsh.capabilities (schema 1, requires:[{id,range}]); explicit and legacy host requirements are evaluated against hostCapabilities.provided, and a valid unadvertised id or range mismatch yields capability-blocked with reason/missing/owner. Malformed or future declarations are ignored. engines.dsh mismatches are advisory warnings and do not block install. defaultVersion is the highest stable version with blocking != true (advisory/unknown are eligible), otherwise the highest non-blocked prerelease, otherwise null"}, "400": {"description": "Invalid index URL, limit or direction"}, "404": {"description": "Index is not a configured source"}}
       }
     },
     "/v1/plugins/market/preview": {
@@ -164,7 +164,7 @@
           }}}}
         },
         "responses": {
-          "200": {"description": "name/version/source/spec/npm_spec/registry/commit, dshrVersion (dshr product version), engines, compatibility (status declared-compatible | advisory-mismatch | unknown | capability-blocked, blocking, advisory, runtimeVersion = DSH API profile, apiProfiles, plus matchedProfile / requirements+exempted / reason+missing+owner), requires_confirmation, lifecycle_scripts and warning. Preview is 200 for capability-blocked targets too; it does not refuse them"},
+          "200": {"description": "name/version/source/spec/npm_spec/registry/commit, dshrVersion (dshr product version), hostCapabilities (the same schema 1 handshake as the index), engines, compatibility (status declared-compatible | advisory-mismatch | unknown | capability-blocked, blocking, advisory, runtimeVersion = DSH API profile, apiProfiles, plus matchedProfile / requirements+exempted / reason+missing+owner), requires_confirmation, lifecycle_scripts and warning. A declared dsh.capabilities block behaves like any capability block: blocking true with reason/missing/owner, 400 on install without force:true, and forced:true only when force actually bypasses it. Preview is 200 for capability-blocked targets too; it does not refuse them"},
           "404": {"description": "Plugin or version is not listed in the index"}
         }
       }
@@ -184,8 +184,8 @@
           }}}}
         },
         "responses": {
-          "200": {"description": "Install result with ok/output/spec, dshrVersion (dshr product version), compatibility, confirmed and forced (true only when force:true actually bypassed a capability block), lifecycle_scripts state and confirmation fields"},
-          "400": {"description": "Missing confirm: true, capability-blocked target without force:true, or invalid request"},
+          "200": {"description": "Install result with ok/output/spec, dshrVersion (dshr product version), compatibility, confirmed and forced (true only when force:true actually bypassed a capability block, including a block derived from an explicit dsh.capabilities declaration), lifecycle_scripts state and confirmation fields"},
+          "400": {"description": "Missing confirm: true, capability-blocked target (curated, legacy or declared dsh.capabilities) without force:true, or invalid request"},
           "404": {"description": "Plugin or version is not listed in the index"}
         }
       }

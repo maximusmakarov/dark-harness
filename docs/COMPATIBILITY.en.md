@@ -37,7 +37,7 @@ the final report — [reports/full-parity-final-2026-12-18.en.md](reports/full-p
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
 | WASM plugins | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 under a signature policy; no key revocation/CT log and no hot reload — accepted boundary (AB-5) | ✅ |
 | npm/Cordis plugins | sidecar (Node 24.21.0 automatically or system), own resolver + CAS/lock, npm aliases/workspace rewrite, `build-policy.json` lifecycle policy, native addons opt-in only, hot reload; host services/config/thread — equivalents with boundaries; design-system — 38 official ui packages (14 core + 24 feature), React 19.3.1, contract 1.2, conformance n=11 | ⚠️ partial |
-| Plugin market | format-1 indexes (http(s) + git+https/git+ssh/git+file), preview + confirmation, filters/sorting/pagination/versions, `engines.dsh` is an advisory warning against the DSH API profile `0.3.0-rc.4` from `dsh-api-profiles.json` (not the dshr product version), absent `engines.dsh` is `unknown`; only known missing host capabilities really block (`capability-blocked` with reason/missing/owner and an explicit `force:true`); official bundles/recommendations (30 entries, 1 compatible; re-verified 2026-12-18, other entries carry reason/missing/owner); no official DSH index; reviews are local + peer-to-peer `plugins.review_federation` feeds (no central service) | ⚠️ partial |
+| Plugin market | format-1 indexes (http(s) + git+https/git+ssh/git+file), preview + confirmation, filters/sorting/pagination/versions, `engines.dsh` is an advisory warning against the DSH API profile `0.3.0-rc.4` from `dsh-api-profiles.json` (not the dshr product version), absent `engines.dsh` is `unknown`; only known missing host capabilities really block (official catalog, explicit `dsh.capabilities` or legacy overlay) — `capability-blocked` with reason/missing/owner and an explicit `force:true`; official bundles/recommendations (30 entries, 1 compatible; re-verified 2026-12-18, other entries carry reason/missing/owner); no official DSH index; reviews are local + peer-to-peer `plugins.review_federation` feeds (no central service) | ⚠️ partial |
 | Plugin host HTTP routes | exact/prefix/fallback/upgrade; SSE/chunked streaming; reference auth policy (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
 | DSH client runtime (C-full) | closed at the local owner-scope parity scope: 38 official ui packages (14 core + all 24 feature), React 19.3.1, shell-context v1, SlotMap/owner-renderer/store-seats, official shell is the stock shell on `/` and in desktop (t4), Leptos is the `/legacy` fallback; the remaining 29 reference packages carry owner decisions (28 equivalent-in-shell, 1 AB-2), builtin capture is implemented (t3), golden diffs are an accepted boundary | ⚠️ partial |
 | OTel | OTLP/HTTP traces and metrics, GenAI semconv | ✅ |
@@ -66,13 +66,86 @@ C-full boundary, not a 0.2.x regression. The Market reports
 `compatibility.status="capability-blocked"` (`blocking=true`, `compatible=false`,
 `advisory=false`, `reason`, `missing`, `owner`); install is blocked by default,
 but the user can press “Install anyway” (`confirm:true`, `force:true`) — this
-does not add the missing host services. An `engines.dsh` mismatch is the
+does not add the missing host services. As of capability contract v1 the same
+blocks are computed from explicit `dsh.capabilities` requirements (and the
+legacy overlay) — see “Host capabilities v1” below. An `engines.dsh` mismatch is the
 opposite: only an advisory warning, it does not block installation and never
 requires `force`. The DSH API profile source is
 `crates/server/assets/vendor/dsh-api-profiles.json` (profile `0.3.0-rc.4` from
 the vendor reference); the dshr product version is not part of the `engines.dsh`
 verdict and is reported separately as `dshrVersion`. Absent `engines.dsh` gives
 `unknown`/`unverified`, never confirmed compatible.
+
+### Adding a new DSH API profile
+
+`dsh-api-profiles.json` is the only source of supported DSH API generations;
+the product version and the official bundle catalog do not participate in it.
+When refreshing the vendor reference:
+
+1. Pin the new reference in `crates/server/assets/vendor/decisions.json`
+   (`reference.repository`, `tag`, `version`, `commit`) together with the
+   updated `reference-ui-packages.txt`.
+2. Add a `profiles` entry to the `dsh-api-profiles.json` document (schema 1):
+   a unique `id`, the reference `version`, and a `reference` block with the
+   same `repository`/`tag`/`commit`. Older profiles may stay only while we
+   explicitly keep accepting their `engines.dsh` ranges.
+3. The highest-semver profile (the one reported as `runtimeVersion` and
+   sorted first in `apiProfiles`) must equal `reference.version`,
+   `reference.repository`, `reference.tag` and `reference.commit` from
+   `decisions.json`. Do not change the product version for this and do not
+   reuse the bundle catalog version (`0.3.0-rc.1`) as an API profile.
+4. Run `cargo test -p dshr-server --test api_profiles` and
+   `cargo test -p dshr-server plugin_index::tests::dsh_api_profiles_come_from_vendor_reference`
+   (plus `python3 scripts/check-doc-pairs.py` when editing documentation).
+
+### Host capabilities v1
+
+Plugin-host compatibility is described by versioned capability contracts (not by
+the product version or a DSH API profile). Authors declare requirements in
+`package.json` → `dsh.capabilities` (schema 1, `requires: [{id, range}]`), and the
+index publisher copies the block into `versions[].capabilities`; the Market gate
+reads only the index copy. `schema` is required and must equal 1: a missing/future
+schema, a non-array `requires`, an invalid id/range or `workspace:` are ignored
+(valid siblings keep working), so “unknown” never blocks. Repeated ids are allowed
+and all ranges for an id must hold.
+
+The host advertises a closed `provided` set in the handshake
+`{schema: 1, host: "dshr", provided: [{id, version, owner}]}`: `host.http-routes`,
+`host.config-forms`, `host.sessions-snapshot`, `host.session-projections`,
+`host.plugin-manager` (all `1.0.0`, owner `dshr-host`). The manifest is returned
+as the top-level `hostCapabilities` field in `GET /v1/plugins/market/index` and
+`POST /v1/plugins/market/preview`, in `GET /v1/internal/host-info`, and the
+sidecar publishes a read-only `hostCapabilities` service
+(`ctx.get('hostCapabilities').snapshot()`, `ctx.inject(['hostCapabilities'], ...)`;
+without a host bridge `provided` is empty). This handshake advertises
+capabilities; it is not a separate endpoint. The product version `dshrVersion`
+and capability versions are never compared.
+
+Verdict: the curated official block (O) is authoritative in v1; then explicit
+requirements from the index (D) and the package-name legacy overlay (L) are
+combined and evaluated against `provided`. An unknown id or a range mismatch with
+the provided version is a known `capability-blocked` (`blocking: true`,
+`compatible: false`, `advisory: false`, `reason`, `missing`, `owner`); `missing`
+is deduplicated in source order. The legacy overlay supplies its stored
+reason/owner; an explicit declaration gets a generated host reason
+(`requires host capability <id>; dshr does not advertise it` /
+`requires host capability <id> <range>; dshr advertises <version>`), and the owner
+comes from the known-gap registry (fallback `dshr-host`). An empty `missing`
+returns the normal `engines.dsh` verdict
+(`declared-compatible`/`advisory-mismatch`/`unknown`). `force: true` bypasses only
+a capability block and only it yields `forced: true` in a successful install; it
+changes nothing for advisory/unknown/declared targets. The gate is
+UX-compatibility, not a security boundary.
+
+Existing plugins without declarations keep their previous verdict (L/O/`engines`);
+the old static `host_service_incompatibility` list is replaced by legacy overlay
+data (`connection`, `subagents` → `>=1.0.0`), which disappears automatically once
+the host advertises those capabilities. The official catalog remains the curated
+source of `reason/missing/owner`; an invariant test forbids advertising a
+capability listed in `missing` of an incompatible official entry. Leptos/React/i18n
+already render this shape unchanged; localization of capability names is
+deferred. The mechanics live in `crates/server/src/host_capabilities.rs` and
+`compatibility_for_plugin` in `crates/server/src/plugin_index.rs`.
 
 Known boundaries of the current slice (full register with criteria and external
 blockers — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.en.md)):
@@ -104,7 +177,8 @@ blockers — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.en.md)):
   `crates/server/assets/vendor/dsh-api-profiles.json` (`0.3.0-rc.4` from the
   vendor reference, not `CARGO_PKG_VERSION`); an `engines.dsh` mismatch is
   advisory, absence is `unknown`; only known missing host capabilities block
-  (`capability-blocked` with reason/missing/owner, bypassed by `force:true`);
+  (official catalog, explicit `dsh.capabilities` or legacy overlay;
+  `capability-blocked` with reason/missing/owner, bypassed by `force:true`);
   there is no official DeepSeek index; reviews are local + peer-to-peer
   `plugins.review_federation` feeds (no central service); of 30 official
   entries one is compatible; http indexes only with

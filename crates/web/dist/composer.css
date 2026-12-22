@@ -67,6 +67,28 @@
   background: var(--dsw-alias-button-primary-hover);
 }
 
+.app-main .conversation > form button.composer-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.app-main .conversation > form button.composer-stop:hover {
+  background: var(--dsw-alias-button-primary-hover);
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.app-main .conversation > form button.composer-stop:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 .app-main .conversation > form button:disabled {
   opacity: 0.45;
   cursor: default;

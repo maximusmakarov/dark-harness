@@ -1140,16 +1140,84 @@ def run_filelink_click_e2e(smoke, chrome_bin, binary: Path, dt=None, check=None,
                 20,
             )
             dt.call("Input.insertText", {"text": text})
-            time.sleep(0.3)
+            # The composer is controlled by React. A fixed sleep between
+            # insertText and Enter raced the state update under load: Enter
+            # could see an empty draft and do nothing, leaving the scenario
+            # waiting forever for the next cassette marker. Wait for the
+            # typed text to be in the DOM first, then for the composer to
+            # clear after Enter, so a swallowed key fails immediately with a
+            # useful label instead of a silent marker timeout.
+            wait(
+                "(() => { const i = document.querySelector('[data-composer-input]');"
+                " return !!i && (i.innerText || '').indexOf(" + json.dumps(text) + ") >= 0; })()",
+                "filelink composer typed",
+                20,
+            )
             key("Enter", "Enter", 13)
+            wait(
+                "(() => { const i = document.querySelector('[data-composer-input]');"
+                " return !!i && (i.innerText || '').trim() === ''; })()",
+                "filelink composer submitted",
+                20,
+            )
 
         def send_and_wait(marker: str) -> None:
             composer_send(FILELINK_PROMPT)
-            wait(
-                "document.body.innerText.indexOf(" + json.dumps("MARKER-" + marker) + ") >= 0",
-                "filelink reply marker " + marker,
-                LOAD_TIMEOUT,
-            )
+            try:
+                wait(
+                    "document.body.innerText.indexOf(" + json.dumps("MARKER-" + marker) + ") >= 0",
+                    "filelink reply marker " + marker,
+                    LOAD_TIMEOUT,
+                )
+            except TimeoutError:
+                body = str(js("document.body.innerText || ''"))
+                active = str(
+                    js(
+                        "(window.__nextShellEnvironment && window.__nextShellEnvironment.main)"
+                        " ? (window.__nextShellEnvironment.main.getSnapshot() || '') : ''"
+                    )
+                )
+                try:
+                    detail = api_get(f"/v1/sessions/{fl_sid}")
+                except Exception as diag_error:  # noqa: BLE001 - diagnostics only
+                    detail = {"error": str(diag_error)}
+                messages = detail.get("messages") or []
+                try:
+                    journal_text = (
+                        home / "sessions" / fl_sid / "session.v1.jsonl"
+                    ).read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    journal_text = ""
+                try:
+                    serve_text = (home / "serve.log").read_text(
+                        encoding="utf-8", errors="replace"
+                    )
+                except OSError:
+                    serve_text = ""
+                print(
+                    "DIAG filelink marker timeout:",
+                    json.dumps(
+                        {
+                            "marker": marker,
+                            "active": active,
+                            "fl_sid": fl_sid,
+                            "body_markers": re.findall(r"MARKER-[A-Z0-9]+", body),
+                            "body_tail": body[-1200:],
+                            "turn_results": (detail.get("turn_results") or [])[-4:],
+                            "messages": [
+                                {
+                                    "role": m.get("role"),
+                                    "content": str(m.get("content"))[:300],
+                                }
+                                for m in messages[-3:]
+                            ],
+                            "journal_tail": journal_text[-2500:],
+                            "serve_log_tail": serve_text[-2500:],
+                        },
+                        ensure_ascii=False,
+                    )[:12000],
+                )
+                raise
             time.sleep(0.5)
 
         def run_scenario(
@@ -1564,6 +1632,58 @@ def start_latency_upstream() -> tuple[ThreadingHTTPServer, str, dict]:
                     self.wfile.flush()
                     time.sleep(1.5)
                 except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            if mode == "slow":
+                # A readable stream that keeps producing text below the 300 ms
+                # idle timeout until the client cancels or closes the socket.
+                # The Stop-button e2e first waits until this turn's partial
+                # text is rendered and only then cancels, so there is
+                # deliberately no short fixed ending: a tick budget would race
+                # a slow host and let the turn finish normally before the
+                # click. The generous deadline only bounds a test that never
+                # cancels.
+                first = (
+                    'event: message_start\ndata: {"type":"message_start","message":'
+                    '{"model":"deepseek-flash","usage":{"input_tokens":1}}}\n\n'
+                    'event: content_block_delta\ndata: {"type":"content_block_delta",'
+                    '"index":0,"delta":{"type":"text_delta","text":"partial "}}\n\n'
+                ).encode()
+                try:
+                    self.send_response(200)
+                    self.send_header("content-type", "text/event-stream")
+                    self.send_header("connection", "close")
+                    self.end_headers()
+                    self.wfile.write(first)
+                    self.wfile.flush()
+                    # 50 ms between deltas keeps a wide margin under the
+                    # 300 ms idle timeout even when the test host is loaded.
+                    # The live SSE subscription can start just after the
+                    # first delta (the server's broadcast channel drops an
+                    # event with no receiver yet), so the "partial" marker
+                    # is repeated in every later delta as well: the DOM wait
+                    # then synchronises on text guaranteed to arrive after
+                    # the subscription exists.
+                    deadline = time.monotonic() + 180.0
+                    index = 0
+                    while time.monotonic() < deadline:
+                        time.sleep(0.05)
+                        chunk = (
+                            'event: content_block_delta\ndata: {"type":"content_block_delta",'
+                            '"index":0,"delta":{"type":"text_delta","text":"tick '
+                            + str(index)
+                            + ' partial "}}\n\n'
+                        ).encode()
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                        index += 1
+                    self.wfile.write(
+                        b'event: message_delta\ndata: {"type":"message_delta","delta":'
+                        b'{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}\n\n'
+                        b'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+                    )
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
                     pass
                 return
             try:
@@ -2185,6 +2305,843 @@ def run_turn_delivery_e2e(
                 "no response headers" in error_text or "This turn failed" in error_text,
                 error_text[:400],
             )
+
+        # -- E. Stop control in the official React shell ----------------------
+        # The official InputBar turns its primary button into Stop while a turn
+        # runs with an empty draft and shows a separate Stop for a non-empty
+        # draft. Both must call the real /cancel endpoint, keep draft and
+        # partial answer, hide when idle, be localized/focusable, and allow a
+        # new turn afterwards. Double Escape is the reference shortcut.
+        if dt is not None:
+
+            def ui_js(expression: str):
+                return evaluate(smoke, dt, expression)
+
+            def stop_button_snapshot() -> list[dict]:
+                raw = ui_js(
+                    """JSON.stringify([...document.querySelectorAll('button')]
+                        .filter(b => b.hasAttribute('data-dshr-composer-stop')
+                            || /^(Stop generating|Остановить генерацию)$/.test(b.getAttribute('aria-label') || ''))
+                        .map(b => ({
+                            label: b.getAttribute('aria-label') || '',
+                            title: b.getAttribute('title') || '',
+                            disabled: b.disabled === true,
+                            square: !!b.querySelector('svg rect'),
+                            secondary: b.hasAttribute('data-dshr-composer-stop'),
+                            tabIndex: b.tabIndex,
+                        })))"""
+                )
+                return json.loads(raw or "[]")
+
+            def stop_wait_absent(label: str) -> None:
+                smoke.wait_until(
+                    lambda: len(stop_button_snapshot()) == 0,
+                    timeout=STEP_TIMEOUT,
+                    label=label,
+                )
+
+            def focus_composer() -> None:
+                evaluate(
+                    smoke,
+                    dt,
+                    "(() => { const i = document.querySelector('[data-composer-input]'); if (!i) return false; i.focus(); return true; })()",
+                )
+                smoke.wait_until(
+                    lambda: evaluate(
+                        smoke,
+                        dt,
+                        "document.activeElement === document.querySelector('[data-composer-input]')",
+                    ),
+                    timeout=STEP_TIMEOUT,
+                    label="stop test composer focus",
+                )
+
+            def composer_text() -> str:
+                return str(
+                    ui_js(
+                        "(document.querySelector('[data-composer-input]')?.innerText || '').trim()"
+                    )
+                )
+
+            def press_enter() -> None:
+                for typ in ("keyDown", "keyUp"):
+                    dt.call(
+                        "Input.dispatchKeyEvent",
+                        {
+                            "type": typ,
+                            "key": "Enter",
+                            "code": "Enter",
+                            "windowsVirtualKeyCode": 13,
+                            "nativeVirtualKeyCode": 13,
+                        },
+                    )
+
+            def press_escape() -> None:
+                for typ in ("keyDown", "keyUp"):
+                    dt.call(
+                        "Input.dispatchKeyEvent",
+                        {
+                            "type": typ,
+                            "key": "Escape",
+                            "code": "Escape",
+                            "windowsVirtualKeyCode": 27,
+                            "nativeVirtualKeyCode": 27,
+                        },
+                    )
+
+            def submit_composer(text: str) -> None:
+                focus_composer()
+                dt.call("Input.insertText", {"text": text})
+                smoke.wait_until(
+                    lambda: text in composer_text(),
+                    timeout=STEP_TIMEOUT,
+                    label="stop test prompt typed",
+                )
+                press_enter()
+                smoke.wait_until(
+                    lambda: composer_text() == "",
+                    timeout=STEP_TIMEOUT,
+                    label="stop test prompt submitted",
+                )
+
+            def active_session_id() -> str:
+                return str(
+                    ui_js("window.__nextShellEnvironment.main.getSnapshot() || ''")
+                )
+
+            def wait_aborted(sid: str, label: str) -> None:
+                def aborted() -> bool:
+                    status, detail = api("GET", f"/v1/sessions/{sid}")
+                    results = detail.get("turn_results") or []
+                    return (
+                        status == 200
+                        and bool(results)
+                        and results[-1].get("reason") == "aborted"
+                    )
+
+                smoke.wait_until(
+                    aborted,
+                    timeout=STEP_TIMEOUT,
+                    label=label,
+                )
+                wait_journal(
+                    sid,
+                    lambda ev: any(
+                        e.get("type") == "turn_end" and e.get("reason") == "cancelled"
+                        for e in ev
+                    ),
+                    5.0,
+                    label + " journal",
+                )
+                # The journal/turn result is written by the agent before the
+                # session-list summary is republished; polling the list once
+                # immediately here raced that last step ("running": true).
+                smoke.wait_until(
+                    lambda: next(
+                        (
+                            r
+                            for r in api("GET", "/v1/sessions")[1].get("sessions", [])
+                            if r.get("id") == sid
+                        ),
+                        {},
+                    ).get("running")
+                    is False,
+                    timeout=STEP_TIMEOUT,
+                    label=label + " session list row not running",
+                )
+                listed = api("GET", "/v1/sessions")[1]
+                row = next(
+                    (r for r in listed.get("sessions", []) if r.get("id") == sid), {}
+                )
+                check(
+                    label + " releases the session",
+                    row.get("running") is False,
+                    row,
+                )
+
+            stop_wait_absent("Stop is hidden while idle")
+            check(
+                "Stop: idle composer exposes no Stop button",
+                stop_button_snapshot() == [],
+                stop_button_snapshot(),
+            )
+
+            # Empty draft: the primary Send button becomes Stop.
+            state["mode"] = "slow"
+            submit_composer("stop primary")
+            smoke.wait_until(
+                lambda: any(
+                    b["label"] == "Stop generating" for b in stop_button_snapshot()
+                ),
+                timeout=STEP_TIMEOUT,
+                label="primary Stop appears",
+            )
+            primary_stop = stop_button_snapshot()
+            check(
+                "Stop: the empty-draft running state shows exactly one Stop control",
+                len(primary_stop) == 1 and not primary_stop[0]["secondary"],
+                primary_stop,
+            )
+            primary_ok = next(
+                (b for b in primary_stop if not b["secondary"]), None
+            )
+            check(
+                "Stop: a running turn with an empty draft turns the primary button into an enabled, square Stop (localized aria-label)",
+                primary_ok is not None
+                and primary_ok["label"] == "Stop generating"
+                and not primary_ok["disabled"]
+                and primary_ok["square"],
+                primary_stop,
+            )
+            primary_focus = ui_js(
+                """(() => {
+                    const b = [...document.querySelectorAll('button')]
+                        .find(x => x.getAttribute('aria-label') === 'Stop generating');
+                    if (!b) return false;
+                    b.focus();
+                    return document.activeElement === b;
+                })()"""
+            )
+            check(
+                "Stop: the primary Stop button is keyboard focusable",
+                primary_focus is True,
+                primary_focus,
+            )
+            smoke.wait_until(
+                lambda: "partial"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="slow partial text visible",
+            )
+            sid = active_session_id()
+            ui_js(
+                """(() => {
+                    const b = [...document.querySelectorAll('button')]
+                        .find(x => x.getAttribute('aria-label') === 'Stop generating');
+                    if (b) b.click();
+                    return !!b;
+                })()"""
+            )
+            wait_aborted(sid, "Stop: clicking the primary Stop calls /cancel")
+            stop_wait_absent("Stop disappears after cancel")
+            smoke.wait_until(
+                lambda: "Stopped"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="stopped label",
+            )
+            smoke.wait_until(
+                lambda: "partial"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="retained partial text visible",
+            )
+            check(
+                "Stop: after cancel the official transcript keeps the partial answer and marks it Stopped",
+                "partial"
+                in str(ui_js("document.body.innerText || ''")),
+                str(ui_js("document.body.innerText || ''"))[:400],
+            )
+
+            # Non-empty draft while running: a separate Stop is shown; the
+            # draft is neither submitted nor lost by cancelling.
+            state["mode"] = "slow"
+            submit_composer("stop with draft")
+            smoke.wait_until(
+                lambda: any(
+                    b["label"] == "Stop generating" for b in stop_button_snapshot()
+                ),
+                timeout=STEP_TIMEOUT,
+                label="primary Stop appears before draft",
+            )
+            dt.call("Input.insertText", {"text": "keep this draft"})
+            smoke.wait_until(
+                lambda: composer_text() == "keep this draft",
+                timeout=STEP_TIMEOUT,
+                label="draft typed while running",
+            )
+            smoke.wait_until(
+                lambda: any(b["secondary"] for b in stop_button_snapshot()),
+                timeout=STEP_TIMEOUT,
+                label="separate Stop appears with non-empty draft",
+            )
+            with_draft = stop_button_snapshot()
+            check(
+                "Stop: the non-empty-draft running state shows exactly one Stop control",
+                len(with_draft) == 1 and with_draft[0]["secondary"],
+                with_draft,
+            )
+            secondary_ok = next(
+                (b for b in with_draft if b["secondary"]), None
+            )
+            check(
+                "Stop: a running turn with a non-empty draft shows a separate enabled Stop with localized aria-label/title and square glyph",
+                secondary_ok is not None
+                and secondary_ok["label"] == "Stop generating"
+                and secondary_ok["title"] == "Stop generating"
+                and not secondary_ok["disabled"]
+                and secondary_ok["square"]
+                and secondary_ok["tabIndex"] >= 0,
+                with_draft,
+            )
+            secondary_focus = ui_js(
+                """(() => {
+                    const b = document.querySelector('[data-dshr-composer-stop]');
+                    if (!b) return false;
+                    b.focus();
+                    return document.activeElement === b;
+                })()"""
+            )
+            check(
+                "Stop: the separate Stop button is keyboard focusable",
+                secondary_focus is True,
+                secondary_focus,
+            )
+            sid = active_session_id()
+            ui_js(
+                "document.querySelector('[data-dshr-composer-stop]')?.click(); true"
+            )
+            wait_aborted(sid, "Stop: the separate Stop button calls /cancel")
+            stop_wait_absent("Stop disappears after cancel with draft")
+            smoke.wait_until(
+                lambda: "Stopped"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="stopped label with draft",
+            )
+            check(
+                "Stop: cancelling keeps the draft and never submits it",
+                composer_text() == "keep this draft",
+                {"draft": composer_text()},
+            )
+            state["mode"] = "ok"
+            focus_composer()
+            press_enter()
+            smoke.wait_until(
+                lambda: composer_text() == "",
+                timeout=STEP_TIMEOUT,
+                label="draft submitted after cancel",
+            )
+            smoke.wait_until(
+                lambda: (
+                    lambda results: bool(results)
+                    and results[-1].get("reason") == "completed"
+                )(
+                    api("GET", f"/v1/sessions/{sid}")[1].get("turn_results")
+                    or []
+                ),
+                timeout=STEP_TIMEOUT,
+                label="new turn after cancel completes",
+            )
+            # The backend turn result is visible before the SSE "done" event
+            # has necessarily repainted the transcript: wait for the new
+            # answer and the hidden Stop, don't sample the DOM at the instant
+            # the server flips the turn result.
+            smoke.wait_until(
+                lambda: "pong from mock"
+                in str(ui_js("document.body.innerText || ''"))
+                and len(stop_button_snapshot()) == 0,
+                timeout=STEP_TIMEOUT,
+                label="completed turn rendered after cancel",
+            )
+            check(
+                "Stop: the preserved draft can be sent as a new turn after cancel and completes",
+                "pong from mock"
+                in str(ui_js("document.body.innerText || ''"))
+                and len(stop_button_snapshot()) == 0,
+                {
+                    "draft": composer_text(),
+                    "body": str(ui_js("document.body.innerText || ''"))[:300],
+                },
+            )
+
+            # Double Escape through the vendored stop shortcut: one press only
+            # arms it; a second eligible press within 500 ms calls /cancel.
+            state["mode"] = "slow"
+            submit_composer("stop by escape")
+            smoke.wait_until(
+                lambda: any(
+                    not b["secondary"] for b in stop_button_snapshot()
+                ),
+                timeout=STEP_TIMEOUT,
+                label="primary Stop appears before Escape",
+            )
+            focus_composer()
+            press_escape()
+            time.sleep(0.7)
+            check(
+                "Stop: a single Escape does not cancel a running turn",
+                any(not b["secondary"] for b in stop_button_snapshot()),
+                stop_button_snapshot(),
+            )
+            focus_composer()
+            sid = active_session_id()
+            press_escape()
+            time.sleep(0.08)
+            press_escape()
+            wait_aborted(sid, "Stop: double Escape calls /cancel")
+            stop_wait_absent("Stop disappears after double Escape")
+
+            # Sending phase: the official InputBar renders its own interruptible
+            # Stop while the submission is in flight (its primary button shows
+            # the sending spinner). Hold only the promise resolution of the
+            # next POST /turns so that phase stays observable; the request is
+            # dispatched immediately, so this cannot mask a missed live event.
+            ui_js(
+                """(() => {
+                    if (window.__dshrSendingGate) return true;
+                    window.__dshrSendingGate = true;
+                    const nativeFetch = window.fetch.bind(window);
+                    window.fetch = function (input, init) {
+                        const url = typeof input === 'string' ? input : (input && input.url) || '';
+                        const method = String(
+                            (init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                        if (!window.__dshrSendingHeld && method === 'POST' &&
+                            /\\/v1\\/sessions\\/[^/]+\\/turns$/.test(url)) {
+                            window.__dshrSendingHeld = true;
+                            const response = nativeFetch(input, init);
+                            return new Promise((resolve, reject) => {
+                                window.__dshrSendingRelease = () => response.then(resolve, reject);
+                            });
+                        }
+                        return nativeFetch(input, init);
+                    };
+                    return true;
+                })()"""
+            )
+            focus_composer()
+            dt.call("Input.insertText", {"text": "sending stop check"})
+            smoke.wait_until(
+                lambda: "sending stop check" in composer_text(),
+                timeout=STEP_TIMEOUT,
+                label="sending stop prompt typed",
+            )
+            press_enter()
+            smoke.wait_until(
+                lambda: ui_js("!!document.querySelector('button[data-sending]')") is True
+                and ui_js(
+                    "(() => { const e = window.__nextShellEnvironment; const b = e.sessions.binding(e.main.getSnapshot()); return !!(b && b.session && b.session.getSnapshot().running); })()"
+                )
+                is True,
+                timeout=STEP_TIMEOUT,
+                label="sending phase visible",
+            )
+            sending_phase = ui_js(
+                """(() => {
+                    const env = window.__nextShellEnvironment;
+                    const id = env.main.getSnapshot();
+                    const binding = env.sessions.binding(id);
+                    const conversation = window.__nextShellContext.get('conversation');
+                    const input = conversation.input.for(binding.ctx).snapshot;
+                    return input && input.phase || '';
+                })()"""
+            )
+            sending_stop = stop_button_snapshot()
+            sending_running = ui_js(
+                "(() => { const e = window.__nextShellEnvironment; const b = e.sessions.binding(e.main.getSnapshot()); return !!(b && b.session && b.session.getSnapshot().running); })()"
+            )
+            check(
+                "Stop: the sending phase shows exactly one Stop (the vendored interruptible control), never the draft Stop",
+                sending_phase == "sending"
+                and sending_running is True
+                and len(sending_stop) == 1
+                and sending_stop[0]["secondary"] is False
+                and not ui_js("!!document.querySelector('[data-dshr-composer-stop]')"),
+                {"phase": sending_phase, "running": sending_running, "buttons": sending_stop},
+            )
+            released = ui_js(
+                "(() => { if (!window.__dshrSendingRelease) return false; window.__dshrSendingRelease(); return true; })()"
+            )
+            check("Stop: sending-phase gate released", released is True)
+            smoke.wait_until(
+                lambda: composer_text() == "",
+                timeout=STEP_TIMEOUT,
+                label="sending stop prompt settled",
+            )
+            smoke.wait_until(
+                lambda: any(not b["secondary"] for b in stop_button_snapshot()),
+                timeout=STEP_TIMEOUT,
+                label="primary Stop after sending phase",
+            )
+            sid = active_session_id()
+            ui_js(
+                """(() => {
+                    const b = [...document.querySelectorAll('button')]
+                        .find(x => x.getAttribute('aria-label') === 'Stop generating');
+                    if (b) b.click();
+                    return !!b;
+                })()"""
+            )
+            wait_aborted(sid, "Stop: clicking Stop after the sending phase calls /cancel")
+            stop_wait_absent("Stop disappears after sending-phase cancel")
+
+            # Russian locale through the same official dictionary.
+            status, _ = api("POST", "/v1/config/ui", {"language": "ru"})
+            check("Stop: ui.language switches to ru", status == 200, status)
+            dt.call(
+                "Page.navigate",
+                {"url": f"http://127.0.0.1:{port}/?token={TOKEN}"},
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "(location.port === %s ? (document.getElementById('next-official-shell')?.dataset.nextShell || '') : '')"
+                    % json.dumps(str(port)),
+                )
+                == "ready",
+                timeout=LOAD_TIMEOUT,
+                label="ru stop shell ready",
+            )
+            evaluate(
+                smoke,
+                dt,
+                "document.getElementById('dshr-onboarding-later')?.click(); true",
+            )
+            time.sleep(0.4)
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke, dt, "!!document.querySelector('[data-composer-input]')"
+                ),
+                timeout=STEP_TIMEOUT,
+                label="ru stop composer",
+            )
+            ru_dictionary_label = ui_js(
+                "window.__dshrOfficialLocale.bind('conversation')('input.stop')"
+            )
+            check(
+                "Stop: the official conversation dictionary localizes input.stop in Russian",
+                ru_dictionary_label == "Остановить генерацию",
+                ru_dictionary_label,
+            )
+            state["mode"] = "slow"
+            ru_partial_before = str(ui_js("document.body.innerText || ''")).count(
+                "partial"
+            )
+            submit_composer("russian stop primary")
+            smoke.wait_until(
+                lambda: any(
+                    b["label"] == "Остановить генерацию"
+                    for b in stop_button_snapshot()
+                ),
+                timeout=STEP_TIMEOUT,
+                label="Russian primary Stop appears",
+            )
+            ru_primary = next(
+                (b for b in stop_button_snapshot() if not b["secondary"]),
+                None,
+            )
+            check(
+                "Stop: Russian primary Stop uses the localized aria-label and square glyph",
+                ru_primary is not None
+                and ru_primary["label"] == "Остановить генерацию"
+                and not ru_primary["disabled"]
+                and ru_primary["square"],
+                stop_button_snapshot(),
+            )
+            # Like the English primary flow, never cancel before this turn's
+            # first text delta has actually reached the DOM. The Stop button
+            # appears as soon as the turn is marked running, which can be
+            # before the first delta is rendered; cancelling then would drop
+            # nothing and leave the retention assertion with no partial text.
+            smoke.wait_until(
+                lambda: str(ui_js("document.body.innerText || ''")).count("partial")
+                > ru_partial_before,
+                timeout=STEP_TIMEOUT,
+                label="Russian slow partial text visible",
+            )
+            dt.call("Input.insertText", {"text": "черновик"})
+            smoke.wait_until(
+                lambda: composer_text() == "черновик",
+                timeout=STEP_TIMEOUT,
+                label="Russian draft typed while running",
+            )
+            smoke.wait_until(
+                lambda: any(b["secondary"] for b in stop_button_snapshot()),
+                timeout=STEP_TIMEOUT,
+                label="Russian separate Stop appears",
+            )
+            ru_secondary = next(
+                (b for b in stop_button_snapshot() if b["secondary"]), None
+            )
+            check(
+                "Stop: Russian separate Stop has the localized aria-label/title and square glyph",
+                ru_secondary is not None
+                and ru_secondary["label"] == "Остановить генерацию"
+                and ru_secondary["title"] == "Остановить генерацию"
+                and ru_secondary["square"],
+                ru_secondary,
+            )
+            sid = active_session_id()
+            ui_js(
+                "document.querySelector('[data-dshr-composer-stop]')?.click(); true"
+            )
+            wait_aborted(sid, "Stop: Russian separate Stop calls /cancel")
+            stop_wait_absent("Stop disappears after Russian cancel")
+            smoke.wait_until(
+                lambda: "Остановлено"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="Russian stopped label",
+            )
+            smoke.wait_until(
+                lambda: "partial"
+                in str(ui_js("document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="Russian retained partial text visible",
+            )
+            check(
+                "Stop: Russian cancel keeps the draft and marks the partial answer Остановлено",
+                composer_text() == "черновик"
+                and "partial"
+                in str(ui_js("document.body.innerText || ''")),
+                {"draft": composer_text()},
+            )
+
+            # -- F. Legacy /legacy shell: the existing cancel now follows the
+            # same visibility, square-glyph, localized aria-label and draft
+            # preservation contract.
+            api("POST", "/v1/config/ui", {"language": "en"})
+            state["mode"] = "slow"
+            dt.call(
+                "Page.navigate",
+                {"url": f"http://127.0.0.1:{port}/legacy?token={TOKEN}"},
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('.conversation > form textarea')",
+                ),
+                timeout=LOAD_TIMEOUT,
+                label="legacy stop composer",
+            )
+            time.sleep(0.4)
+            legacy_idle_stop = evaluate(
+                smoke,
+                dt,
+                "!!document.querySelector('[data-testid=\"composer-stop\"]')",
+            )
+            check(
+                "Legacy stop: idle composer shows no Stop button",
+                legacy_idle_stop is False,
+                legacy_idle_stop,
+            )
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const ta = document.querySelector('.conversation > form textarea');
+                    if (!ta) return false;
+                    const setter = Object.getOwnPropertyDescriptor(
+                        window.HTMLTextAreaElement.prototype, 'value').set;
+                    setter.call(ta, 'legacy stop turn');
+                    ta.dispatchEvent(new Event('input', {bubbles: true}));
+                    return true;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('.conversation > form textarea')?.value === 'legacy stop turn'",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="legacy stop prompt typed",
+            )
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const b = document.querySelector('.conversation > form button[type=submit]');
+                    if (!b) return false;
+                    b.click();
+                    return true;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-testid=\"composer-stop\"]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="legacy Stop appears while running",
+            )
+            legacy_stop = json.loads(
+                evaluate(
+                    smoke,
+                    dt,
+                    """JSON.stringify((() => {
+                        const b = document.querySelector('[data-testid="composer-stop"]');
+                        return {
+                            label: b?.getAttribute('aria-label') || '',
+                            title: b?.getAttribute('title') || '',
+                            disabled: b?.disabled === true,
+                            square: !!b?.querySelector('svg rect'),
+                        };
+                    })())""",
+                )
+            )
+            check(
+                "Legacy stop: a running turn shows the localized square Stop button",
+                legacy_stop
+                == {
+                    "label": "Stop generating",
+                    "title": "Stop generating",
+                    "disabled": False,
+                    "square": True,
+                },
+                legacy_stop,
+            )
+            legacy_focus = evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const b = document.querySelector('[data-testid="composer-stop"]');
+                    if (!b) return false;
+                    b.focus();
+                    return document.activeElement === b;
+                })()""",
+            )
+            check(
+                "Legacy stop: the Stop button is keyboard focusable",
+                legacy_focus is True,
+                legacy_focus,
+            )
+            smoke.wait_until(
+                lambda: "partial"
+                in str(evaluate(smoke, dt, "document.body.innerText || ''")),
+                timeout=STEP_TIMEOUT,
+                label="legacy partial answer",
+            )
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const ta = document.querySelector('.conversation > form textarea');
+                    if (!ta) return false;
+                    const setter = Object.getOwnPropertyDescriptor(
+                        window.HTMLTextAreaElement.prototype, 'value').set;
+                    setter.call(ta, 'legacy draft stays');
+                    ta.dispatchEvent(new Event('input', {bubbles: true}));
+                    return true;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('.conversation > form textarea')?.value === 'legacy draft stays'",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="legacy draft typed while running",
+            )
+            running_legacy = next(
+                (
+                    s
+                    for s in api("GET", "/v1/sessions")[1].get("sessions", [])
+                    if s.get("running")
+                ),
+                None,
+            )
+            legacy_sid = running_legacy.get("id") if running_legacy else ""
+            check(
+                "Legacy stop: the running turn is visible on the server",
+                bool(legacy_sid),
+                running_legacy,
+            )
+            evaluate(
+                smoke,
+                dt,
+                "document.querySelector('[data-testid=\"composer-stop\"]')?.click(); true",
+            )
+            wait_aborted(legacy_sid, "Legacy stop: clicking Stop calls /cancel")
+            smoke.wait_until(
+                lambda: not evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-testid=\"composer-stop\"]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="legacy Stop hidden after cancel",
+            )
+            smoke.wait_until(
+                lambda: "partial"
+                in str(evaluate(smoke, dt, "document.body.innerText || ''"))
+                and "cancelled"
+                in str(evaluate(smoke, dt, "document.body.innerText || ''")).lower(),
+                timeout=STEP_TIMEOUT,
+                label="legacy cancelled transcript rendered",
+            )
+            legacy_cancelled_body = str(
+                evaluate(smoke, dt, "document.body.innerText || ''")
+            )
+            check(
+                "Legacy stop: cancel keeps the draft and partial answer and shows cancelled",
+                evaluate(
+                    smoke,
+                    dt,
+                    "document.querySelector('.conversation > form textarea')?.value",
+                )
+                == "legacy draft stays"
+                and "partial" in legacy_cancelled_body
+                and "cancelled" in legacy_cancelled_body.lower(),
+                {
+                    "draft": evaluate(
+                        smoke,
+                        dt,
+                        "document.querySelector('.conversation > form textarea')?.value",
+                    ),
+                    "body": legacy_cancelled_body[:300],
+                },
+            )
+            state["mode"] = "ok"
+            legacy_turn_count = len(
+                api("GET", f"/v1/sessions/{legacy_sid}")[1].get("turn_results")
+                or []
+            )
+            evaluate(
+                smoke,
+                dt,
+                """(() => {
+                    const b = document.querySelector('.conversation > form button[type=submit]');
+                    if (!b) return false;
+                    b.click();
+                    return true;
+                })()""",
+            )
+            smoke.wait_until(
+                lambda: len(
+                    api("GET", f"/v1/sessions/{legacy_sid}")[1].get("turn_results")
+                    or []
+                )
+                > legacy_turn_count
+                and (
+                    api("GET", f"/v1/sessions/{legacy_sid}")[1].get("turn_results")
+                    or []
+                )[-1].get("reason")
+                == "completed",
+                timeout=STEP_TIMEOUT,
+                label="legacy new turn after cancel completes",
+            )
+            smoke.wait_until(
+                lambda: not evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-testid=\"composer-stop\"]')",
+                ),
+                timeout=STEP_TIMEOUT,
+                label="legacy Stop stays hidden after the new turn",
+            )
+            check(
+                "Legacy stop: a new turn after cancel works and the Stop button stays hidden",
+                not evaluate(
+                    smoke,
+                    dt,
+                    "!!document.querySelector('[data-testid=\"composer-stop\"]')",
+                ),
+            )
     finally:
         if process is not None and process.poll() is None:
             process.kill()
@@ -2528,6 +3485,16 @@ window.__ModuleLoader__.load({
         # The harness asserts English labels across the shell and the Models
         # tab, so the smoke home pins the UI language instead of inheriting the
         # product default (`ru`).
+        # A nested agent sandbox cannot apply a second seatbelt profile, so
+        # confined Cordis sidecars cannot start there (`nested_sandbox_unavailable`).
+        # Only in that local-verification case opt the fixture sidecars out of
+        # the platform sandbox so the plugin-settings UI checks can still run;
+        # CI and a normal terminal keep the confined default.
+        cordis_sandbox = (
+            "      sandbox:\n        mode: danger-full-access\n"
+            if nested_sandbox_unavailable()
+            else ""
+        )
         (home / "config.yaml").write_text(
             "version: 1\n"
             "model:\n"
@@ -2543,9 +3510,11 @@ window.__ModuleLoader__.load({
             "    - name: demo\n"
             "      entry: demo-plugin/index.js\n"
             "      enabled: true\n"
+            f"{cordis_sandbox}"
             "    - name: official-probe\n"
             "      entry: official-probe\n"
             "      enabled: true\n"
+            f"{cordis_sandbox}"
         )
         smoke_server, serve_port = start_serve_with_retry(smoke, binary, home, workspace, cassette)
         model_server, models_url = start_model_endpoint()

@@ -37,7 +37,7 @@
 | CUA/browser | Chrome navigate/screenshot/click/type/eval | ✅ |
 | WASM-плагины | wasmi core + wasmtime component/WIT, fuel, 64 MiB, sha256, Ed25519 при политике подписи; нет отзыва ключей/CT-журнала и hot reload — принятая граница (AB-5) | ✅ |
 | npm/Cordis-плагины | sidecar (Node 24.21.0 автоматически или системный), собственный резолвер + CAS/lock, npm-алиасы/workspace-rewrite, lifecycle-политика `build-policy.json`, native addons только по opt-in, hot reload; host-сервисы/config/thread — эквиваленты с границами; design-system — 38 официальных ui-пакетов (14 ядра + 24 feature), React 19.3.1, контракт 1.2, conformance n=11 | ⚠️ частично |
-| Plugin market | format-1 индексы (http(s) + git+https/git+ssh/git+file), preview + подтверждение, фильтры/сортировки/пагинация/версии, `engines.dsh` — advisory-предупреждение по DSH API-профилю `0.3.0-rc.4` из `dsh-api-profiles.json` (не по версии продукта dshr), отсутствие `engines.dsh` — `unknown`; реально блокируют только известные отсутствующие host-capabilities (`capability-blocked` с reason/missing/owner и явным `force:true`); официальные bundles/recommendations (30 записей, совместима 1; перепроверены 18.12.2026, у остальных reason/missing/owner); официального индекса DSH нет; отзывы — локальные + peer-to-peer федерация `plugins.review_federation` (без центрального сервиса) | ⚠️ частично |
+| Plugin market | format-1 индексы (http(s) + git+https/git+ssh/git+file), preview + подтверждение, фильтры/сортировки/пагинация/версии, `engines.dsh` — advisory-предупреждение по DSH API-профилю `0.3.0-rc.4` из `dsh-api-profiles.json` (не по версии продукта dshr), отсутствие `engines.dsh` — `unknown`; реально блокируют только известные отсутствующие host-capabilities (official-каталог, явные `dsh.capabilities` или legacy-overlay) — `capability-blocked` с reason/missing/owner и явным `force:true`; официальные bundles/recommendations (30 записей, совместима 1; перепроверены 18.12.2026, у остальных reason/missing/owner); официального индекса DSH нет; отзывы — локальные + peer-to-peer федерация `plugins.review_federation` (без центрального сервиса) | ⚠️ частично |
 | Host HTTP-маршруты плагинов | exact/prefix/fallback/upgrade; стриминг SSE/chunked; auth-политика reference (`required`/`anonymous`/`deny`) + per-frame capability (ADR-052) | ✅ |
 | Клиентский рантайм DSH (C-full) | закрыт в объёме local owner-scope parity: 38 официальных ui-пакетов (14 ядра + все 24 feature), React 19.3.1, shell-context v1, SlotMap/owner-renderer/store-seats, официальный shell — штатный на `/` и в desktop (t4), Leptos — fallback `/legacy`; оставшиеся 29 reference-пакетов — решения владельца (28 equivalent-in-shell, 1 AB-2), builtin-capture реализован (t3), golden-diff — принятая граница | ⚠️ частично |
 | OTel | OTLP/HTTP traces и metrics, GenAI semconv | ✅ |
@@ -66,13 +66,87 @@ subagent-контракта), которых в dshr нет, и пропуска
 `compatibility.status="capability-blocked"` (`blocking=true`, `compatible=false`,
 `advisory=false`, `reason`, `missing`, `owner`); установка по умолчанию
 блокируется, но пользователь может нажать «Установить всё равно» (`confirm:true`,
-`force:true`) — это не добавляет отсутствующие host-сервисы. Несовпадение
+`force:true`) — это не добавляет отсутствующие host-сервисы. С capability
+contract v1 такие же блоки вычисляются из явных требований `dsh.capabilities`
+(и legacy-overlay) — см. «Host capabilities v1» ниже. Несовпадение
 `engines.dsh` — наоборот, только advisory-предупреждение: оно не блокирует
 установку и не требует `force`. Источник DSH API-профилей —
 `crates/server/assets/vendor/dsh-api-profiles.json` (профиль `0.3.0-rc.4` по
 vendor reference); версия продукта dshr в проверке `engines.dsh` не участвует
 и отдаётся отдельным полем `dshrVersion`. Отсутствие `engines.dsh` даёт
 `unknown`/`unverified`, а не confirmed compatible.
+
+### Как добавить новый DSH API-профиль
+
+`dsh-api-profiles.json` — единственный источник поддержанных поколений API
+DSH; продуктовая версия и официальный каталог бандлов в нём не участвуют.
+При обновлении vendor reference:
+
+1. Зафиксируйте новый pinned reference в `crates/server/assets/vendor/decisions.json`
+   (`reference.repository`, `tag`, `version`, `commit`) вместе с обновлённым
+   `reference-ui-packages.txt`.
+2. Добавьте запись в `profiles` документа `dsh-api-profiles.json` (schema 1):
+   уникальный `id`, `version` из reference и `reference` с тем же
+   `repository`/`tag`/`commit`. Старые профили можно оставлять только пока
+   мы явно продолжаем принимать их `engines.dsh`-диапазоны.
+3. Старший по semver профиль (он же `runtimeVersion` и `apiProfiles[0]`
+   после сортировки) обязан совпадать с `reference.version`,
+   `reference.repository`, `reference.tag` и `reference.commit` из
+   `decisions.json`. Не меняйте для этого продуктовую версию и не
+   переиспользуйте версию каталога бандлов (`0.3.0-rc.1`) как API-профиль.
+4. Прогоните
+   `cargo test -p dshr-server --test api_profiles` и
+   `cargo test -p dshr-server plugin_index::tests::dsh_api_profiles_come_from_vendor_reference`
+   (плюс `python3 scripts/check-doc-pairs.py` при правке документации).
+
+### Host capabilities v1
+
+Совместимость плагинов с хостом описана версионированными capability-контрактами
+(не версией продукта и не DSH API-профилем). Автор объявляет требования в
+`package.json` → `dsh.capabilities` (schema 1, `requires: [{id, range}]`), а
+публикатор индекса копирует блок в `versions[].capabilities`; гейт Market читает
+только копию из индекса. `schema` обязателен и равен 1: отсутствующий/будущий
+schema, не-массив `requires`, невалидный id/range или `workspace:` игнорируются
+(валидные соседние элементы продолжают действовать), поэтому «неизвестно» никогда
+не блокирует. Повторы id допустимы — должны выполняться все диапазоны.
+
+Хост рекламирует закрытый набор `provided` в handshake
+`{schema: 1, host: "dshr", provided: [{id, version, owner}]}`: `host.http-routes`,
+`host.config-forms`, `host.sessions-snapshot`, `host.session-projections`,
+`host.plugin-manager` (все `1.0.0`, owner `dshr-host`). Манифест отдаётся
+top-level полем `hostCapabilities` в `GET /v1/plugins/market/index` и
+`POST /v1/plugins/market/preview`, в `GET /v1/internal/host-info`, а sidecar
+публикует read-only сервис `hostCapabilities`
+(`ctx.get('hostCapabilities').snapshot()`, `ctx.inject(['hostCapabilities'], ...)`;
+без host bridge — пустой `provided`). Этот handshake — реклама возможностей, а не
+отдельный endpoint; версия продукта `dshrVersion` и версии capability не
+сравниваются.
+
+Вердикт: официальный курируемый блок (O) авторитетен в v1; затем явные требования
+из индекса (D) и legacy-overlay по имени пакета (L) объединяются и проверяются
+против `provided`. Неизвестный id или несовпадение диапазона с версией provided —
+известный `capability-blocked` (`blocking: true`, `compatible: false`,
+`advisory: false`, `reason`, `missing`, `owner`); `missing` дедуплицирован в
+порядке источников. Для legacy-overlay reason/owner берутся из записи, для явной
+декларации reason генерируется хостом
+(`requires host capability <id>; dshr does not advertise it` /
+`requires host capability <id> <range>; dshr advertises <version>`), owner — из
+реестра известных пробелов (fallback `dshr-host`). Пустой `missing` возвращает
+обычный вердикт `engines.dsh`
+(`declared-compatible`/`advisory-mismatch`/`unknown`). `force: true` снимает
+только capability-блок и только он даёт `forced: true` в успешном install;
+advisory/unknown/declared он не меняет. Гейт — UX-совместимость, не граница
+безопасности.
+
+Существующие плагины без деклараций сохраняют прежний вердикт (L/O/`engines`);
+старый статический список `host_service_incompatibility` заменён данными
+legacy-overlay (`connection`, `subagents` → `>=1.0.0`), который исчезнет
+автоматически, когда хост начнёт рекламировать эти capability. Official-каталог
+остаётся курируемым источником `reason/missing/owner`; инвариантный тест не даёт
+рекламировать capability, указанную в `missing` несовместимой официальной записи.
+Leptos/React/i18n показывают новую форму без изменений; локализация имён
+capability отложена. Механика — `crates/server/src/host_capabilities.rs` и
+`compatibility_for_plugin` в `crates/server/src/plugin_index.rs`.
 
 Известные границы текущего среза (полный реестр с критериями и внешними
 блокерами — [COMPATIBILITY-GAPS.md](COMPATIBILITY-GAPS.md)):
@@ -104,7 +178,8 @@ vendor reference); версия продукта dshr в проверке `engin
   `crates/server/assets/vendor/dsh-api-profiles.json` (`0.3.0-rc.4` по vendor
   reference, не `CARGO_PKG_VERSION`); несовпадение `engines.dsh` — advisory,
   отсутствие — `unknown`; блокируют только известные недостающие
-  host-capabilities (`capability-blocked` с reason/missing/owner, обход
+  host-capabilities (official-каталог, явные `dsh.capabilities` или
+  legacy-overlay; `capability-blocked` с reason/missing/owner, обход
   `force:true`); официального индекса DeepSeek не существует; отзывы —
   локальные + peer-to-peer федеративные фиды (`plugins.review_federation`, без
   центрального сервиса); из 30 официальных записей совместима одна;

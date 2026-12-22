@@ -26,6 +26,83 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Agent Stop button, web-e2e and DSH API profile guard (2026-12-22)
+
+- The official React shell (`/` and desktop) now publishes the live `running`
+  flag to the Session controller: the composer primary button becomes a square
+  Stop while running with an empty draft; a separate Stop button
+  (`data-dshr-composer-stop`) appears for a non-empty draft or attachments when
+  no submission is in flight, while an in-flight submission uses the vendored
+  interruptible Stop without a duplicate. Both are localized (`input.stop`:
+  ru/en), keyboard reachable and call the existing
+  `POST /v1/sessions/{id}/cancel`; the partial answer and draft survive, and a
+  new turn can be sent after cancelling. Double Escape runs through the
+  vendored `installStopShortcut` (`observeFixedInput`/`stopSequenceMs`) and
+  ignores modals, terminals and approval keys. During a live window
+  `loadTranscript` compares the fresh detail with the terminal `turn_results`
+  count; once the turn is terminal/non-running it closes the live window and
+  applies the transcript, so a fast turn that finished before the EventSource
+  subscription no longer gets stuck.
+- The Leptos `/legacy` shell shows the same square Stop button
+  (`composer-stop`) only while a turn is active; it is hidden when idle, with
+  localized `aria-label`/tooltip (`stop_generating`: ru/en) and the draft
+  preserved.
+- `scripts/web-e2e.py`: added live Stop checks in React and `/legacy`
+  (running → visible, en/ru aria-label/localization, square glyph, focus,
+  click/double Escape → `/cancel` and `turn_end(cancelled)`, idle → hidden,
+  partial answer and draft preserved, a new turn after cancel), plus a
+  slow-stream test-provider mode. In a local nested agent sandbox the fixture
+  Cordis sidecars explicitly get `sandbox.mode: danger-full-access` (normal
+  terminals/CI keep the confined default). Full
+  `DSHR_REQUIRE_LIVE=1 python3 scripts/web-e2e.py --binary target/debug/dshr`:
+  524/524 checks; the artificial POST `/turns` delay in the harness is removed.
+- The outdated test was renamed to
+  `install_requires_confirmation_and_treats_incompatible_versions_as_advisory`;
+  links in the current `docs/testing/test-cases*.md` were updated.
+- Added `crates/server/tests/api_profiles.rs`: schema 1, non-empty `profiles`,
+  unique id/version and the primary profile matching `reference`
+  (`version`/`repository`/`tag`/`commit`) in `decisions.json`; the rule for
+  adding a new DSH API profile is documented in `docs/COMPATIBILITY*.md`.
+  Runtime `engines.dsh`/capability semantics are unchanged.
+
+### Host capability contract v1 (2026-12-22)
+
+- Added `crates/server/src/host_capabilities.rs`: a closed `provided` registry
+  (`host.http-routes`, `host.config-forms`, `host.sessions-snapshot`,
+  `host.session-projections`, `host.plugin-manager`; all `1.0.0`, owner
+  `dshr-host`), the `{schema:1, host:"dshr", provided:[{id,version,owner}]}`
+  handshake and lenient parsing of `versions[].capabilities` (`schema:1`,
+  `requires:[{id,range}]`; unknown keys are ignored, invalid elements are
+  skipped, a future/malformed schema never blocks). Capability versions are
+  never compared with `dshrVersion` or a DSH API profile.
+- `compatibility_for_plugin` computes a capability block from explicit D
+  requirements and the legacy L overlay through the shared `evaluate`: an
+  unadvertised id or a range mismatch with the `provided` version yields
+  `capability-blocked` with `reason`/`missing`/`owner` (missing deduplicated
+  in D→L order), while satisfied requirements return the previous
+  `engines.dsh` verdict (advisory/unknown do not block). `force:true`
+  bypasses only such a block; the curated official verdict remains
+  authoritative in v1.
+- The static `host_service_incompatibility`/`HostServiceBlock` was replaced
+  by the `LEGACY_HOST_OVERLAYS` table; `connection`/`subagents` for
+  `@nanmicoder/dsh-agent-teams` keep the previous `reason`/`missing`/`owner`
+  but clear automatically once the host advertises them. The official block
+  uses the shared `CapabilityBlock`; an invariant test forbids advertising
+  any `missing` id from the official catalog.
+- `hostCapabilities` is now top-level in `GET /v1/plugins/market/index`,
+  `POST /v1/plugins/market/preview` and `GET /v1/internal/host-info`; the
+  install shape is unchanged. The Cordis sidecar copies the handshake from
+  host-info (default without a bridge — `{schema:1, host:"dshr",
+  provided:[]}`) and publishes a read-only `hostCapabilities` service
+  (`snapshot()`, `ctx.inject`).
+- Updated OpenAPI descriptions, RU/EN `PLUGINS`, `COMPATIBILITY`, `API`,
+  `docs/testing/test-cases` and CHANGELOG; Leptos/React/i18n already render
+  capability-block (reason/missing/owner/force) unchanged, with no new
+  strings. Added unit/integration/live/sidecar tests for provided/missing,
+  version ranges, unknown/malformed declarations, backward compatibility,
+  payload and force bypass; existing checks were not weakened. The product
+  version, `Cargo.toml`/`Cargo.lock` and API profiles are unchanged.
+
 ### Plugins: DSH API profile instead of the product version in engines.dsh (2026-12-21)
 
 - `engines.dsh` is no longer compared with the dshr product version

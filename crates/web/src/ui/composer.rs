@@ -467,7 +467,20 @@ pub(crate) fn composer(
                 let labels = lang.get().shell_labels();
                 if busy.get() { labels.queue } else { labels.send }
             }}</button>
-            <button type="button" on:click=move |_| cancel()>{move || lang.get().shell_labels().cancel}</button>
+            {move || busy.get().then(|| view! {
+                <button
+                    type="button"
+                    class="composer-stop"
+                    data-testid="composer-stop"
+                    title=move || lang.get().shell_labels().stop_generating
+                    aria-label=move || lang.get().shell_labels().stop_generating
+                    on:click=move |_| cancel()
+                >
+                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                        <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor"></rect>
+                    </svg>
+                </button>
+            })}
             {move || {
                 let session_id = current.get();
                 let session = sessions.get().into_iter().find(|summary| {

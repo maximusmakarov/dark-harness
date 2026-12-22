@@ -133,6 +133,15 @@ fn plugin_named<'a>(body: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("plugin {name} is listed in {body}"))
 }
 
+fn version_named<'a>(plugin: &'a Value, version: &str) -> &'a Value {
+    plugin["versions"]
+        .as_array()
+        .expect("versions")
+        .iter()
+        .find(|entry| entry["version"].as_str() == Some(version))
+        .unwrap_or_else(|| panic!("version {version} is listed in {plugin}"))
+}
+
 fn sorting_index() -> String {
     json!({
         "format": 1,
@@ -215,6 +224,128 @@ fn capability_index() -> String {
                 "versions": [
                     {"version": "1.0.0", "publishTimestamp": 100, "source": {"type": "npm"},
                      "engines": {"dsh": ">=0.3.0-rc.1"}}
+                ]
+            }
+        ]
+    })
+    .to_string()
+}
+
+fn declared_capabilities_index() -> String {
+    let satisfied = json!({
+        "schema": 1,
+        "requires": [{"id": "host.http-routes", "range": ">=1.0.0"}]
+    });
+    json!({
+        "format": 1,
+        "title": {"en": "Declared capability market"},
+        "plugins": [
+            {
+                "name": "declared-blocked",
+                "title": "Declared blocked",
+                "versions": [
+                    {
+                        "version": "1.0.0",
+                        "publishTimestamp": 100,
+                        "source": {"type": "npm"},
+                        "engines": {"dsh": ">=0.3.0-rc.1"},
+                        "capabilities": {
+                            "schema": 1,
+                            "requires": [{"id": "connection", "range": ">=1.0.0"}]
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "declared-mismatch",
+                "title": "Declared version mismatch",
+                "versions": [
+                    {
+                        "version": "1.0.0",
+                        "publishTimestamp": 100,
+                        "source": {"type": "npm"},
+                        "engines": {"dsh": ">=0.3.0-rc.1"},
+                        "capabilities": {
+                            "schema": 1,
+                            "requires": [{"id": "host.http-routes", "range": ">=2.0.0"}]
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "declared-satisfied",
+                "title": "Declared satisfied",
+                "versions": [
+                    {
+                        "version": "1.1.0",
+                        "publishTimestamp": 110,
+                        "source": {"type": "npm"},
+                        "engines": {"dsh": ">=0.3.0-rc.1"},
+                        "capabilities": satisfied
+                    },
+                    {
+                        "version": "1.0.0",
+                        "publishTimestamp": 100,
+                        "source": {"type": "npm"},
+                        "engines": {"dsh": ">=0.3.0-rc.1"},
+                        "capabilities": satisfied
+                    }
+                ]
+            },
+            {
+                "name": "declared-advisory",
+                "title": "Declared advisory",
+                "versions": [
+                    {
+                        "version": "1.0.0",
+                        "publishTimestamp": 100,
+                        "source": {"type": "npm"},
+                        "engines": {"dsh": ">=9.0.0"},
+                        "capabilities": satisfied
+                    }
+                ]
+            },
+            {
+                "name": "declared-satisfied-unknown",
+                "title": "Declared satisfied but unknown engines",
+                "versions": [
+                    {
+                        "version": "1.0.0",
+                        "publishTimestamp": 100,
+                        "source": {"type": "npm"},
+                        "capabilities": satisfied
+                    }
+                ]
+            }
+        ]
+    })
+    .to_string()
+}
+
+fn malformed_capabilities_index() -> String {
+    json!({
+        "format": 1,
+        "title": {"en": "Malformed capability market"},
+        "plugins": [
+            {
+                "name": "malformed-capabilities",
+                "title": "Malformed capabilities",
+                "versions": [
+                    {
+                        "version": "2.0.0",
+                        "publishTimestamp": 200,
+                        "source": {"type": "npm"},
+                        "capabilities": {
+                            "schema": 2,
+                            "requires": [{"id": "connection", "range": ">=1.0.0"}]
+                        }
+                    },
+                    {
+                        "version": "1.0.0",
+                        "publishTimestamp": 100,
+                        "source": {"type": "npm"},
+                        "capabilities": {"schema": 1, "requires": "not-an-array"}
+                    }
                 ]
             }
         ]
@@ -863,6 +994,286 @@ async fn capability_blocked_preview_install_and_force_bypass() {
 }
 
 #[tokio::test]
+async fn market_exposes_host_capabilities_advertisement() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(capability_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["dshrVersion"], env!("CARGO_PKG_VERSION"), "{body}");
+    let advertised = &body["hostCapabilities"];
+    assert_eq!(advertised["schema"], 1, "{body}");
+    assert_eq!(advertised["host"], "dshr", "{body}");
+    assert!(advertised.get("dshrVersion").is_none(), "{body}");
+    let provided = advertised["provided"].as_array().expect("provided");
+    assert!(
+        provided.contains(&json!({
+            "id": "host.http-routes",
+            "version": "1.0.0",
+            "owner": "dshr-host"
+        })),
+        "{body}"
+    );
+    assert!(
+        provided
+            .iter()
+            .all(|capability| capability["id"] != "connection" && capability["id"] != "subagents"),
+        "{body}"
+    );
+
+    let (status, preview) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({
+            "url": index_url,
+            "name": "no-engines",
+            "version": "1.0.0"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["hostCapabilities"], body["hostCapabilities"],
+        "{preview}"
+    );
+    assert_eq!(
+        preview["dshrVersion"],
+        env!("CARGO_PKG_VERSION"),
+        "{preview}"
+    );
+}
+
+#[tokio::test]
+async fn declared_capability_block_preview_install_and_force_bypass() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(declared_capabilities_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let blocked_plugin = plugin_named(&body, "declared-blocked");
+    let blocked_version = version_named(blocked_plugin, "1.0.0");
+    let blocked = &blocked_version["compatibility"];
+    assert_eq!(blocked["status"], "capability-blocked", "{body}");
+    assert_eq!(blocked["blocking"], true, "{body}");
+    assert_eq!(blocked["compatible"], false, "{body}");
+    assert_eq!(blocked["advisory"], false, "{body}");
+    assert_eq!(blocked["runtimeVersion"], "0.3.0-rc.4", "{body}");
+    assert_eq!(blocked["apiProfiles"], json!(["0.3.0-rc.4"]), "{body}");
+    assert_eq!(blocked["missing"], json!(["connection"]), "{body}");
+    assert_eq!(blocked["owner"], "dshr-host", "{body}");
+    assert!(
+        blocked["reason"].as_str().is_some_and(
+            |reason| reason.contains("connection") && reason.contains("does not advertise it")
+        ),
+        "{body}"
+    );
+    for absent in ["requirements", "matchedProfile", "exempted"] {
+        assert!(blocked.get(absent).is_none(), "{absent}: {body}");
+    }
+    assert!(blocked_plugin["defaultVersion"].is_null(), "{body}");
+
+    let mismatch_plugin = plugin_named(&body, "declared-mismatch");
+    let mismatch = &version_named(mismatch_plugin, "1.0.0")["compatibility"];
+    assert_eq!(mismatch["status"], "capability-blocked", "{body}");
+    assert_eq!(mismatch["blocking"], true, "{body}");
+    assert_eq!(mismatch["missing"], json!(["host.http-routes"]), "{body}");
+    assert_eq!(mismatch["owner"], "dshr-host", "{body}");
+    assert!(
+        mismatch["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains(">=2.0.0") && reason.contains("1.0.0")),
+        "{body}"
+    );
+    assert!(mismatch_plugin["defaultVersion"].is_null(), "{body}");
+
+    let satisfied_plugin = plugin_named(&body, "declared-satisfied");
+    for version in ["1.0.0", "1.1.0"] {
+        let compatibility = &version_named(satisfied_plugin, version)["compatibility"];
+        assert_eq!(
+            compatibility["status"], "declared-compatible",
+            "{version}: {body}"
+        );
+        assert_eq!(compatibility["blocking"], false, "{version}: {body}");
+        assert_eq!(compatibility["compatible"], true, "{version}: {body}");
+        assert!(compatibility.get("missing").is_none(), "{version}: {body}");
+    }
+    assert_eq!(satisfied_plugin["defaultVersion"], "1.1.0", "{body}");
+
+    let advisory_plugin = plugin_named(&body, "declared-advisory");
+    let advisory = &version_named(advisory_plugin, "1.0.0")["compatibility"];
+    assert_eq!(advisory["status"], "advisory-mismatch", "{body}");
+    assert_eq!(advisory["blocking"], false, "{body}");
+    assert_eq!(advisory["advisory"], true, "{body}");
+    assert_eq!(advisory_plugin["defaultVersion"], "1.0.0", "{body}");
+
+    let unknown_plugin = plugin_named(&body, "declared-satisfied-unknown");
+    let unknown = &version_named(unknown_plugin, "1.0.0")["compatibility"];
+    assert_eq!(unknown["status"], "unknown", "{body}");
+    assert!(unknown["compatible"].is_null(), "{body}");
+    assert_eq!(unknown["blocking"], false, "{body}");
+    assert_eq!(unknown["advisory"], true, "{body}");
+    assert_eq!(unknown_plugin["defaultVersion"], "1.0.0", "{body}");
+
+    // Preview stays 200 and carries the same computed compatibility verdict.
+    let (status, preview) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({
+            "url": index_url,
+            "name": "declared-blocked",
+            "version": "1.0.0"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["compatibility"], *blocked, "{preview}");
+    assert_eq!(preview["hostCapabilities"]["schema"], 1, "{preview}");
+
+    // Without force the declared capability block refuses the install with
+    // the existing 400 error shape and the generated reason.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "declared-blocked",
+            "version": "1.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let error = body["error"].as_str().expect("error");
+    assert!(error.contains("declared-blocked@1.0.0"), "{body}");
+    assert!(error.contains("is not compatible with dshr"), "{body}");
+    assert!(error.contains("connection"), "{body}");
+
+    // force:true bypasses the capability block and reaches the installer. In
+    // this integration test the installer child exits nonzero (as in the
+    // existing force test), which proves the gate did not return 400.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "declared-blocked",
+            "version": "1.0.0",
+            "confirm": true,
+            "force": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+
+    // Advisory engines.dsh is not a capability block: an install without
+    // force reaches the installer instead of returning 400.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "declared-advisory",
+            "version": "1.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+}
+
+#[tokio::test]
+async fn malformed_capability_declaration_is_not_a_market_block() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    allow_insecure_indexes(dir.path());
+    let index_url = serve_index(malformed_capabilities_index());
+    let app = router(state(dir.path()));
+    let (status, body) = call(
+        &app,
+        "PUT",
+        "/v1/plugins/market/indexes",
+        Some(json!({"indexes": [index_url]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // The format-1 index accepts the unknown `capabilities` field and does not
+    // reject malformed/future declarations; they are simply not requirements.
+    let (status, body) = search(&app, &index_url, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let plugin = plugin_named(&body, "malformed-capabilities");
+    assert_eq!(plugin["defaultVersion"], "2.0.0", "{body}");
+    for version in ["1.0.0", "2.0.0"] {
+        let compatibility = &version_named(plugin, version)["compatibility"];
+        assert_eq!(compatibility["status"], "unknown", "{version}: {body}");
+        assert!(compatibility["compatible"].is_null(), "{version}: {body}");
+        assert_eq!(compatibility["blocking"], false, "{version}: {body}");
+        assert_eq!(compatibility["advisory"], true, "{version}: {body}");
+        assert!(compatibility.get("missing").is_none(), "{version}: {body}");
+    }
+
+    let (status, preview) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/preview",
+        Some(json!({
+            "url": index_url,
+            "name": "malformed-capabilities",
+            "version": "2.0.0"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["compatibility"]["status"], "unknown", "{preview}");
+    assert!(
+        preview["compatibility"]["compatible"].is_null(),
+        "{preview}"
+    );
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/v1/plugins/market/install",
+        Some(json!({
+            "url": index_url,
+            "name": "malformed-capabilities",
+            "version": "2.0.0",
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(body["code"], "market.install_failed", "{body}");
+}
+
+#[tokio::test]
 async fn unknown_without_engines_is_not_compatible() {
     let dir = tempfile::tempdir().expect("tempdir");
     allow_insecure_indexes(dir.path());
@@ -1300,7 +1711,7 @@ async fn failed_install_returns_an_honest_error_with_output() {
 /// engines.dsh mismatch is not refused: with confirmation it reaches the
 /// installer (only a capability block refuses without `force`).
 #[tokio::test]
-async fn install_requires_confirmation_and_rejects_incompatible_versions() {
+async fn install_requires_confirmation_and_treats_incompatible_versions_as_advisory() {
     let dir = tempfile::tempdir().expect("tempdir");
     allow_insecure_indexes(dir.path());
     let (index_url, _hits) = serve_scripted_index(vec![(200, sorting_index())]);

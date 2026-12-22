@@ -31,6 +31,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::errors;
+use crate::host_capabilities::{
+    CapabilityBlock, Requirement, evaluate, manifest, range_allows_exact,
+    requirements_from_declaration,
+};
 use crate::{AppState, authorize, authorize_service};
 
 /// A successful index payload may be reused for five minutes.
@@ -1471,18 +1475,6 @@ fn compatibility_map(
     out
 }
 
-/// Whether the exact DSH API version `profile` lies inside `range`. The
-/// overlap check is purely ordered (like DSH's `includePrerelease: true`), not
-/// node-semver's prerelease gating in `satisfies`. `Range::intersect` in
-/// node-semver 2.2.0 reports a non-empty intersection for exclusive prerelease
-/// bounds such as `<0.3.0-rc.4`, so `allows_any` confirms a real overlap.
-fn range_intersects_profile(range: &NodeRange, profile_version: &str) -> bool {
-    let Ok(exact) = NodeRange::parse(profile_version) else {
-        return false;
-    };
-    range.intersect(&exact).is_some() && range.allows_any(&exact)
-}
-
 fn compatibility_of(version: &Map<String, Value>) -> Value {
     let range = version
         .get("engines")
@@ -1492,16 +1484,13 @@ fn compatibility_of(version: &Map<String, Value>) -> Value {
     let Some(range) = range else {
         return Value::Object(compatibility_map("unknown", Value::Null, false, true));
     };
-    let parsed = if range.trim().is_empty() {
+    let matched = if range.trim().is_empty() {
         None
     } else {
-        NodeRange::parse(range).ok()
-    };
-    let matched = parsed.as_ref().and_then(|range| {
         dsh_api_profiles()
             .iter()
-            .find(|profile| range_intersects_profile(range, &profile.version))
-    });
+            .find(|profile| range_allows_exact(range, &profile.version))
+    };
     match matched {
         Some(profile) => {
             let mut out = compatibility_map("declared-compatible", Value::Bool(true), false, false);
@@ -1517,41 +1506,77 @@ fn compatibility_of(version: &Map<String, Value>) -> Value {
     }
 }
 
-struct HostServiceBlock {
+struct LegacyHostOverlay {
+    name: &'static str,
+    requirements: &'static [(&'static str, &'static str)],
     reason: &'static str,
-    missing: &'static [&'static str],
     owner: &'static str,
+}
+
+/// Migration overlay for packages whose manifest does not yet declare
+/// `dsh.capabilities`. Its requirements flow through the same host-capability
+/// evaluation as explicit declarations, so the block disappears automatically
+/// once the host advertises the listed contracts.
+const LEGACY_HOST_OVERLAYS: &[LegacyHostOverlay] = &[LegacyHostOverlay {
+    name: "@nanmicoder/dsh-agent-teams",
+    requirements: &[("connection", ">=1.0.0"), ("subagents", ">=1.0.0")],
+    reason: "requires the full DSH host-service set (connection and the complete subagent contract), which dshr does not provide (C-full boundary; see docs/COMPATIBILITY.md)",
+    owner: "dshr-host",
+}];
+
+fn legacy_host_overlay(name: &str) -> Option<&'static LegacyHostOverlay> {
+    LEGACY_HOST_OVERLAYS
+        .iter()
+        .find(|overlay| overlay.name == name)
+}
+
+fn legacy_requirements(name: &str) -> Vec<Requirement> {
+    legacy_host_overlay(name)
+        .map(|overlay| {
+            overlay
+                .requirements
+                .iter()
+                .map(|(id, range)| Requirement {
+                    id: (*id).to_owned(),
+                    range: (*range).to_owned(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn capability_blocked(block: CapabilityBlock) -> Value {
+    let mut out = compatibility_map("capability-blocked", Value::Bool(false), true, false);
+    out.insert("reason".to_owned(), json!(block.reason));
+    out.insert("missing".to_owned(), json!(block.missing));
+    out.insert("owner".to_owned(), json!(block.owner));
+    Value::Object(out)
 }
 
 /// Marketplace compatibility from `engines.dsh` is advisory: it only declares
 /// the DSH API the plugin expects. Real blockers are known missing host
-/// capabilities. Documented C-full boundaries (docs/COMPATIBILITY.md) are
-/// reported as `capability-blocked` with the missing capabilities and owner.
-fn host_service_incompatibility(name: &str) -> Option<HostServiceBlock> {
-    match name {
-        "@nanmicoder/dsh-agent-teams" => Some(HostServiceBlock {
-            reason: "requires the full DSH host-service set (connection and the complete subagent contract), which dshr does not provide (C-full boundary; see docs/COMPATIBILITY.md)",
-            missing: &["connection", "subagents"],
-            owner: "dshr-host",
-        }),
-        _ => None,
-    }
-}
-
-fn capability_blocked(reason: &str, missing: Value, owner: &str) -> Value {
-    let mut out = compatibility_map("capability-blocked", Value::Bool(false), true, false);
-    out.insert("reason".to_owned(), json!(reason));
-    out.insert("missing".to_owned(), missing);
-    out.insert("owner".to_owned(), json!(owner));
-    Value::Object(out)
-}
-
+/// capabilities: curated official verdicts, explicit `dsh.capabilities`
+/// requirements and the legacy package overlay all use the same
+/// `capability-blocked` payload.
 fn compatibility_for_plugin(name: &str, version: &Map<String, Value>) -> Value {
-    if let Some(block) = host_service_incompatibility(name) {
-        return capability_blocked(block.reason, json!(block.missing), block.owner);
-    }
     if let Some(block) = crate::plugin_control::official_block(name) {
-        return capability_blocked(&block.reason, json!(block.missing), &block.owner);
+        return capability_blocked(block);
+    }
+    let declared = requirements_from_declaration(version.get("capabilities"));
+    let legacy = legacy_host_overlay(name);
+    let legacy_reqs = legacy_requirements(name);
+    let mut requirements = declared;
+    requirements.extend(legacy_reqs.iter().cloned());
+    if let Some(mut block) = evaluate(&requirements) {
+        // The legacy overlay owns the reason/owner whenever its requirements
+        // contribute a missing capability; otherwise the declaration does.
+        if let Some(overlay) = legacy
+            && evaluate(&legacy_reqs).is_some()
+        {
+            block.reason = overlay.reason.to_owned();
+            block.owner = overlay.owner.to_owned();
+        }
+        return capability_blocked(block);
     }
     compatibility_of(version)
 }
@@ -2340,6 +2365,7 @@ pub(crate) async fn search_index(
         "title": localized_text(root.get("title")).unwrap_or_default(),
         "description": localized_text(root.get("description")).unwrap_or_default(),
         "dshrVersion": product_version(),
+        "hostCapabilities": manifest(),
         "metadata": index_metadata(root),
         "total": total,
         "offset": offset,
@@ -2498,6 +2524,7 @@ fn preview_payload(url: &str, name: &str, target: &ResolvedMarketVersion) -> Val
         "name": name,
         "version": target.version,
         "dshrVersion": product_version(),
+        "hostCapabilities": manifest(),
         "source": target.source,
         "spec": target.spec,
         "npm_spec": target.npm_spec,
@@ -3587,6 +3614,273 @@ mod tests {
             compatibility_for_plugin("@deepseek-ai/dsh-experimental-badge-skill-bundle", &version);
         assert_eq!(compatible["status"], "declared-compatible");
         assert_eq!(compatible["blocking"], false);
+    }
+
+    fn declared_version(
+        engines: Option<&str>,
+        requires: Value,
+        version_id: &str,
+    ) -> Map<String, Value> {
+        let mut version = market_version(engines, version_id);
+        version.insert(
+            "capabilities".to_owned(),
+            json!({"schema": 1, "requires": requires}),
+        );
+        version
+    }
+
+    #[test]
+    fn declared_capability_requirements_drive_compatibility() {
+        let satisfied = declared_version(
+            Some(">=0.3.0-rc.1"),
+            json!([{"id": "host.http-routes", "range": ">=1.0.0"}]),
+            "1.0.0",
+        );
+        let compatible = compatibility_for_plugin("declared-plugin", &satisfied);
+        assert_eq!(compatible["status"], "declared-compatible", "{compatible}");
+        assert_eq!(compatible["compatible"], true, "{compatible}");
+        assert_eq!(compatible["blocking"], false, "{compatible}");
+        assert_eq!(compatible["advisory"], false, "{compatible}");
+        assert_eq!(compatible["matchedProfile"], "0.3.0-rc.4", "{compatible}");
+        assert!(compatible.get("missing").is_none(), "{compatible}");
+        assert!(capability_gate_error("declared-plugin", "1.0.0", &compatible, false).is_none());
+
+        // Satisfied requirements do not turn a missing engines.dsh into
+        // compatibility: the engines verdict still applies (unknown here).
+        let unknown = declared_version(
+            None,
+            json!([{"id": "host.http-routes", "range": ">=1.0.0"}]),
+            "1.0.0",
+        );
+        let compatibility = compatibility_for_plugin("declared-plugin", &unknown);
+        assert_eq!(compatibility["status"], "unknown", "{compatibility}");
+        assert!(compatibility["compatible"].is_null(), "{compatibility}");
+        assert_eq!(compatibility["blocking"], false, "{compatibility}");
+        assert_eq!(compatibility["advisory"], true, "{compatibility}");
+
+        // A valid requirement on a capability the host does not advertise is
+        // a known missing capability, not unknown.
+        let missing = declared_version(
+            Some(">=0.3.0-rc.1"),
+            json!([
+                {"id": "connection", "range": ">=1.0.0"},
+                {"id": "host.http-routes", "range": ">=1.0.0"}
+            ]),
+            "1.0.0",
+        );
+        let blocked = compatibility_for_plugin("declared-plugin", &missing);
+        assert_eq!(blocked["status"], "capability-blocked", "{blocked}");
+        assert_eq!(blocked["compatible"], false, "{blocked}");
+        assert_eq!(blocked["blocking"], true, "{blocked}");
+        assert_eq!(blocked["advisory"], false, "{blocked}");
+        assert_eq!(blocked["missing"], json!(["connection"]), "{blocked}");
+        assert_eq!(blocked["owner"], "dshr-host", "{blocked}");
+        assert_eq!(blocked["runtimeVersion"], "0.3.0-rc.4", "{blocked}");
+        assert_eq!(blocked["apiProfiles"], json!(["0.3.0-rc.4"]), "{blocked}");
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("connection")
+                    && reason.contains("does not advertise it")),
+            "{blocked}"
+        );
+        for absent in ["requirements", "matchedProfile", "exempted"] {
+            assert!(blocked.get(absent).is_none(), "{absent}: {blocked}");
+        }
+        assert_eq!(default_version("declared-plugin", &[missing]), None);
+        let error =
+            capability_gate_error("declared-plugin", "1.0.0", &blocked, false).expect("refused");
+        assert!(error.contains("declared-plugin@1.0.0"), "{error}");
+        assert!(error.contains("is not compatible with dshr"), "{error}");
+        assert!(error.contains("connection"), "{error}");
+        assert_eq!(
+            capability_gate_error("declared-plugin", "1.0.0", &blocked, true),
+            None
+        );
+        assert!(install_was_forced(&blocked, true));
+        assert!(!install_was_forced(&blocked, false));
+
+        // A version mismatch is also a known block, with the host's provided
+        // version and the requested range in the generated reason.
+        let mismatched = declared_version(
+            Some(">=0.3.0-rc.1"),
+            json!([{"id": "host.http-routes", "range": ">=2.0.0"}]),
+            "2.0.0",
+        );
+        let blocked = compatibility_for_plugin("declared-plugin", &mismatched);
+        assert_eq!(blocked["status"], "capability-blocked", "{blocked}");
+        assert_eq!(blocked["blocking"], true, "{blocked}");
+        assert_eq!(blocked["missing"], json!(["host.http-routes"]), "{blocked}");
+        assert_eq!(blocked["owner"], "dshr-host", "{blocked}");
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains(">=2.0.0") && reason.contains("1.0.0")),
+            "{blocked}"
+        );
+        let satisfied_other = declared_version(
+            Some(">=0.3.0-rc.1"),
+            json!([{"id": "host.http-routes", "range": ">=1.0.0"}]),
+            "1.5.0",
+        );
+        assert_eq!(
+            default_version("declared-plugin", &[mismatched, satisfied_other]).as_deref(),
+            Some("1.5.0")
+        );
+
+        // engines.dsh stays advisory even with declared requirements and an
+        // unrelated mismatch never requires force.
+        let advisory = declared_version(
+            Some(">=9.0.0"),
+            json!([{"id": "host.http-routes", "range": ">=1.0.0"}]),
+            "3.0.0",
+        );
+        let compatibility = compatibility_for_plugin("declared-plugin", &advisory);
+        assert_eq!(
+            compatibility["status"], "advisory-mismatch",
+            "{compatibility}"
+        );
+        assert_eq!(compatibility["blocking"], false, "{compatibility}");
+        assert_eq!(compatibility["advisory"], true, "{compatibility}");
+        assert!(capability_gate_error("declared-plugin", "3.0.0", &compatibility, false).is_none());
+        assert!(!install_was_forced(&compatibility, true));
+        assert_eq!(
+            default_version("declared-plugin", &[advisory]).as_deref(),
+            Some("3.0.0")
+        );
+    }
+
+    #[test]
+    fn malformed_capability_declaration_preserves_engines_verdict() {
+        let declarations = [
+            json!({"schema": 2, "requires": [{"id": "connection", "range": ">=1.0.0"}]}),
+            json!({"requires": [{"id": "connection", "range": ">=1.0.0"}]}),
+            json!({"schema": 1, "requires": {"id": "connection", "range": ">=1.0.0"}}),
+            json!({"schema": 1, "requires": [
+                {"id": "Bad Id", "range": ">=1.0.0"},
+                {"id": "connection", "range": "not a range"},
+                {"id": "connection", "range": "workspace:^1.0.0"}
+            ]}),
+            json!("garbage"),
+            json!(null),
+        ];
+        for capabilities in declarations {
+            for (engines, expected_status, compatible) in [
+                (Some(">=0.3.0-rc.1"), "declared-compatible", json!(true)),
+                (None, "unknown", Value::Null),
+                (Some(">=9.0.0"), "advisory-mismatch", json!(false)),
+            ] {
+                let mut version = market_version(engines, "1.0.0");
+                version.insert("capabilities".to_owned(), capabilities.clone());
+                let compatibility = compatibility_for_plugin("declared-plugin", &version);
+                assert_eq!(
+                    compatibility["status"], expected_status,
+                    "{capabilities}: {compatibility}"
+                );
+                assert_eq!(
+                    compatibility["compatible"], compatible,
+                    "{capabilities}: {compatibility}"
+                );
+                assert_eq!(
+                    compatibility["blocking"], false,
+                    "{capabilities}: {compatibility}"
+                );
+                assert!(
+                    compatibility.get("missing").is_none(),
+                    "{capabilities}: {compatibility}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn official_verdict_wins_over_declared_capabilities() {
+        let mut version = market_version(Some(">=0.3.0-rc.1"), "1.0.0");
+        version.insert(
+            "capabilities".to_owned(),
+            json!({"schema": 1, "requires": [{"id": "host.http-routes", "range": ">=1.0.0"}]}),
+        );
+        let blocked = compatibility_for_plugin("@deepseek-ai/dsh-cua-bundle", &version);
+        assert_eq!(blocked["status"], "capability-blocked");
+        assert_eq!(blocked["blocking"], true);
+        assert_eq!(blocked["owner"], "dshr-runtime");
+        assert!(
+            blocked["missing"]
+                .as_array()
+                .is_some_and(|missing| missing.iter().any(|id| id == "native-computer-use"))
+        );
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("computer-use"))
+        );
+    }
+
+    #[test]
+    fn legacy_overlay_flows_through_declared_capability_evaluation() {
+        let none = market_version(Some(">=0.3.0-rc.1"), "1.0.0");
+        let blocked = compatibility_for_plugin("@nanmicoder/dsh-agent-teams", &none);
+        assert_eq!(blocked["status"], "capability-blocked");
+        assert_eq!(blocked["missing"], json!(["connection", "subagents"]));
+        assert_eq!(blocked["owner"], "dshr-host");
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("C-full boundary"))
+        );
+
+        // A satisfied explicit requirement adds nothing to missing; the legacy
+        // requirements still drive the block with the overlay reason.
+        let with_satisfied = declared_version(
+            Some(">=0.3.0-rc.1"),
+            json!([{"id": "host.http-routes", "range": ">=1.0.0"}]),
+            "1.0.0",
+        );
+        let blocked = compatibility_for_plugin("@nanmicoder/dsh-agent-teams", &with_satisfied);
+        assert_eq!(blocked["missing"], json!(["connection", "subagents"]));
+        assert_eq!(blocked["owner"], "dshr-host");
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("C-full boundary"))
+        );
+
+        // Explicit requirements come first in missing; the legacy overlay owns
+        // reason/owner whenever it contributes a missing capability.
+        let with_extra = declared_version(
+            Some(">=0.3.0-rc.1"),
+            json!([{"id": "host.http-routes", "range": ">=2.0.0"}]),
+            "1.0.0",
+        );
+        let blocked = compatibility_for_plugin("@nanmicoder/dsh-agent-teams", &with_extra);
+        assert_eq!(
+            blocked["missing"],
+            json!(["host.http-routes", "connection", "subagents"])
+        );
+        assert_eq!(blocked["owner"], "dshr-host");
+        assert!(
+            blocked["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("C-full boundary"))
+        );
+
+        // The same explicit requirement on an ordinary plugin uses the
+        // generated declaration reason, not the legacy text.
+        let declared_only = compatibility_for_plugin("declared-plugin", &with_extra);
+        assert_eq!(declared_only["missing"], json!(["host.http-routes"]));
+        assert!(declared_only["reason"].as_str().is_some_and(|reason| {
+            reason.contains("does not advertise") || reason.contains(">=2.0.0")
+        }));
+    }
+
+    #[test]
+    fn capability_provided_versions_do_not_follow_product_or_api_profile_versions() {
+        let product = product_version();
+        let profile = primary_api_profile();
+        for capability in crate::host_capabilities::PROVIDED {
+            assert_ne!(capability.version, product);
+            assert_ne!(capability.version, profile.version);
+        }
     }
 
     #[test]

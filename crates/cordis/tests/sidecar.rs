@@ -1475,6 +1475,93 @@ export default {
     assert_eq!(value["defaultModel"], json!(null));
 }
 
+/// Capability contract v1 handshake: the sidecar exposes a read-only
+/// `hostCapabilities` service. Without a host bridge it honestly advertises an
+/// empty provided set instead of throwing or claiming capabilities.
+#[tokio::test]
+async fn sidecar_exposes_host_capabilities_service() {
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("node is not installed; skipping Cordis sidecar test");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("plugin.mjs"),
+        r#"
+export default {
+  apply(ctx) {
+    let injectedCount = 0;
+    let injectedShape = null;
+    ctx.inject(["hostCapabilities"], (injectedCtx) => {
+      injectedCount += 1;
+      injectedShape = injectedCtx.get("hostCapabilities").snapshot();
+    });
+    ctx.tool({
+      name: "capabilities",
+      description: "host capabilities handshake",
+      handler: () => {
+        const service = ctx.get("hostCapabilities");
+        return JSON.stringify({
+          viaGet: service.snapshot(),
+          injectedCount,
+          injectedShape,
+          sameProperty: ctx.hostCapabilities === service,
+          unsupported: "hostCapabilities" in ctx.dshr.unsupportedServices,
+          hasUpdate: "update" in service,
+        });
+      },
+    });
+  },
+};
+"#,
+    )
+    .expect("plugin");
+
+    let connection = connect(
+        CordisPluginSpec {
+            name: "capabilities".into(),
+            entry: "plugin.mjs".into(),
+            root: dir.path().to_path_buf(),
+            env: Default::default(),
+            grants: dshr_config::CordisGrants::default(),
+            sandbox: dshr_cordis::CordisSandbox::Unconfined,
+            startup_timeout_secs: dshr_cordis::DEFAULT_STARTUP_TIMEOUT_SECS,
+        },
+        dir.path(),
+    )
+    .await
+    .expect("connect");
+    let tool = connection
+        .tools
+        .iter()
+        .find(|tool| tool.name() == "cordis__capabilities__capabilities")
+        .expect("capabilities tool");
+    let ctx = ToolCtx {
+        cwd: dir.path().to_path_buf(),
+        session_id: SessionId::new(),
+        output_limit: 10_000,
+        spill_dir: dir.path().join("spills"),
+        cancel: CancellationToken::new(),
+        prompt: None,
+    };
+    let content = tool.execute(&ctx, json!({})).await.expect("call").content;
+    let value: serde_json::Value = serde_json::from_str(&content).expect("json");
+    assert_eq!(
+        value["viaGet"],
+        json!({"schema": 1, "host": "dshr", "provided": []}),
+        "{value}"
+    );
+    assert_eq!(value["injectedCount"], json!(1), "{value}");
+    assert_eq!(value["injectedShape"], value["viaGet"], "{value}");
+    assert_eq!(value["sameProperty"], json!(true), "{value}");
+    assert_eq!(value["unsupported"], json!(false), "{value}");
+    assert_eq!(value["hasUpdate"], json!(false), "{value}");
+}
+
 /// A plugin registers a skill provider; the host reads candidates through the
 /// `__dshr_skills` control tool and loads one body on demand (ADR-050).
 #[tokio::test]

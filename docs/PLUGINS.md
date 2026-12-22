@@ -453,6 +453,64 @@ Git-индексы: адрес задаётся как `git+https://github.com/o
 
 Поиск и сортировки: `GET /v1/plugins/market/index` принимает `text` (или `q`), `category`, `labels` (через запятую, все должны совпасть; `label` — алиас одного), `sort` (`index` по умолчанию, `relevance`, `published` по максимальному `publishTimestamp`, объявленный id из `sortKeys` или `key:<id>`) и `direction` (`asc`/`desc`; по умолчанию для `published` — `desc`, для ключа — его объявленный `order`). Неизвестный id категории/метки не даёт совпадений, записи без значения sortKey идут последними в обоих направлениях, связи разрешаются исходным порядком индекса. `limit` — 1..100 (иначе `400`), `offset` — сдвиг; ответ содержит `total`, `offset`, `limit`, `nextOffset`, `dshrVersion` (версия продукта dshr) и нормализованные `metadata.categories/labels/sortKeys` в форме записей `{id: {title, order?}}`. Каждая версия в ответе несёт `install: {spec, registry?}` и `compatibility` со статусом `declared-compatible | advisory-mismatch | unknown | capability-blocked` и полями `compatible` (`true` только для declared-compatible, `null` только для unknown), `blocking` (`true` только для capability-blocked — авторитетный признак запрета), `advisory` (`true` для advisory-mismatch и unknown), `runtimeVersion` (DSH API-профиль, не версия продукта — сейчас `0.3.0-rc.4`), `apiProfiles: ["0.3.0-rc.4"]`; у declared-compatible есть `matchedProfile`, у advisory-mismatch — `requirements: {"engines.dsh": range}` и `exempted: false`, у capability-blocked — `reason`, `missing`, `owner`. Проверка `engines.dsh` — пересечение диапазона с DSH API-профилями из `crates/server/assets/vendor/dsh-api-profiles.json` (профиль `0.3.0-rc.4` из vendor reference; prerelease-семантика как у DSH `includePrerelease: true`); версия продукта dshr в проверке не участвует и отдаётся отдельным top-level полем `dshrVersion` (в ответах index/preview/install). `defaultVersion` — старшая стабильная версия с `blocking != true` (advisory/unknown допустимы), иначе старшая не-заблокированная prerelease, иначе `null`. `preview` показывает `compatibility`/`engines` и возвращает `200` и для capability-blocked; `install` отказывает с `400` только при `blocking: true` без `force: true` (`{name}@{version} is not compatible with dshr: {reason}`); несовпадение `engines.dsh` — предупреждение и не блокирует установку. Установить можно любую указанную в индексе версию (`version` в теле запроса).
 
+### Host capabilities v1
+
+Совместимость плагина с хостом задаётся версионированными capability-контрактами,
+отдельными от версии продукта dshr и от DSH API-профилей. Автор объявляет
+требования в `package.json` → `dsh.capabilities`, например
+`{"schema": 1, "requires": [{"id": "host.http-routes", "range": ">=1.0.0"}]}`;
+публикатор индекса копирует тот же блок в `versions[].capabilities` (в v1 гейт
+Market читает только копию из индекса, tarball/manifest не скачиваются). Валидация
+format-1 индекса по-прежнему игнорирует неизвестные поля и не отвергает новый
+блок; правила его разбора лояльны: `schema` обязателен и равен целому `1`,
+`requires` — массив объектов с непустыми `id` (нижний регистр `a-z0-9`, затем
+`a-z0-9._-`) и `range` (node-semver без `workspace:`), неизвестные ключи
+игнорируются. Декларация с отсутствующим/будущим `schema`, не-массивным `requires`
+или невалидным элементом не блокирует: валидные соседние элементы действуют,
+повторы `id` требуют выполнения всех диапазонов. Отсутствие `capabilities` или
+`null` — явных требований нет.
+
+Хост рекламирует закрытый набор `provided` в handshake
+`{schema: 1, host: "dshr", provided: [{id, version, owner}]}`: `host.http-routes`,
+`host.config-forms`, `host.sessions-snapshot`, `host.session-projections`,
+`host.plugin-manager` (все `1.0.0`, owner `dshr-host`). Top-level
+`hostCapabilities` возвращается в `GET /v1/plugins/market/index` и
+`POST /v1/plugins/market/preview`, а также в `GET /v1/internal/host-info`; форма
+install не расширяется. Sidecar копирует поле из host-info (без моста или на
+старом сервере — `{schema: 1, host: "dshr", provided: []}`) и публикует read-only
+сервис `hostCapabilities`: `ctx.get('hostCapabilities').snapshot()` и
+`ctx.inject(['hostCapabilities'], ...)`. Это только реклама возможностей; решение
+о блокировке установки принимает сервер/Market, а не sidecar.
+
+Вердикт `compatibility`: (1) курируемый official-блок (O) авторитетен в v1;
+(2) явные требования D и legacy-overlay по имени пакета L объединяются; (3) каждое
+требование сверяется с `provided` — неизвестный id или несовпадение диапазона с
+точной версией capability даёт `capability-blocked` (`blocking: true`,
+`compatible: false`, `advisory: false`, `reason`, `missing`, `owner`), причём
+`missing` дедуплицирован в порядке D→L; (4) если все требования выполнены,
+возвращается обычный вердикт `engines.dsh` (`declared-compatible`,
+`advisory-mismatch` или `unknown`). Для L reason/owner берутся из записи overlay
+дословно; для D reason генерируется (`requires host capability <id>; dshr does not
+advertise it` или `requires host capability <id> <range>; dshr advertises
+<version>`), owner — из реестра известных пробелов с fallback `dshr-host`.
+«Неизвестно» (нет декларации, нет `engines.dsh`, битая/будущая декларация,
+невалидный диапазон) никогда не блокирует; валидное требование к нерекламируемой
+capability — это missing, а не unknown. `force: true` обходит только
+capability-блок (и только тогда успешный install возвращает `forced: true`); на
+advisory/unknown/declared он no-op. Версии capability (`1.0.0`) не сравниваются с
+`dshrVersion` или `runtimeVersion`.
+
+Обратная совместимость: плагины без деклараций (включая 11 conformance-фикстур)
+получают прежний вердикт; legacy-список `host_service_incompatibility` заменён
+таблицей overlay (`connection`, `subagents` → `>=1.0.0`), поэтому существующий
+блок `@nanmicoder/dsh-agent-teams` сохраняет `missing/owner/reason`, но снимется
+автоматически, когда хост начнёт рекламировать эти capability. Official-каталог
+остаётся курируемым; его `reason/missing/owner` и ответы установки не изменились.
+Leptos и React shell уже блокируют по `blocking===true`/`capability-blocked` и
+показывают reason/missing/owner, поэтому новых i18n-строк и изменений UI для v1 не
+требуется. Механика — `crates/server/src/host_capabilities.rs` и
+`compatibility_for_plugin` в `crates/server/src/plugin_index.rs`.
+
 Ограничения: индекс скачивается по https:// (http:// — только при `allow_insecure_market_indexes`) без редиректов, до 16 MiB, с кэшем 5 минут; поддерживаются npm-версии (`<name>@<version>`) и git-версии (`git+https://…git#<commit>[&path:/…]`): DSH-спецификация с `&path:/dir` переводится в синтаксис `git+…git#<commit>::path:dir` и ставится собственным резолвером (git-checkout по коммиту, кэш, lock); для git-установки в системе нужен `git` (без `npm`). Официального индекса DeepSeek не существует — DSH его не поставляет; по умолчанию используется публичный DSH.SO-индекс (сторонний каталог, можно удалить/заменить в `plugins.market_indexes`); добавляйте только доверенные format-1 индексы и проверяйте источник в подтверждении установки.
 
 ## Официальные bundles и рекомендации DSH

@@ -15,6 +15,7 @@ mod chat_import;
 mod config_forms;
 mod errors;
 mod fs_api;
+mod host_capabilities;
 mod host_info;
 mod host_jobs;
 mod host_llm;

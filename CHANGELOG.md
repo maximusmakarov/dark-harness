@@ -26,6 +26,80 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Кнопка Stop агента, web-e2e и страховка DSH API-профилей (2026-12-22)
+
+- Официальный React shell (`/` и desktop) теперь публикует живой `running` в
+  Session-контроллер: кнопка композера становится квадратным Stop при running
+  с пустым черновиком; при непустом черновике/вложениях и вне отправки рядом
+  появляется отдельная Stop-кнопка (`data-dshr-composer-stop`), а во время
+  отправки используется вендоренная interruptible Stop без дубля. Обе
+  локализованы (`input.stop`: ru/en), доступны с клавиатуры и вызывают
+  существующий `POST /v1/sessions/{id}/cancel`; частичный ответ и черновик
+  сохраняются, после отмены можно отправить новый ход. Double-Escape работает
+  через вендоренный `installStopShortcut` (`observeFixedInput`/`stopSequenceMs`),
+  игнорируя модалки, терминал и approval-клавиши. `loadTranscript` во время
+  live-окна сверяет свежий detail с числом терминальных `turn_results` и при
+  завершённом/не-running ходе закрывает live-окно и применяет транскрипт,
+  поэтому быстрый ход, финишировавший до подписки EventSource, не застревает.
+- Leptos `/legacy` показывает ту же квадратную Stop-кнопку (`composer-stop`)
+  только во время активного хода; в idle она скрыта, локализованные
+  `aria-label`/tooltip (`stop_generating`: ru/en) и черновик сохранены.
+- `scripts/web-e2e.py`: добавлены живые проверки Stop в React и `/legacy`
+  (running → видима, aria-label/локализация en/ru, квадратный глиф, фокус,
+  клик/двойной Escape → `/cancel` и `turn_end(cancelled)`, idle → скрыта,
+  частичный ответ и черновик сохранены, новый ход после cancel), плюс
+  slow-stream режим тестового провайдера. В локальном nested agent sandbox
+  Cordis sidecar фикстуры явно получает `sandbox.mode: danger-full-access`
+  (обычный терминал/CI сохраняют confined default). Полный
+  `DSHR_REQUIRE_LIVE=1 python3 scripts/web-e2e.py --binary target/debug/dshr`:
+  524/524 проверки; искусственная задержка POST `/turns` в harness удалена.
+- Устаревший тест переименован в
+  `install_requires_confirmation_and_treats_incompatible_versions_as_advisory`;
+  ссылки в актуальных `docs/testing/test-cases*.md` обновлены.
+- Добавлен `crates/server/tests/api_profiles.rs`: schema 1, непустые
+  `profiles`, уникальные id/version и совпадение primary-профиля с
+  `reference` (`version`/`repository`/`tag`/`commit`) в `decisions.json`;
+  правило добавления нового DSH API-профиля описано в
+  `docs/COMPATIBILITY*.md`. Runtime-семантика `engines.dsh`/capability не
+  менялась.
+
+### Host capability contract v1 (2026-12-22)
+
+- Добавлен `crates/server/src/host_capabilities.rs`: закрытый реестр
+  `provided` (`host.http-routes`, `host.config-forms`,
+  `host.sessions-snapshot`, `host.session-projections`,
+  `host.plugin-manager`; все `1.0.0`, owner `dshr-host`), handshake
+  `{schema:1, host:"dshr", provided:[{id,version,owner}]}` и лояльный разбор
+  декларации `versions[].capabilities` (`schema:1`,
+  `requires:[{id,range}]`; неизвестные ключи игнорируются, невалидные
+  элементы пропускаются, будущая/битая схема не блокирует). Версии
+  capability не сравниваются с `dshrVersion` или DSH API-профилем.
+- `compatibility_for_plugin` вычисляет capability-блок из явных требований
+  D и legacy-overlay L через общий `evaluate`: отсутствующий id или
+  несовпадение диапазона с версией `provided` даёт `capability-blocked` с
+  `reason`/`missing`/`owner` (missing дедуплицирован в порядке D→L),
+  удовлетворённые требования возвращают прежний вердикт `engines.dsh`
+  (advisory/unknown не блокируют). `force:true` снимает только такой блок;
+  официальный курируемый вердикт в v1 остаётся авторитетным.
+- Статический `host_service_incompatibility`/`HostServiceBlock` заменён
+  таблицей `LEGACY_HOST_OVERLAYS`; `connection`/`subagents` для
+  `@nanmicoder/dsh-agent-teams` дают прежние `reason`/`missing`/`owner`, но
+  блок снимется автоматически, когда хост начнёт их рекламировать.
+  Official-блок использует общий `CapabilityBlock`; добавлен инвариант-тест
+  «ни один missing официального каталога не рекламируется».
+- `hostCapabilities` добавлен top-level в `GET /v1/plugins/market/index`,
+  `POST /v1/plugins/market/preview` и `GET /v1/internal/host-info`; форма
+  install не расширена. Cordis sidecar копирует handshake из host-info
+  (дефолт без моста — `{schema:1, host:"dshr", provided:[]}`) и публикует
+  read-only сервис `hostCapabilities` (`snapshot()`, `ctx.inject`).
+- Обновлены OpenAPI-описания, RU/EN `PLUGINS`, `COMPATIBILITY`, `API`,
+  `docs/testing/test-cases` и CHANGELOG; Leptos/React/i18n уже показывают
+  capability-block (reason/missing/owner/force) без изменений, новых строк
+  нет. Добавлены unit/integration/live/sidecar-тесты на provided/missing,
+  диапазоны версий, unknown/битые декларации, обратную совместимость,
+  payload и force-обход; существующие проверки не ослаблены. Продуктовая
+  версия, `Cargo.toml`/`Cargo.lock` и API-профили не менялись.
+
 ### Плагины: DSH API-профиль вместо версии продукта в engines.dsh (2026-12-21)
 
 - `engines.dsh` больше не сравнивается с версией продукта dshr

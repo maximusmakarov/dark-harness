@@ -4778,6 +4778,11 @@
       })
       .catch(function () {});
 
+    // The journal's terminal turn count when the last non-live transcript was
+    // applied. A live window is rebuilt from the detail only once this count
+    // grows: the reply can finish before the EventSource subscription is
+    // registered, so its terminal broadcast may never reach the shell.
+    var terminalTurnCounts = {};
     function loadTranscript(sessionId) {
       if (!sessionId) return Promise.resolve();
       return fetch("/v1/sessions/" + encodeURIComponent(sessionId), {
@@ -4788,10 +4793,51 @@
           return detail.json();
         })
         .then(function (detail) {
+          var turnResults = Array.isArray(detail && detail.turn_results)
+            ? detail.turn_results
+            : [];
+          if (environment.isLive && environment.isLive(sessionId)) {
+            var known = terminalTurnCounts[sessionId];
+            var lastResult = turnResults.length > 0
+              ? turnResults[turnResults.length - 1]
+              : null;
+            var liveTurn = environment.liveTurn ? environment.liveTurn(sessionId) : 0;
+            var settled;
+            if (typeof known === "number") {
+              // turn_results only gains an entry when the journal writes the
+              // terminal turn_end; a new entry therefore closes our live turn.
+              settled = turnResults.length > known;
+            } else {
+              // No prior detail was applied for this session yet (e.g. the
+              // first send from an empty shell). Fall back to the journal's
+              // turn ordinal for the live window.
+              settled = lastResult !== null &&
+                Number(lastResult.turn) >= liveTurn &&
+                (turnResults.length === liveTurn || !environment.isRunning(sessionId));
+            }
+            if (!settled) {
+              if (typeof known !== "number" && !environment.isRunning(sessionId)) {
+                terminalTurnCounts[sessionId] = turnResults.length;
+              }
+              return;
+            }
+            // A fast turn can complete before the EventSource subscription is
+            // registered, dropping its terminal broadcast. The journal now has
+            // a terminal result beyond the baseline, so end the live window
+            // and apply the authoritative transcript below.
+            environment.retainPartial(sessionId);
+            stopLiveStream(sessionId);
+            environment.setRunning(sessionId, false);
+            interaction.set(null);
+            environment.clearPending(sessionId);
+            if (liveStatus.sessionId === sessionId) {
+              liveStatus = { sessionId: null, phase: "", attempt: 0, max: 0, deadline: 0, retry: 0, max_retries: 0, failure: "" };
+              refreshLiveStatusPill();
+            }
+          }
+          terminalTurnCounts[sessionId] = turnResults.length;
           var usage = (detail && detail.usage) || {};
-          var turns = Array.isArray(detail && detail.turn_results)
-            ? detail.turn_results.length
-            : 0;
+          var turns = turnResults.length;
           var steps = Number(usage.steps) || 0;
           var llmMs = Number(usage.llm_ms) || 0;
           var outputTokens = Number(usage.output_tokens) || 0;
@@ -4815,7 +4861,10 @@
               },
             });
           }
-          environment.setTranscript(sessionId, buildTranscriptWindow(detail));
+          environment.setTranscript(
+            sessionId,
+            buildTranscriptWindow(detail, environment.partialFor(sessionId)),
+          );
         })
         .catch(function () {});
     }
@@ -4894,8 +4943,13 @@
       pill.textContent = text;
     }
     setInterval(refreshLiveStatusPill, 250);
+    var reloadTimers = {};
     function startLiveStream(sessionId, text) {
       stopLiveStream(sessionId);
+      if (reloadTimers[sessionId]) {
+        clearTimeout(reloadTimers[sessionId]);
+        delete reloadTimers[sessionId];
+      }
       environment.beginLive(sessionId, text);
       var source = new EventSource(
         "/v1/sessions/" + encodeURIComponent(sessionId) +
@@ -4911,7 +4965,11 @@
           refreshLiveStatusPill();
         }
         loadTranscript(sessionId);
-        setTimeout(function () { loadTranscript(sessionId); }, 500);
+        if (reloadTimers[sessionId]) clearTimeout(reloadTimers[sessionId]);
+        reloadTimers[sessionId] = setTimeout(function () {
+          delete reloadTimers[sessionId];
+          loadTranscript(sessionId);
+        }, 500);
       }
       source.onmessage = function (event) {
         var data;
@@ -5008,6 +5066,8 @@
           data.type === "error" ||
           data.type === "resync"
         ) {
+          if (data.type !== "resync") environment.setRunning(sessionId, false);
+          if (data.type === "cancelled") environment.retainPartial(sessionId);
           finish();
         }
       };
@@ -5683,11 +5743,82 @@
     };
     ctx.provide("workspaces", workspacesService);
     ctx.provide("locale", locale.face);
+    // Fixed-input arbitration used by the vendored stop shortcut (double
+    // Escape) and theme font-size keys. The references pass every eligible
+    // key gesture with its focus context; the conversation package decides
+    // whether it is a stop and consumes the keystroke through this callback.
+    var fixedInputListeners = new Set();
+    function deliverFixedInput(input) {
+      Array.from(fixedInputListeners).forEach(function (listener) {
+        try {
+          listener(input);
+        } catch (error) {
+          if (window.console) console.error("[dshr shortcuts]", error);
+        }
+      });
+    }
+    if (typeof document !== "undefined" && !window.__dshrFixedInputKeys) {
+      window.__dshrFixedInputKeys = true;
+      document.addEventListener(
+        "keydown",
+        function (event) {
+          if (!fixedInputListeners.size) return;
+          if (event.key !== "Escape") {
+            deliverFixedInput({ type: "reset" });
+            return;
+          }
+          var target = event.target instanceof Element ? event.target : null;
+          var modal =
+            document.querySelector(
+              '[data-shortcut-modal], dialog[open], [role="dialog"][aria-modal="true"]',
+            ) || null;
+          var region = target ? target.closest("[data-conversation-region]") : null;
+          var regionName = "root";
+          if (region) {
+            regionName = region.getAttribute("data-conversation-region") || "chat";
+          }
+          if (target && target.closest(".xterm, [data-terminal], iframe")) {
+            regionName = "terminal";
+          }
+          deliverFixedInput({
+            type: "input",
+            gesture: {
+              code: event.code || (event.key === "Escape" ? "Escape" : event.key),
+              repeat: event.repeat,
+              composing: event.isComposing === true,
+              defaultPrevented: event.defaultPrevented,
+              control: event.ctrlKey,
+              alt: event.altKey,
+              shift: event.shiftKey,
+              meta: event.metaKey,
+            },
+            context: {
+              modal: modal,
+              region: regionName,
+              target: target,
+            },
+            consume: function () {
+              event.preventDefault();
+              event.stopPropagation();
+            },
+          });
+        },
+        false,
+      );
+      document.addEventListener(
+        "pointerdown",
+        function () {
+          if (fixedInputListeners.size) deliverFixedInput({ type: "reset" });
+        },
+        true,
+      );
+    }
     ctx.provide("shortcuts", {
       catalog: nextObservable([]),
       fixedCatalog: nextObservable([]),
       config: nextObservable({ document: { profiles: {} } }),
       platform: "web",
+      stopSequenceMs: 500,
       recording: nextObservable(null),
       register: function () {
         // The shell keeps a minimal shortcuts catalog; the official settings
@@ -5695,6 +5826,11 @@
         return function () {};
       },
       registerFixed: function () { return function () {}; },
+      observeFixedInput: function (listener) {
+        if (typeof listener !== "function") return function () {};
+        fixedInputListeners.add(listener);
+        return function () { fixedInputListeners.delete(listener); };
+      },
       describeBinding: function () { return { keys: [] }; },
       edit: function () {},
       open: function () {},
@@ -6962,6 +7098,122 @@
     // running server is unconfigured.
     mountOnboarding();
     mountAccessUi();
+    // The official InputBar swaps its primary button to Stop only while the
+    // draft is empty (and shows its own Stop while a submission is still in
+    // flight). A running turn with a non-empty draft therefore needs its own
+    // Stop control beside the composer: same square glyph, localized label,
+    // keyboard reachable, and the same cancellation endpoint.
+    function composerStopLabel() {
+      try {
+        if (officialLocaleFace && typeof officialLocaleFace.bind === "function") {
+          var translate = officialLocaleFace.bind("conversation");
+          var translated = translate("input.stop");
+          if (typeof translated === "string" && translated !== "input.stop") return translated;
+        }
+      } catch (ignored) {}
+      return currentUiLanguage() === "ru" ? "Остановить генерацию" : "Stop generating";
+    }
+    function readComposerStop(id) {
+      try {
+        if (!id) return { visible: false };
+        var binding = environment.sessions.binding(id);
+        if (!binding) return { visible: false };
+        var session = binding.session.getSnapshot();
+        var conversation = ctx.get("conversation");
+        var shell = conversation && conversation.input ? conversation.input.for(binding.ctx) : null;
+        var input = shell ? shell.snapshot : null;
+        var draft = input && typeof input.draft === "string" ? input.draft : "";
+        var attachmentIds = input && Array.isArray(input.attachmentIds) ? input.attachmentIds : [];
+        var sending = !!input && input.phase === "sending";
+        var running = session && session.running === true;
+        return {
+          sessionId: id,
+          running: running,
+          draft: draft,
+          attachments: attachmentIds.length,
+          sending: sending,
+          // While a submission is in flight the vendored InputBar renders its
+          // own interruptible Stop. Only show the trailing Stop when a
+          // non-empty draft/attachment needs it and that Stop is not present.
+          visible: running &&
+            !sending &&
+            (draft.trim() !== "" || attachmentIds.length > 0),
+        };
+      } catch (error) {
+        return { visible: false };
+      }
+    }
+    function ComposerStopButton(props) {
+      React.useSyncExternalStore(subscribeUiLanguage, uiLanguageRevision);
+      var mainId = React.useSyncExternalStore(
+        environment.main.subscribe,
+        environment.main.getSnapshot,
+      );
+      var sessionId = (props && props.sessionId) || mainId;
+      var statePair = React.useState({ visible: false });
+      var stopState = statePair[0];
+      var setStopState = statePair[1];
+      React.useEffect(function () {
+        var previousKey = "";
+        function refresh() {
+          var next = readComposerStop(sessionId);
+          var key = [
+            next.visible ? "1" : "0",
+            next.running ? "1" : "0",
+            next.draft || "",
+            String(next.attachments || 0),
+            next.sending ? "1" : "0",
+            next.sessionId || "",
+          ].join("\u0000");
+          if (key === previousKey) return;
+          previousKey = key;
+          setStopState(next);
+        }
+        refresh();
+        var timer = setInterval(refresh, 100);
+        return function () { clearInterval(timer); };
+      }, [sessionId]);
+      if (!stopState.visible) return null;
+      var label = composerStopLabel();
+      return h(
+        "button",
+        {
+          type: "button",
+          "data-dshr-composer-stop": "true",
+          "aria-label": label,
+          title: label,
+          onMouseDown: function (event) { event.preventDefault(); },
+          onClick: function () {
+            try {
+              var binding = environment.sessions.binding(stopState.sessionId);
+              if (binding && binding.session && typeof binding.session.cancel === "function") {
+                binding.session.cancel().catch(function () {});
+              }
+            } catch (error) {
+              if (window.console) console.error("[dshr stop]", error);
+            }
+          },
+          style: {
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: "30px",
+            height: "30px",
+            padding: "0",
+            borderRadius: "8px",
+            border: "0",
+            background: "var(--dsw-alias-button-primary-fill, #4c8dff)",
+            color: "var(--dsw-alias-label-primary-inverted, #fff)",
+            cursor: "pointer",
+          },
+        },
+        h(
+          "svg",
+          { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" },
+          h("rect", { x: "3", y: "3", width: "10", height: "10", rx: "3", fill: "currentColor" }),
+        ),
+      );
+    }
     ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-renderer"]);
     try {
       ctx.plugin(loaded["@deepseek-ai/dsh-client-ui-settings-general"]);
@@ -7086,6 +7338,12 @@
             return inner.slots.register(
               { name: "conversation.input.permission", id: "dshr-access-controls" },
               AccessControls,
+            );
+          });
+          inner.slots.inject("conversation.input.right", function () {
+            return inner.slots.register(
+              { name: "conversation.input.right", id: "dshr-composer-stop" },
+              ComposerStopButton,
             );
           });
           try {
@@ -7381,6 +7639,7 @@
   function createSessionEnvironment(options) {
     var snapshots = {};
     var controllers = {};
+    var sessionListeners = {};
     var bindings = {};
     var transcripts = {};
     var transcriptRevisions = {};
@@ -7529,17 +7788,53 @@
         face.set(values[key]);
       });
     }
+    function runningFor(id) {
+      var status = statusMap.get(id);
+      if (status && typeof status.running === "boolean") return status.running;
+      var meta = sessionsById[id] || {};
+      return meta.status === "running";
+    }
+    function sessionListenersFor(id) {
+      if (!sessionListeners[id]) sessionListeners[id] = new Set();
+      return sessionListeners[id];
+    }
+    function notifySession(id) {
+      var listeners = sessionListeners[id];
+      if (!listeners) return;
+      Array.from(listeners).forEach(function (listener) {
+        try {
+          listener();
+        } catch (error) {
+          if (window.console) console.error("[dshr session]", error);
+        }
+      });
+    }
+    /// Publish the live `running` flag to the Session controller snapshot the
+    /// official InputBar reads (`useSession(s => s.running)`). Without this a
+    /// running turn never turns the primary button into Stop.
+    function updateSnapshotRunning(id) {
+      var snapshot = snapshots[id];
+      if (!snapshot) return;
+      var running = runningFor(id);
+      if (snapshot.running === running) return;
+      snapshots[id] = Object.assign({}, snapshot, {
+        running: running,
+        status: running ? "running" : "idle",
+      });
+      notifySession(id);
+    }
     function snapshotFor(id) {
       if (snapshots[id]) return snapshots[id];
       var meta = sessionsById[id] || {};
+      var running = runningFor(id);
       snapshots[id] = {
         sessionId: id,
         title: meta.title || "",
         model: meta.model || "",
-        status: meta.status || "idle",
+        status: running ? "running" : (meta.status || "idle"),
         blank: false,
         turns: [],
-        running: meta.status === "running",
+        running: running,
         removed: false,
         openState: "open",
         subagent: null,
@@ -7558,7 +7853,9 @@
           return response.json();
         })
         .then(function (data) {
-          return { ok: true, cancelled: data && data.cancelled === true };
+          var cancelled = data && data.cancelled === true;
+          if (cancelled) setRunning(id, false);
+          return { ok: true, cancelled: cancelled };
         })
         .catch(function (error) {
           return {
@@ -7605,7 +7902,11 @@
       controllers[id] = {
         sessionId: id,
         getSnapshot: function () { return snapshotFor(id); },
-        subscribe: function () { return function () {}; },
+        subscribe: function (listener) {
+          var listeners = sessionListenersFor(id);
+          listeners.add(listener);
+          return function () { listeners.delete(listener); };
+        },
         projections: {
           faceOf: function (key) { return projectionFace(id, key); },
         },
@@ -7677,6 +7978,7 @@
             return Promise.resolve({ ok: true });
           }
           var stopStream = streamStarter === null ? null : streamStarter(id, text);
+          setRunning(id, true);
           return fetch("/v1/sessions/" + encodeURIComponent(id) + "/turns", {
             method: "POST",
             headers: {
@@ -7702,6 +8004,7 @@
             })
             .catch(function (error) {
               if (stopStream !== null) stopStream();
+              setRunning(id, false);
               return {
                 ok: false,
                 error: {
@@ -7783,6 +8086,21 @@
       if (eventSources[id]) eventSources[id].set(next);
     }
     var liveTurns = {};
+    // A cancelled turn keeps its streamed text in the UI even though the
+    // journal for an aborted turn has no assistant message yet. Remember the
+    // partial text and re-inject it before that turn's end when the transcript
+    // is rebuilt from the session detail.
+    var partialTurns = {};
+    function retainPartial(id) {
+      var state = liveTurns[id];
+      if (!state) return;
+      var text = typeof state.text === "string" ? state.text : "";
+      if (text.trim() === "") return;
+      partialTurns[id] = { turn: state.turn, text: text };
+    }
+    function partialFor(id) {
+      return partialTurns[id] || null;
+    }
     function liveEntry(state, type, data, surfaceOp) {
       var event = { type: type, seq: state.seq, time: Date.now(), data: data };
       state.seq += 1;
@@ -7811,6 +8129,7 @@
         turn: turn + 1,
         step: 1,
         assistantStarted: false,
+        text: "",
       };
       liveEntry(state, "turn/start", { turn: state.turn });
       liveEntry(state, "step/start", { turn: state.turn, step: state.step });
@@ -7833,6 +8152,7 @@
     function liveText(id, delta) {
       var state = liveTurns[id];
       if (!state || typeof delta !== "string" || delta === "") return;
+      state.text = (state.text || "") + delta;
       var added = [];
       if (!state.assistantStarted) {
         added.push(
@@ -7973,9 +8293,11 @@
         if (nextById[id]) return;
         delete bindings[id];
         delete controllers[id];
+        delete sessionListeners[id];
         delete transcripts[id];
         delete transcriptRevisions[id];
         delete eventSources[id];
+        delete partialTurns[id];
       });
       listValue = {
         byId: sessionsById,
@@ -7987,6 +8309,11 @@
       notify(listListeners);
       notify(statusListeners);
       notify(mainListeners);
+      // setSessions replaces the snapshot cache; tell the existing Session
+      // subscribers to read the rebuilt (`running`) snapshot.
+      Object.keys(controllers).forEach(function (sessionId) {
+        notifySession(sessionId);
+      });
     }
     function setStatuses(list) {
       var next = new Map();
@@ -8016,6 +8343,9 @@
         });
       });
       statusMap = next;
+      next.forEach(function (_status, sessionId) {
+        updateSnapshotRunning(sessionId);
+      });
       notify(statusListeners);
     }
     function setPending(id, kind) {
@@ -8036,6 +8366,26 @@
       var current = statusMap.get(id);
       if (!current || current.pendingInteraction === undefined) return;
       setPending(id, null);
+    }
+    /// Optimistic local running transition for a turn this shell submitted or
+    /// cancelled; the 5 s list poll and SSE terminal events reconcile it.
+    function setRunning(id, running) {
+      if (!sessionsById[id]) return;
+      var previous = statusMap.get(id) || {
+        running: false,
+        completionUnread: false,
+        completionFailed: false,
+        turns: 0,
+      };
+      if (previous.running === !!running) {
+        updateSnapshotRunning(id);
+        return;
+      }
+      var next = new Map(statusMap);
+      next.set(id, Object.assign({}, previous, { running: !!running }));
+      statusMap = next;
+      updateSnapshotRunning(id);
+      notify(statusListeners);
     }
     if (options && options.id) {
       setSessions([{ id: options.id, title: options.title, model: options.model }]);
@@ -8082,6 +8432,7 @@
       setStatuses: setStatuses,
       setPending: setPending,
       clearPending: clearPending,
+      setRunning: setRunning,
       setTranscript: setTranscript,
       setProjectionValues: setProjectionValues,
       beginLive: beginLive,
@@ -8091,6 +8442,11 @@
       liveRetry: liveRetry,
       liveRetryStarted: liveRetryStarted,
       endLive: endLive,
+      retainPartial: retainPartial,
+      partialFor: partialFor,
+      isLive: function (id) { return !!liveTurns[id]; },
+      liveTurn: function (id) { return liveTurns[id] ? liveTurns[id].turn : 0; },
+      isRunning: function (id) { return runningFor(id); },
       onSelect: function (callback) {
         onSelect = typeof callback === "function" ? callback : null;
       },
@@ -8157,7 +8513,7 @@
   /// Project the dshr message history into the DSH event log the official
   /// conversation assembler consumes. Text/reasoning/tool calls and results are
   /// covered; images and request/system events are not part of this probe yet.
-  function buildTranscriptWindow(payload) {
+  function buildTranscriptWindow(payload, partial) {
     var session = (payload && payload.session) || {};
     var messages = (payload && payload.messages) || [];
     var events = [];
@@ -8346,6 +8702,56 @@
               code: failure.code === undefined ? "TURN_ERROR" : String(failure.code),
             },
           };
+        }
+      }
+    }
+    if (partial && typeof partial.text === "string" && partial.text.trim() !== "") {
+      // The cancelled turn has user/message + turn/end in the journal but no
+      // assistant message because the provider stream was aborted. Put the
+      // streamed partial answer before its aborted turn/end so the official
+      // chat renders it together with the stopped marker.
+      var partialEnd = -1;
+      var partialAborted = false;
+      for (var pi = 0; pi < events.length; pi += 1) {
+        var pe = events[pi] && events[pi].event;
+        if (
+          pe &&
+          pe.type === "turn/end" &&
+          pe.data &&
+          pe.data.turn === partial.turn
+        ) {
+          partialEnd = pi;
+          partialAborted =
+            !!(pe.data.reason && pe.data.reason.kind === "aborted");
+          break;
+        }
+      }
+      if (partialEnd >= 0 && partialAborted) {
+        events.splice(partialEnd, 0, {
+          event: {
+            type: "assistant/message",
+            seq: 0,
+            time: Date.now(),
+            data: {
+              turn: partial.turn,
+              step: 1,
+              message: {
+                id: "assistant-partial-" + partial.turn,
+                role: "assistant",
+                content: [{ type: "text", text: partial.text }],
+                source: {
+                  kind: "model",
+                  provider: session.provider || "",
+                  model: session.model || "",
+                },
+              },
+              stream: [],
+            },
+            surfaceOp: "append",
+          },
+        });
+        for (var si = 0; si < events.length; si += 1) {
+          if (events[si] && events[si].event) events[si].event.seq = si + 1;
         }
       }
     }

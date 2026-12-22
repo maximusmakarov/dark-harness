@@ -1432,6 +1432,37 @@ const profileContextService = {
   workspace: root,
 };
 
+function emptyHostCapabilities() {
+  return { schema: 1, host: "dshr", provided: [] };
+}
+
+// Host capabilities are advertised by the Rust server. Older servers do not
+// send the field; plugins then see the honest empty set instead of crashing.
+function normalizeHostCapabilities(value) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !Array.isArray(value.provided)
+  ) {
+    return emptyHostCapabilities();
+  }
+  return {
+    schema: Number.isInteger(value.schema) ? value.schema : 1,
+    host: typeof value.host === "string" ? value.host : "dshr",
+    provided: value.provided
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry === "object" &&
+          typeof entry.id === "string" &&
+          typeof entry.version === "string" &&
+          typeof entry.owner === "string",
+      )
+      .map((entry) => ({ id: entry.id, version: entry.version, owner: entry.owner })),
+  };
+}
+
 let hostInfo = {
   presets: [],
   defaultPreset: "coding",
@@ -1441,6 +1472,7 @@ let hostInfo = {
   pluginPackages: [],
   workspace: null,
   spillRoot: null,
+  hostCapabilities: emptyHostCapabilities(),
   sandbox: { defaultMode: "read-only", workspaceRoot: null, additionalWritableRoots: [] },
 };
 
@@ -1457,6 +1489,7 @@ async function refreshHostInfo() {
       pluginPackages: Array.isArray(payload.pluginPackages) ? payload.pluginPackages : [],
       workspace: typeof payload.workspace === "string" ? payload.workspace : null,
       spillRoot: typeof payload.spillRoot === "string" ? payload.spillRoot : null,
+      hostCapabilities: normalizeHostCapabilities(payload.hostCapabilities),
       sandbox:
         payload.sandbox && typeof payload.sandbox === "object"
           ? {
@@ -1480,6 +1513,10 @@ async function refreshHostInfo() {
     // The server may not be listening yet; the timer retries.
   }
 }
+
+const hostCapabilitiesService = {
+  snapshot: () => hostInfo.hostCapabilities,
+};
 
 const workspaceRegistryService = {
   current: () => hostInfo.workspace ?? root,
@@ -3935,6 +3972,7 @@ const serviceMap = {
   sandboxPolicy: sandboxPolicyService,
   spillStore: spillStoreService,
   configEditor: configEditorService,
+  hostCapabilities: hostCapabilitiesService,
 };
 
 const ctx = {
@@ -3971,6 +4009,7 @@ const ctx = {
   sandboxPolicy: sandboxPolicyService,
   spillStore: spillStoreService,
   configEditor: configEditorService,
+  hostCapabilities: hostCapabilitiesService,
   unsupportedServices: unsupportedSidecarServices,
   dshr: {
     fs: null,

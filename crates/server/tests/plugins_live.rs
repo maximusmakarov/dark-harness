@@ -2416,6 +2416,28 @@ async fn internal_host_info_lists_presets_defaults_and_workspaces() {
         serde_json::json!([]),
         "{info}"
     );
+    assert_eq!(info["hostCapabilities"]["schema"], 1, "{info}");
+    assert_eq!(info["hostCapabilities"]["host"], "dshr", "{info}");
+    let provided = info["hostCapabilities"]["provided"]
+        .as_array()
+        .expect("provided host capabilities");
+    assert!(!provided.is_empty(), "{info}");
+    assert!(
+        provided
+            .iter()
+            .any(|capability| capability["id"] == "host.http-routes"),
+        "{info}"
+    );
+    assert!(
+        provided.iter().all(|capability| {
+            capability["id"] != "connection" && capability["id"] != "subagents"
+        }),
+        "{info}"
+    );
+    assert!(
+        info["hostCapabilities"].get("dshrVersion").is_none(),
+        "{info}"
+    );
 }
 
 #[tokio::test]

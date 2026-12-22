@@ -262,6 +262,65 @@ Install safety: indexes are accepted over `https://` only by default; `http://` 
 
 Search and ordering: `GET /v1/plugins/market/index` accepts `text` (or `q`), `category`, `labels` (comma-separated, all must match; `label` is a single-label alias), `sort` (`index` by default, `relevance`, `published` by latest `publishTimestamp`, a declared `sortKeys` id or `key:<id>`) and `direction` (`asc`/`desc`; `published` defaults to `desc`, a key to its declared `order`). An undeclared category/label id matches nothing; plugins without a sort-key value follow the others in both directions, and ties keep the index order. `limit` is 1..100 (otherwise `400`), `offset` is the page shift; the response carries `total`, `offset`, `limit`, `nextOffset`, `dshrVersion` (the dshr product version) and normalized `metadata.categories/labels/sortKeys` as `{id: {title, order?}}` records. Every listed version carries `install: {spec, registry?}` and `compatibility` with a `status` of `declared-compatible | advisory-mismatch | unknown | capability-blocked` and the fields `compatible` (`true` only for declared-compatible, `null` only for unknown), `blocking` (`true` only for capability-blocked — the authoritative refusal flag), `advisory` (`true` for advisory-mismatch and unknown), `runtimeVersion` (the DSH API profile, not the product version — currently `0.3.0-rc.4`), `apiProfiles: ["0.3.0-rc.4"]`; declared-compatible adds `matchedProfile`, advisory-mismatch adds `requirements: {"engines.dsh": range}` and `exempted: false`, and capability-blocked adds `reason`, `missing`, `owner`. The `engines.dsh` check intersects the range with the DSH API profiles from `crates/server/assets/vendor/dsh-api-profiles.json` (profile `0.3.0-rc.4` from the vendor reference; prerelease semantics like DSH `includePrerelease: true`); the dshr product version is not part of the verdict and is reported separately as the top-level `dshrVersion` field (in index/preview/install responses). `defaultVersion` is the highest stable version with `blocking != true` (advisory/unknown are eligible), otherwise the highest non-blocked prerelease, otherwise `null`. `preview` exposes `compatibility`/`engines` and returns `200` for capability-blocked targets too; `install` refuses with `400` only when `blocking: true` without `force: true` (`{name}@{version} is not compatible with dshr: {reason}`); an `engines.dsh` mismatch is a warning and does not block installation. Any version listed by the index can be installed (`version` in the request body).
 
+### Host capabilities v1
+
+Plugin-host compatibility is described by versioned capability contracts,
+separate from the dshr product version and from DSH API profiles. Authors declare
+requirements in `package.json` → `dsh.capabilities`, for example
+`{"schema": 1, "requires": [{"id": "host.http-routes", "range": ">=1.0.0"}]}`;
+the index publisher copies the same block into `versions[].capabilities` (in v1
+the Market gate reads only the index copy; no tarball/manifest is fetched). The
+format-1 index validator still ignores unknown fields and never rejects the new
+block; its parsing is lenient: `schema` is required and must be integer `1`,
+`requires` is an array of objects with non-empty `id` (lowercase `a-z0-9`, then
+`a-z0-9._-`) and `range` (node-semver, no `workspace:`), unknown keys are ignored.
+A declaration with a missing/future `schema`, non-array `requires` or an invalid
+element never blocks: valid siblings keep working, and repeated `id`s require all
+ranges to hold. Absent or `null` `capabilities` means no explicit requirements.
+
+The host advertises a closed `provided` set in the handshake
+`{schema: 1, host: "dshr", provided: [{id, version, owner}]}`: `host.http-routes`,
+`host.config-forms`, `host.sessions-snapshot`, `host.session-projections`,
+`host.plugin-manager` (all `1.0.0`, owner `dshr-host`). The top-level
+`hostCapabilities` field is returned by `GET /v1/plugins/market/index` and
+`POST /v1/plugins/market/preview`, and by `GET /v1/internal/host-info`; the install
+response shape is unchanged. The sidecar copies the field from host-info (without
+a bridge or with an old server — `{schema: 1, host: "dshr", provided: []}`) and
+publishes a read-only `hostCapabilities` service:
+`ctx.get('hostCapabilities').snapshot()` and `ctx.inject(['hostCapabilities'], ...)`.
+This is advertisement only; the server/Market, not the sidecar, decides whether an
+install is blocked.
+
+The `compatibility` verdict: (1) the curated official block (O) is authoritative
+in v1; (2) explicit requirements D and the package-name legacy overlay L are
+combined; (3) each requirement is checked against `provided` — an unknown id or a
+range mismatch with the exact capability version yields `capability-blocked`
+(`blocking: true`, `compatible: false`, `advisory: false`, `reason`, `missing`,
+`owner`), with `missing` deduplicated in D→L order; (4) when every requirement is
+satisfied, the normal `engines.dsh` verdict applies (`declared-compatible`,
+`advisory-mismatch` or `unknown`). L uses its stored overlay reason/owner verbatim;
+D gets a generated reason (`requires host capability <id>; dshr does not advertise
+it` or `requires host capability <id> <range>; dshr advertises <version>`) and the
+owner from the known-gap registry with `dshr-host` fallback. "Unknown" (no
+declaration, no `engines.dsh`, malformed/future declaration, invalid range) never
+blocks; a valid requirement on an unadvertised capability is missing, not unknown.
+`force: true` bypasses only a capability block (and only then does a successful
+install report `forced: true`); it is a no-op for advisory/unknown/declared.
+Capability versions (`1.0.0`) are never compared with `dshrVersion` or
+`runtimeVersion`.
+
+Backward compatibility: plugins without declarations (including the 11 conformance
+fixtures) keep their previous verdict; the legacy `host_service_incompatibility`
+list is replaced by an overlay table (`connection`, `subagents` → `>=1.0.0`), so the
+existing `@nanmicoder/dsh-agent-teams` block keeps `missing/owner/reason` but
+disappears automatically once the host advertises those capabilities. The official
+catalog remains curated; its `reason/missing/owner` and install responses are
+unchanged. Leptos and the React shell already block on
+`blocking===true`/`capability-blocked` and display reason/missing/owner, so v1
+needs no new i18n strings or UI changes. The mechanics live in
+`crates/server/src/host_capabilities.rs` and `compatibility_for_plugin` in
+`crates/server/src/plugin_index.rs`.
+
 Limits: the index is fetched over https:// (http:// only with `allow_insecure_market_indexes`) with redirects disabled, up to 16 MiB, cached for 5 minutes; supported versions are npm (`<name>@<version>`) and git (`git+https://…git#<commit>[&path:/…]`): the DSH spec with `&path:/dir` is translated to the syntax `git+…git#<commit>::path:dir` and installed by the own resolver (a git checkout by commit, cache, lock); git installs need `git` on the system (no `npm`). DeepSeek publishes no official index — DSH ships none; by default the public DSH.SO index is used (a third-party catalog; remove/replace it in `plugins.market_indexes`); add only trusted format-1 indexes and check the source in the install confirmation.
 
 ## Official DSH bundles and recommendations

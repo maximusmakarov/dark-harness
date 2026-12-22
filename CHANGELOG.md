@@ -26,6 +26,23 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Повторная компакция применяет прошлый summary (2026-12-22)
+
+- `Session::derive_messages_until` теперь проецирует историю так же, как
+  `derive_messages`: последний `compaction` даёт первый summary, а события
+  до его `replaced_until_seq` не возвращаются. Раньше второй `maybe_compact`
+  собирал transcript из всей истории с начала и отправлял суммаризатору
+  ~1.2M токенов (HTTP 400 maximum context length), поэтому ход падал с
+  `compaction failed` ещё до основного запроса.
+- `maybe_compact` не запускает суммаризацию повторно на ту же границу,
+  если новые turn'ы не сдвинули cutoff (иначе summary суммировался бы сам
+  в себя, пока kept turns порознь выше порога).
+- Добавлены регрессии `recompaction_uses_previous_summary_instead_of_replaced_events`
+  и `does_not_recompact_the_same_boundary_when_kept_turns_exceed_threshold`:
+  второй запрос содержит прошлый `SUMMARY` и не содержит уже заменённых
+  сообщений. На пострадавшем журнале (43 хода) проекция сократила
+  summarizer prompt с ~1.05M до ~430k оценочных токенов.
+
 ### Сохранение частичного ответа ассистента при Stop (2026-12-22)
 
 - `BlockAssembler::snapshot_partial` (`dshr-llm`) снимает уже полученные

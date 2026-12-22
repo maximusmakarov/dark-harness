@@ -84,7 +84,7 @@ S1 — blocker, S2 — functional gap, S3 — cosmetic/rare case).
 | SES-02 | resume/fork/rewind preserve/truncate history correctly | I | ✅ |
 | SES-03 | Import DSH v4 (zstd JSONL, tool calls, title) | I | ✅ `crates/cli` |
 | SES-04 | Bulk import `--all`, broken files are skipped | I | ✅ |
-| SES-05 | Compaction: threshold, preserving system/tool pairs, idempotency | U | ✅ `crates/compaction` |
+| SES-05 | Compaction: threshold, preserving system/tool pairs, repeated summarization reuses the previous summary, idempotency | U | ✅ `crates/compaction` |
 | SES-06 | Session title: provider, fallback to the first line | I | ✅ |
 | SES-07 | Concurrent writes by two processes | I | 📋 S2 |
 

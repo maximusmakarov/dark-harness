@@ -84,7 +84,7 @@ S1 — блокер, S2 — функциональный пробел, S3 — к
 | SES-02 | resume/fork/rewind сохраняют/обрезают историю корректно | I | ✅ |
 | SES-03 | Импорт DSH v4 (zstd JSONL, tool calls, title) | I | ✅ `crates/cli` |
 | SES-04 | Массовый импорт `--all`, битые файлы пропускаются | I | ✅ |
-| SES-05 | Compaction: порог, сохранение system/tool-пар, идемпотентность | U | ✅ `crates/compaction` |
+| SES-05 | Compaction: порог, сохранение system/tool-пар, повторная сводка применяет прошлый summary, идемпотентность | U | ✅ `crates/compaction` |
 | SES-06 | Заголовок сессии: провайдер, fallback на первую строку | I | ✅ |
 | SES-07 | Одновременная запись двух процессов | I | 📋 S2 |
 

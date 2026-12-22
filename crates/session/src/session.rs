@@ -63,6 +63,18 @@ impl Session {
     /// Projects the durable log into the exact history the model receives.
     #[must_use]
     pub fn derive_messages(&self) -> Vec<Message> {
+        self.derive_messages_inner(None)
+    }
+
+    /// Projects the durable log up to `cutoff` (used by compaction to
+    /// summarize). Like [`Self::derive_messages`], the latest summary replaces
+    /// the events at or before its `replaced_until_seq`.
+    #[must_use]
+    pub fn derive_messages_until(&self, cutoff: u64) -> Vec<Message> {
+        self.derive_messages_inner(Some(cutoff))
+    }
+
+    fn derive_messages_inner(&self, cutoff: Option<u64>) -> Vec<Message> {
         let compaction = self.events.iter().rev().find_map(|event| match event {
             SessionEvent::Compaction {
                 summary,
@@ -72,10 +84,13 @@ impl Session {
             _ => None,
         });
 
-        let (cutoff, summary) = compaction.unwrap_or((0, String::new()));
+        let (replaced_until, summary) = compaction.unwrap_or((0, String::new()));
         let mut messages = Vec::new();
         for event in &self.events {
-            if event.seq() <= cutoff {
+            if cutoff.is_some_and(|cutoff| event.seq() > cutoff) {
+                break;
+            }
+            if event.seq() <= replaced_until {
                 continue;
             }
             push_message(&mut messages, event);
@@ -90,19 +105,6 @@ impl Session {
                     ))],
                 },
             );
-        }
-        messages
-    }
-
-    /// Projects only events up to `cutoff` (used by compaction to summarize).
-    #[must_use]
-    pub fn derive_messages_until(&self, cutoff: u64) -> Vec<Message> {
-        let mut messages = Vec::new();
-        for event in &self.events {
-            if event.seq() > cutoff {
-                break;
-            }
-            push_message(&mut messages, event);
         }
         messages
     }

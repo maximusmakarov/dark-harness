@@ -93,6 +93,19 @@ pub async fn maybe_compact(
     }
 
     let cutoff = turn_starts[turn_starts.len() - config.keep_last_turns] - 1;
+    let replaced_until = session.events.iter().rev().find_map(|event| match event {
+        SessionEvent::Compaction {
+            replaced_until_seq, ..
+        } => Some(*replaced_until_seq),
+        _ => None,
+    });
+    if replaced_until.is_some_and(|replaced_until| cutoff <= replaced_until) {
+        // The previous summary already reached this boundary and the kept
+        // turns still exceed the threshold. Summarizing the same summary
+        // again cannot shrink the context; wait until another turn advances
+        // the cutoff.
+        return Ok(false);
+    }
     let prefix = session.derive_messages_until(cutoff);
     if prefix.is_empty() {
         return Ok(false);
@@ -172,10 +185,11 @@ fn render_transcript(messages: &[Message]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
     use dshr_core::TurnId;
-    use dshr_llm::Usage;
+    use dshr_llm::{Capabilities, ChunkStream, LlmError, Request, Usage};
     use dshr_llm_mock::ScriptedProvider;
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     fn session_with_history(store: &SessionStore, pairs: usize) -> Session {
         let mut session = store
@@ -233,6 +247,43 @@ mod tests {
                 },
             ]],
         )
+    }
+
+    #[derive(Default)]
+    struct CapturingProvider {
+        requests: Arc<Mutex<Vec<Request>>>,
+    }
+
+    #[async_trait]
+    impl LlmProvider for CapturingProvider {
+        fn name(&self) -> &str {
+            "scripted"
+        }
+
+        fn model(&self) -> &str {
+            "test-model"
+        }
+
+        fn capabilities(&self) -> Capabilities {
+            Capabilities::default()
+        }
+
+        async fn stream(
+            &self,
+            request: Request,
+            _cancel: CancellationToken,
+        ) -> Result<ChunkStream, LlmError> {
+            self.requests.lock().expect("requests lock").push(request);
+            let chunks = vec![
+                Ok(StreamChunk::TextDelta {
+                    text: "SUMMARY".into(),
+                }),
+                Ok(StreamChunk::Done {
+                    stop_reason: dshr_llm::StopReason::EndTurn,
+                }),
+            ];
+            Ok(Box::pin(futures_util::stream::iter(chunks)))
+        }
     }
 
     #[test]
@@ -293,5 +344,142 @@ mod tests {
         .await
         .expect("compact");
         assert!(!did);
+    }
+
+    #[tokio::test]
+    async fn does_not_recompact_the_same_boundary_when_kept_turns_exceed_threshold() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SessionStore::new(dir.path());
+        let mut session = session_with_history(&store, 12);
+        let provider = Arc::new(summary_provider());
+        let config = CompactionConfig {
+            threshold_tokens: 50,
+            keep_last_turns: 2,
+            max_summary_tokens: 64,
+        };
+
+        assert!(
+            maybe_compact(
+                &*provider,
+                &mut session,
+                &store,
+                &config,
+                CancellationToken::new(),
+            )
+            .await
+            .expect("first compact")
+        );
+        assert!(
+            estimate_tokens(&session.derive_messages()) > config.threshold_tokens,
+            "the kept turns must still be over threshold for this regression"
+        );
+
+        let did = maybe_compact(
+            &*provider,
+            &mut session,
+            &store,
+            &config,
+            CancellationToken::new(),
+        )
+        .await
+        .expect("second compact");
+        assert!(!did, "the same boundary must not be summarized again");
+        assert_eq!(
+            session
+                .events
+                .iter()
+                .filter(|event| matches!(event, SessionEvent::Compaction { .. }))
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn recompaction_uses_previous_summary_instead_of_replaced_events() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SessionStore::new(dir.path());
+        let mut session = session_with_history(&store, 12);
+        let provider = CapturingProvider::default();
+        let config = CompactionConfig {
+            threshold_tokens: 100,
+            keep_last_turns: 2,
+            max_summary_tokens: 64,
+        };
+
+        assert!(
+            maybe_compact(
+                &provider,
+                &mut session,
+                &store,
+                &config,
+                CancellationToken::new(),
+            )
+            .await
+            .expect("first compact")
+        );
+
+        let turn = TurnId::new();
+        let at = now_rfc3339();
+        for event in [
+            SessionEvent::TurnStart {
+                seq: session.next_seq(),
+                at: at.clone(),
+                turn: turn.clone(),
+            },
+            SessionEvent::UserMessage {
+                seq: session.next_seq() + 1,
+                at: at.clone(),
+                turn: turn.clone(),
+                content: vec![ContentBlock::text(format!(
+                    "new turn after compaction {}",
+                    "with more detail ".repeat(8)
+                ))],
+            },
+            SessionEvent::AssistantMessage {
+                seq: session.next_seq() + 2,
+                at: at.clone(),
+                turn: turn.clone(),
+                content: vec![ContentBlock::text("new answer after compaction")],
+                usage: Usage::default(),
+                stop_reason: None,
+                latency_ms: None,
+            },
+            SessionEvent::TurnEnd {
+                seq: session.next_seq() + 3,
+                at,
+                turn,
+                reason: dshr_session::TurnEndReason::Completed,
+            },
+        ] {
+            store.append(&mut session, event).expect("append");
+        }
+
+        assert!(
+            estimate_tokens(&session.derive_messages()) > config.threshold_tokens,
+            "the new turn must push the derived context over the threshold"
+        );
+        assert!(
+            maybe_compact(
+                &provider,
+                &mut session,
+                &store,
+                &config,
+                CancellationToken::new(),
+            )
+            .await
+            .expect("second compact")
+        );
+
+        let requests = provider.requests.lock().expect("requests lock");
+        assert_eq!(requests.len(), 2);
+        let prompt = render_transcript(&requests[1].messages);
+        assert!(
+            prompt.contains("SUMMARY"),
+            "the replacement summary must be part of the new compaction input"
+        );
+        assert!(
+            !prompt.contains("question 0 "),
+            "the new compaction must not resend events replaced by the first summary"
+        );
     }
 }

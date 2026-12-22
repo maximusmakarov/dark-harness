@@ -26,6 +26,23 @@ Dark Harness release (formerly dshr):
 
 ## Unreleased
 
+### Recompaction reuses the previous summary (2026-12-22)
+
+- `Session::derive_messages_until` now projects history like
+  `derive_messages`: the latest `compaction` is the first summary and events
+  at or before its `replaced_until_seq` are omitted. The second
+  `maybe_compact` used to rebuild the transcript from the entire history and
+  sent ~1.2M tokens to the summarizer (HTTP 400 maximum context length), so
+  the turn failed with `compaction failed` before the main request.
+- `maybe_compact` no longer re-summarizes the same boundary while new turns
+  have not moved the cutoff (otherwise it would keep summarizing its own
+  summary when the kept turns alone stay above the threshold).
+- Added regressions `recompaction_uses_previous_summary_instead_of_replaced_events`
+  and `does_not_recompact_the_same_boundary_when_kept_turns_exceed_threshold`:
+  the second request contains the previous `SUMMARY` and none of the messages
+  already replaced. On the affected 43-turn journal the projection reduced
+  the summarizer prompt from ~1.05M to ~430k estimated tokens.
+
 ### Persist the partial assistant answer on Stop (2026-12-22)
 
 - `BlockAssembler::snapshot_partial` (`dshr-llm`) snapshots already received

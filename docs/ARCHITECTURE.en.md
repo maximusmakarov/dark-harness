@@ -382,6 +382,7 @@ Implementation — `dshr-compaction`; journal event and cutoff — [ADR-015](adr
 - Token counting: provider `usage` after the response + local estimate before the request (`tiktoken-rs`/`tokenizers`); choice — ADR-008.
 - Strategy: summarize old turns via LLM + keep the last N messages; tool results > the limit are replaced with `SpillRef` links.
 - Result: a `compaction` event with the range of replaced `seq` and the summary text; `derive_messages()` takes it into account.
+- A later summarization starts its transcript with the previous summary and adds only events after its `replaced_until_seq`; already replaced history is not sent again. If the cutoff did not move, `maybe_compact` does not write another summary.
 - Fault tolerance: a summarization error does not break the session — fallback to pruning.
 - Settings: threshold, keep-last, summarization model, max summary tokens.
 
